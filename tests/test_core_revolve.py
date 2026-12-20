@@ -1,0 +1,190 @@
+"""Tests for core/revolve.py, the profile spun into a closed solid. Run inside Blender:
+
+    blender -b --factory-startup -P tests/test_core_revolve.py
+
+Exit code 0 means every test passed.
+"""
+import math
+import os
+import shutil
+import subprocess
+import sys
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+
+from core.revolve import (DEFAULT_SEGMENTS, Point, Profile, build_revolve,  # noqa: E402
+                          mean_radius, revolve, solid_volume)
+
+# Test profiles measured against real vessels (metres).
+PROFILES: dict[str, Profile] = {
+    # a rocks glass: 8.9 cm high, 8.3 cm across the rim, 2.5 mm walls and floor
+    "tumbler": Profile(outer=(Point(0, 0), Point(0.038, 0, round=0.003),
+                              Point(0.0413, 0.089, round=0.00125)), wall=0.0025),
+    # a bellied vase: 23 cm high, 16 cm across the belly, a 6 cm mouth, 6 mm walls
+    "vase": Profile(outer=(Point(0, 0), Point(0.045, 0, round=0.004),
+                           Point(0.08, 0.08, round=0.06), Point(0.04, 0.19, round=0.03),
+                           Point(0.03, 0.215, round=0.01), Point(0.032, 0.23, round=0.003)),
+                    wall=0.006),
+    # a red-wine goblet: 23 cm high, a 9 cm bowl, a 6.6 cm rim, a 7.8 cm foot, solid stem
+    "goblet": Profile(outer=(Point(0, 0), Point(0.039, 0, round=0.0015),
+                             Point(0.039, 0.003, round=0.0015), Point(0.006, 0.012, round=0.006),
+                             Point(0.0045, 0.08, round=0.01), Point(0.045, 0.14, round=0.05),
+                             Point(0.033, 0.23, round=0.0004)),
+                      inner=(Point(0.0322, 0.23, round=0.0004), Point(0.0438, 0.145, round=0.045),
+                             Point(0.008, 0.094, round=0.006), Point(0, 0.094))),
+    # a shallow bowl: 16 cm across, 5 cm high, on a 7 cm foot ring, 5 mm walls
+    "bowl": Profile(outer=(Point(0, 0.003), Point(0.03, 0.003, round=0.001),
+                           Point(0.032, 0, round=0.001), Point(0.036, 0, round=0.001),
+                           Point(0.045, 0.01, round=0.02), Point(0.08, 0.05, round=0.0025)),
+                    inner=(Point(0.075, 0.05, round=0.0025), Point(0.04, 0.012, round=0.03),
+                           Point(0, 0.012))),
+}
+
+
+def _fresh_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def _bmesh(obj):
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    return bm
+
+
+class PureTests(unittest.TestCase):
+    def test_imports_without_blender(self):
+        python = shutil.which("python3")
+        if python is None:
+            self.skipTest("no system python3")
+        code = "import sys, core.revolve; assert 'bpy' not in sys.modules"
+        subprocess.run([python, "-c", code], cwd=ROOT, check=True, timeout=60)
+
+    def test_cylinder_matches_its_formula(self):
+        r, h, t = 0.04, 0.09, 0.003
+        cup = Profile(outer=(Point(0, 0), Point(r, 0), Point(r, h)), wall=t)
+        exact = math.pi * r * r * h - math.pi * (r - t) ** 2 * (h - t)
+        self.assertAlmostEqual(solid_volume(cup), exact, delta=exact * 1e-9)
+
+    def test_deterministic(self):
+        for name, profile in PROFILES.items():
+            self.assertEqual(revolve(profile), revolve(profile), name)
+
+    def test_quads_but_the_two_fans(self):
+        for name, profile in PROFILES.items():
+            solid = revolve(profile, 32)
+            tris = [f for f in solid.faces if len(f) == 3]
+            self.assertEqual(len(tris), 64, name)
+            self.assertTrue(all(len(f) in (3, 4) for f in solid.faces), name)
+
+    def test_uvs_in_range(self):
+        for name, profile in PROFILES.items():
+            solid = revolve(profile)
+            u_max = 2 * math.pi * mean_radius(profile) + 1e-9
+            pts = profile.outline
+            v_max = sum(math.dist((a.r, a.z), (b.r, b.z)) for a, b in zip(pts, pts[1:])) + 1e-9
+            r_max = max(p.r for p in pts) + 1e-9
+            for face, uvs in zip(solid.faces, solid.uvs):
+                self.assertEqual(len(face), len(uvs))
+                for u, v in uvs:
+                    if len(face) == 3:      # flat discs, projected from above
+                        self.assertLessEqual(math.hypot(u, v), r_max, name)
+                    else:
+                        self.assertTrue(-1e-9 <= u <= u_max and -1e-9 <= v <= v_max, (name, u, v))
+
+    def test_sharp_rings_only_at_sharp_corners(self):
+        cup = Profile(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.09, round=0.0015)), wall=0.003)
+        solid = revolve(cup, 16)
+        # the outer and the inner base corner are sharp; the rounded rim is not
+        self.assertEqual(len(solid.sharp_edges), 2 * 16)
+
+    def test_refuses_open_or_broken_profiles(self):
+        bad = {
+            "crosses the axis": dict(outer=(Point(0, 0), Point(0.04, 0), Point(-0.01, 0.05)), wall=0.002),
+            "wall thicker than radius": dict(outer=(Point(0, 0), Point(0.004, 0), Point(0.004, 0.05)),
+                                             wall=0.006),
+            "self-intersects": dict(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.05)),
+                                    inner=(Point(0.03, 0.05), Point(0.06, 0.02), Point(0.05, 0.04),
+                                           Point(0, 0.04))),
+            "inner outside outer": dict(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.05)),
+                                        inner=(Point(0.05, 0.05), Point(0.05, 0.002), Point(0, 0.002))),
+            "below the ground": dict(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, -0.01),
+                                            Point(0.05, 0.05)), wall=0.002),
+            "pointed underside": dict(outer=(Point(0, 0), Point(0.04, 0.01), Point(0.04, 0.05)),
+                                      wall=0.002),
+            "floor below underside": dict(outer=(Point(0, 0.01), Point(0.04, 0.01), Point(0.04, 0.05)),
+                                          inner=(Point(0.03, 0.05), Point(0.03, 0.005), Point(0, 0.005))),
+            "open inner end": dict(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.05)),
+                                   inner=(Point(0.03, 0.05), Point(0.03, 0.003))),
+            "wall and inner": dict(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.05)), wall=0.002,
+                                   inner=(Point(0.03, 0.05), Point(0.03, 0.003), Point(0, 0.003))),
+        }
+        for why, kwargs in bad.items():
+            with self.assertRaises(ValueError, msg=why):
+                Profile(**kwargs)
+        with self.assertRaises(ValueError):
+            revolve(PROFILES["tumbler"], 2)
+
+
+class BuildTests(unittest.TestCase):
+    def setUp(self):
+        _fresh_scene()
+
+    def test_closed_manifold_outward_and_on_the_ground(self):
+        for name, profile in PROFILES.items():
+            obj = build_revolve(revolve(profile), name)
+            bm = _bmesh(obj)
+            self.assertTrue(all(e.is_manifold for e in bm.edges), name)
+            self.assertTrue(all(v.is_manifold for v in bm.verts), name)
+            self.assertGreaterEqual(min(v.co.z for v in bm.verts), -1e-9, name)
+            before = [f.normal.copy() for f in bm.faces]
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+            flipped = sum(1 for f, n in zip(bm.faces, before) if f.normal.dot(n) < 0)
+            self.assertEqual(flipped, 0, f"{name}: faces wound inward")
+            self.assertGreater(bm.calc_volume(signed=True), 0, name)
+            bm.free()
+
+    def test_volume_matches_the_solid_of_revolution(self):
+        for name, profile in PROFILES.items():
+            obj = build_revolve(revolve(profile), name)
+            bm = _bmesh(obj)
+            mesh_v, exact = bm.calc_volume(signed=True), solid_volume(profile)
+            bm.free()
+            self.assertAlmostEqual(mesh_v / exact, 1.0, delta=0.03, msg=name)
+
+    def test_uv_map_and_sharp_edges_reach_blender(self):
+        cup = Profile(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.09, round=0.0015)), wall=0.003)
+        solid = revolve(cup)
+        obj = build_revolve(solid, "Cup")
+        me = obj.data
+        self.assertEqual(len(me.uv_layers), 1)
+        self.assertEqual(len(me.polygons), len(solid.faces))
+        layer = me.uv_layers[0].data
+        for poly, uvs in zip(me.polygons, solid.uvs):
+            for li, uv in zip(poly.loop_indices, uvs):
+                self.assertAlmostEqual(layer[li].uv[0], uv[0], places=5)
+                self.assertAlmostEqual(layer[li].uv[1], uv[1], places=5)
+        sharp = me.attributes["sharp_edge"].data
+        self.assertEqual(sum(1 for s in sharp if s.value), len(solid.sharp_edges))
+        self.assertTrue(all(p.use_smooth for p in me.polygons))
+
+    def test_deterministic_mesh(self):
+        a = build_revolve(revolve(PROFILES["goblet"]), "A")
+        b = build_revolve(revolve(PROFILES["goblet"]), "B")
+        self.assertEqual([tuple(v.co) for v in a.data.vertices], [tuple(v.co) for v in b.data.vertices])
+
+    def test_counts(self):
+        # report the triangle counts at the default segments (read them in the log)
+        for name, profile in PROFILES.items():
+            print(f"revolve: {name}: {revolve(profile).triangles} triangles "
+                  f"at {DEFAULT_SEGMENTS} segments")
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)
