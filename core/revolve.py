@@ -30,6 +30,7 @@ DEFAULT_SEGMENTS: int = 48      # around the axis; a 9 cm cup's rim shows no fac
 ARC_STEP: float = math.radians(22.5)   # by default a fillet turns at most this much per point
 MIN_SEGMENTS: int = 3
 EPS: float = 1e-9
+MIN_WALL: float = 0.0005    # the thinnest a wall (or any gap between two surfaces) may be, m
 
 RZ = tuple[float, float]
 
@@ -61,10 +62,17 @@ class Profile:
     included) or `inner` (from the rim down to the axis at the inner floor).
 
     In `wall` mode the last outer point's `round` rounds both rim corners (`wall / 2`
-    gives a half-round rim). Both axis ends must start a flat segment (the underside
-    and the inner floor are flat discs), nothing goes below z = 0 or crosses the axis,
-    and the outline must not cross itself: anything else raises ValueError. A fillet
-    turns at most `arc_step` radians per point (fewer points for a distant prop)."""
+    gives a half-round rim), and the rim face is square to the last wall segment: on a
+    wall that flares outward the inner rim corner sits above `outer[-1].z`, so read
+    the solid's height from `outline`, not from `outer`.
+
+    Either the profile raises ValueError or its solid has no zero-area face and no
+    wall thinner than MIN_WALL. It raises when: both axis ends do not start a flat
+    segment (the underside and the inner floor are flat discs), a point goes below
+    z = 0 or onto or across the axis, two points coincide, a rounded corner folds back
+    on itself, the outline crosses or touches itself, or two of its surfaces come
+    closer than MIN_WALL. A fillet turns at most `arc_step` radians per point (fewer
+    points for a distant prop)."""
     outer: tuple[Point, ...]
     wall: float | None = None
     inner: tuple[Point, ...] | None = None
@@ -150,7 +158,8 @@ def _inward(a: RZ, b: RZ) -> RZ:
 
 def _offset_inner(outer: Sequence[Point], t: float) -> tuple[Point, ...]:
     """The inner wall at distance `t` inside `outer`, from the rim down to the axis.
-    Fillets stay concentric: a convex corner's radius shrinks by t, a concave one's grows."""
+    A convex corner's radius shrinks by t, a concave one's grows: the fillets are
+    concentric unless a segment too short for its fillet clamps one of the pair."""
     pts = [(p.r, p.z) for p in outer]
     normals = [_inward(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
     inner: list[Point] = []
@@ -178,6 +187,9 @@ def _fillet(a: RZ, b: RZ, c: RZ, radius: float, room_in: float, room_out: float,
     u, v = _unit(_sub(a, b)), _unit(_sub(c, b))
     cos_full = max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1]))
     half = math.acos(cos_full) / 2              # half the angle between the segments
+    if half < 1e-6:
+        raise ValueError(f"Profile: the rounded corner at r={b[0]:.4f}, z={b[1]:.4f} folds "
+                         "straight back on itself")
     turn = math.pi - 2 * half
     if turn < 1e-6:
         return [b]                               # straight through: nothing to round
@@ -232,9 +244,18 @@ def _segments_cross(p1: RZ, p2: RZ, q1: RZ, q2: RZ) -> bool:
     return d1 * d2 < -EPS * EPS and d3 * d4 < -EPS * EPS
 
 
+def _point_segment(p: RZ, a: RZ, b: RZ) -> float:
+    ab = _sub(b, a)
+    t = max(0.0, min(1.0, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1])
+                     / (ab[0] * ab[0] + ab[1] * ab[1])))
+    return math.dist(p, (a[0] + ab[0] * t, a[1] + ab[1] * t))
+
+
 def _check_simple(pts: Sequence[RZ]) -> None:
-    """The closed outline (the axis closes it) must not cross itself, and must run
-    anticlockwise: outer wall outside, inner wall inside."""
+    """The closed outline (the axis closes it) must not cross itself and must run
+    anticlockwise (outer wall outside, inner wall inside), and no two parts of the
+    open outline may come closer than MIN_WALL where the outline between them is much
+    longer than the gap: two walls touching, as opposed to the two sides of one fillet."""
     loop = list(pts)
     n = len(loop)
     segs = [(loop[i], loop[(i + 1) % n]) for i in range(n)]
@@ -248,6 +269,24 @@ def _check_simple(pts: Sequence[RZ]) -> None:
     area = sum(_cross(a, b) for a, b in segs) / 2
     if area <= 0:
         raise ValueError("Profile: the inner wall lies outside the outer one")
+    for i in range(1, n - 1):                 # a spike: the outline doubling back on itself
+        u, v = _unit(_sub(loop[i - 1], loop[i])), _unit(_sub(loop[i + 1], loop[i]))
+        if u[0] * v[0] + u[1] * v[1] > 1 - 1e-9:
+            raise ValueError(f"Profile: the outline folds straight back at r={loop[i][0]:.4f}, "
+                             f"z={loop[i][1]:.4f}")
+    walk = [0.0]                              # the outline's length up to each point
+    for i in range(n - 1):
+        walk.append(walk[-1] + math.dist(loop[i], loop[i + 1]))
+    for i in range(n - 1):                    # the open outline: the axis is no surface
+        for j in range(i + 2, n - 1):
+            (a0, a1), (b0, b1) = segs[i], segs[j]
+            gap, at = min((_point_segment(a0, b0, b1), a0), (_point_segment(a1, b0, b1), a1),
+                          (_point_segment(b0, a0, a1), b0), (_point_segment(b1, a0, a1), b1))
+            between = walk[j] - walk[i + 1]
+            if gap < MIN_WALL and gap < 0.5 * between:
+                raise ValueError(f"Profile: two surfaces come {gap * 1000:.2f} mm apart near "
+                                 f"r={at[0]:.4f}, z={at[1]:.4f}; walls must be at least "
+                                 f"{MIN_WALL * 1000:.1f} mm thick")
 
 
 def _resolve(profile: Profile) -> tuple[OutlinePoint, ...]:
@@ -265,6 +304,10 @@ def _resolve(profile: Profile) -> tuple[OutlinePoint, ...]:
     _check_control(control, len(outer))
     pts = [(p.r, p.z) for p in control]
     lengths = [math.dist(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+    for i, length in enumerate(lengths):
+        if length <= EPS:
+            raise ValueError(f"Profile: two points in a row coincide at r={pts[i][0]:.5f}, "
+                             f"z={pts[i][1]:.5f} (is inner[0] the same point as outer[-1]?)")
     out: list[OutlinePoint] = [OutlinePoint(0.0, pts[0][1], True)]
     for i in range(1, len(pts) - 1):
         p = control[i]

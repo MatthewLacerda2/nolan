@@ -5,6 +5,7 @@
 Exit code 0 means every test passed.
 """
 import math
+import random
 import os
 import shutil
 import subprocess
@@ -18,8 +19,8 @@ sys.path.insert(0, ROOT)
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
-from core.revolve import (DEFAULT_SEGMENTS, Point, Profile, build_revolve,  # noqa: E402
-                          curve, mean_radius, revolve, solid_volume)
+from core.revolve import (DEFAULT_SEGMENTS, EPS, MIN_WALL, Point, Profile,  # noqa: E402
+                          build_revolve, curve, mean_radius, revolve, solid_volume)
 
 # Test profiles measured against real vessels (metres).
 def _cornered(points, first_round, last_round):
@@ -53,6 +54,65 @@ PROFILES: dict[str, Profile] = {
                     inner=(Point(0.075, 0.05, round=0.0025), Point(0.04, 0.012, round=0.03),
                            Point(0, 0.012))),
 }
+
+
+def _seg_gap(a0, a1, b0, b1):
+    """The distance between segments a0-a1 and b0-b1 (0 when they cross)."""
+    def cross(o, p, q):
+        return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0])
+    if cross(a0, a1, b0) * cross(a0, a1, b1) < 0 and cross(b0, b1, a0) * cross(b0, b1, a1) < 0:
+        return 0.0
+
+    def to_seg(p, a, b):
+        ab = (b[0] - a[0], b[1] - a[1])
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1]) / (ab[0] ** 2 + ab[1] ** 2)))
+        return math.dist(p, (a[0] + ab[0] * t, a[1] + ab[1] * t))
+    return min(to_seg(a0, b0, b1), to_seg(a1, b0, b1), to_seg(b0, a0, a1), to_seg(b1, a0, a1))
+
+
+def _face_area(verts, face):
+    """Area of a planar-ish polygon in 3D (the norm of its vector area)."""
+    sx = sy = sz = 0.0
+    for i, a in enumerate(face):
+        p, q = verts[a], verts[face[(i + 1) % len(face)]]
+        sx += p[1] * q[2] - p[2] * q[1]
+        sy += p[2] * q[0] - p[0] * q[2]
+        sz += p[0] * q[1] - p[1] * q[0]
+    return math.sqrt(sx * sx + sy * sy + sz * sz) / 2
+
+
+def _jitter(profile, rng):
+    """A profile near `profile`: points moved a few mm, and now and then made degenerate
+    on purpose (a point repeated, a huge fillet, a thick wall, a point thrown far)."""
+    size = max(p.r for p in profile.outline)
+    spread = size * rng.choice((0.002, 0.005, 0.02, 0.05))
+
+    grounded = rng.random() < 0.85                 # mostly nothing pushed below z = 0
+
+    def move(points):
+        out = []
+        for i, p in enumerate(points):
+            r = 0.0 if p.r == 0 else p.r + rng.gauss(0, spread)
+            z = p.z + rng.gauss(0, spread)
+            z = max(0.0, z) if grounded else z
+            rnd = p.round * rng.choice((1, 1, 1, 0, 30))
+            roll = rng.random()
+            if roll < 0.01 and out:
+                r, z = out[-1].r, out[-1].z          # a point repeated
+            elif roll < 0.02:
+                r, z = r + rng.uniform(-size, size), z + rng.uniform(-size, size)
+            out.append(Point(r, z, rnd, p.smooth))
+        if rng.random() < 0.85:                     # keep the axis discs flat, mostly
+            out[0] = replace(out[0], z=max(0.0, out[0].z))
+            out[1] = replace(out[1], z=out[0].z) if out[0].r == 0 else out[1]
+            if out[-1].r == 0:
+                out[-2] = replace(out[-2], z=out[-1].z)
+        return tuple(out)
+
+    outer = move(profile.outer)
+    if profile.wall is not None:
+        return dict(outer=outer, wall=profile.wall * rng.choice((1, 1, 0.1, 3, 20)))
+    return dict(outer=outer, inner=move(profile.inner))
 
 
 def _fresh_scene():
@@ -137,6 +197,54 @@ class PureTests(unittest.TestCase):
                 Profile(**kwargs)
         with self.assertRaises(ValueError):
             revolve(PROFILES["tumbler"], 2)
+
+    def test_refuses_degenerate_profiles(self):
+        outer = (Point(0, 0), Point(0.04, 0), Point(0.04, 0.05))
+        bad = {
+            "a rounded corner folding back": (Point(0.03, 0.05), Point(0.03, 0.02, round=0.002),
+                                              Point(0.03, 0.04), Point(0, 0.04)),
+            "a sharp corner folding back": (Point(0.03, 0.05), Point(0.03, 0.02), Point(0.03, 0.04),
+                                            Point(0, 0.04)),
+            "inner[0] is outer[-1]": (Point(0.04, 0.05), Point(0.03, 0.02), Point(0, 0.02)),
+            "a point repeated": (Point(0.03, 0.05), Point(0.03, 0.02), Point(0.03, 0.02), Point(0, 0.02)),
+            "walls touching": (Point(0.03, 0.05), Point(0.04, 0.02), Point(0.03, 0.01), Point(0, 0.01)),
+            "a wall thinner than MIN_WALL": (Point(0.04 - 0.8 * MIN_WALL, 0.05),
+                                             Point(0.04 - 0.8 * MIN_WALL, 0.02), Point(0, 0.02)),
+            "a floor thinner than MIN_WALL": (Point(0.03, 0.05), Point(0.03, 0.8 * MIN_WALL),
+                                              Point(0, 0.8 * MIN_WALL)),
+        }
+        for why, inner in bad.items():
+            with self.assertRaises(ValueError, msg=why):
+                Profile(outer=outer, inner=inner)
+        # just thick enough is fine
+        Profile(outer=outer, inner=(Point(0.04 - 1.2 * MIN_WALL, 0.05), Point(0.04 - 1.2 * MIN_WALL, 0.02),
+                                    Point(0, 0.02)))
+
+    def test_any_profile_raises_or_makes_a_sound_solid(self):
+        rng = random.Random(6)
+        accepted = refused = 0
+        for _ in range(400):
+            base = PROFILES[rng.choice(sorted(PROFILES))]
+            kwargs = _jitter(base, rng)
+            try:
+                profile = Profile(**kwargs)
+            except ValueError:
+                refused += 1
+                continue
+            accepted += 1
+            pts = [(p.r, p.z) for p in profile.outline]
+            segs = list(zip(pts, pts[1:]))
+            for a, b in segs:
+                self.assertGreater(math.dist(a, b), EPS, kwargs)
+            for i in range(len(segs)):
+                for j in range(i + 2, len(segs)):
+                    self.assertGreater(_seg_gap(*segs[i], *segs[j]), 1e-7, kwargs)
+            solid = revolve(profile, 8)
+            for face in solid.faces:
+                self.assertGreater(_face_area(solid.verts, face), 1e-12, kwargs)
+        self.assertGreater(accepted, 80, "too few profiles accepted to test anything")
+        self.assertGreater(refused, 40, "too few degenerate profiles to test the refusals")
+        print(f"revolve: random profiles: {accepted} accepted, {refused} refused")
 
 
 class BuildTests(unittest.TestCase):
