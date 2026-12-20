@@ -14,6 +14,9 @@ import pkgutil
 import sys
 
 REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triangle_targets")
+# top-level sidecar keys the tool reads: a batch names its files `<kind>_<seed>` and copies
+# `variants` (what the seed chose) into its manifest
+SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -51,6 +54,13 @@ def check_family(name: str, family) -> list[str]:
             problems.append(f"{where}: add_arguments declares {opt}, which tools/generate.py "
                             f"owns; remove it (generate(args) still reads it from args)")
     return problems
+
+
+def check_sidecar(name: str, doc: dict) -> list[str]:
+    """What the sidecar `generate` returned lacks, one sentence each."""
+    return [f"the {name} sidecar has no top-level {key!r}; add it to the dict "
+            f"families/{name} generate() returns (its plan_to_dict)"
+            for key in SIDECAR_KEYS if key not in doc]
 
 
 def families() -> dict:

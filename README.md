@@ -97,7 +97,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   parsed args (`args.seed` included) and returns the list of Blender objects to export
   and a plain dict that is written as the JSON sidecar. The sidecar carries top-level
   `family`, `kind` and `variants` (the choices the seed made): a batch names its files
-  and fills its manifest from them.
+  and fills its manifest from them, and the tool stops on a sidecar without one
+  (`tools.contract.check_sidecar`).
 - `triangle_targets(args) -> (suggestion, ceiling)` the chosen kind's two triangle
   counts. Keep them in the kind's data: the **suggestion** is what a typical seed takes
   (a signal, printed beside the actual count), the **ceiling** a hard limit set several

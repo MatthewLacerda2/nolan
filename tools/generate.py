@@ -39,7 +39,7 @@ import bpy  # noqa: E402
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.sheet import render_sheet  # noqa: E402
-from tools.contract import add_common_arguments, families  # noqa: E402
+from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
 
 SHEET_COLUMNS, SHEET_ROWS = 6, 4
 SHEET_CELLS = SHEET_COLUMNS * SHEET_ROWS     # assets per sheet, at 1280 x 720
@@ -57,15 +57,21 @@ def _build(family, args) -> tuple[list, dict]:
     """One asset in a fresh, empty scene, as a single run builds it: nothing left from
     an earlier asset can rename this one's objects (`Body.001`) in the GLB."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    return family.generate(args)
+    objs, doc = family.generate(args)
+    problems = check_sidecar(args.family, doc)
+    if problems:
+        raise SystemExit("[nolan] " + "; ".join(problems))
+    return objs, doc
 
 
 def _parser(found: dict) -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(prog="tools/generate.py",
+    # no abbreviations: `--out-d` would slip past _without_out_dir into the manifest
+    p = argparse.ArgumentParser(prog="tools/generate.py", allow_abbrev=False,
                                 description="Nolan headless generator")
     sub = p.add_subparsers(dest="family", required=True, metavar="family")
     for name, family in sorted(found.items()):
-        fp = sub.add_parser(name, help=family.DESCRIPTION, description=family.DESCRIPTION)
+        fp = sub.add_parser(name, help=family.DESCRIPTION, description=family.DESCRIPTION,
+                            allow_abbrev=False)
         family.add_arguments(fp)
         add_common_arguments(fp)
     return p

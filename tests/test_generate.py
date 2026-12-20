@@ -88,6 +88,15 @@ class BatchTests(unittest.TestCase):
                 self.run_tool(*CARS, *argv)
         self.assertFalse(os.path.exists(out))
 
+    def test_abbreviated_options_are_refused(self):
+        """`--out-d` must not pass for `--out-dir` and leak its path into the manifest."""
+        out = os.path.join(self.tmp, "abbrev")
+        for argv in (["--count", "2", "--out-d", out, "--no-sheet"],
+                     ["--count", "2", "--out-dir", out, "--no-sh"], ["--ki", "sedan"]):
+            with self.assertRaises(SystemExit, msg=argv):
+                self.run_tool("cars", *argv)
+        self.assertFalse(os.path.exists(out))
+
     def test_sheets_wrap_past_one_page(self):
         self.assertEqual(generate.sheet_chunks(list(range(5, 29))),
                          [("sheet.png", list(range(5, 29)))])
@@ -133,6 +142,22 @@ class ContractTests(unittest.TestCase):
         problems = contract.check_family("fake", fake)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("triangle_targets", problems[0])
+
+    def test_every_family_sidecar_names_family_kind_and_variants(self):
+        parser = generate._parser(contract.families())
+        for name, family in contract.families().items():
+            _objs, doc = generate._build(family, parser.parse_args([name]))
+            self.assertEqual(contract.check_sidecar(name, doc), [], name)
+            self.assertEqual(doc["family"], name)
+
+    def test_a_sidecar_missing_a_key_is_flagged(self):
+        problems = contract.check_sidecar("fake", {"family": "fake", "variants": {}})
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'kind'", problems[0])
+        self.assertIn("families/fake", problems[0])
+        fake = _family(generate=lambda args: ([], {"family": "fake"}))
+        with self.assertRaises(SystemExit):
+            generate._build(fake, types.SimpleNamespace(family="fake"))
 
     def test_tool_owns_its_options(self):
         self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",
