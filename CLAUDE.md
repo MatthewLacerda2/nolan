@@ -166,7 +166,9 @@ Everything is one of six kinds of moving part.
 1. **Family**: one kind of asset (`families/buildings`, `families/cars`), a subpackage
    that `tools/generate.py` finds by itself. Its `__init__.py` is the whole contract:
    `DESCRIPTION`, `add_arguments(parser)`, `generate(args) -> (objects, sidecar)`,
-   `triangle_targets(args) -> (suggestion, ceiling)`.
+   `triangle_targets(args) -> (suggestion, ceiling)` (`tools/contract.py`, held by `make
+   contract`). The tool owns `--seed` and steps it through a batch (`--count`); a
+   sidecar names its `family`, `kind` and `variants`.
 2. **Kinds as data**: a family's archetypes (a brownstone, a sedan) are rows of plain
    data: dimension ranges, the options a seed picks from and their odds, its triangle
    suggestion and ceiling. A new kind is a new row, not new code.
@@ -224,7 +226,7 @@ seed chose).
 
 ## Commit gate (programmatic, no AI needed)
 `make gates` runs everything CI blocks on, fastest-failing first: `make syntax`, `make
-pure`, `make test` (every `tests/test_*.py` inside headless Blender; logs in
+pure`, `make contract`, `make test` (every `tests/test_*.py` inside headless Blender; logs in
 `.gates/`). **Nothing is grandfathered.** `ci-merge` has the steps.
 
 ## Overrides

@@ -40,12 +40,15 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan --seed 3 
     --out out/cars/sedan_3.glb --preview out/cars/sedan_3.png
 ```
 
-Options after `cars`: `--kind`, `--seed`, `--color-seed` (paint only; default: the
-seed), `--roof` (a roofline of the kind), `--wheels` (a wheel style), `--paint`
-(`#rrggbb`), plus the options common to every family. In Python:
+Options after `cars`: `--kind`, `--color-seed` (paint only; default: the seed), `--roof`
+(a roofline of the kind), `--wheels` (a wheel style), `--paint` (`#rrggbb`), plus the
+options common to every family, `--seed` among them. Twelve seeds of one kind, with a
+manifest and a contact sheet: `-- cars --kind sedan --count 12 --seed 1 --out-dir
+out/cars/sedan_batch` (root `README.md`, *Generating a batch*). In Python:
 `CarSpec(kind, seed, color_seed=None, roof=None, wheels=None, paint=None)`.
 
-Contact sheet (kinds x seeds, one image, at most 1280 x 720):
+Contact sheet of several kinds, or from another view (kinds x seeds, one image, at most
+1280 x 720):
 
 ```sh
 blender -b --factory-startup -P families/cars/tools/sheet.py -- \

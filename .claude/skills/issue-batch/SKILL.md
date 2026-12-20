@@ -144,7 +144,8 @@ Per pull request that turns ready:
 1. Read the diff and the description; check the `Gates` and `Looked at` lines.
 2. Run `independent-review`, or post `No review: <why>`.
 3. On `Verdict: merge`, take it through `ci-merge`: update from `main` if behind, wait
-   for a green CI run on that head, squash-merge, remove the worktree and the branch.
+   for a green CI run on that head, remove the worktree, squash-merge and delete the
+   branch.
 4. Re-read the board.
 
 What needs this machine and no coder is the orchestrator's: a full example set

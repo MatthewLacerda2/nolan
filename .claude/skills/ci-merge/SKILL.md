@@ -36,6 +36,8 @@ All green, fastest-failing first, run on the committed tree:
 - `make syntax`: every Python file compiles.
 - `make pure`: every family module except `build.py` and `addon.py` imports with the
   system's Python, where there is no `bpy`.
+- `make contract`: every family defines what `tools/generate.py` uses and declares none
+  of the tool's own options (`tools/contract.py`).
 - `make test`: every `tests/test_*.py` inside headless Blender, one after another. Each
   writes `.gates/<name>.log`; the verb prints one line per file and the failing tests'
   names. `make test T=tests/test_cars.py` runs one file.
@@ -65,8 +67,10 @@ sha or only merges of `main` after it.
    `gh pr checks <n> --watch`, then `gh run view <id> --json headSha,status,conclusion`
    and check `headSha` is the PR's head. **Zero checks is not green**: a head no run
    built is dispatched (`gh workflow run ci.yml --ref <branch>`) and waited for.
-3. **Squash-merge and clean up**: `gh pr merge <n> --squash --delete-branch`, then
-   remove the worktree by its own path and re-read the board (`issue-batch`).
+3. **Squash-merge and clean up**: remove the branch's worktree by its own path first
+   (`git worktree remove .claude/worktrees/<branch>`: `--delete-branch` cannot delete a
+   local branch a worktree holds), then `gh pr merge <n> --squash --delete-branch`, and
+   re-read the board (`issue-batch`).
 
 One PR at a time: the next one is updated from the new `main` and tested on it before
 it merges.
