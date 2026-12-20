@@ -53,7 +53,7 @@ def _revolved(name: str, profile, zones, colors: dict[str, str], segments: int,
 
 
 def _tube_object(plan: Plan, collection) -> bpy.types.Object:
-    t = plan.handle.tube
+    t = plan.handle.mesh()
     mesh = bpy.data.meshes.new("Handle")
     mesh.from_pydata(list(t.verts), [], [list(f) for f in t.faces])
     mesh.shade_smooth()

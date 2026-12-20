@@ -261,13 +261,26 @@ def _check_simple(pts: Sequence[RZ]) -> None:
     loop = list(pts)
     n = len(loop)
     segs = [(loop[i], loop[(i + 1) % n]) for i in range(n)]
-    for i in range(n):
-        for j in range(i + 2, n):
-            if i == 0 and j == n - 1:
-                continue                      # neighbours through the axis segment
-            if _segments_cross(*segs[i], *segs[j]):
-                raise ValueError(f"Profile: the outline crosses itself near r={segs[i][0][0]:.4f}, "
-                                 f"z={segs[i][0][1]:.4f} (is the wall too thick for a curve?)")
+    # each segment's box: two segments whose boxes are more than MIN_WALL apart can
+    # neither cross nor come too close, so only pairs of near boxes are checked, found
+    # by a sweep along r (an outline of n points then costs about n, not n squared)
+    box = [(min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]))
+           for a, b in segs]
+    order = sorted(range(n), key=lambda k: box[k][0])
+    near = []
+    for at, i in enumerate(order):
+        for j in order[at + 1:]:
+            if box[j][0] > box[i][1] + MIN_WALL:
+                break
+            if box[i][2] <= box[j][3] + MIN_WALL and box[j][2] <= box[i][3] + MIN_WALL:
+                near.append((min(i, j), max(i, j)))
+    near.sort()
+    for i, j in near:
+        if j < i + 2 or (i == 0 and j == n - 1):
+            continue                          # neighbours, or neighbours through the axis
+        if _segments_cross(*segs[i], *segs[j]):
+            raise ValueError(f"Profile: the outline crosses itself near r={segs[i][0][0]:.4f}, "
+                             f"z={segs[i][0][1]:.4f} (is the wall too thick for a curve?)")
     area = sum(_cross(a, b) for a, b in segs) / 2
     if area <= 0:
         raise ValueError("Profile: the inner wall lies outside the outer one")
@@ -279,16 +292,17 @@ def _check_simple(pts: Sequence[RZ]) -> None:
     walk = [0.0]                              # the outline's length up to each point
     for i in range(n - 1):
         walk.append(walk[-1] + math.dist(loop[i], loop[i + 1]))
-    for i in range(n - 1):                    # the open outline: the axis is no surface
-        for j in range(i + 2, n - 1):
-            (a0, a1), (b0, b1) = segs[i], segs[j]
-            gap, at = min((_point_segment(a0, b0, b1), a0), (_point_segment(a1, b0, b1), a1),
-                          (_point_segment(b0, a0, a1), b0), (_point_segment(b1, a0, a1), b1))
-            between = walk[j] - walk[i + 1]
-            if gap < MIN_WALL and gap < 0.5 * between:
-                raise ValueError(f"Profile: two surfaces come {gap * 1000:.2f} mm apart near "
-                                 f"r={at[0]:.4f}, z={at[1]:.4f}; walls must be at least "
-                                 f"{MIN_WALL * 1000:.1f} mm thick")
+    for i, j in near:                         # the open outline: the axis is no surface
+        if j < i + 2 or j >= n - 1:
+            continue
+        (a0, a1), (b0, b1) = segs[i], segs[j]
+        gap, at = min((_point_segment(a0, b0, b1), a0), (_point_segment(a1, b0, b1), a1),
+                      (_point_segment(b0, a0, a1), b0), (_point_segment(b1, a0, a1), b1))
+        between = walk[j] - walk[i + 1]
+        if gap < MIN_WALL and gap < 0.5 * between:
+            raise ValueError(f"Profile: two surfaces come {gap * 1000:.2f} mm apart near "
+                             f"r={at[0]:.4f}, z={at[1]:.4f}; walls must be at least "
+                             f"{MIN_WALL * 1000:.1f} mm thick")
 
 
 def _resolve(profile: Profile) -> tuple[OutlinePoint, ...]:

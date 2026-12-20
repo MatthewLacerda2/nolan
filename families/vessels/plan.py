@@ -28,6 +28,11 @@ PLAN_VERSION: int = 1
 SEGMENTS: int = DEFAULT_SEGMENTS    # around the axis
 HANDLE_SIDES: int = 12              # around the handle's section
 HANDLE_SPACING: float = 0.0025      # between the handle's rings, m
+HANDLE_FLARE: float = 0.3           # the handle's section widens by this share into the wall
+SAUCER_CLEARANCE: float = 0.003     # the least gap between a handle and the saucer under it
+SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)   # handle sizes tried, largest first
+SAUCER_DISH: float = 0.024         # the least run of a saucer's dish, flat to rim, m
+BELLY_WALLS: float = 2.0            # a convex wall curves no tighter than this many walls
 CURVE_SPAN: int = 5                 # points per span of a curved wall
 ZONES: tuple[str, ...] = ("outer", "inner", "rim", "foot")   # what the colours paint
 
@@ -63,11 +68,17 @@ class Dims:
 @dataclass(frozen=True)
 class Handle:
     path: tuple[RZ, ...]    # (x, z) at y = 0, the tube's centre line
-    tube: tube.Tube
     top_z: float            # where the handle meets the wall
     bottom_z: float
     reach: float            # its outermost x
     section: tuple[float, float]    # thickness in the path's plane, width along Y
+    squareness: float       # of the section: 2 an ellipse, more a rounded rectangle
+    flare_length: float     # how far from each end the section widens
+
+    def mesh(self) -> tube.Tube:
+        """The tube along the path, made on demand (planning needs only the path)."""
+        return tube.sweep(self.path, self.section[0] / 2, self.section[1] / 2, HANDLE_SIDES,
+                          self.squareness, flare=HANDLE_FLARE, flare_length=self.flare_length)
 
 
 @dataclass(frozen=True)
@@ -111,16 +122,20 @@ def _weighted(rng: random.Random, options: dict[str, float]) -> str:
 
 
 def pick_variants(spec: VesselSpec) -> Variants:
+    """The seed's structure. Each part draws from a stream of its own, so forcing one
+    (`--material`, `--handle`, `--saucer`) changes that part and nothing else."""
     form_name = _stream(spec, "form").choice(spec.forms())
     form = FORMS[form_name]
-    rng = _stream(spec, "structure")
-    material = spec.material or _weighted(rng, {m: o for m, (o, _) in form.materials.items()})
-    wall, foot, rim = rng.choice(form.walls), rng.choice(form.feet), rng.choice(form.rims)
+    pick = lambda concern, options: _stream(spec, concern).choice(options)   # noqa: E731
+    material = spec.material or _weighted(_stream(spec, "material"),
+                                          {m: o for m, (o, _) in form.materials.items()})
+    wall, foot, rim = pick("wall", form.walls), pick("foot", form.feet), pick("rim", form.rims)
     if wall == "tulip" and rim == "flared":
         rim = "plain"               # a tulip's wall already flares at the rim
-    handle = spec.handle or rng.choice(form.handles)
-    saucer = rng.random() < form.saucer if spec.saucer is None else spec.saucer
-    stem = rng.choice(form.stems) if form.stems else None
+    handle = spec.handle or pick("handle", form.handles)
+    saucer = _stream(spec, "saucer?").random() < form.saucer if spec.saucer is None \
+        else spec.saucer
+    stem = pick("stem", form.stems) if form.stems else None
     return Variants(form_name, material, wall, foot, rim, handle, saucer, stem,
                     _color_scheme(spec, material))
 
@@ -248,6 +263,58 @@ def _wall_controls(v: Variants, start: RZ, height: float, rim_r: float,
     return [start, (rim_r * 0.62, at(0.18)), (rim_r * 0.93, at(0.6)), (rim_r, height)]  # coupe
 
 
+def _bounded_wall(controls: list[RZ], t: float) -> tuple[Point, ...]:
+    """The wall's curve through `controls`, its bulges eased toward the straight line
+    from foot to rim until no convex bend is tighter than BELLY_WALLS walls: a wall
+    thicker than its bend would fold its inside back on itself, as no mould allows."""
+    if len(controls) == 2:
+        return curve(controls, 1)
+    controls = _even(controls)
+    (r0, z0), (r1, z1) = controls[0], controls[-1]
+    straight = [(r0 + (r1 - r0) * (z - z0) / (z1 - z0), z) for _, z in controls]
+    for k in range(9):
+        keep = 1.0 - k / 8          # the share of each bulge kept
+        eased = [(sr + (r - sr) * keep, z) for (r, z), (sr, _) in zip(controls, straight)]
+        wall = curve(eased, CURVE_SPAN)
+        if _tightest_bulge([(p.r, p.z) for p in wall]) >= BELLY_WALLS * t:
+            return wall
+    return wall
+
+
+def _even(controls: list[RZ]) -> list[RZ]:
+    """`controls` with any span more than twice as long as a neighbour split at its
+    middle: a Catmull-Rom curve overshoots, and can turn back, past a short span that
+    follows a long one (a flared lip on a long straight wall)."""
+    pts = list(controls)
+    for _ in range(8):
+        spans = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
+        long = next((i for i, d in enumerate(spans)
+                     if (i > 0 and d > 2 * spans[i - 1])
+                     or (i + 1 < len(spans) and d > 2 * spans[i + 1])), None)
+        if long is None:
+            break
+        a, b = pts[long], pts[long + 1]
+        pts.insert(long + 1, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+    return pts
+
+
+def _tightest_bulge(pts: list[RZ]) -> float:
+    """The smallest radius of a convex bend along `pts` (running up the outside), from
+    each three neighbours' circumcircle; concave bends are not counted."""
+    best = math.inf
+    for a, b, c in zip(pts, pts[1:], pts[2:]):
+        turn = _cross2((b[0] - a[0], b[1] - a[1]), (c[0] - b[0], c[1] - b[1]))
+        if turn <= 0:
+            continue                # bending outward (concave seen from outside): no fold
+        ab, bc, ca = math.dist(a, b), math.dist(b, c), math.dist(c, a)
+        best = min(best, ab * bc * ca / (2 * turn))
+    return best
+
+
+def _cross2(u: RZ, v: RZ) -> float:
+    return u[0] * v[1] - u[1] * v[0]
+
+
 def _offset(pts: list[RZ], t: float) -> list[RZ]:
     """Each point of the wall moved `t` inward, square to the wall there."""
     out = []
@@ -259,7 +326,7 @@ def _offset(pts: list[RZ], t: float) -> list[RZ]:
     return out
 
 
-def _at_height(pts: list[RZ], z: float) -> float:
+def radius_at(pts: list[RZ], z: float) -> float:
     """The radius of polyline `pts` (running up) at height `z`, extended at its ends."""
     for a, b in zip(pts, pts[1:]):
         if a[1] <= z <= b[1] and b[1] > a[1]:
@@ -297,7 +364,7 @@ def plan_body(v: Variants, form: Form, spec: VesselSpec, scale: float = 1.0) -> 
         flare = rim_r * _draw(rng, (0.03, 0.06))
         controls = controls[:-1] + [(controls[-1][0], rim_top - lip), (rim_r + flare, rim_top)]
         rim_r += flare
-    wall = curve(controls, 1 if len(controls) == 2 else CURVE_SPAN)
+    wall = _bounded_wall(controls, t)
     wall_rz = [(p.r, p.z) for p in wall]
 
     outer = [*prefix, replace(wall[0], round=base_round, smooth=False), *wall[1:-1]]
@@ -315,11 +382,11 @@ def plan_body(v: Variants, form: Form, spec: VesselSpec, scale: float = 1.0) -> 
         outer.append(Point(rim_r, rim_top, round=rnd))
         rim_in = _offset(wall_rz, t_rim)[-1]       # square to the wall at the rim
         inner = [Point(*rim_in, round=rnd)]
-        inner_top = rim_in[1] - max(t_rim, 0.002)
+        inner_top = rim_in[1] - 1.5 * t_rim       # past the rim's round, scaled by the wall
         out_r = rim_r
     offs = _offset(wall_rz, t)
     chain = [p for p in reversed(offs) if floor_z < p[1] < inner_top]
-    floor_r = _at_height(offs, floor_z)
+    floor_r = radius_at(offs, floor_z)
     inner += [Point(r, z, smooth=True) for r, z in chain]
     inner += [Point(floor_r, floor_z, round=_draw(rng, mat.floor_round)), Point(0.0, floor_z)]
     profile = Profile(outer=tuple(outer), inner=tuple(inner))
@@ -374,13 +441,15 @@ def _surface(wall: tuple[RZ, ...], z: float) -> tuple[RZ, RZ]:
 
 
 def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
-                lowest: float = 0.0) -> Handle | None:
-    """The handle's path on +X and its tube, the bottom attachment at or above `lowest`."""
+                lowest: float = 0.0, shrink: float = 1.0) -> Handle | None:
+    """The handle's path on +X, its bottom attachment at or above `lowest`, its size
+    times `shrink` (plan_vessel shrinks it to fit above a saucer)."""
     if v.handle == "none":
         return None
     rng = _stream(spec, "handle")
-    s, mat = form.handle_scale, MATERIALS[v.material]
-    a = _draw(rng, (0.004, 0.0052)) * max(s, 0.62) * mat.handle_section
+    s, mat = form.handle_scale * shrink, MATERIALS[v.material]
+    a = _draw(rng, (0.004, 0.0052)) * max(form.handle_scale, 0.62) * mat.handle_section \
+        * (0.5 + 0.5 * shrink)
     b = a * _draw(rng, (1.25, 1.6))
     reach = _draw(rng, (0.024, 0.032)) * s + a
     wall = body.wall
@@ -406,15 +475,15 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
     end = (pb[0] - nb[0] * depth, pb[1] - nb[1] * depth)
     out = lambda p, n, d: (p[0] + n[0] * d, p[1] + n[1] * d)   # noqa: E731
     if v.handle in ("d", "angular"):
-        def arm(p, n):          # along the normal to x = far (the bar)
-            return out(p, n, (far - p[0]) / max(n[0], 0.3))
-        kt, kb = arm(pt, nt), arm(pb, nb)
+        # each arm leaves the wall square to it, then runs level out to the bar
+        lt, lb = out(pt, nt, 1.5 * a), out(pb, nb, 1.5 * a)
+        kt, kb = (far, lt[1]), (far, lb[1])
         if v.handle == "angular":
             kb = (kb[0] - reach * _draw(rng, (0.15, 0.3)), kb[1])
             radius = max(1.4 * a, 0.14 * reach)
         else:
             radius = max(1.4 * a, min(0.45 * reach, 0.3 * span))
-        path = tube.rounded_path([start, kt, kb, end], [radius, radius])
+        path = tube.rounded_path([start, lt, kt, kb, lb, end], [a, radius, radius, a])
     else:
         # two cubic Beziers meeting at the outermost point, where the handle runs
         # straight down; each leaves the wall square to it
@@ -431,9 +500,8 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
         path = [start, *first, *second[1:], end]
     path = tube.resample(path, HANDLE_SPACING * max(s, 0.6))
     square = 3.5 if v.handle == "angular" else 2.0
-    t = tube.sweep(path, a, b, HANDLE_SIDES, square, flare=0.3, flare_length=depth + 2.5 * a)
-    return Handle(tuple(path), t, round(top, 6), round(bottom, 6),
-                  max(p[0] for p in path) + a, (2 * a, 2 * b))
+    return Handle(tuple(path), round(top, 6), round(bottom, 6),
+                  max(p[0] for p in path) + a, (2 * a, 2 * b), square, depth + 2.5 * a)
 
 
 # ---------- the saucer -----------------------------------------------------
@@ -444,6 +512,7 @@ def plan_saucer(form: Form, body: _Body, spec: VesselSpec, v: Variants) -> Sauce
     height = _draw(rng, (0.013, 0.02))
     t = _draw(rng, (0.0035, 0.0048))
     flat = body.resting_radius + _draw(rng, (0.004, 0.008))
+    radius = max(radius, flat + SAUCER_DISH)    # a wide foot gets a wider saucer
     lift = _draw(rng, (0.25, 0.45))     # how far up the dish has risen by halfway out
     outer = (Point(0.0, 0.0), Point(flat, 0.0, round=0.004),
              *curve(((flat + 0.004, 0.0004), (flat + (radius - flat) * 0.55, height * lift),
@@ -470,6 +539,29 @@ def surface_height(profile: Profile, r: float) -> float:
 
 # ---------- the whole plan -------------------------------------------------
 
+def clearance(handle: Handle, saucer: Saucer) -> float:
+    """The least gap between the handle's underside and the saucer's top below it."""
+    return min(saucer.rest_height + z - handle.section[0] / 2
+               - surface_height(saucer.profile, x) for x, z in handle.path)
+
+
+def _fit_above(v: Variants, form: Form, body: _Body, spec: VesselSpec,
+               saucer: Saucer) -> Handle:
+    """The largest handle of the seed's shape that clears the saucer by
+    SAUCER_CLEARANCE: its bottom raised first, then the handle shrunk (SHRINK)."""
+    for shrink in SHRINK:
+        lowest = 0.0
+        for _ in range(6):
+            handle = plan_handle(v, form, body, spec, lowest, shrink)
+            gap = clearance(handle, saucer)
+            if gap >= SAUCER_CLEARANCE:
+                return handle
+            if handle.bottom_z < lowest:        # capped below the top: shrink instead
+                break
+            lowest = handle.bottom_z + SAUCER_CLEARANCE - gap + 1e-4
+    raise ValueError(f"no {v.handle} handle fits above the saucer (spec {spec})")
+
+
 def plan_vessel(spec: VesselSpec) -> Plan:
     v = pick_variants(spec)
     form = FORMS[v.form]
@@ -484,13 +576,8 @@ def plan_vessel(spec: VesselSpec) -> Plan:
     saucer = plan_saucer(form, body, spec, v) if v.saucer else None
     rest = saucer.rest_height if saucer else 0.0
     handle = plan_handle(v, form, body, spec)
-    if handle and saucer:   # keep the handle's lowest point clear of the saucer
-        for _ in range(4):
-            low = min(handle.path, key=lambda p: p[1] - surface_height(saucer.profile, p[0]))
-            clear = rest + low[1] - handle.section[0] / 2 - surface_height(saucer.profile, low[0])
-            if clear >= 0.003:
-                break
-            handle = plan_handle(v, form, body, spec, lowest=handle.bottom_z + 0.003 - clear)
+    if handle and saucer:
+        handle = _fit_above(v, form, body, spec, saucer)
     band = _stream(spec, "band", spec.color_seed).uniform(0.003, 0.007) \
         if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
     zones = zones_of(body.profile, body.height, band, body.base_top if v.foot != "stem" else 0.0)
@@ -509,7 +596,7 @@ def triangles(plan: Plan) -> int:
     """The plan's triangles before the boolean join: the body, the handle's tube and
     the saucer. The join trims the tube's ends and adds a few at the seam."""
     body = (len(plan.profile.outline) - 2) * 2 * plan.segments
-    handle = plan.handle.tube.triangles if plan.handle else 0
+    handle = plan.handle.mesh().triangles if plan.handle else 0
     saucer = (len(plan.saucer.profile.outline) - 2) * 2 * plan.segments if plan.saucer else 0
     return body + handle + saucer
 

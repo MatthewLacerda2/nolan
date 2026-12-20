@@ -26,13 +26,45 @@ from core.preview import render_preview  # noqa: E402
 from families import vessels  # noqa: E402
 from families.vessels.build import PREFIX, build_vessel  # noqa: E402
 from families.vessels.kinds import FORMS, KINDS, MATERIALS, Form  # noqa: E402
-from families.vessels.plan import (plan_to_dict, plan_vessel, pick_variants,  # noqa: E402
-                                   surface_height)
+from families.vessels.plan import (SAUCER_CLEARANCE, clearance, radius_at,  # noqa: E402
+                                   pick_variants, plan_to_dict, plan_vessel, surface_height)
 from families.vessels.spec import VesselSpec  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
 SEEDS = range(40)
+OVERRIDE_SEEDS = 100        # per form and forced option, in the sweep
+
+
+def _meets(plan) -> str | None:
+    """What part of the plan meets another, or lies below the ground, or None."""
+    form = FORMS[plan.variants.form]
+    if not form.capacity[0] <= plan.capacity_ml <= form.capacity[1]:
+        return f"capacity {plan.capacity_ml:.0f} ml outside {form.capacity}"
+    outline = plan.profile.outline
+    if min(p.z for p in outline) < -1e-12:
+        return "below the ground"
+    top = max(range(len(outline)), key=lambda i: (outline[i].z, -i))
+    if plan.saucer:
+        if min(p.z for p in plan.saucer.profile.outline) < -1e-12:
+            return "saucer below the ground"
+        for p in outline[1:top]:
+            if plan.rest_height + p.z < surface_height(plan.saucer.profile, p.r) - 1e-6:
+                return f"cup meets the saucer at r={p.r:.4f}"
+    h = plan.handle
+    if h:
+        if plan.saucer and clearance(h, plan.saucer) < SAUCER_CLEARANCE - 1e-9:
+            return f"handle {clearance(h, plan.saucer) * 1000:.2f} mm from the saucer"
+        a = h.section[0] / 2
+        if plan.rest_height + min(z for _, z in h.path) - a * 1.3 < 0:
+            return "handle below the ground"
+        outer = [(p.r, p.z) for p in outline[1:top + 1]]
+        for x, z in h.path:
+            if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
+                continue        # where it joins the wall
+            if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
+                return f"handle meets the body at z={z:.4f}"
+    return None
 
 
 def _fresh_scene():
@@ -68,25 +100,47 @@ def _cavity_radius(plan, z: float) -> float | None:
 
 
 class PlanTests(unittest.TestCase):
-    def test_every_form_plans_over_many_seeds(self):
-        for form in FORMS:
-            for seed in range(120):
-                plan = plan_vessel(VesselSpec(form=form, seed=seed))
-                self.assertEqual(plan.variants.form, form)
-                self.assertEqual(len(plan.zones), len(plan.profile.outline) - 1)
+    def test_every_seed_plans_and_no_part_meets_another(self):
+        """The sweep: seeds 0-1999 of every form at the default spec, OVERRIDE_SEEDS of
+        every form with each material, handle and saucer forced, and a few huge seeds.
+        Each plans without raising, holds its capacity, stays at z >= 0, and no part
+        meets another: the handle clears the saucer and the body, the cup clears the
+        saucer's dish. A seed that cannot plan is a range to fix, never one to skip."""
+        start = time.time()
+        count = 0
+        for name, form in FORMS.items():
+            overrides = ([{"material": m} for m in form.materials]
+                         + [{"handle": h} for h in sorted(set(form.handles))]
+                         + ([{"saucer": True}, {"saucer": False}] if form.saucer else []))
+            runs = [({}, seed) for seed in [*range(2000), 10 ** 9, 2 ** 31 - 1]]
+            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
+            for kwargs, seed in runs:
+                spec = VesselSpec(form=name, seed=seed, **kwargs)
+                try:
+                    plan = plan_vessel(spec)
+                except ValueError as e:
+                    self.fail(f"{spec} does not plan: {e}")
+                self.assertEqual(_meets(plan), None, spec)
+                count += 1
+        print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
+    def test_forcing_what_the_seed_picked_changes_nothing(self):
+        """Each part draws from its own stream: forcing the material, handle or saucer
+        the seed would have picked gives the identical plan."""
+        for name in FORMS:
+            for seed in SEEDS:
+                plan = plan_vessel(VesselSpec(form=name, seed=seed))
+                v = plan.variants
+                for kwargs in ({"material": v.material}, {"handle": v.handle},
+                               {"saucer": v.saucer}):
+                    forced = plan_vessel(VesselSpec(form=name, seed=seed, **kwargs))
+                    self.assertEqual(replace(forced, spec=plan.spec), plan, (name, seed, kwargs))
 
     def test_plan_is_deterministic(self):
         spec = VesselSpec(seed=7)
         a, b = plan_vessel(spec), plan_vessel(spec)
         self.assertEqual(a, b)
         self.assertEqual(plan_to_dict(a), plan_to_dict(b))
-
-    def test_capacity_is_what_real_ones_hold(self):
-        """Brim-full, from the inner profile, inside the form's range (kinds.py)."""
-        for name, form in FORMS.items():
-            for seed in range(100):
-                ml = plan_vessel(VesselSpec(form=name, seed=seed)).capacity_ml
-                self.assertTrue(form.capacity[0] <= ml <= form.capacity[1], (name, seed, ml))
 
     def test_capacity_matches_a_cylinder(self):
         """A straight cup's cavity, against pi r^2 h of its inner radius and depth."""
@@ -155,19 +209,22 @@ class PlanTests(unittest.TestCase):
             one = {structure(pick_variants(VesselSpec(form=form, seed=s))) for s in range(24)}
             self.assertGreaterEqual(len(one), 5 if form != "tumbler" else 3, (form, one))
 
-    def test_handle_is_on_plus_x_and_clear_of_the_saucer(self):
+    def test_handle_is_on_plus_x(self):
         for form, shape in _handled():
             for seed in range(12):
                 plan = plan_vessel(VesselSpec(form=form, seed=seed, handle=shape))
                 h = plan.handle
                 self.assertTrue(all(x > 0 for x, _ in h.path), (form, shape, seed))
-                self.assertTrue(all(abs(y) <= h.section[1] for _, y, _ in h.tube.verts))
+                self.assertTrue(all(abs(y) <= h.section[1] for _, y, _ in h.mesh().verts))
                 self.assertLess(h.top_z, plan.dims.height)
-                if plan.saucer:
-                    for x, z in h.path:
-                        clear = plan.rest_height + z - h.section[0] / 2 \
-                            - surface_height(plan.saucer.profile, x)
-                        self.assertGreater(clear, 0.001, (form, shape, seed, x, z))
+
+    def test_a_handle_too_big_for_the_saucer_is_raised_or_shrunk(self):
+        """An angular espresso handle on a saucer: fitted, not left in the dish."""
+        for seed in range(200):
+            plan = plan_vessel(VesselSpec(form="espresso", seed=seed, handle="angular",
+                                          saucer=True))
+            self.assertGreaterEqual(clearance(plan.handle, plan.saucer),
+                                    SAUCER_CLEARANCE - 1e-9, seed)
 
     def test_sidecar(self):
         plan = plan_vessel(VesselSpec(form="teacup", seed=3, saucer=True))
