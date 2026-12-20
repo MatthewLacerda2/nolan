@@ -4,6 +4,12 @@ Dimensions are metres, heights are above the ground. A (lo, hi) pair is a range
 the seed draws from. Tuples of names are the options the seed picks from; repeat
 a name to make it more likely. `options` maps an optional part to the chance that
 the seed fits it. To add a kind, copy one entry and tweak it.
+
+Every kind declares two triangle counts. `triangle_suggestion` is what a typical seed
+of the kind takes: a signal, printed beside the actual count, raised when quality work
+needs more. `triangle_ceiling` is a hard limit the tests hold for the kind's heaviest
+spec, set several times higher: reaching it means the asset needs optimising, never
+trimming the shape to fit.
 """
 from dataclasses import dataclass, field
 
@@ -88,6 +94,9 @@ class Kind:
     grilles: tuple[str, ...]
     intakes: tuple[str, ...]
     bumpers: tuple[str, ...]
+    # triangle counts (see the module docstring)
+    triangle_suggestion: int
+    triangle_ceiling: int
     options: dict[str, float] = field(default_factory=dict)
     paints: str = "car"         # palette name in PALETTES
 
@@ -111,6 +120,7 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "slot", "wide", "split", "none"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("painted", "painted", "painted", "strip", "strip_side"),
+        triangle_suggestion=6400, triangle_ceiling=32000,
         options={"spoiler_lip": 0.2, "spoiler_wing": 0.06, "sunroof": 0.25,
                  "pillar_black": 0.4, "mirror_black": 0.3, "fog_lights": 0.4},
     ),
@@ -130,6 +140,7 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "slot", "wide", "none", "split"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("painted", "painted", "strip", "strip_side", "black"),
+        triangle_suggestion=6200, triangle_ceiling=31000,
         options={"spoiler_roof": 0.4, "sunroof": 0.15, "pillar_black": 0.4,
                  "mirror_black": 0.4, "fog_lights": 0.3, "roof_rails": 0.1},
     ),
@@ -149,6 +160,7 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "none", "none", "wide"),
         intakes=("wide", "trio", "trio", "slot"),
         bumpers=("painted",),
+        triangle_suggestion=6400, triangle_ceiling=32000,
         options={"spoiler_lip": 0.35, "spoiler_wing": 0.2, "sunroof": 0.15,
                  "mirror_black": 0.2, "fog_lights": 0.3},
     ),
@@ -168,6 +180,7 @@ KINDS: dict[str, Kind] = {
         grilles=("wide", "wide", "bars", "slot"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("black", "painted", "painted", "strip"),
+        triangle_suggestion=6600, triangle_ceiling=33000,
         options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,
                  "running_boards": 0.3, "arch_flares": 0.4, "pillar_black": 0.5,
                  "mirror_black": 0.5, "fog_lights": 0.5, "sunroof": 0.15},
@@ -189,6 +202,7 @@ KINDS: dict[str, Kind] = {
         grilles=("bars", "bars", "wide", "wide"),
         intakes=("none", "slot", "wide"),
         bumpers=("chrome", "chrome", "black", "painted"),
+        triangle_suggestion=7000, triangle_ceiling=35000,
         options={"bull_bar": 0.2, "bed_cover": 0.15, "running_boards": 0.45,
                  "arch_flares": 0.35, "mirror_black": 0.7, "fog_lights": 0.3},
     ),
@@ -208,6 +222,7 @@ KINDS: dict[str, Kind] = {
         grilles=("wide", "slot", "bars", "split"),
         intakes=("slot", "wide", "none"),
         bumpers=("black", "black", "painted", "strip"),
+        triangle_suggestion=6300, triangle_ceiling=32000,
         options={"roof_rack": 0.25, "mirror_black": 0.8, "pillar_black": 0.3,
                  "fog_lights": 0.15},
         paints="van",

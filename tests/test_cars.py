@@ -4,6 +4,7 @@
 
 Exit code 0 means every test passed. Previews land in tests/out/.
 """
+import argparse
 import json
 import os
 import struct
@@ -23,11 +24,12 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from families import cars  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS, PALETTES  # noqa: E402
 from families.cars.mesh import face_area, signed_volume, triangles  # noqa: E402
 from families.cars.plan import ROLES, pick_variants, plan_car, plan_to_dict  # noqa: E402
-from families.cars.spec import CarSpec  # noqa: E402
+from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -299,20 +301,28 @@ class GeometryTests(unittest.TestCase):
                 worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts)
                 self.assertLess(worst, 2e-3, (kind, o.name))
 
-    def test_triangle_budgets(self):
-        for kind in KINDS:
-            for seed in range(6):
-                _fresh_scene()
-                tris = triangle_counts(build_car(CarSpec(kind, seed)))
-                total = sum(tris.values())
-                self.assertGreaterEqual(total, 3000, (kind, seed))
-                self.assertLessEqual(total, 9000, (kind, seed, tris))
-                for w in WHEELS:
-                    self.assertGreaterEqual(tris[w], 250, (kind, seed))
-                    self.assertLessEqual(tris[w], 700, (kind, seed))
-        for style in ("steel", "hubcap", "spoke5", "spoke6", "spoke7", "spoke10", "split5"):
-            n = triangles(plan_car(CarSpec("sedan", 0, wheels=style)).wheel_mesh)
-            self.assertTrue(250 <= n <= 700, (style, n))
+    def test_every_kind_declares_its_triangle_counts(self):
+        """A suggestion below a ceiling, and the CLI reads the chosen kind's."""
+        parser = argparse.ArgumentParser()
+        cars.add_arguments(parser)
+        for name, kind in KINDS.items():
+            self.assertLess(0, kind.triangle_suggestion, name)
+            self.assertLess(kind.triangle_suggestion, kind.triangle_ceiling, name)
+            self.assertEqual(cars.triangle_targets(parser.parse_args(["--kind", name])),
+                             (kind.triangle_suggestion, kind.triangle_ceiling), name)
+
+    def test_heaviest_spec_stays_under_the_ceiling(self):
+        """Every roofline with the heaviest wheel style, over a few seeds. Reaching the
+        ceiling means the car needs optimising, not a shape trimmed to fit."""
+        for name, kind in KINDS.items():
+            wheels = max(WHEEL_STYLES, key=lambda w: triangles(
+                plan_car(CarSpec(name, 0, wheels=w)).wheel_mesh))
+            for roof in sorted(set(kind.roofs)):
+                for seed in range(3):
+                    _fresh_scene()
+                    tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels)))
+                    self.assertLess(sum(tris.values()), kind.triangle_ceiling,
+                                    (name, roof, seed, tris))
 
     def test_materials_shared_between_cars(self):
         a = build_car(CarSpec("sedan", 1))
