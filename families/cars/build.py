@@ -1,0 +1,219 @@
+"""Turns a car Plan into Blender objects. The only module that needs bpy for geometry.
+
+The body shell is built as one closed mesh, the cutters (wheel arches, grille,
+intake, pickup bed) are subtracted with one EXACT boolean, and the result plus
+the parts is split into one object per material role: Body, Glass, Trim,
+Chrome, HeadLights, TailLights, Underside (only the roles the car uses). The four
+wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
+(front/rear, the driver's left/right; left is +X), with the origin at the hub
+centre and two material slots, tyre and rim.
+
+Materials are shared: one `CarGen_<role>` material per scene, reused by every
+car. The car's own colours live in the corner colour attribute "Col" that the
+material reads and the GLB exports as COLOR_0.
+"""
+import math
+from collections.abc import Sequence
+
+import bmesh
+import bpy
+
+from core.materials import hex_to_linear, paint, role_material
+from core.uv import box_uvs
+
+from .mesh import Mesh
+from .parts import mirror_x
+from .plan import ROLES, Plan, plan_car
+from .spec import CarSpec
+
+PREFIX: str = "CarGen_"
+TAG: str = "car_gen"   # custom property set on every generated object
+ROLE_NAMES: dict[str, str] = {"body": "Body", "glass": "Glass", "trim": "Trim",
+                              "chrome": "Chrome", "headlight": "HeadLights",
+                              "taillight": "TailLights", "under": "Underside"}
+ROLE_MATERIAL: dict[str, tuple[float, float]] = {
+    # role: (roughness, metallic)
+    "body": (0.3, 0.0),
+    "glass": (0.05, 0.0),
+    "trim": (0.65, 0.0),
+    "chrome": (0.15, 1.0),
+    "headlight": (0.1, 0.0),
+    "taillight": (0.2, 0.0),
+    "under": (0.9, 0.0),
+    "tyre": (0.85, 0.0),
+    "rim": (0.3, 0.8),
+}
+WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
+SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
+
+
+def _material(role: str) -> bpy.types.Material:
+    """The shared `CarGen_<role>` material."""
+    roughness, metallic = ROLE_MATERIAL[role]
+    return role_material(f"{PREFIX}{role}", roughness, metallic)
+
+
+def _mesh_object(name: str, mesh: Mesh, roles: Sequence[str],
+                 collection: bpy.types.Collection,
+                 slot_of: dict[str, str] | None = None) -> bpy.types.Object:
+    """A Blender object from a plan Mesh, one material slot per entry of `roles`.
+    `slot_of` sends other face roles to one of those slots."""
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(list(mesh.verts), [], [list(f) for f in mesh.faces])
+    for role in roles:
+        me.materials.append(_material(role))
+    index = {r: i for i, r in enumerate(roles)}
+    for extra, slot in (slot_of or {}).items():
+        index[extra] = index[slot]
+    me.polygons.foreach_set("material_index", [index[r] for r in mesh.roles])
+    me.update()
+    obj = bpy.data.objects.new(name, me)
+    collection.objects.link(obj)
+    return obj
+
+
+def _closed_volume(mesh: bpy.types.Mesh) -> float | None:
+    """Signed volume of a closed mesh, or None if it is not closed."""
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    ok = all(e.is_manifold for e in bm.edges)
+    vol = bm.calc_volume(signed=True) if ok else None
+    bm.free()
+    return vol
+
+
+def _cut(body: bpy.types.Object, cutters: Sequence[Mesh],
+         collection: bpy.types.Collection) -> list[int]:
+    """Subtract the cutters from the body one by one (EXACT solver); cut faces keep the
+    cutter's material. One boolean with all cutters as a collection operand can fail
+    outright on some seeds, so each step is checked: the body must stay closed and
+    lose some volume, else that cutter is skipped (and reported). Returns the
+    indices of skipped cutters."""
+    volume = _closed_volume(body.data)
+    skipped = []
+    for i, m in enumerate(cutters):
+        tool = _mesh_object(f"cut{i}", m, ROLES, collection)
+        mod = body.modifiers.new("cut", "BOOLEAN")
+        mod.operation = "DIFFERENCE"
+        mod.solver = "EXACT"
+        mod.object = tool
+        mod.material_mode = "TRANSFER"
+        depsgraph = bpy.context.evaluated_depsgraph_get()
+        result = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
+        body.modifiers.clear()
+        tool_mesh = tool.data
+        bpy.data.objects.remove(tool, do_unlink=True)
+        bpy.data.meshes.remove(tool_mesh)
+        new_volume = _closed_volume(result)
+        if new_volume is None or not 0.0 < new_volume < volume:
+            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
+            bpy.data.meshes.remove(result)
+            skipped.append(i)
+            continue
+        old = body.data
+        body.data = result
+        bpy.data.meshes.remove(old)
+        volume = new_volume
+    bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
+    bm.from_mesh(body.data)
+    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+    bm.to_mesh(body.data)
+    bm.free()
+    return skipped
+
+
+def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
+           ) -> list[bpy.types.Object]:
+    """One object per role used, each with its single shared material."""
+    mats = [m.name.removeprefix(PREFIX) for m in src.data.materials]
+    out = []
+    for role in ROLES:
+        if role not in mats:
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(src.data)
+        drop = [f for f in bm.faces if mats[f.material_index] != role]
+        bmesh.ops.delete(bm, geom=drop, context="FACES")
+        if not bm.faces:
+            bm.free()
+            continue
+        for f in bm.faces:
+            f.material_index = 0
+        name = ROLE_NAMES[role]
+        me = bpy.data.meshes.new(name)
+        bm.to_mesh(me)
+        bm.free()
+        me.materials.append(_material(role))
+        obj = bpy.data.objects.new(name, me)
+        collection.objects.link(obj)
+        _finish(obj, [plan.colors[role]], plan)
+        out.append(obj)
+    return out
+
+
+def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
+    me = obj.data
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    paint(me, [hex_to_linear(c) for c in colors])
+    box_uvs(me)
+    obj[TAG] = True
+    obj[f"{TAG}_kind"] = plan.spec.kind
+    obj[f"{TAG}_seed"] = plan.spec.seed
+
+
+def build_shell(plan: Plan, collection: bpy.types.Collection) -> bpy.types.Object:
+    """The closed body shell with the cutters subtracted, before it is split by role."""
+    body = _mesh_object("CarShell", plan.shell, ROLES, collection)
+    body["skipped_cuts"] = len(_cut(body, plan.cutters, collection))
+    return body
+
+
+def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
+              plan: Plan | None = None) -> list[bpy.types.Object]:
+    """Build one car into `collection` (created if omitted).
+
+    Returns the body objects in ROLES order, then the four wheels."""
+    plan = plan or plan_car(spec)
+    if collection is None:
+        collection = bpy.data.collections.new(f"CarGen_{spec.kind}_{spec.seed}")
+        bpy.context.scene.collection.children.link(collection)
+
+    body = build_shell(plan, collection)
+    parts = _mesh_object("CarParts", plan.parts, ROLES, collection)
+    bpy.ops.object.select_all(action="DESELECT")
+    body.select_set(True)
+    parts.select_set(True)
+    bpy.context.view_layer.objects.active = body
+    bpy.ops.object.join()
+    result = _split(body, plan, collection)
+    me = body.data
+    bpy.data.objects.remove(body, do_unlink=True)
+    bpy.data.meshes.remove(me)
+
+    recess = {"rim_recess": "rim"}
+    left = _mesh_object("WheelLeft", plan.wheel_mesh, WHEEL_ROLES, collection, recess)
+    right = _mesh_object("WheelRight", mirror_x(plan.wheel_mesh), WHEEL_ROLES, collection,
+                         recess)
+    meshes = {"left": left.data, "right": right.data}
+    dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
+    for side, src in (("left", left), ("right", right)):
+        meshes[side].name = f"Wheel{side.title()}"
+        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan)
+        col = src.data.color_attributes["Col"].data
+        for poly, role in zip(src.data.polygons, plan.wheel_mesh.roles):
+            if role == "rim_recess":
+                for li in poly.loop_indices:
+                    col[li].color = dark
+        bpy.data.objects.remove(src, do_unlink=True)
+    for w in plan.wheels:
+        obj = bpy.data.objects.new(w.name, meshes[w.side])
+        obj.location = w.hub
+        collection.objects.link(obj)
+        obj[TAG] = True
+        obj[f"{TAG}_kind"] = spec.kind
+        obj[f"{TAG}_seed"] = spec.seed
+        obj[f"{TAG}_steers"] = w.steers
+        result.append(obj)
+    bpy.context.view_layer.update()     # so callers see the wheels' world matrices
+    return result

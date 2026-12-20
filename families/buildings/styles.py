@@ -1,0 +1,195 @@
+"""Archetype rules as plain data. plan.py reads these; nothing here touches bpy.
+
+Dimensions are metres. To add an archetype, copy one entry and tweak it.
+
+The tuples of names (windows, lintels, cornices, ...) are the options the seed
+picks from; repeat a name to make it more likely. The *_chance fields are the
+probability that the seed turns that feature on.
+"""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Style:
+    """One archetype. Immutable."""
+
+    label: str
+    description: str
+    # proportions
+    bay_width: float            # target width of one window bay, m
+    bays: tuple[int, int]       # min and max bays across a facade
+    window_ratio: float         # window width as a fraction of its bay
+    sill: float                 # window bottom above its storey floor, m
+    ground_sill: float | None   # sill on the ground storey, None = same as sill
+    head: float                 # gap between window top and storey top, m
+    taper: float                # extra head gap on the top storey, m (windows shrink upwards)
+    recess: float               # depth of the window reveal, m
+    storey_height: float        # m
+    ground_height: float        # storey 0 (parlor floor / shopfront / lobby), m
+    # ground and entrance
+    base_height: float          # raised stone base under storey 0, 0 = none
+    base_storeys: int           # storeys at the bottom clad in the base colour
+    stoop: bool                 # tall front stoop up to the raised base
+    door: bool                  # one entrance on the front
+    entrance: str               # "stoop" | "surround" | "shop_side" (tall buildings get "lobby")
+    entrance_pos: str           # "center" | "side"
+    shopfront: bool             # storey 0 is glazed shopfront bays
+    # massing
+    setbacks: tuple[tuple[float, float], ...]  # (fraction of storeys, inset m)
+    setback_jitter: float       # seeded shift of the setback fractions
+    # seeded options
+    windows: tuple[str, ...]    # glazing pattern (data for the texture program)
+    lintels: tuple[str, ...]
+    cornices: tuple[str, ...]
+    doors: tuple[str, ...]
+    courses: tuple[str, ...]    # empty = never
+    rhythms: tuple[str, ...]    # bay rhythm on the front
+    crowns: tuple[str, ...]
+    piers_chance: float
+    shops_chance: float         # ground-floor shops either side of the door
+    attic_chance: float         # short top storey with small windows
+    parapet_chance: float       # raised parapet block over the centre of the front
+    bulkhead_chance: float      # stair bulkhead on the roof
+    rear_flat_chance: float     # setbacks leave the rear wall flush
+    sign_band_chance: float
+    facade_colors: tuple[str, ...]
+    trim_colors: tuple[str, ...]
+    # lot rules
+    face_levels: tuple[str, str, str, str]   # default level of front, back, left, right
+    allowance: float            # how far a full face may project past its plane, m
+    max_width: float            # spec limits for this style
+    max_floors: int
+    massing: tuple[str, ...]    # allowed massing: slab podium setbacks notch slot
+    # optional extras
+    escape_chance: float = 0.0       # fire escape on the front
+    escape_rear_chance: float = 0.0  # fire escape on a non-blank rear
+    loft_triple_chance: float = 0.0  # wide triple window in the centre of the upper floors
+    setbacks_min: int = 99           # fewest setbacks the seed may use (99 = all of them)
+    curtain: bool = False            # glass curtain-wall tower
+    curtains: tuple[str, ...] = ("glass",)   # tower facade variants
+    curtain_colors: tuple[str, ...] = ()
+
+
+ROW_LEVELS = ("full", "plain", "blank", "blank")   # street face, rear yard, party walls
+FREE_LEVELS = ("full", "full", "full", "full")
+
+
+STYLES = {
+    "brownstone": Style(
+        label="Brownstone",
+        description="Row house on a raised base, tall stoop to the parlor floor, bracketed cornice",
+        bay_width=2.1, bays=(2, 3), window_ratio=0.5,
+        sill=0.85, ground_sill=0.35, head=0.5, taper=0.3, recess=0.3,
+        storey_height=3.1, ground_height=3.8,
+        base_height=1.8, base_storeys=0, stoop=True, door=True,
+        entrance="stoop", entrance_pos="side", shopfront=False,
+        setbacks=(), setback_jitter=0.0,
+        windows=("sash", "two_over_two", "sash"),
+        lintels=("hood", "keystone", "surround", "flat"),
+        cornices=("bracketed", "bracketed", "dentil", "stepped"),
+        doors=("single", "double", "transom", "hood"),
+        courses=("every", "ground", "none", "alternate"),
+        rhythms=("uniform",),
+        crowns=("none",),
+        piers_chance=0.0, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        bulkhead_chance=0.5, rear_flat_chance=0.0, sign_band_chance=0.0,
+        facade_colors=("#6e4b35", "#7f5c40", "#5e4331"),
+        trim_colors=("#9c8b76", "#b3a48e"),
+        face_levels=ROW_LEVELS, allowance=2.6, max_width=40.0, max_floors=30, massing=("slab",),
+    ),
+    "tenement": Style(
+        label="Tenement",
+        description="Wide red-brick walk-up, central door with surround, bracketed cornice",
+        bay_width=2.3, bays=(3, 99), window_ratio=0.48,
+        sill=0.8, ground_sill=None, head=0.4, taper=0.2, recess=0.25,
+        storey_height=3.0, ground_height=3.1,
+        base_height=0.0, base_storeys=0, stoop=False, door=True,
+        entrance="surround", entrance_pos="center", shopfront=False,
+        setbacks=(), setback_jitter=0.0,
+        windows=("sash", "two_over_two", "casement", "sash"),
+        lintels=("flat", "hood", "keystone", "sill_only", "surround"),
+        cornices=("bracketed", "bracketed", "dentil", "slab", "parapet"),
+        doors=("single", "double", "transom"),
+        courses=("every", "alternate", "none", "ground"),
+        rhythms=("uniform", "wide_center", "paired_outer"),
+        crowns=("none",),
+        piers_chance=0.0, shops_chance=0.4, attic_chance=0.3, parapet_chance=0.4,
+        bulkhead_chance=0.8, rear_flat_chance=0.0, sign_band_chance=0.0,
+        facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
+        trim_colors=("#c8bfb0", "#d6cdbd"),
+        face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        escape_chance=0.8, escape_rear_chance=0.4,
+    ),
+    "storefront": Style(
+        label="Storefront loft",
+        description="Mixed-use block: shops between piers, fascia, loft windows above",
+        bay_width=3.0, bays=(2, 99), window_ratio=0.78,
+        sill=0.55, ground_sill=None, head=0.4, taper=0.1, recess=0.3,
+        storey_height=3.4, ground_height=4.4,
+        base_height=0.0, base_storeys=1, stoop=False, door=True,
+        entrance="shop_side", entrance_pos="side", shopfront=True,
+        setbacks=(), setback_jitter=0.0,
+        windows=("two_over_two", "loft", "triple"),
+        lintels=("flat", "hood", "sill_only", "surround"),
+        cornices=("slab", "stepped", "dentil", "parapet"),
+        doors=("single",),
+        courses=(),
+        rhythms=("uniform", "uniform", "wide_center"),
+        crowns=("none",),
+        piers_chance=0.0, shops_chance=0.0, attic_chance=0.25, parapet_chance=0.5,
+        bulkhead_chance=0.7, rear_flat_chance=0.0, sign_band_chance=0.8,
+        facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
+        trim_colors=("#4b4f57", "#5a5e66"),
+        face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
+    ),
+    "deco_setback": Style(
+        label="Art Deco setback",
+        description="Terracotta tower with a stone base, piers and spandrels, setbacks and a crown",
+        bay_width=2.6, bays=(1, 99), window_ratio=0.55,
+        sill=0.9, ground_sill=None, head=0.4, taper=0.0, recess=0.25,
+        storey_height=3.2, ground_height=4.2,
+        base_height=0.0, base_storeys=2, stoop=False, door=True,
+        entrance="surround", entrance_pos="center", shopfront=False,
+        setbacks=((0.6, 1.4), (0.85, 2.8)), setback_jitter=0.08,
+        windows=("casement", "transom", "sash"),
+        lintels=("sill_only", "flat"),
+        cornices=("slab", "parapet", "stepped"),
+        doors=("double", "transom"),
+        courses=("every", "none"),
+        rhythms=("uniform", "wide_center"),
+        crowns=("tower", "stepped", "none", "tower"),
+        piers_chance=0.75, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        bulkhead_chance=0.0, rear_flat_chance=0.5, sign_band_chance=0.0,
+        facade_colors=("#c9956a", "#b98457", "#d4a57a"),
+        trim_colors=("#6f7378", "#8a8e93"),
+        face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("setbacks",),
+    ),
+    "glass_tower": Style(
+        label="Glass tower",
+        description="Modern office tower: flat glass curtain wall on a module grid, lobby, mechanical crown",
+        bay_width=1.5, bays=(3, 99), window_ratio=1.0,
+        sill=0.0, ground_sill=None, head=0.0, taper=0.0, recess=0.0,
+        storey_height=3.9, ground_height=6.4,
+        base_height=0.0, base_storeys=0, stoop=False, door=True,
+        entrance="lobby", entrance_pos="center", shopfront=False,
+        setbacks=((0.68, 4.5), (0.86, 9.0)), setback_jitter=0.06,
+        windows=("curtain",),
+        lintels=("none",),
+        cornices=("none",),
+        doors=("double",),
+        courses=(),
+        rhythms=("uniform",),
+        crowns=("solid", "louvred"),
+        piers_chance=0.0, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        bulkhead_chance=0.0, rear_flat_chance=0.0, sign_band_chance=0.0,
+        facade_colors=("#6c7278", "#5b6168"),
+        trim_colors=("#2b2f33", "#3a3f45"),
+        face_levels=FREE_LEVELS, allowance=1.5, max_width=90.0, max_floors=60,
+        massing=("slab", "podium", "setbacks", "setbacks", "notch", "slot"),
+        setbacks_min=1,
+        curtain=True,
+        curtains=("glass", "spandrel", "ribbon", "fins"),
+        curtain_colors=("#4a7a96", "#3f6f8a", "#5a8c8f", "#2f5568"),
+    ),
+}

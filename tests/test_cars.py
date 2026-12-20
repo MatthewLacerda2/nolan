@@ -1,0 +1,371 @@
+"""Tests for the cars family. Run inside Blender:
+
+    blender -b --factory-startup -P tests/test_cars.py
+
+Exit code 0 means every test passed. Previews land in tests/out/.
+"""
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+import unittest
+from collections import Counter
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import bmesh  # noqa: E402
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
+
+from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
+from core.preview import render_preview  # noqa: E402
+from families.cars.build import build_car, build_shell  # noqa: E402
+from families.cars.kinds import KINDS, PALETTES  # noqa: E402
+from families.cars.mesh import face_area, signed_volume, triangles  # noqa: E402
+from families.cars.plan import ROLES, pick_variants, plan_car, plan_to_dict  # noqa: E402
+from families.cars.spec import CarSpec  # noqa: E402
+
+OUT = os.path.join(ROOT, "tests", "out")
+os.makedirs(OUT, exist_ok=True)
+WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
+TOL = 1e-4
+
+
+def _fresh_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def _edges(faces):
+    count = Counter()
+    for f in faces:
+        for a, b in zip(f, (*f[1:], f[0])):
+            count[(min(a, b), max(a, b))] += 1
+    return count
+
+
+def _world_verts(obj):
+    return [obj.matrix_world @ v.co for v in obj.data.vertices]
+
+
+class PlanTests(unittest.TestCase):
+    def test_every_kind_plans_a_closed_outward_shell(self):
+        for kind in KINDS:
+            for seed in range(4):
+                plan = plan_car(CarSpec(kind, seed))
+                edges = _edges(plan.shell.faces)
+                self.assertTrue(all(n == 2 for n in edges.values()), (kind, seed))
+                self.assertGreater(signed_volume(plan.shell), 2.0, (kind, seed))
+                for cutter in plan.cutters:
+                    self.assertGreater(signed_volume(cutter), 0.0, (kind, seed))
+
+    def test_shell_has_no_degenerate_faces(self):
+        for kind in KINDS:
+            for seed in range(4):
+                shell = plan_car(CarSpec(kind, seed)).shell
+                smallest = min(face_area(shell, f) for f in shell.faces)
+                self.assertGreater(smallest, 1e-5, (kind, seed))
+
+    def test_plan_is_deterministic(self):
+        spec = CarSpec("pickup", 7)
+        a, b = plan_car(spec), plan_car(spec)
+        self.assertEqual(a, b)
+        self.assertEqual(plan_to_dict(a), plan_to_dict(b))
+
+    def test_seed_changes_geometry(self):
+        for kind in KINDS:
+            shells = {plan_car(CarSpec(kind, s)).shell.verts for s in range(12)}
+            self.assertEqual(len(shells), 12, kind)
+
+    def test_seed_changes_structure(self):
+        """Twelve seeds of a kind must differ in structure, not just proportions."""
+        for kind in KINDS:
+            looks = set()
+            roofs = set()
+            for s in range(12):
+                v = plan_car(CarSpec(kind, s)).variants
+                roofs.add(v.roof)
+                looks.add((v.roof, v.quarter_window, v.headlights, v.taillights, v.grille,
+                           v.intake, v.bumper, v.wheels, v.options))
+            self.assertGreaterEqual(len(looks), 11, kind)
+            self.assertGreaterEqual(len(roofs), 2, kind)
+
+    def test_seed_streams_differ_per_kind(self):
+        def wheels(kind):
+            return [pick_variants(KINDS[kind], CarSpec(kind, s)).wheels for s in range(12)]
+        self.assertNotEqual(wheels("sedan"), wheels("coupe"))
+
+    def test_color_seed_changes_paint_only(self):
+        base = plan_car(CarSpec("sedan", 3))
+        paints = set()
+        for cs in range(10):
+            other = plan_car(CarSpec("sedan", 3, color_seed=cs))
+            self.assertEqual(other.shell, base.shell)
+            self.assertEqual(other.parts.verts, base.parts.verts)
+            self.assertEqual(other.variants, base.variants)
+            paints.add(other.colors["body"])
+        self.assertGreaterEqual(len(paints), 4)
+
+    def test_paint_odds_are_realistic(self):
+        neutral = {"#f2f2ef", "#e8e6df", "#d9dadb", "#0d0e10", "#1b1c1f", "#5d6166", "#44484d",
+                   "#7b7f83", "#b6b9bc", "#a3a7aa"}
+        picks = [plan_car(CarSpec("sedan", 0, color_seed=c)).colors["body"] for c in range(300)]
+        share = sum(p in neutral for p in picks) / len(picks)
+        self.assertGreater(share, 0.62)
+        self.assertLess(share, 0.9)
+        self.assertTrue(set(picks) <= {c for c, _ in PALETTES["car"]})
+
+    def test_dimensions_inside_the_kind_ranges(self):
+        for name, kind in KINDS.items():
+            for seed in range(10):
+                plan = plan_car(CarSpec(name, seed))
+                d = plan.dims
+                for value, (lo, hi), what in ((d.length, kind.length, "length"),
+                                              (d.width, kind.width, "width"),
+                                              (d.height, kind.height, "height"),
+                                              (d.wheelbase, kind.wheelbase, "wheelbase"),
+                                              (2 * d.wheel_radius, kind.wheel_diameter, "wheel")):
+                    self.assertGreaterEqual(value, lo - 1e-3, (name, seed, what))
+                    self.assertLessEqual(value, hi + 1e-3, (name, seed, what))
+
+    def test_planned_geometry_is_symmetric(self):
+        for kind in KINDS:
+            plan = plan_car(CarSpec(kind, 2))
+            pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.shell.verts}
+            self.assertTrue(all((round(-x, 5), y, z) in pts for x, y, z in pts), kind)
+            ex = plan.points["exhaust"]
+            pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.parts.verts
+                   if abs(abs(x) - abs(ex[0])) > 0.06 or abs(z - ex[2]) > 0.06}
+            missing = [p for p in pts if (round(-p[0], 5), p[1], p[2]) not in pts]
+            self.assertFalse(missing, (kind, missing[:3]))
+
+    def test_wheels_sit_inside_the_body_and_on_the_ground(self):
+        for kind in KINDS:
+            for seed in range(6):
+                plan = plan_car(CarSpec(kind, seed))
+                half = plan.dims.width / 2
+                self.assertEqual([w.name for w in plan.wheels], list(WHEELS))
+                for w in plan.wheels:
+                    self.assertLessEqual(abs(w.hub[0]) + w.width / 2, half + 1e-6, (kind, w))
+                    self.assertAlmostEqual(w.hub[2], w.radius, places=4)
+                    self.assertEqual(w.steers, w.name.startswith("Wheel_F"))
+                    self.assertEqual(w.side, "left" if w.hub[0] > 0 else "right")
+                lo = min(min(p[2] for p in plan.shell.verts), min(p[2] for p in plan.parts.verts))
+                self.assertGreater(lo, 0.05, kind)
+
+    def test_invalid_specs_rejected(self):
+        for bad in ({"kind": "tank"}, {"seed": -1}, {"color_seed": -2},
+                    {"kind": "sedan", "roof": "crew_cab"}, {"wheels": "wire"},
+                    {"paint": "red"}):
+            with self.assertRaises(ValueError, msg=bad):
+                CarSpec(**bad)
+        CarSpec("pickup", roof="crew_cab", wheels="steel", paint="#123456")
+
+    def test_overrides_apply(self):
+        plan = plan_car(CarSpec("van", 4, roof="van_windowed", wheels="spoke7", paint="#123456"))
+        self.assertEqual(plan.variants.roof, "van_windowed")
+        self.assertEqual(plan.variants.wheels, "spoke7")
+        self.assertEqual(plan.colors["body"], "#123456")
+        self.assertGreater(len(plan.layout.zones.side_windows), 2)
+
+    def test_sidecar_content(self):
+        plan = plan_car(CarSpec("suv", 5))
+        path = os.path.join(tempfile.mkdtemp(prefix="cargen_"), "c.json")
+        write_sidecar(path, plan_to_dict(plan))
+        with open(path) as f:
+            doc = json.load(f)
+        self.assertEqual(doc["version"], 1)
+        self.assertEqual(doc["spec"]["kind"], "suv")
+        for key in ("length", "width", "height", "wheelbase", "track", "clearance",
+                    "wheel_radius", "front_overhang", "rear_overhang"):
+            self.assertGreater(doc["dimensions"][key], 0, key)
+        self.assertGreater(doc["width_with_mirrors"], doc["dimensions"]["width"])
+        self.assertEqual([w["name"] for w in doc["wheels"]], list(WHEELS))
+        self.assertEqual(sum(w["steers"] for w in doc["wheels"]), 2)
+        roles = {li["role"] for li in doc["lights"]}
+        self.assertEqual(roles, {"headlight", "taillight"})
+        sides = {d["side"] for d in doc["doors"]}
+        self.assertEqual(sides, {"left", "right", "rear"})
+        for d in doc["doors"]:
+            self.assertGreaterEqual(len(d["outline"]), 4)
+        for key in ("fuel_filler", "exhaust", "plate_front", "plate_rear", "mirror_left"):
+            self.assertEqual(len(doc["points"][key]), 3, key)
+        self.assertIn(doc["variants"]["roof"], KINDS["suv"].roofs)
+        self.assertTrue(doc["glass"]["side"])
+
+
+class GeometryTests(unittest.TestCase):
+    def setUp(self):
+        _fresh_scene()
+
+    def test_every_kind_builds_its_objects(self):
+        for kind in KINDS:
+            for seed in range(3):
+                _fresh_scene()
+                plan = plan_car(CarSpec(kind, seed))
+                objs = build_car(plan.spec, plan=plan)
+                names = [o.name for o in objs]
+                self.assertEqual(names[-4:], list(WHEELS), kind)
+                for need in ("Body", "Glass", "Trim", "HeadLights", "TailLights", "Underside"):
+                    self.assertIn(need, names, (kind, seed))
+                for o in objs:
+                    self.assertTrue(o.get("car_gen"), o.name)
+                    self.assertEqual(o.get("car_gen_kind"), kind)
+                    self.assertEqual(len(o.data.uv_layers), 1, o.name)
+                    self.assertIn("Col", o.data.color_attributes, o.name)
+                for o in objs[:-4]:
+                    self.assertEqual(len(o.data.materials), 1, o.name)
+                    self.assertTrue(o.data.materials[0].name.startswith("CarGen_"), o.name)
+                for o in objs[-4:]:
+                    self.assertEqual([m.name for m in o.data.materials],
+                                     ["CarGen_tyre", "CarGen_rim"])
+
+    def test_build_is_deterministic(self):
+        def fingerprint():
+            _fresh_scene()
+            objs = build_car(CarSpec("hatchback", 4))
+            return [(o.name, len(o.data.vertices), len(o.data.polygons), tuple(o.location),
+                     round(sum(v.co.x + 2 * v.co.y + 3 * v.co.z for v in o.data.vertices), 5))
+                    for o in objs]
+        self.assertEqual(fingerprint(), fingerprint())
+
+    def test_cut_shell_is_closed_and_outward(self):
+        for kind in KINDS:
+            for seed in (0, 1, 8):    # hatchback 8 once broke a one-pass boolean
+                _fresh_scene()
+                plan = plan_car(CarSpec(kind, seed))
+                coll = bpy.data.collections.new("t")
+                bpy.context.scene.collection.children.link(coll)
+                obj = build_shell(plan, coll)
+                self.assertEqual(obj["skipped_cuts"], 0, (kind, seed))
+                bm = bmesh.new()
+                bm.from_mesh(obj.data)
+                self.assertTrue(all(e.is_manifold for e in bm.edges), (kind, seed))
+                self.assertGreater(bm.calc_volume(signed=True), 2.0, (kind, seed))
+                smallest = min(f.calc_area() for f in bm.faces)
+                self.assertGreater(smallest, 1e-7, (kind, seed))
+                bm.free()
+
+    def test_ground_wheels_and_hubs(self):
+        for kind in KINDS:
+            for seed in range(3):
+                _fresh_scene()
+                plan = plan_car(CarSpec(kind, seed))
+                objs = build_car(plan.spec, plan=plan)
+                by_name = {o.name: o for o in objs}
+                body_half = max(abs(v.co.x) for v in by_name["Body"].data.vertices)
+                for w in plan.wheels:
+                    o = by_name[w.name]
+                    self.assertLess((o.location - Vector(w.hub)).length, 1e-5, w.name)
+                    zs = [p.z for p in _world_verts(o)]
+                    self.assertAlmostEqual(min(zs), 0.0, delta=TOL, msg=(kind, w.name))
+                    xs = [abs(p.x) for p in _world_verts(o)]
+                    self.assertLess(max(xs), body_half, (kind, w.name))
+                for o in objs[:-4]:
+                    self.assertGreater(min(p.z for p in _world_verts(o)), 0.05, (kind, o.name))
+
+    def test_dimensions_match_the_mesh(self):
+        for kind in KINDS:
+            _fresh_scene()
+            plan = plan_car(CarSpec(kind, 1))
+            objs = build_car(plan.spec, plan=plan)
+            pts = [p for o in objs for p in _world_verts(o)]
+            d = plan.dims
+            self.assertAlmostEqual(max(p.y for p in pts) - min(p.y for p in pts), d.length,
+                                   delta=1e-3, msg=kind)
+            self.assertAlmostEqual(max(p.z for p in pts), d.height, delta=1e-3, msg=kind)
+            coll = bpy.data.collections.new("t")
+            bpy.context.scene.collection.children.link(coll)
+            shell_w = 2 * max(abs(v.co.x) for v in build_shell(plan, coll).data.vertices)
+            self.assertLessEqual(shell_w, d.width + 1e-3, kind)       # flares may stand out
+            self.assertLessEqual(d.width, shell_w + 0.06, kind)
+            self.assertAlmostEqual(max(abs(p.x) for p in pts),
+                                   plan_to_dict(plan)["width_with_mirrors"] / 2, delta=0.02)
+
+    def test_built_body_is_symmetric(self):
+        for kind in KINDS:
+            _fresh_scene()
+            objs = build_car(CarSpec(kind, 5))
+            for o in objs[:-4]:
+                if o.name == "Chrome":
+                    continue       # holds the one-sided exhaust
+                # the boolean may triangulate the two sides differently, so compare
+                # each vertex's mirror image with the surface, not with the vertices
+                verts = [v.co.copy() for v in o.data.vertices]
+                tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in o.data.polygons])
+                worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts)
+                self.assertLess(worst, 2e-3, (kind, o.name))
+
+    def test_triangle_budgets(self):
+        for kind in KINDS:
+            for seed in range(6):
+                _fresh_scene()
+                tris = triangle_counts(build_car(CarSpec(kind, seed)))
+                total = sum(tris.values())
+                self.assertGreaterEqual(total, 3000, (kind, seed))
+                self.assertLessEqual(total, 9000, (kind, seed, tris))
+                for w in WHEELS:
+                    self.assertGreaterEqual(tris[w], 250, (kind, seed))
+                    self.assertLessEqual(tris[w], 700, (kind, seed))
+        for style in ("steel", "hubcap", "spoke5", "spoke6", "spoke7", "spoke10", "split5"):
+            n = triangles(plan_car(CarSpec("sedan", 0, wheels=style)).wheel_mesh)
+            self.assertTrue(250 <= n <= 700, (style, n))
+
+    def test_materials_shared_between_cars(self):
+        a = build_car(CarSpec("sedan", 1))
+        b = build_car(CarSpec("suv", 2))
+        names = sorted(m.name for m in bpy.data.materials if m.name.startswith("CarGen_"))
+        self.assertTrue(all("." not in n for n in names), names)
+        self.assertEqual(len(names), len(set(names)))
+        used = {m.name for o in (*a, *b) for m in o.data.materials}
+        self.assertEqual(used, set(names))
+        self.assertTrue(set(names) <= {f"CarGen_{r}" for r in (*ROLES, "tyre", "rim")})
+
+    def test_time_budget(self):
+        for kind in KINDS:
+            _fresh_scene()
+            start = time.time()
+            build_car(CarSpec(kind, 9))
+            self.assertLess(time.time() - start, 10.0, kind)
+
+    def test_glb_structure(self):
+        objs = build_car(CarSpec("coupe", 2))
+        path = os.path.join(tempfile.mkdtemp(prefix="cargen_"), "c.glb")
+        export_glb(path, objs)
+        with open(path, "rb") as f:
+            magic, version, length = struct.unpack("<4sII", f.read(12))
+            chunk_len, _ = struct.unpack("<II", f.read(8))
+            doc = json.loads(f.read(chunk_len))
+        self.assertEqual(magic, b"glTF")
+        self.assertEqual(version, 2)
+        self.assertEqual(length, os.path.getsize(path))
+        nodes = {n["name"]: n for n in doc["nodes"]}
+        self.assertEqual(set(nodes), {o.name for o in objs})
+        for w in WHEELS:
+            self.assertGreater(abs(nodes[w]["translation"][0]), 0.5, w)
+        self.assertTrue(all(m["name"].startswith("CarGen_") for m in doc["materials"]))
+        for mesh in doc["meshes"]:
+            for prim in mesh["primitives"]:
+                for attr in ("POSITION", "NORMAL", "TEXCOORD_0", "COLOR_0"):
+                    self.assertIn(attr, prim["attributes"], mesh["name"])
+        wheel_mesh = doc["meshes"][nodes["Wheel_FL"]["mesh"]]
+        self.assertEqual(len(wheel_mesh["primitives"]), 2)   # tyre and rim
+
+
+class PreviewTests(unittest.TestCase):
+    def test_every_kind_previews(self):
+        for kind in KINDS:
+            _fresh_scene()
+            objs = build_car(CarSpec(kind, 11))
+            path = os.path.join(OUT, f"car_{kind}.png")
+            render_preview(path, objs, width=480, height=320, samples=16)
+            self.assertTrue(os.path.exists(path), kind)
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)

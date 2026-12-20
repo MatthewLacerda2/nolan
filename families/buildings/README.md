@@ -1,0 +1,169 @@
+# City Gen
+
+Procedural NYC-style buildings for game assets, as a Blender 5.2 add-on
+with a headless CLI. This is the `buildings` family of Nolan (see the
+top-level `README.md`). Design rules are in `ARCHITECTURE.md`. Commands below run
+from the repository root.
+
+## Archetypes
+
+| id             | What it is                                                    |
+|----------------|---------------------------------------------------------------|
+| `brownstone`   | Row house, 2-3 bays, flat front: raised base with garden windows, tall stoop to a side door on the parlor floor, bracketed cornice |
+| `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
+| `storefront`   | Mixed-use loft: shops between piers on whole bays, a narrow upper-floor door bay, 0.6 m fascia, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
+| `deco_setback` | Free-standing tower: two-storey stone base, piers and spandrels, setbacks snapped to the bay grid (rear optionally flush), lobby, crown |
+| `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: flat curtain wall on a module grid (about 1.5 m, whole number per face), double-height lobby with canopy, mechanical crown. Facade variants: all glass, spandrel bands, ribbon windows, vertical fins. Massing: slab, podium, setbacks, corner notch, vertical slot |
+
+Row styles (all but the towers) keep every part inside their side planes, so they can
+stand wall to wall; only the massing of the tower styles varies the silhouette.
+Buildings of 8 or more floors get a lobby entrance whatever the archetype.
+
+## Face levels and lots
+
+Each face (front, back, left, right) has a level, set in the spec:
+
+| Level   | What is built                                         |
+|---------|-------------------------------------------------------|
+| `full`  | Openings, frames, trim, cornice, entrance             |
+| `plain` | Openings with a flush sill only, no trim or cornice   |
+| `blank` | A flat wall, no openings and no cutters               |
+
+Defaults: row styles front `full`, rear `plain`, sides `blank`; towers all `full`. A
+corner building is two adjacent `full` faces (the entrance stays on the front). Cornices,
+string courses and copings run along `full` faces and stop flush at any other face;
+roofs are always built. No face is left open, because Facade and Base stay closed solids.
+
+Lot guarantees: nothing crosses the plane of a face that is not `full` (a fire escape may
+hang off a `plain` rear), and a `full` face may project by at most its style's
+`allowance` (brownstone 2.6 m for the stoop, the rest 1.5 m). `width` is the lot width and
+`depth` the building's depth. The allowance and levels are in the sidecar.
+
+## Headless generation
+
+```sh
+blender -b --factory-startup -P tools/generate.py -- buildings \
+    --archetype brownstone --floors 4 --width 6.5 --depth 14 --seed 3 \
+    --out out/buildings/brownstone.glb --preview out/buildings/brownstone.png
+```
+
+Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--seed`, `--color-seed`
+(palette only; default: the seed), `--front`/`--back`/`--left`/`--right` (`full`,
+`plain` or `blank`), `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`
+(PNG), `--preview-device auto|CPU|GPU`, `--blend` (.blend, saved uncompressed). The last
+four are common to every family. It prints the triangle count
+per object. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
+back=None, left=None, right=None, color_seed=None)`; the largest width and floor count
+are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
+
+Output is one object per material: `Facade`, `Base` (stone base or clad ground floor,
+if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
+`FireEscape` (tenement and storefront, some seeds). `Facade` and `Curtain` have a
+second material slot for the roof. Every object carries the custom property
+`city_gen = True`. Detail meshes (Trim, Frame, Glass, Door, FireEscape) only build faces
+that can be seen; Facade, Base and Curtain are closed solids. Dimensions are metres, Z up, the street faces -Y, and the building
+stands on z = 0. Same spec and seed give identical geometry.
+
+## Texturing
+
+Every mesh has one box-projected UV map in metres (1 UV unit = 1 m), so tiling
+textures keep the same scale across buildings. It is not a unique atlas: faces share
+UV space, so it cannot be used for baking or lightmaps.
+
+Materials are shared: one `CityGen_<role>` material per scene, used by every
+building, so a city batches by material. Each building's colours are in a corner
+colour attribute `Col`, exported as `COLOR_0`, which the material multiplies in.
+
+Glazing bars, railing bars and curtain-wall mullions are not modelled: a window is a
+recessed hole, a frame ring and one pane, and a fire escape rail is one open quad. The
+`FireEscape` material (`CityGen_metal`) is double-sided; previews draw it partly
+transparent so the escape reads as a frame (the GLB keeps it opaque).
+
+The plan sidecar (`<name>.json`, `version` 2) has the glazing pattern the seed chose
+(`variants.window`), every opening's face, position, size and kind (`window`,
+`shopfront`, `shopdoor`, `door`), the storey heights, the palette, the `levels` of the
+four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
+the fire escapes (face, extent, platform heights, ladder) and, for glass towers, a
+`curtain` block with the module width per face and the storey heights, so the texture
+program can tile one panel per module. See `plan_to_dict` in `plan.py`.
+
+## Seed variation
+
+The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
+setback heights, flush rear, deco crown, bay rhythm, tower podium/notch/slot), components
+(lintel, cornice, door, string courses, piers, shopfront divisions, fascia, glazing
+pattern, fire escape, tower facade), colours, and small changes to bay width, window size and storey heights.
+`color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
+can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
+`plan.py` draws them from separate random streams per archetype and concern, so the
+same seed gives unrelated buildings in different archetypes.
+
+`blender -b --factory-startup -P families/buildings/tools/examples.py` renders the
+example set (three per archetype) into `out/buildings/examples/`. Variety is a property of the street, so
+judge it there. Seeds of one archetype side by side:
+
+```sh
+blender -b --factory-startup -P families/buildings/tools/lineup.py -- \
+    --archetype tenement --count 6 --width 9 --depth 16 --floors 5 --out lineup.png
+```
+
+A mixed street on lots (a corner building at each end, a run of one seed with
+different colour seeds), from pavement and from rooftop height, and a skyline of
+deco and glass towers:
+
+```sh
+blender -b --factory-startup -P families/buildings/tools/street.py -- --out street.png   # street_pavement.png, street_roof.png
+blender -b --factory-startup -P families/buildings/tools/street.py -- --mode skyline --out skyline.png
+```
+
+## Previews
+
+Previews use Cycles at 640x480, 24 samples, with denoising. `auto` picks whichever of
+CPU or GPU is less busy at that moment (a short `/proc/stat` sample against
+`nvidia-smi`), and falls back to CPU if the GPU is unavailable or nearly full.
+
+## Add-on
+
+Symlink `families/buildings/addon.py` into Blender's add-ons directory and enable
+"City Gen" (a symlink, not a copy: the add-on follows it back to the repository to find
+`core/` and the family):
+
+```sh
+ln -s "$PWD/families/buildings/addon.py" ~/.config/blender/5.2/scripts/addons/city_gen.py
+```
+
+The panel is in the 3D Viewport sidebar under **City Gen**. Generate
+builds into a new collection; Export GLB writes every City Gen object in the scene.
+
+## Tests
+
+```sh
+blender -b --factory-startup -P tests/test_buildings.py
+```
+
+Covers plan determinism, spec validation, door placement, silhouette variety of the
+towers and trim variety of the row styles, per-archetype seed streams, the brownstone
+stoop, lobby entrances, box normals, footprint, closed solids (Facade, Base, Curtain),
+a window triangle budget, shared materials, build determinism, a time budget, GLB
+structure (UVs, vertex colours, double-sided metal), the plan sidecar, and previews on
+both devices. The lot rules each have a test: no geometry past the plane of a face that
+is not `full`, projection inside the allowance, no trim on such faces, no openings on
+`blank` faces, openings on the bay grid with each tier's grid nested in the one below,
+no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
+escape placement and triangle budget, glass tower module fit, variety and triangle
+budget, and neighbouring lots not intersecting. The add-on registers, generates a
+building and unregisters. Preview images go to `tests/out/`.
+
+## Layout
+
+Paths are relative to `families/buildings/`; shared code is in the repository's `core/`.
+
+- `styles.py` archetype rules as data (add an archetype by adding an entry)
+- `spec.py` user parameters (including face levels and colour seed) and validation
+- `plan.py` pure-Python geometry plan: bay grids, tiers, openings, parts, quads, fire escapes, JSON summary
+- `build.py` the only module that builds geometry with bpy (boxes and UVs come from `core/`)
+- `__init__.py` the family's CLI options and `generate` for `tools/generate.py`
+- `addon.py` add-on registration, panel and operators
+- `tools/` `lineup.py` (seeds side by side), `street.py` (street and skyline), `examples.py`
+- GLB and sidecar export, triangle counts and preview renders are in `core/export.py` and
+  `core/preview.py`; one building from the command line is the repository's `tools/generate.py`

@@ -1,0 +1,11 @@
+# generated output: rebuildable from generator + seed
+out/
+tests/out/
+__pycache__/
+*.pyc
+# Blender backups; real .blend parts are committed, saved uncompressed
+*.blend1
+# gate logs, agents' worktrees, personal settings
+.gates/
+.claude/worktrees/
+.claude/settings.local.json

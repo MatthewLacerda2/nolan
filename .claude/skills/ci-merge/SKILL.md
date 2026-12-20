@@ -1,0 +1,96 @@
+---
+name: ci-merge
+description: Take a finished Nolan branch through to merged — the gates, CI, verifying a run happened on the head commit, updating a branch from `main` and its conflicts, and the merge itself. Use when a branch is ready, when a pull request has gone red, or when merging anything into `main`.
+---
+
+# Getting a branch merged
+
+The steps and the traps. `CLAUDE.md` says why merging is serialized; this is how.
+
+## Draft or ready
+
+- **Open the PR on the branch's first commit**, unasked, so no branch is a stray with
+  no documented purpose. Branch names: `{issue_number}-short-slug` for a PR that closes
+  an issue (`12-car-wheel-arches`), a readable slug of the subject for an issue-less
+  one (`document-sidecar`), lowercase-hyphenated.
+- **Draft** while the work is in progress, or whenever it is blocked or needs the user:
+  a decision you can't make, another PR or issue that must land first, human help. Say
+  why in the description. **Ready for review** once the work is done and nothing more
+  is needed from the user. CI's gating job skips drafts; readying, or a push to a ready
+  PR, starts a run.
+- **The description** says what changed, why it belongs in Nolan (the project-level
+  value its label classifies, not how you got there) and the effect, and carries the
+  PR↔issue link. Check the number in a closing keyword: a typo silently closes the
+  wrong issue.
+- **Why one tree at a time:** two PRs can each be green alone and break `main` together
+  (a renamed helper in `core/`, a changed signature) with no textual conflict. A branch
+  takes `main` by a merge: nothing rewritten or forced, a conflict resolved once; the
+  squash keeps the branch's history off `main`.
+
+## Before marking a pull request ready
+
+    make gates
+
+All green, fastest-failing first, run on the committed tree:
+
+- `make syntax`: every Python file compiles.
+- `make pure`: every family module except `build.py` and `addon.py` imports with the
+  system's Python, where there is no `bpy`.
+- `make test`: every `tests/test_*.py` inside headless Blender, one after another. Each
+  writes `.gates/<name>.log`; the verb prints one line per file and the failing tests'
+  names. `make test T=tests/test_cars.py` runs one file.
+
+`BLENDER=<path>` names a Blender other than the one on `PATH`. The gate passes
+`--python-exit-code 1`, so a script that dies on an import error fails the gate instead
+of looking green.
+
+- **The CI job runs the same verb** (`.github/workflows/ci.yml`, job `gates`), on a
+  machine with no GPU: a preview asked for on the GPU falls back to the CPU there. A
+  test that needs a real GPU says so and goes under the PR's *For a human* heading.
+- **A bug fix's test must fail without the fix.** Check it by hand before readying:
+  run the new test on the merge base with only the test file laid over it.
+- **Human-only checks** go under a heading that starts `For a human`, as `- [ ]` items.
+  They never hold the merge.
+
+## The merge, one tested tree at a time
+
+The orchestrator merges, never a coder, and only a PR whose newest review record says
+`Verdict: merge on <sha>` (or that has a `No review:` comment), with its head at that
+sha or only merges of `main` after it.
+
+1. **Update it if `main` moved**: in the branch's worktree, `git fetch origin && git
+   merge origin/main`, push. No hand edit was needed: the verdict stands. A conflict:
+   *Updating a branch from `main`*, below.
+2. **Wait for the run on that head, and read it finished**:
+   `gh pr checks <n> --watch`, then `gh run view <id> --json headSha,status,conclusion`
+   and check `headSha` is the PR's head. **Zero checks is not green**: a head no run
+   built is dispatched (`gh workflow run ci.yml --ref <branch>`) and waited for.
+3. **Squash-merge and clean up**: `gh pr merge <n> --squash --delete-branch`, then
+   remove the worktree by its own path and re-read the board (`issue-batch`).
+
+One PR at a time: the next one is updated from the new `main` and tested on it before
+it merges.
+
+## A red ready pull request stays ready
+
+Fixed in the next commit, by its coder through a `Round: ci` brief, not sent back to
+draft. Draft is for unfinished, blocked or handed-over work, with the reason in the
+description.
+
+**A red `main` outranks everything**: nothing merges onto it, and its fix is the next
+branch, labelled `infrastructure` or `bug`.
+
+## Updating a branch from `main`, and its conflicts
+
+Expect conflicts where every branch appends: the root README's layout and *Not built
+yet* lists, a family's kinds table, a test file's import block.
+
+**Both authors being right is the common case:** keep both sides, ordered deliberately.
+Mechanical resolutions (a list, an import) are the orchestrator's to do directly, in
+the branch's worktree, followed by `make gates` there. Hand a conflict back to its
+coder (`Round: conflict`) when resolving it needs to know *why* the code is shaped so:
+two changes to one function in a plan, a helper both sides reshaped.
+
+After an update, re-check any claim **about the base** the branch made: a `Gates` line,
+a byte-identical comparison, a triangle count measured against an older `main` is
+stale.
