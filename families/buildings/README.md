@@ -47,11 +47,12 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
     --out out/buildings/brownstone.glb --preview out/buildings/brownstone.png
 ```
 
-Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--seed`, `--color-seed`
+Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--color-seed`
 (palette only; default: the seed), `--front`/`--back`/`--left`/`--right` (`full`,
-`plain` or `blank`), `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`
-(PNG), `--preview-device auto|CPU|GPU`, `--blend` (.blend, saved uncompressed). The last
-four are common to every family. It prints the triangle count per object and the
+`plain` or `blank`), plus the options common to every family (root `README.md`):
+`--seed`, `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`, `--blend`,
+and `--count N --out-dir <dir>` for N consecutive seeds with a manifest and a contact
+sheet. It prints the triangle count per object and the
 total beside the archetype's `triangle_suggestion` (a typical seed at the default spec;
 a signal) and `triangle_ceiling` (a hard limit the tests hold for the largest spec the
 archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
@@ -81,7 +82,8 @@ recessed hole, a frame ring and one pane, and a fire escape rail is one open qua
 `FireEscape` material (`CityGen_metal`) is double-sided; previews draw it partly
 transparent so the escape reads as a frame (the GLB keeps it opaque).
 
-The plan sidecar (`<name>.json`, `version` 2) has the glazing pattern the seed chose
+The plan sidecar (`<name>.json`, `version` 2) has `family` (`buildings`), `kind` (the
+archetype), the spec, the glazing pattern the seed chose
 (`variants.window`), every opening's face, position, size and kind (`window`,
 `shopfront`, `shopdoor`, `door`), the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),

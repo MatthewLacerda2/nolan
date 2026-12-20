@@ -8,16 +8,17 @@ BLENDER ?= blender
 T ?= $(sort $(wildcard tests/test_*.py))
 PY_DIRS := core families tools tests
 
-.PHONY: help gates syntax pure test clean
+.PHONY: help gates syntax pure contract test clean
 
 help:
-	@echo "make gates    syntax, pure, test: what CI blocks on"
+	@echo "make gates    syntax, pure, contract, test: what CI blocks on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
+	@echo "make contract every family defines what tools/generate.py uses and declares none of its options"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
-gates: syntax pure test
+gates: syntax pure contract test
 	@echo "gates: all green"
 
 syntax:
@@ -36,6 +37,11 @@ pure:
 	[importlib.import_module(n) for n in names]; \
 	print('pure: ok (' + ', '.join(names) + ')')" \
 	|| { echo "pure: a family module other than build.py or addon.py does not import without Blender; keep bpy in build.py and import it inside generate()"; exit 1; }
+
+# The family contract (tools/contract.py): every family defines the names the tool
+# uses, and leaves the tool's own options (--seed, --out, --count, ...) to the tool.
+contract:
+	@python3 tools/contract.py
 
 # Blender prints thousands of lines of its own around a run, so each file's output goes
 # to a log and only the result is printed. --python-exit-code makes a script that dies

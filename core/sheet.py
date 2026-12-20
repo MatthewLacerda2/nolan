@@ -51,3 +51,30 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
                 out.append(o)
     bpy.context.view_layer.update()
     return out
+
+
+def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], columns: int,
+                 max_size: tuple[int, int] = (1280, 720), samples: int = 16,
+                 view: tuple[float, float, float] = (0.7, -1.0, 0.4),
+                 device: str | None = None, see_through: Sequence[str] = ()) -> str:
+    """Lay `assets` (each a list of objects built at the origin) out in rows of
+    `columns` and render them in one orthographic picture, shaped like the grid as the
+    camera sees it and no larger than `max_size` pixels. Returns the device used."""
+    from .preview import render_preview
+    cells = [assets[i:i + columns] for i in range(0, len(assets), columns)]
+    objs = lay_out_grid(cells, view)
+    # the picture's shape: the grid's extent across and up the camera's view
+    d = Vector(view).normalized()
+    right = Vector((0.0, 0.0, 1.0)).cross(d).normalized()
+    up = d.cross(right)
+    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+    aspect = ((max(p.dot(right) for p in pts) - min(p.dot(right) for p in pts))
+              / max(1e-6, max(p.dot(up) for p in pts) - min(p.dot(up) for p in pts)))
+    width = min(max_size[0], round(max_size[1] * aspect))
+    height = min(max_size[1], round(width / aspect))
+    lo, hi = _bounds(objs)
+    # the grid is centred; the ground reaches past the picture's edges behind tall assets
+    ground = 10 * (max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + hi.z) + 100.0
+    return render_preview(path, objs, width=width, height=height, samples=samples,
+                          device=device, view=view, see_through=see_through, ortho=True,
+                          ground_size=ground)
