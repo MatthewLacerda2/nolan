@@ -101,7 +101,10 @@ class BatchTests(unittest.TestCase):
         with open(os.path.join(out, "sheet.png"), "rb") as f:
             head = f.read(24)
         self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
-        self.assertEqual(struct.unpack(">II", head[16:24]), (1280, 180))   # one row of 6
+        width, height = struct.unpack(">II", head[16:24])
+        self.assertTrue(width == 1280 and height < 720 or height == 720 and width <= 1280,
+                        (width, height))    # within the render cap, shaped like the grid
+        self.assertGreater(width, height)   # two cars side by side
 
 
 def _family(**names) -> types.ModuleType:

@@ -146,9 +146,7 @@ def sheets(family, args, seeds: list[int]) -> None:
         assets = [family.generate(argparse.Namespace(**{**vars(args), "seed": s}))[0]
                   for s in chunk]
         path = os.path.join(args.out_dir, name)
-        rows = -(-len(chunk) // SHEET_COLUMNS)
-        used = render_sheet(path, assets, columns=min(SHEET_COLUMNS, len(chunk)),
-                            size=(1280, 720 * rows // SHEET_ROWS), device=device,
+        used = render_sheet(path, assets, columns=SHEET_COLUMNS, device=device,
                             see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
         print(f"[nolan] wrote {path} (seeds {chunk[0]}-{chunk[-1]}, rendered on {used})")
 
