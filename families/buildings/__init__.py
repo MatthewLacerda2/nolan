@@ -18,8 +18,6 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--width", type=float, default=6.5, help="frontage, metres")
     parser.add_argument("--depth", type=float, default=14.0, help="side to side, metres")
     parser.add_argument("--floors", type=int, default=4, help="storeys above the street")
-    parser.add_argument("--seed", type=int, default=0,
-                        help="picks massing, components, dimensions and (by default) colours")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the palette only (default: same as --seed)")
     for face in ("front", "back", "left", "right"):
