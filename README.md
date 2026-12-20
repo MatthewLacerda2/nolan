@@ -19,12 +19,14 @@ Two families so far, each documented in its own folder:
   - `materials.py` shared per-role materials and the `Col` colour attribute
   - `uv.py` box-projected UVs in metres
   - `shapes.py` axis-aligned boxes built into a BMesh
+  - `revolve.py` a profile spun around Z into a closed, thick-walled solid (vessels)
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check
-- `tests/` one test file per family and one for the command line, run inside Blender
+- `tests/` one test file per family or `core/` technique and one for the command line,
+  run inside Blender
 
 ## Generating an asset
 
