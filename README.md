@@ -5,10 +5,11 @@ assets in headless Blender 5.2 at development time; the game ships the baked res
 Output is a GLB file plus a JSON sidecar that the engine's texture program reads.
 The same generator, parameters and seed always give the same files.
 
-Two families so far, each documented in its own folder:
+Three families so far, each documented in its own folder:
 
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1995-2015 (`families/cars/README.md`)
+- `vessels`: things spun from a profile, cups first (`families/vessels/README.md`)
 
 ## Layout
 
@@ -23,6 +24,7 @@ Two families so far, each documented in its own folder:
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
+  - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check
 - `tests/` one test file per family or `core/` technique and one for the command line,
@@ -124,5 +126,5 @@ once a second family needs them. Add a `tests/test_<name>.py`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- More families.
+- More families, and more vessel kinds (vase, bottle, bowl) beside the cup.
 - An MCP wrapper around the CLI.

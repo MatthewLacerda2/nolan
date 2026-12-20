@@ -71,8 +71,10 @@ class Profile:
     segment (the underside and the inner floor are flat discs), a point goes below
     z = 0 or onto or across the axis, two points coincide, a rounded corner folds back
     on itself, the outline crosses or touches itself, or two of its surfaces come
-    closer than MIN_WALL. A fillet turns at most `arc_step` radians per point (fewer
-    points for a distant prop)."""
+    closer than MIN_WALL. MIN_WALL bounds the gap between surfaces of the faceted
+    outline that are not neighbours: a sharp corner's tip (a knife-edge rim) may be
+    thinner, so a family refuses a rim thinner than its material holds. A fillet turns
+    at most `arc_step` radians per point (fewer points for a distant prop)."""
     outer: tuple[Point, ...]
     wall: float | None = None
     inner: tuple[Point, ...] | None = None

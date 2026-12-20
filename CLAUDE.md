@@ -163,15 +163,15 @@ Generation is **development time only**; a game ships the baked files.
 ## Architecture: the conceptual model
 Everything is one of six kinds of moving part.
 
-1. **Family**: one kind of asset (`families/buildings`, `families/cars`), a subpackage
+1. **Family**: one kind of asset (`families/buildings`, `families/vessels`), a subpackage
    that `tools/generate.py` finds by itself. Its `__init__.py` is the whole contract:
    `DESCRIPTION`, `add_arguments(parser)`, `generate(args) -> (objects, sidecar)`,
    `triangle_targets(args) -> (suggestion, ceiling)` (`tools/contract.py`, held by `make
    contract`). The tool owns `--seed` and steps it through a batch (`--count`); a
    sidecar names its `family`, `kind` and `variants`.
-2. **Kinds as data**: a family's archetypes (a brownstone, a sedan) are rows of plain
-   data: dimension ranges, the options a seed picks from and their odds, its triangle
-   suggestion and ceiling. A new kind is a new row, not new code.
+2. **Kinds as data**: a family's archetypes (a brownstone, a sedan, a mug) are rows of
+   plain data: dimension ranges, the options a seed picks from and their odds, its
+   triangle suggestion and ceiling. A new kind is a new row, not new code.
 3. **Spec**: the parameters a caller gives for one asset, frozen and validated; a bad
    value raises on construction.
 4. **Plan**: pure Python, no `bpy`. It turns a spec into a description of the geometry
@@ -195,7 +195,9 @@ seed chose).
   changes together with rusty (an issue there, named in the PR).
 - **Interiors are never seen.** Treat glass as fully opaque and every window, door and
   hatch as closed, in buildings, cars and whatever comes next: no generator models an
-  interior, and glass is a surface on a closed shell.
+  interior, and glass is a surface on a closed shell. The rule is about enclosed spaces
+  behind glass and doors: the inside of an open vessel (a cup, a bowl) is seen, and is
+  modelled.
 - **Deterministic.** The same generator, spec and seed give the same files: no clock,
   no unseeded randomness, no iteration over a `set`, nothing read from the machine.
 - **Variety is structural.** A seed picks among different structures (a roofline, a
