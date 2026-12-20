@@ -96,7 +96,10 @@ Beyond what changed, why, the effect and the decisions:
   sentence or two. Say what you did *not* check. Your look catches broken; the operator
   judges good. The independent review treats a missing line as a finding.
 - **Triangle counts and seconds per asset** when the branch adds or changes a
-  generator: a typical seed and the heaviest spec.
+  generator: a typical seed and the heaviest spec, beside the kind's suggestion and
+  ceiling. The suggestion is a signal: quality work that needs more raises it in the
+  same branch. The ceiling is a gate: a spec that reaches it is optimised, never
+  trimmed to fit.
 - **A `For a human` heading** for what only the operator can check (how good it looks,
   a repository setting), each one a `- [ ]` item. The heading must *start* with "For a
   human". When nothing needs a human, leave the heading out or write a sentence under

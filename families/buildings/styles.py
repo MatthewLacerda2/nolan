@@ -5,6 +5,12 @@ Dimensions are metres. To add an archetype, copy one entry and tweak it.
 The tuples of names (windows, lintels, cornices, ...) are the options the seed
 picks from; repeat a name to make it more likely. The *_chance fields are the
 probability that the seed turns that feature on.
+
+Every archetype declares two triangle counts. `triangle_suggestion` is what a typical
+seed takes at the default spec: a signal, printed beside the actual count, raised when
+quality work needs more. `triangle_ceiling` is a hard limit the tests hold for the
+largest spec the archetype accepts, set several times higher: reaching it means the
+asset needs optimising, never trimming the shape to fit.
 """
 from dataclasses import dataclass
 
@@ -60,6 +66,9 @@ class Style:
     max_width: float            # spec limits for this style
     max_floors: int
     massing: tuple[str, ...]    # allowed massing: slab podium setbacks notch slot
+    # triangle counts (see the module docstring)
+    triangle_suggestion: int    # a typical seed at the default spec
+    triangle_ceiling: int       # the largest spec, every face full
     # optional extras
     escape_chance: float = 0.0       # fire escape on the front
     escape_rear_chance: float = 0.0  # fire escape on a non-blank rear
@@ -96,6 +105,7 @@ STYLES = {
         facade_colors=("#6e4b35", "#7f5c40", "#5e4331"),
         trim_colors=("#9c8b76", "#b3a48e"),
         face_levels=ROW_LEVELS, allowance=2.6, max_width=40.0, max_floors=30, massing=("slab",),
+        triangle_suggestion=2000, triangle_ceiling=130000,
     ),
     "tenement": Style(
         label="Tenement",
@@ -118,6 +128,7 @@ STYLES = {
         facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
         trim_colors=("#c8bfb0", "#d6cdbd"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        triangle_suggestion=1700, triangle_ceiling=530000,
         escape_chance=0.8, escape_rear_chance=0.4,
     ),
     "storefront": Style(
@@ -141,6 +152,7 @@ STYLES = {
         facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
         trim_colors=("#4b4f57", "#5a5e66"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        triangle_suggestion=1200, triangle_ceiling=390000,
         escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
     ),
     "deco_setback": Style(
@@ -164,6 +176,7 @@ STYLES = {
         facade_colors=("#c9956a", "#b98457", "#d4a57a"),
         trim_colors=("#6f7378", "#8a8e93"),
         face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("setbacks",),
+        triangle_suggestion=2600, triangle_ceiling=330000,
     ),
     "glass_tower": Style(
         label="Glass tower",
@@ -187,6 +200,7 @@ STYLES = {
         trim_colors=("#2b2f33", "#3a3f45"),
         face_levels=FREE_LEVELS, allowance=1.5, max_width=90.0, max_floors=60,
         massing=("slab", "podium", "setbacks", "setbacks", "notch", "slot"),
+        triangle_suggestion=390, triangle_ceiling=3700,
         setbacks_min=1,
         curtain=True,
         curtains=("glass", "spandrel", "ribbon", "fins"),

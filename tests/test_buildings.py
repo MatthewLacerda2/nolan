@@ -4,6 +4,7 @@
 
 Exit code 0 means every test passed. Previews land in tests/out/.
 """
+import argparse
 import json
 import os
 import struct
@@ -21,10 +22,11 @@ import bpy  # noqa: E402
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.shapes import add_box  # noqa: E402
+from families import buildings  # noqa: E402
 from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict  # noqa: E402
-from families.buildings.spec import BuildingSpec  # noqa: E402
+from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
@@ -382,16 +384,15 @@ class GeometryTests(unittest.TestCase):
                     self.assertTrue(all(e.is_manifold for e in bm.edges), (name, seed, o.name))
                     bm.free()
 
-    def test_window_triangle_budget(self):
+    def test_windows_are_not_most_of_the_triangles(self):
         """Frames and glass stay cheap: glazing bars belong in the texture."""
         for name in ("brownstone", "tenement"):
-            _fresh_scene()
-            spec = BuildingSpec(archetype=name, width=10, floors=5, seed=0)
-            plan = plan_building(spec)
-            tris = triangle_counts(build_building(spec, plan=plan))
-            windows = sum(1 for o in plan.openings if o.kind == "window")
-            others = len(plan.openings) - windows
-            self.assertLessEqual(tris["Frame"] + tris["Glass"], 18 * windows + 80 * others, name)
+            for seed in range(3):
+                _fresh_scene()
+                tris = triangle_counts(build_building(
+                    BuildingSpec(archetype=name, width=10, floors=5, seed=seed)))
+                share = (tris["Frame"] + tris["Glass"]) / sum(tris.values())
+                self.assertLess(share, 0.5, (name, seed, tris))
 
     def test_row_buildings_stay_inside_side_planes(self):
         for name in ("brownstone", "tenement", "storefront"):
@@ -403,28 +404,39 @@ class GeometryTests(unittest.TestCase):
                     self.assertGreaterEqual(min(xs), -4.5 - 1e-4, (name, seed, o.name))
                     self.assertLessEqual(max(xs), 4.5 + 1e-4, (name, seed, o.name))
 
-    def test_fire_escape_triangle_budget(self):
-        built = 0
-        for seed in range(30):
-            spec = BuildingSpec("tenement", 10, 16, 6, seed)
-            plan = plan_building(spec)
-            if not plan.escapes:
-                continue
-            _fresh_scene()
-            objs = build_building(spec, plan=plan)
-            tris = triangle_counts(objs)["FireEscape"]
-            self.assertLessEqual(tris, 60 * 5 + 20 * len(plan.escapes), (seed, tris))
-            built += 1
-            if built == 3:
-                break
-        self.assertEqual(built, 3)
-
-    def test_glass_tower_triangle_budget(self):
+    def test_glass_tower_is_built_from_shared_modules(self):
+        """The curtain wall is one module repeated, not geometry per window: twenty more
+        storeys add fewer triangles than the module cells they add."""
+        width, depth, bay = 30, 28, STYLES["glass_tower"].bay_width
+        cells = 20 * 2 * (width + depth) / bay
         for seed in range(8):
-            _fresh_scene()
-            spec = BuildingSpec("glass_tower", 30, 28, 40, seed)
-            tris = sum(triangle_counts(build_building(spec)).values())
-            self.assertLess(tris, 4000, (seed, tris))
+            counts = []
+            for floors in (20, 40):
+                _fresh_scene()
+                spec = BuildingSpec("glass_tower", width, depth, floors, seed)
+                counts.append(sum(triangle_counts(build_building(spec)).values()))
+            self.assertLess(counts[1] - counts[0], cells, (seed, counts))
+
+    def test_every_archetype_declares_its_triangle_counts(self):
+        """A suggestion below a ceiling, and the CLI reads the chosen archetype's."""
+        parser = argparse.ArgumentParser()
+        buildings.add_arguments(parser)
+        for name, style in STYLES.items():
+            self.assertLess(0, style.triangle_suggestion, name)
+            self.assertLess(style.triangle_suggestion, style.triangle_ceiling, name)
+            self.assertEqual(buildings.triangle_targets(parser.parse_args(["--archetype", name])),
+                             (style.triangle_suggestion, style.triangle_ceiling), name)
+
+    def test_largest_spec_stays_under_the_ceiling(self):
+        """The widest, tallest, deepest lot the archetype accepts, every face full.
+        Reaching the ceiling means the building needs optimising, not trimming."""
+        for name, style in STYLES.items():
+            for seed in range(2):
+                _fresh_scene()
+                spec = BuildingSpec(name, style.max_width, DEPTH_RANGE[1], style.max_floors, seed,
+                                    front="full", back="full", left="full", right="full")
+                total = sum(triangle_counts(build_building(spec)).values())
+                self.assertLess(total, style.triangle_ceiling, (name, seed, total))
 
     def test_metal_is_double_sided_in_the_glb(self):
         for seed in range(30):

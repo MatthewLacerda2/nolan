@@ -27,6 +27,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                             help="face level (default: the archetype's)")
 
 
+def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
+    """The chosen archetype's triangle suggestion and ceiling (see styles.py)."""
+    from .styles import STYLES
+    style = STYLES[args.archetype]
+    return style.triangle_suggestion, style.triangle_ceiling
+
+
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
     """Build one building from the parsed args. Returns (objects, sidecar dict)."""
     from .build import build_building

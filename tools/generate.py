@@ -14,7 +14,8 @@ Common options (every family):
     --blend           .blend output path (optional), saved uncompressed
 
 A family is a subpackage of families/ with DESCRIPTION, add_arguments(parser),
-generate(args) -> (objects, sidecar dict) and optionally PREVIEW_SEE_THROUGH.
+generate(args) -> (objects, sidecar dict), triangle_targets(args) -> (suggestion,
+ceiling) and optionally PREVIEW_SEE_THROUGH.
 """
 import argparse
 import importlib
@@ -38,6 +39,13 @@ def _families() -> dict:
             for m in pkgutil.iter_modules(families.__path__) if m.ispkg}
 
 
+def _triangle_line(total: int, family, args) -> str:
+    """The count beside the kind's suggestion (a signal) and ceiling (what the tests hold)."""
+    suggestion, ceiling = family.triangle_targets(args)
+    over = "; OVER THE CEILING, optimise it" if total > ceiling else ""
+    return f"{total} triangles (suggestion {suggestion}, ceiling {ceiling}{over})"
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     found = _families()
@@ -57,7 +65,8 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objs, sidecar_doc = family.generate(args)
     tris = triangle_counts(objs)
-    print(f"[nolan] {args.family}: built {sum(tris.values())} triangles: {tris}")
+    print(f"[nolan] {args.family}: built {_triangle_line(sum(tris.values()), family, args)}: "
+          f"{tris}")
 
     if args.out:
         export_glb(args.out, objs)

@@ -26,6 +26,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--paint", default=None, help="body colour as #rrggbb")
 
 
+def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
+    """The chosen kind's triangle suggestion and ceiling (see kinds.py)."""
+    from .kinds import KINDS
+    kind = KINDS[args.kind]
+    return kind.triangle_suggestion, kind.triangle_ceiling
+
+
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
     """Build one car from the parsed args. Returns (objects, sidecar dict)."""
     from .build import build_car
