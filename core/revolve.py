@@ -12,9 +12,10 @@ inner wall is either an offset of the outer one by a wall thickness (`wall`), or
 profile of its own (`inner`) when the inside differs from the outside: a thick foot,
 a goblet's solid stem.
 
-Each point is a sharp corner (`round=0`), shaded hard by split normals, or a rounded
-one: a circular fillet of that radius, resolved here into points so the triangle
-count is known from the plan. Segments around the axis are an argument.
+Each point is a sharp corner (`round=0`), shaded hard by split normals; a rounded
+one, a circular fillet of that radius resolved here into points so the triangle
+count is known from the plan; or a smooth point (`smooth=True`), for a curve the
+family samples itself. Segments around the axis are an argument.
 
     tumbler = Profile(outer=(Point(0, 0), Point(0.04, 0, round=0.004),
                              Point(0.0415, 0.089, round=0.001)), wall=0.0025)
@@ -36,10 +37,12 @@ RZ = tuple[float, float]
 @dataclass(frozen=True)
 class Point:
     """One corner of a profile, in metres: `r` from the axis, `z` up. `round` is the
-    radius of the fillet that replaces the corner (0: a sharp corner)."""
+    radius of the fillet that replaces the corner; with `round=0` the corner is sharp
+    unless `smooth`, which shades it smooth as it is (a point of a finely sampled curve)."""
     r: float
     z: float
     round: float = 0.0
+    smooth: bool = False
 
 
 @dataclass(frozen=True)
@@ -101,6 +104,27 @@ class Solid:
         return sum(len(f) - 2 for f in self.faces)
 
 
+def curve(through: Sequence[RZ], per_span: int = 4) -> tuple[Point, ...]:
+    """Smooth points on a Catmull-Rom spline through the (r, z) points `through`,
+    `per_span` points per span, ends included: a belly or a neck drawn from a few
+    measured points. Splice them into a profile's walls; where the curve meets a
+    straight segment, make that end a rounded corner (`dataclasses.replace(p, round=..)`)
+    so the join has no kink."""
+    if len(through) < 2 or per_span < 1:
+        raise ValueError("curve: needs at least 2 points and per_span >= 1")
+    pts = [through[0], *through, through[-1]]
+    out = []
+    for i in range(1, len(pts) - 2):
+        p0, p1, p2, p3 = pts[i - 1], pts[i], pts[i + 1], pts[i + 2]
+        for k in range(per_span + (1 if i == len(pts) - 3 else 0)):
+            t = k / per_span
+            r, z = (0.5 * (2 * p1[c] + (p2[c] - p0[c]) * t
+                           + (2 * p0[c] - 5 * p1[c] + 4 * p2[c] - p3[c]) * t * t
+                           + (3 * p1[c] - p0[c] - 3 * p2[c] + p3[c]) * t * t * t) for c in (0, 1))
+            out.append(Point(r, z, smooth=True))
+    return tuple(out)
+
+
 # ---------- profile resolution ----------------------------------------------
 
 def _sub(a: RZ, b: RZ) -> RZ:
@@ -143,7 +167,7 @@ def _offset_inner(outer: Sequence[Point], t: float) -> tuple[Point, ...]:
             q = (p.r + t * (n0[0] + n1[0]) / denom, p.z + t * (n0[1] + n1[1]) / denom)
             convex = _cross(_sub(pts[i], pts[i - 1]), _sub(pts[i + 1], pts[i])) > 0
             rnd = 0.0 if p.round == 0 else max(0.0, p.round - t if convex else p.round + t)
-        inner.append(Point(q[0] if i else 0.0, q[1], rnd))
+        inner.append(Point(q[0] if i else 0.0, q[1], rnd, p.smooth))
     return tuple(reversed(inner))
 
 
@@ -245,7 +269,7 @@ def _resolve(profile: Profile) -> tuple[OutlinePoint, ...]:
     for i in range(1, len(pts) - 1):
         p = control[i]
         if p.round <= 0:
-            out.append(OutlinePoint(p.r, p.z, True))
+            out.append(OutlinePoint(p.r, p.z, not p.smooth))
             continue
         arc = _fillet(pts[i - 1], pts[i], pts[i + 1], p.round, lengths[i - 1] / 2, lengths[i] / 2,
                       profile.arc_step)

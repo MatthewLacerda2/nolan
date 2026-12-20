@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import unittest
+from dataclasses import replace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -18,25 +19,33 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 from core.revolve import (DEFAULT_SEGMENTS, Point, Profile, build_revolve,  # noqa: E402
-                          mean_radius, revolve, solid_volume)
+                          curve, mean_radius, revolve, solid_volume)
 
 # Test profiles measured against real vessels (metres).
+def _cornered(points, first_round, last_round):
+    """A curve whose two ends are rounded corners, where it meets straight segments."""
+    return (replace(points[0], round=first_round), *points[1:-1],
+            replace(points[-1], round=last_round))
+
+
 PROFILES: dict[str, Profile] = {
     # a rocks glass: 8.9 cm high, 8.3 cm across the rim, 2.5 mm walls and floor
     "tumbler": Profile(outer=(Point(0, 0), Point(0.038, 0, round=0.003),
                               Point(0.0413, 0.089, round=0.00125)), wall=0.0025),
-    # a bellied vase: 23 cm high, 16 cm across the belly, a 6 cm mouth, 6 mm walls
-    "vase": Profile(outer=(Point(0, 0), Point(0.045, 0, round=0.004),
-                           Point(0.08, 0.08, round=0.06), Point(0.04, 0.19, round=0.03),
-                           Point(0.03, 0.215, round=0.01), Point(0.032, 0.23, round=0.003)),
-                    wall=0.006),
+    # a bellied vase: 23 cm high, 16 cm across the belly, a 6.8 cm mouth, 6 mm walls
+    "vase": Profile(outer=(Point(0, 0), *_cornered(curve(
+        ((0.052, 0), (0.07, 0.04), (0.08, 0.09), (0.064, 0.15), (0.036, 0.195), (0.03, 0.215),
+         (0.034, 0.23))), 0.006, 0.003)), wall=0.006),
     # a red-wine goblet: 23 cm high, a 9 cm bowl, a 6.6 cm rim, a 7.8 cm foot, solid stem
     "goblet": Profile(outer=(Point(0, 0), Point(0.039, 0, round=0.0015),
-                             Point(0.039, 0.003, round=0.0015), Point(0.006, 0.012, round=0.006),
-                             Point(0.0045, 0.08, round=0.01), Point(0.045, 0.14, round=0.05),
-                             Point(0.033, 0.23, round=0.0004)),
-                      inner=(Point(0.0322, 0.23, round=0.0004), Point(0.0438, 0.145, round=0.045),
-                             Point(0.008, 0.094, round=0.006), Point(0, 0.094))),
+                             Point(0.039, 0.003, round=0.0015), Point(0.02, 0.0045, round=0.01),
+                             Point(0.006, 0.013, round=0.006),
+                             *_cornered(curve(((0.0045, 0.085), (0.02, 0.1), (0.038, 0.12),
+                                               (0.045, 0.15), (0.04, 0.2), (0.033, 0.23))),
+                                        0.008, 0.0004)),
+                      inner=(*_cornered(curve(((0.0322, 0.23), (0.039, 0.2), (0.0438, 0.15),
+                                               (0.037, 0.123), (0.018, 0.103), (0.006, 0.096))),
+                                        0.0004, 0.004), Point(0, 0.096))),
     # a shallow bowl: 16 cm across, 5 cm high, on a 7 cm foot ring, 5 mm walls
     "bowl": Profile(outer=(Point(0, 0.003), Point(0.03, 0.003, round=0.001),
                            Point(0.032, 0, round=0.001), Point(0.036, 0, round=0.001),
@@ -135,8 +144,16 @@ class BuildTests(unittest.TestCase):
         _fresh_scene()
 
     def test_closed_manifold_outward_and_on_the_ground(self):
-        for name, profile in PROFILES.items():
-            obj = build_revolve(revolve(profile), name)
+        cases = [(name, profile, DEFAULT_SEGMENTS) for name, profile in PROFILES.items()]
+        cases += [  # the edges: fewest and many segments, fillets clamped, the coarsest arcs
+            ("goblet-3", PROFILES["goblet"], 3), ("vase-256", PROFILES["vase"], 256),
+            ("clamped", Profile(outer=(Point(0, 0), Point(0.04, 0, round=1), Point(0.04, 0.09, round=1)),
+                                wall=0.003), 16),
+            ("coarse", Profile(outer=(Point(0, 0), Point(0.04, 0, round=0.01), Point(0.04, 0.09, round=0.0015)),
+                               wall=0.003, arc_step=math.pi / 2), 8),
+        ]
+        for name, profile, segments in cases:
+            obj = build_revolve(revolve(profile, segments), name)
             bm = _bmesh(obj)
             self.assertTrue(all(e.is_manifold for e in bm.edges), name)
             self.assertTrue(all(v.is_manifold for v in bm.verts), name)
