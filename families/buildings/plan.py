@@ -1184,7 +1184,9 @@ def plan_to_dict(plan: Plan) -> dict:
     """Plain-data summary of a plan for the texture program (written as JSON)."""
     doc = {
         "version": PLAN_VERSION,
+        "family": "buildings",
         "spec": asdict(plan.spec),
+        "kind": plan.spec.archetype,
         "variants": asdict(plan.variants),
         "colors": dict(plan.colors),
         "entrance": plan.entrance,

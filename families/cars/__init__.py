@@ -13,9 +13,6 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from .kinds import KINDS
     from .spec import WHEEL_STYLES
     parser.add_argument("--kind", default="sedan", choices=sorted(KINDS))
-    parser.add_argument("--seed", type=int, default=0,
-                        help="picks proportions, roofline, lights, grille, wheels, options "
-                             "and (by default) the paint")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the paint only (default: same as --seed)")
     parser.add_argument("--roof", default=None,

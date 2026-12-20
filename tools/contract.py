@@ -1,0 +1,75 @@
+"""The family contract that tools/generate.py relies on, and its check. Plain Python.
+
+    python3 tools/contract.py        # `make contract`: checks every family, exit 1 on a breach
+
+A family is a subpackage of families/ whose __init__.py defines REQUIRED. The options
+in `add_common_arguments` belong to the tool (it steps `--seed` through a batch), so a
+family's `add_arguments` never declares one of them; `generate(args)` still reads them,
+`args.seed` above all.
+"""
+import argparse
+import importlib
+import os
+import pkgutil
+import sys
+
+REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triangle_targets")
+
+
+def add_common_arguments(parser: argparse.ArgumentParser) -> None:
+    """The options every family gets from the tool, after its own."""
+    parser.add_argument("--seed", type=int, default=0,
+                        help="the asset's seed; with --count, the first of consecutive seeds")
+    parser.add_argument("--out", help="GLB path; the sidecar <out>.json goes next to it")
+    parser.add_argument("--preview", help="PNG preview path")
+    parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"])
+    parser.add_argument("--blend", help=".blend path, saved uncompressed")
+    parser.add_argument("--count", type=int, default=None,
+                        help="build this many assets, from --seed on, into --out-dir")
+    parser.add_argument("--out-dir", help="batch folder: <kind>_<seed>.glb and .json per "
+                                          "asset, manifest.json, sheet.png")
+    parser.add_argument("--no-sheet", action="store_true",
+                        help="batch without rendering the contact sheet")
+
+
+def tool_options() -> set[str]:
+    """Every option string the tool owns."""
+    p = argparse.ArgumentParser(add_help=False)
+    add_common_arguments(p)
+    return set(p._option_string_actions)
+
+
+def check_family(name: str, family) -> list[str]:
+    """What `family` lacks or declares against the contract, one sentence each."""
+    where = f"families/{name}/__init__.py"
+    problems = [f"{where} does not define {attr}; add it (README.md, *Adding a family*)"
+                for attr in REQUIRED if not hasattr(family, attr)]
+    if hasattr(family, "add_arguments"):
+        p = argparse.ArgumentParser(add_help=False)
+        family.add_arguments(p)
+        for opt in sorted(tool_options() & set(p._option_string_actions)):
+            problems.append(f"{where}: add_arguments declares {opt}, which tools/generate.py "
+                            f"owns; remove it (generate(args) still reads it from args)")
+    return problems
+
+
+def families() -> dict:
+    """Every subpackage of families/, by name."""
+    import families as pkg
+    return {m.name: importlib.import_module(f"families.{m.name}")
+            for m in pkgutil.iter_modules(pkg.__path__) if m.ispkg}
+
+
+def main() -> int:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    found = families()
+    problems = [msg for name, fam in sorted(found.items()) for msg in check_family(name, fam)]
+    for msg in problems:
+        print(f"contract: {msg}")
+    if not problems:
+        print(f"contract: ok ({', '.join(sorted(found))})")
+    return 1 if problems else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -51,3 +51,20 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
                 out.append(o)
     bpy.context.view_layer.update()
     return out
+
+
+def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], columns: int,
+                 size: tuple[int, int] = (1280, 720), samples: int = 16,
+                 view: tuple[float, float, float] = (0.7, -1.0, 0.4),
+                 device: str | None = None, see_through: Sequence[str] = ()) -> str:
+    """Lay `assets` (each a list of objects built at the origin) out in rows of
+    `columns` and render them in one orthographic picture of `size` pixels. Returns
+    the device used."""
+    from .preview import render_preview
+    cells = [assets[i:i + columns] for i in range(0, len(assets), columns)]
+    objs = lay_out_grid(cells, view)
+    lo, hi = _bounds(objs)
+    ground = 2 * max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + 40.0   # the grid is centred
+    return render_preview(path, objs, width=size[0], height=size[1], samples=samples,
+                          device=device, view=view, see_through=see_through, ortho=True,
+                          ground_size=ground)
