@@ -129,15 +129,22 @@ def batch(family, args, argv: list[str]) -> None:
         sheets(family, args, list(seeds))
 
 
-def sheets(family, args, seeds: list[int]) -> None:
-    """One contact sheet per SHEET_CELLS assets, each asset rebuilt into one scene."""
+def sheet_chunks(seeds: list[int]) -> list[tuple[str, list[int]]]:
+    """(file name, seeds) per contact sheet: `sheet.png` for up to SHEET_CELLS assets,
+    else `sheet_01.png`, `sheet_02.png`, ... of SHEET_CELLS each."""
     chunks = [seeds[i:i + SHEET_CELLS] for i in range(0, len(seeds), SHEET_CELLS)]
+    if len(chunks) == 1:
+        return [("sheet.png", chunks[0])]
+    return [(f"sheet_{n:02d}.png", c) for n, c in enumerate(chunks, 1)]
+
+
+def sheets(family, args, seeds: list[int]) -> None:
+    """The contact sheets, each one's assets rebuilt together into one scene."""
     device = None if args.preview_device == "auto" else args.preview_device
-    for n, chunk in enumerate(chunks, 1):
+    for name, chunk in sheet_chunks(seeds):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         assets = [family.generate(argparse.Namespace(**{**vars(args), "seed": s}))[0]
                   for s in chunk]
-        name = "sheet.png" if len(chunks) == 1 else f"sheet_{n:02d}.png"
         path = os.path.join(args.out_dir, name)
         rows = -(-len(chunk) // SHEET_COLUMNS)
         used = render_sheet(path, assets, columns=min(SHEET_COLUMNS, len(chunk)),

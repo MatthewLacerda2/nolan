@@ -64,7 +64,8 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], column
     cells = [assets[i:i + columns] for i in range(0, len(assets), columns)]
     objs = lay_out_grid(cells, view)
     lo, hi = _bounds(objs)
-    ground = 2 * max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + 40.0   # the grid is centred
+    # the grid is centred; the ground reaches past the picture's edges behind tall assets
+    ground = 4 * max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + 4 * hi.z + 40.0
     return render_preview(path, objs, width=size[0], height=size[1], samples=samples,
                           device=device, view=view, see_through=see_through, ortho=True,
                           ground_size=ground)
