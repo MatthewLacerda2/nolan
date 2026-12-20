@@ -282,9 +282,9 @@ def _bounded_wall(controls: list[RZ], t: float) -> tuple[Point, ...]:
 
 
 def _even(controls: list[RZ]) -> list[RZ]:
-    """`controls` with any span more than twice as long as a neighbour split at its
-    middle: a Catmull-Rom curve overshoots, and can turn back, past a short span that
-    follows a long one (a flared lip on a long straight wall)."""
+    """`controls` with any span more than twice as long as a neighbour split at the
+    curve's own middle of it: a Catmull-Rom curve overshoots, and can turn back, past a
+    short span that follows a long one (a flared lip on a long straight wall)."""
     pts = list(controls)
     for _ in range(8):
         spans = [math.dist(a, b) for a, b in zip(pts, pts[1:])]
@@ -293,8 +293,8 @@ def _even(controls: list[RZ]) -> list[RZ]:
                      or (i + 1 < len(spans) and d > 2 * spans[i + 1])), None)
         if long is None:
             break
-        a, b = pts[long], pts[long + 1]
-        pts.insert(long + 1, ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+        mid = curve(pts, 2)[2 * long + 1]       # on the curve, so no flat spot
+        pts.insert(long + 1, (mid.r, mid.z))
     return pts
 
 
