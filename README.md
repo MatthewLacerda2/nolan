@@ -38,7 +38,7 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
 Options common to every family: `--out` (GLB; the sidecar `<out>.json` is written next
 to it), `--preview` (PNG), `--preview-device auto|CPU|GPU` (`auto` picks whichever is
 less busy), `--blend` (.blend, saved uncompressed). It prints the triangle count per
-object. `-- --help` lists the families and `-- buildings --help` the family's options.
+object, and the total beside the kind's suggestion and ceiling. `-- --help` lists the families and `-- buildings --help` the family's options.
 
 ## Tests and gates
 
@@ -71,6 +71,11 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 - `generate(args) -> (objects, sidecar)` builds into the current (empty) scene from the
   parsed args and returns the list of Blender objects to export and a plain dict that is
   written as the JSON sidecar.
+- `triangle_targets(args) -> (suggestion, ceiling)` the chosen kind's two triangle
+  counts. Keep them in the kind's data: the **suggestion** is what a typical seed takes
+  (a signal, printed beside the actual count), the **ceiling** a hard limit set several
+  times higher, which the family's tests hold for the heaviest spec. Reaching it means
+  the asset needs optimising, never trimming the shape to fit.
 - `PREVIEW_SEE_THROUGH` (optional) material names drawn partly transparent in previews.
 
 Import `bpy` and the family's Blender modules inside `generate`, so the family's pure

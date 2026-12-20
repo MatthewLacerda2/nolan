@@ -1,7 +1,8 @@
 # Cars
 
 Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos),
-at PS3/Xbox 360 level: 3,000 to 9,000 triangles a car. This is the `cars` family of
+at PS3/Xbox 360 level: about 6,000 to 7,000 triangles a car today (each kind's
+`triangle_suggestion` in `kinds.py`). This is the `cars` family of
 Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
 Commands below run from the repository root.
@@ -17,7 +18,10 @@ Commands below run from the repository root.
 | `pickup`    | Cab and open bed, 5.2-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
 | `van`       | Tall van, short bonnet, steep windscreen                       | `van_panel`, `van_windowed`                |
 
-Each kind's dimension ranges, options and their odds are plain data in `kinds.py`.
+Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
+its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
+printed beside the actual count), and `triangle_ceiling`, five times that, which the
+tests hold for every roofline with the heaviest wheel style.
 Besides proportions, the seed picks: the roofline (rear glass, deck, cab length,
 doors, an optional quarter window), headlight shape (`rect`, `swept`, `oval`, `slim`,
 `round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`, `bar`),

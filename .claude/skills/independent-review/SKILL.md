@@ -138,8 +138,8 @@ Paste every list whose trigger the PR hits.
 - **What a generator makes**: each kind at the smallest and largest value of every
   range, and at seed 0 and a large seed; a degenerate result (a zero-size part, a face
   with no area, parts that intersect, a mesh open or inside-out, anything below z = 0);
-  a structural option that only some seeds reach; the triangle budget at the largest
-  spec; the sidecar still matching the mesh (dimensions, positions, names); the
+  a structural option that only some seeds reach; the kind's triangle ceiling held by
+  a test at the largest spec, and its suggestion still near what a typical seed takes; the sidecar still matching the mesh (dimensions, positions, names); the
   conventions (metres, front at -Y, object per material role, origin of a moved part).
 - **What is seen**: the PR description carries a `Looked at` line
   (`issue-batch/coder-brief.md`) naming what was rendered before and after and what

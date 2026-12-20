@@ -51,8 +51,10 @@ Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--s
 (palette only; default: the seed), `--front`/`--back`/`--left`/`--right` (`full`,
 `plain` or `blank`), `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`
 (PNG), `--preview-device auto|CPU|GPU`, `--blend` (.blend, saved uncompressed). The last
-four are common to every family. It prints the triangle count
-per object. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
+four are common to every family. It prints the triangle count per object and the
+total beside the archetype's `triangle_suggestion` (a typical seed at the default spec;
+a signal) and `triangle_ceiling` (a hard limit the tests hold for the largest spec the
+archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
 back=None, left=None, right=None, color_seed=None)`; the largest width and floor count
 are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
@@ -144,14 +146,15 @@ blender -b --factory-startup -P tests/test_buildings.py
 Covers plan determinism, spec validation, door placement, silhouette variety of the
 towers and trim variety of the row styles, per-archetype seed streams, the brownstone
 stoop, lobby entrances, box normals, footprint, closed solids (Facade, Base, Curtain),
-a window triangle budget, shared materials, build determinism, a time budget, GLB
+frames and glass staying a minority of the triangles, shared materials, build determinism, a time budget, GLB
 structure (UVs, vertex colours, double-sided metal), the plan sidecar, and previews on
 both devices. The lot rules each have a test: no geometry past the plane of a face that
 is not `full`, projection inside the allowance, no trim on such faces, no openings on
 `blank` faces, openings on the bay grid with each tier's grid nested in the one below,
 no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
-escape placement and triangle budget, glass tower module fit, variety and triangle
-budget, and neighbouring lots not intersecting. The add-on registers, generates a
+escape placement, glass tower module fit, variety and shared modules (twenty more
+storeys add fewer triangles than module cells), each archetype's largest spec under its
+triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
 
 ## Layout

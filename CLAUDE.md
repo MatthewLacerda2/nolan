@@ -114,9 +114,12 @@ Generation is **development time only**; a game ships the baked files.
   or a doc**, which every agent reads. **What the repository keeps is in English**,
   whatever the chat's.
 - **Gates vs. signals: block on correctness, inform on quality.** A check proving
-  **correctness** (the tests, determinism, a triangle budget, a plan that must import
-  without Blender) is a **hard gate**, green-to-merge. How good an asset *looks* is
-  never a gate: the coder looks (`Looked at`, `issue-batch`), the operator judges.
+  **correctness** (the tests, determinism, a kind's triangle ceiling, a plan that must
+  import without Blender) is a **hard gate**, green-to-merge. The ceiling is set
+  several times above what the kind needs: hitting it means the asset needs optimising,
+  never trimming the shape to fit. How good an asset *looks* is never a gate: the coder
+  looks (`Looked at`, `issue-batch`), the operator judges; nor is a kind's **triangle
+  suggestion**, a signal `tools/generate.py` prints beside the actual count.
 
 ## Issues, labels & priority
 - **Issues come before PRs.** The unit of work is an issue a future Claude can read cold
@@ -162,10 +165,11 @@ Everything is one of six kinds of moving part.
 
 1. **Family**: one kind of asset (`families/buildings`, `families/cars`), a subpackage
    that `tools/generate.py` finds by itself. Its `__init__.py` is the whole contract:
-   `DESCRIPTION`, `add_arguments(parser)`, `generate(args) -> (objects, sidecar)`.
+   `DESCRIPTION`, `add_arguments(parser)`, `generate(args) -> (objects, sidecar)`,
+   `triangle_targets(args) -> (suggestion, ceiling)`.
 2. **Kinds as data**: a family's archetypes (a brownstone, a sedan) are rows of plain
-   data: dimension ranges, the options a seed picks from and their odds. A new kind is
-   a new row, not new code.
+   data: dimension ranges, the options a seed picks from and their odds, its triangle
+   suggestion and ceiling. A new kind is a new row, not new code.
 3. **Spec**: the parameters a caller gives for one asset, frozen and validated; a bad
    value raises on construction.
 4. **Plan**: pure Python, no `bpy`. It turns a spec into a description of the geometry

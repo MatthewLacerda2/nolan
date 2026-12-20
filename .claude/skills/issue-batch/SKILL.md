@@ -107,7 +107,7 @@ Decisions: <anything already settled, or "none">.
 **A `Decisions` line states facts, so check each one first.** An unchecked premise
 costs a review round. Before writing a brief:
 - a proportion or a count taken from the real world is looked up, not remembered;
-- a decision resting on a limit (a triangle budget, seconds per asset, memory) writes
+- a decision resting on a limit (a triangle ceiling, seconds per asset, memory) writes
   out its arithmetic, so a reader can check it;
 - a claim about Blender (an operator, a modifier, what the exporter writes) is verified
   in one command against the installed version;
