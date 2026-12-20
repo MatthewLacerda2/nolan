@@ -116,6 +116,8 @@ def pick_variants(spec: VesselSpec) -> Variants:
     rng = _stream(spec, "structure")
     material = spec.material or _weighted(rng, {m: o for m, (o, _) in form.materials.items()})
     wall, foot, rim = rng.choice(form.walls), rng.choice(form.feet), rng.choice(form.rims)
+    if wall == "tulip" and rim == "flared":
+        rim = "plain"               # a tulip's wall already flares at the rim
     handle = spec.handle or rng.choice(form.handles)
     saucer = rng.random() < form.saucer if spec.saucer is None else spec.saucer
     stem = rng.choice(form.stems) if form.stems else None
@@ -166,6 +168,7 @@ class _Body:
     floor_z: float
     rim_thickness: float
     wall_thickness: float
+    scale: float                # applied to the drawn height and rim
 
 
 def _foot(v: Variants, form: Form, rng: random.Random, height: float, base_r: float,
@@ -192,8 +195,7 @@ def _foot(v: Variants, form: Form, rng: random.Random, height: float, base_r: fl
         return pts, (base_r, foot_h), foot_h, foot_r, 0.0025
     # stem: a goblet's foot disc, stem and the bowl's start
     stem_r = _draw(rng, (0.0035, 0.0055))
-    foot_r = _draw(rng, (0.6, 0.75)) * height * 0.5 * (1.0 if v.material == "glass" else 0.85)
-    foot_r = max(foot_r, rim_r * 0.85)
+    foot_r = max(rim_r * _draw(rng, (0.85, 1.05)), 0.03)    # a wine glass: about the bowl's
     edge, dome = _draw(rng, (0.0025, 0.004)), _draw(rng, (0.004, 0.012))
     bowl_z = height - _bowl_height(v, height, rng)
     pts = [Point(0.0, 0.0), Point(foot_r, 0.0, round=0.0008),
@@ -266,12 +268,15 @@ def _at_height(pts: list[RZ], z: float) -> float:
     return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) if b[1] != a[1] else a[0]
 
 
-def plan_body(v: Variants, form: Form, spec: VesselSpec) -> _Body:
+def plan_body(v: Variants, form: Form, spec: VesselSpec, scale: float = 1.0) -> _Body:
+    """The body's profile. `scale` multiplies the drawn height and rim (plan_vessel
+    uses it to bring the capacity into the form's range); every other draw is the same."""
     rng = _stream(spec, "size")
     mat = MATERIALS[v.material]
     height = _draw(rng, form.height)
     rim_d = _draw(rng, form.rim_diameter)
-    rim_d = min(max(rim_d, height / form.aspect[1]), height / form.aspect[0])
+    rim_d = scale * min(max(rim_d, height / form.aspect[1]), height / form.aspect[0])
+    height *= scale
     rim_r = rim_d / 2
     ratio = {"straight": (0.97, 1.0), "wide_base": (1.05, 1.14)}.get(v.wall, form.base_ratio)
     base_r = rim_r * _draw(rng, ratio)
@@ -319,7 +324,7 @@ def plan_body(v: Variants, form: Form, spec: VesselSpec) -> _Body:
     inner += [Point(floor_r, floor_z, round=_draw(rng, mat.floor_round)), Point(0.0, floor_z)]
     profile = Profile(outer=tuple(outer), inner=tuple(inner))
     return _Body(profile, tuple(wall_rz), rim_top, out_r, resting_r, base_top, floor_z,
-                 t_rim, t)
+                 t_rim, t, scale)
 
 
 def zones_of(profile: Profile, height: float, band: float, foot_top: float) -> tuple[str, ...]:
@@ -469,6 +474,13 @@ def plan_vessel(spec: VesselSpec) -> Plan:
     v = pick_variants(spec)
     form = FORMS[v.form]
     body = plan_body(v, form, spec)
+    lo, hi = form.capacity
+    for _ in range(3):      # sized so it holds what a real one of its form holds
+        ml = capacity(body.profile) * 1e6
+        if lo <= ml <= hi:
+            break
+        target = min(max(ml, lo * 1.04), hi * 0.96)
+        body = plan_body(v, form, spec, body.scale * (target / ml) ** (1 / 3))
     saucer = plan_saucer(form, body, spec, v) if v.saucer else None
     rest = saucer.rest_height if saucer else 0.0
     handle = plan_handle(v, form, body, spec)
