@@ -132,7 +132,7 @@ def pick_variants(spec: VesselSpec) -> Variants:
     wall, foot, rim = pick("wall", form.walls), pick("foot", form.feet), pick("rim", form.rims)
     if wall == "tulip" and rim == "flared":
         rim = "plain"               # a tulip's wall already flares at the rim
-    handle = spec.handle or pick("handle", form.handles)
+    handle = spec.handle or pick("handle?", form.handles)
     saucer = _stream(spec, "saucer?").random() < form.saucer if spec.saucer is None \
         else spec.saucer
     stem = pick("stem", form.stems) if form.stems else None
@@ -556,7 +556,7 @@ def _fit_above(v: Variants, form: Form, body: _Body, spec: VesselSpec,
             gap = clearance(handle, saucer)
             if gap >= SAUCER_CLEARANCE:
                 return handle
-            if handle.bottom_z < lowest:        # capped below the top: shrink instead
+            if handle.bottom_z < lowest - 1e-6:     # capped below the top: shrink instead
                 break
             lowest = handle.bottom_z + SAUCER_CLEARANCE - gap + 1e-4
     raise ValueError(f"no {v.handle} handle fits above the saucer (spec {spec})")
