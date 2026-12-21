@@ -41,6 +41,7 @@ STOOP_MAX_WIDTH: float = 1.8
 STOOP_CHEEK: float = 0.22              # stepped side wall of the stoop
 FRAME: float = 0.07                    # window/door frame member width
 FRAME_DEPTH: float = 0.06
+DRESS_REACH: float = 0.12              # widest sill or head past a window side (_window_dressing)
 PARAPET_HEIGHT: float = 0.7
 PARAPET_THICK: float = 0.25
 PIER_WIDTH: float = 0.25
@@ -639,11 +640,15 @@ def _snap(value: float, bounds: list[float]) -> float:
 
 
 def _window_spans(bay: Bay, v: Variants, ratio: float) -> list[tuple[float, float]]:
+    """The windows of one bay, each kept DRESS_REACH inside the bay so its sill and
+    head stay inside the bay too (and so off a party wall at the end of a facade)."""
     uc, bw = (bay.u0 + bay.u1) / 2, bay.u1 - bay.u0
+    room = bw / 2 - DRESS_REACH      # how far from the centre a window may reach
     if bay.windows == 1:
-        ww = min(bw, 1.3 * v.bay_width) * ratio
+        ww = min(min(bw, 1.3 * v.bay_width) * ratio, 2 * room)
         return [(uc - ww / 2, uc + ww / 2)]
-    ww, gap = bw * ratio * 0.55, 0.3
+    gap = 0.3
+    ww = min(bw * ratio * 0.55, room - gap / 2)
     return [(uc - gap / 2 - ww, uc - gap / 2), (uc + gap / 2, uc + gap / 2 + ww)]
 
 
