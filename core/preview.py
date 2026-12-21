@@ -84,6 +84,26 @@ def _enable_gpu() -> bool:
 
 # ---------- preview -------------------------------------------------------
 
+def _clip_range(eye: Vector, lo: Vector, hi: Vector, half_ground: float) -> tuple[float, float]:
+    """(clip_start, clip_end) that cut neither the box `lo`..`hi` nor the ground.
+
+    Blender's default near plane (0.1 m) slices through a subject a few centimetres
+    across, fitted that close. The near plane goes in front of the nearest point of
+    the box and of the ground square (z = 0, side 2 * `half_ground`), the far plane
+    behind the farthest corner of a box holding both. Straight-line distances are
+    never less than the depth along the view axis, so neither plane cuts either."""
+    def gap(a: Vector, b: Vector) -> float:   # from the eye to the box a..b
+        return (Vector([min(max(eye[i], a[i]), b[i]) for i in range(3)]) - eye).length
+
+    g = Vector((half_ground, half_ground, 0.0))
+    near = min(gap(lo, hi), gap(-g, g))
+    span_lo = Vector([min(lo[i], -g[i]) for i in range(3)])
+    span_hi = Vector([max(hi[i], g[i]) for i in range(3)])
+    far = max((Vector((x, y, z)) - eye).length for x in (span_lo.x, span_hi.x)
+              for y in (span_lo.y, span_hi.y) for z in (span_lo.z, span_hi.z))
+    return max(near * 0.5, 1e-4), far * 1.1 + 1.0
+
+
 def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 640,
                    height: int = 480, samples: int = 24, device: str | None = None,
                    view: tuple[float, float, float] = (0.7, -1.0, 0.4),
@@ -161,12 +181,12 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
             cam_data.ortho_scale = 1.04 * (max(ext_r, ext_u * aspect) if aspect >= 1
                                            else max(ext_u, ext_r / aspect))
             dist = (hi - lo).length * 2 + 10
-            cam_data.clip_end = dist * 3
         if eye_z is not None:   # aim at the asset from the wanted height
             flat = Vector((view[0], view[1], 0.0)).normalized()
             sin_e = max(-0.95, min(0.95, (eye_z - center.z) / dist))
             direction = flat * (1 - sin_e * sin_e) ** 0.5 + Vector((0, 0, sin_e))
     cam.location = center + direction * dist
+    cam_data.clip_start, cam_data.clip_end = _clip_range(cam.location, lo, hi, g)
 
     # light and world
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
