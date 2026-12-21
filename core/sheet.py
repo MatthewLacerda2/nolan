@@ -5,6 +5,8 @@ from collections.abc import Sequence
 import bpy
 from mathutils import Vector
 
+GAP_SHARE: float = 0.15     # the default gap between cells, as a share of the largest asset
+
 
 def _bounds(objs: Sequence[bpy.types.Object]) -> tuple[Vector, Vector]:
     bpy.context.view_layer.update()
@@ -14,13 +16,15 @@ def _bounds(objs: Sequence[bpy.types.Object]) -> tuple[Vector, Vector]:
 
 
 def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
-                 view: tuple[float, float, float], gap: float = 0.6) -> list[bpy.types.Object]:
+                 view: tuple[float, float, float], gap: float | None = None) -> list[bpy.types.Object]:
     """Move assets onto a grid on the ground, as seen from direction `view`.
 
     `cells[row][col]` is the list of objects of one asset, built at the origin.
     Columns run across the picture; rows go back from the camera, spaced so that a
     row never hides the one behind it at the view's elevation. The grid is centred
-    on the origin. Returns every object."""
+    on the origin. `gap` is the space between cells, by default GAP_SHARE of the largest
+    asset's footprint, so a sheet of cups is spaced like a sheet of buildings. Returns
+    every object."""
     flat = [objs for row in cells for objs in row if objs]
     if not flat:
         return []
@@ -35,6 +39,8 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
         ext_u = max(ext_u, max(c.dot(u) for c in corners) - min(c.dot(u) for c in corners))
         ext_d = max(ext_d, max(c.dot(d) for c in corners) - min(c.dot(d) for c in corners))
         height = max(height, hi.z)
+    if gap is None:
+        gap = GAP_SHARE * max(ext_u, ext_d)
     col_step = ext_u + gap
     # a row behind must clear the row in front of it in the picture
     row_step = ext_d + gap

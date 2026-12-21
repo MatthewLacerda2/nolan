@@ -22,6 +22,7 @@ from tools import contract, generate  # noqa: E402
 
 CARS = ["cars", "--kind", "hatchback"]
 BUILDINGS = ["buildings", "--archetype", "storefront", "--floors", "4", "--width", "8"]
+VESSELS = ["vessels", "--kind", "cup"]
 
 
 class BatchTests(unittest.TestCase):
@@ -69,7 +70,7 @@ class BatchTests(unittest.TestCase):
 
     def test_batch_asset_equals_the_same_asset_built_alone(self):
         """One Blender process for a batch must not rename an asset's objects."""
-        for family, kind in ((CARS, "hatchback"), (BUILDINGS, "storefront")):
+        for family, kind in ((CARS, "hatchback"), (BUILDINGS, "storefront"), (VESSELS, "cup")):
             out = self.batch(kind, family, 10, 3)
             single = os.path.join(self.tmp, f"{kind}_alone.glb")
             self.run_tool(*family, "--seed", "11", "--out", single)
