@@ -28,7 +28,8 @@ from core.preview import render_preview  # noqa: E402
 from families import cars  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS, PALETTES  # noqa: E402
-from families.cars.mesh import bounds, face_area, signed_volume, triangles  # noqa: E402
+from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm,  # noqa: E402
+                                scale, signed_volume, sub, triangles)
 from families.cars.plan import ROLES, pick_variants, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 
@@ -38,7 +39,7 @@ WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
 # the sweep's seeds per kind at the default spec: what about 30 s of planning buys;
 # raise it when the planner gets faster
-SWEEP_SEEDS = 60
+SWEEP_SEEDS = 200
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
 
@@ -75,6 +76,43 @@ def _sweep_problem(plan):
         if (y < 0) != (light.role == "headlight"):
             return f"{light} is at the wrong end of the car"
     return None
+
+
+def _near_every_triangle(tris, ua, ub, box2):
+    """`RayMesh.near` the slow way, every triangle tested: the reference it must match."""
+    a0, a1, b0, b1 = box2
+    kept = []
+    for tri in tris:
+        pa, pb = [dot(p, ua) for p in tri], [dot(p, ub) for p in tri]
+        if max(pa) >= a0 and min(pa) <= a1 and max(pb) >= b0 and min(pb) <= b1:
+            kept.append(tri)
+    return kept
+
+
+def _cast_every_triangle(tris, origin, direction):
+    """`RayMesh.cast` the slow way, every triangle tested in list order: the reference."""
+    best, hit = 1e30, None
+    for a, b, c in tris:
+        e1, e2 = sub(b, a), sub(c, a)
+        pv = cross(direction, e2)
+        det = dot(e1, pv)
+        if abs(det) < 1e-12:
+            continue
+        inv = 1.0 / det
+        tv = sub(origin, a)
+        u = dot(tv, pv) * inv
+        if u < -1e-9 or u > 1 + 1e-9:
+            continue
+        qv = cross(tv, e1)
+        v = dot(direction, qv) * inv
+        if v < -1e-9 or u + v > 1 + 1e-9:
+            continue
+        t = dot(e2, qv) * inv
+        if 1e-6 < t < best:
+            best = t
+            n = norm(cross(e1, e2))
+            hit = (add(origin, scale(direction, t)), n if dot(n, direction) < 0 else scale(n, -1))
+    return hit
 
 
 def _fresh_scene():
@@ -115,6 +153,35 @@ class PlanTests(unittest.TestCase):
                 self.assertIsNone(_sweep_problem(plan), spec)
                 count += 1
         print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
+    def test_ray_queries_match_testing_every_triangle(self):
+        """`RayMesh.near` and `cast` skip triangles for speed and must still give, float
+        for float, what testing every triangle gives: the same subset in the same order,
+        the same hit and normal. Rays run through shell vertices (an exact tie between
+        triangles) and on a grid, along the axes the decals use and off them."""
+        for kind in KINDS:
+            rm = RayMesh(plan_car(CarSpec(kind, 3)).shell)
+            verts = sorted({p for tri in rm.tris for p in tri})
+            for d in ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), norm((-0.6, 1.0, 0.05))):
+                ua = norm(cross(d, (0.0, 0.0, 1.0)))
+                ub = cross(ua, d)
+                for centre in verts[::max(1, len(verts) // 4)]:
+                    ca, cb = dot(centre, ua), dot(centre, ub)
+                    box2 = (ca - 0.3, ca + 0.3, cb - 0.2, cb + 0.2)
+                    near = rm.near(ua, ub, box2)
+                    self.assertEqual(near.tris, _near_every_triangle(rm.tris, ua, ub, box2))
+                    origins = [sub(p, scale(d, 4.0)) for p in verts
+                               if abs(dot(p, ua) - ca) < 0.25 and abs(dot(p, ub) - cb) < 0.15]
+                    origins = origins[::max(1, len(origins) // 8)]
+                    origins += [add(sub(centre, scale(d, 4.0)),
+                                    add(scale(ua, 0.1 * i), scale(ub, 0.07 * j)))
+                                for i in range(-2, 3) for j in range(-2, 3)]
+                    for o in origins:
+                        for direction in (d, norm(add(d, (0.0, 0.0, 0.3)))):
+                            self.assertEqual(near.cast(o, direction),
+                                             _cast_every_triangle(near.tris, o, direction),
+                                             (kind, o, direction))
+                self.assertEqual(rm.cast(origins[0], d), _cast_every_triangle(rm.tris, origins[0], d))
 
     def test_every_kind_plans_a_closed_outward_shell(self):
         for kind in KINDS:

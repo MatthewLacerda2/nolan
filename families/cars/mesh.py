@@ -104,10 +104,8 @@ def signed_volume(mesh: Mesh) -> float:
 
 
 def bounds(meshes: Sequence[Mesh]) -> tuple[Vec3, Vec3]:
-    pts = [p for m in meshes for p in m.verts]
-    lo = (min(p[0] for p in pts), min(p[1] for p in pts), min(p[2] for p in pts))
-    hi = (max(p[0] for p in pts), max(p[1] for p in pts), max(p[2] for p in pts))
-    return lo, hi
+    xs, ys, zs = zip(*(p for m in meshes for p in m.verts))
+    return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
 
 
 def triangles(mesh: Mesh) -> int:
@@ -219,8 +217,8 @@ def _dist2(a: Vec3, b: Vec3) -> float:
 # it: far more than the 1e-9 barycentric tolerance of `RayMesh.cast` and than any
 # rounding, so a skipped triangle is one the full test would also have rejected.
 SKIP_MARGIN = 1e-5
-LEAF = 8          # triangles per bounding sphere in `RayMesh.near`, consecutive in list order
-BEAM_CELLS = 8    # grid cells per axis over the box of a `RayMesh.near` subset
+LEAF = 8           # triangles per bounding box in `RayMesh.near`, consecutive in list order
+BEAM_CELLS = 12    # grid cells per axis over the box of a `RayMesh.near` subset
 
 
 class RayMesh:
@@ -228,9 +226,9 @@ class RayMesh:
 
     Both queries skip triangles they cannot reach and visit the rest in list order, so
     every answer, tie-breaks included, is the one a test of every triangle gives.
-    `near` tests LEAF triangles at a time against their bounding sphere; the subset it
-    returns keeps a grid of its triangles over the box, so a ray cast along the subset's
-    axis tests only the triangles in its cell."""
+    `near` tests LEAF triangles at a time against their bounding box; the subset it
+    returns keeps a grid of its triangles over the box it was asked for (`_Beam`), so a
+    ray cast along the subset's axis tests only the triangles in its cell."""
 
     def __init__(self, mesh: Mesh, keep: Callable[[str], bool] = lambda role: True) -> None:
         tris: list[tuple[Vec3, Vec3, Vec3]] = []
@@ -242,35 +240,48 @@ class RayMesh:
                 p = p[1:] + p[:1]      # split along the shorter diagonal: mirror-symmetric
             for a, b in zip(p[1:-1], p[2:]):
                 tris.append((p[0], a, b))
-        self.tris = tris
-        self._groups: list[tuple[float, float, float, float, int, int]] | None = None
-        self._edges: list[tuple[Vec3, Vec3, Vec3, Vec3]] | None = None
-        self._beam: _Beam | None = None
+        self._set(tris, None)
 
-    def _bounding_spheres(self) -> list[tuple[float, float, float, float, int, int]]:
-        """(centre, radius, first, end) of each run of LEAF triangles."""
+    @classmethod
+    def _subset(cls, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam") -> "RayMesh":
+        rm = cls.__new__(cls)
+        rm._set(tris, beam)
+        return rm
+
+    def _set(self, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam | None") -> None:
+        self.tris = tris
+        self._groups: list[tuple[float, float, float, float, float, float, int, int]] | None = None
+        self._edges: list[tuple[Vec3, Vec3, Vec3, Vec3]] | None = None
+        self._beam = beam
+
+    def _bounding_boxes(self) -> list[tuple[float, float, float, float, float, float, int, int]]:
+        """(centre, half size, first, end) of each run of LEAF triangles."""
         if self._groups is None:
             self._groups = []
             for k in range(0, len(self.tris), LEAF):
                 xs, ys, zs = zip(*(p for tri in self.tris[k:k + LEAF] for p in tri))
-                lo, hi = (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
-                r = 0.5 * math.sqrt(_dist2(lo, hi)) + SKIP_MARGIN
-                self._groups.append(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2,
-                                     (lo[2] + hi[2]) / 2, r, k, k + LEAF))
+                x0, y0, z0, x1, y1, z1 = min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)
+                self._groups.append(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2,
+                                     (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, k, k + LEAF))
         return self._groups
 
     def near(self, ua: Vec3, ub: Vec3, box2: tuple[float, float, float, float]) -> "RayMesh":
         """The triangles whose projection on axes (ua, ub) overlaps box2
         (a0, a1, b0, b1): rays cast along ua x ub inside that box need no others."""
         a0, a1, b0, b1 = box2
-        la, lb = math.sqrt(dot(ua, ua)), math.sqrt(dot(ub, ub))
         ua0, ua1, ua2 = ua
         ub0, ub1, ub2 = ub
+        sa0, sa1, sa2, sb0, sb1, sb2 = (abs(c) for c in (*ua, *ub))
         kept, spans = [], []
-        for cx, cy, cz, r, first, end in self._bounding_spheres():
+        for cx, cy, cz, hx, hy, hz, first, end in self._bounding_boxes():
+            # the run's box projected on each axis, widened by SKIP_MARGIN
             ca = cx * ua0 + cy * ua1 + cz * ua2
+            ra = hx * sa0 + hy * sa1 + hz * sa2 + SKIP_MARGIN
+            if ca + ra < a0 or ca - ra > a1:
+                continue
             cb = cx * ub0 + cy * ub1 + cz * ub2
-            if ca + r * la < a0 or ca - r * la > a1 or cb + r * lb < b0 or cb - r * lb > b1:
+            rb = hx * sb0 + hy * sb1 + hz * sb2 + SKIP_MARGIN
+            if cb + rb < b0 or cb - rb > b1:
                 continue
             for tri in self.tris[first:end]:
                 # dot(p, ua) and dot(p, ub) of each corner, written out
@@ -287,10 +298,7 @@ class RayMesh:
                     continue
                 kept.append(tri)
                 spans.append((min(pa, qa, wa), max(pa, qa, wa), min(pb, qb, wb), max(pb, qb, wb)))
-        sub_mesh = RayMesh(Mesh((), (), ()))
-        sub_mesh.tris = kept
-        sub_mesh._beam = _Beam(ua, ub, box2, kept, spans)
-        return sub_mesh
+        return RayMesh._subset(kept, _Beam(ua, ub, box2, kept, spans))
 
     def cast(self, origin: Vec3, direction: Vec3) -> tuple[Vec3, Vec3] | None:
         """Nearest hit (point, unit normal facing the ray) or None. Among hits at the
@@ -302,22 +310,26 @@ class RayMesh:
                 self._edges.append((a, e1, e2, norm(cross(e1, e2))))
         found = self._beam.candidates(origin, direction) if self._beam else None
         edges = self._edges if found is None else [self._edges[k] for k in found]
+        # sub, cross and dot written out, in the same order of operations
+        ox, oy, oz = origin
+        dx, dy, dz = direction
         best, hit = 1e30, None
         for a, e1, e2, n in edges:
-            pv = cross(direction, e2)
-            det = dot(e1, pv)
+            pvx, pvy, pvz = (dy * e2[2] - dz * e2[1], dz * e2[0] - dx * e2[2],
+                             dx * e2[1] - dy * e2[0])
+            det = e1[0] * pvx + e1[1] * pvy + e1[2] * pvz
             if abs(det) < 1e-12:
                 continue
             inv = 1.0 / det
-            tv = sub(origin, a)
-            u = dot(tv, pv) * inv
+            tx, ty, tz = ox - a[0], oy - a[1], oz - a[2]
+            u = (tx * pvx + ty * pvy + tz * pvz) * inv
             if u < -1e-9 or u > 1 + 1e-9:
                 continue
-            qv = cross(tv, e1)
-            v = dot(direction, qv) * inv
+            qx, qy, qz = ty * e1[2] - tz * e1[1], tz * e1[0] - tx * e1[2], tx * e1[1] - ty * e1[0]
+            v = (dx * qx + dy * qy + dz * qz) * inv
             if v < -1e-9 or u + v > 1 + 1e-9:
                 continue
-            t = dot(e2, qv) * inv
+            t = (e2[0] * qx + e2[1] * qy + e2[2] * qz) * inv
             if 1e-6 < t < best:
                 best = t
                 facing = n if dot(n, direction) < 0 else scale(n, -1)
@@ -336,20 +348,24 @@ class _Beam:
         self.a0, self.a1, self.b0, self.b1 = box2
         self.ca = max(self.a1 - self.a0, 1e-9) / BEAM_CELLS
         self.cb = max(self.b1 - self.b0, 1e-9) / BEAM_CELLS
-        pts = [p for tri in tris for p in tri] or [(0.0, 0.0, 0.0)]
-        self.lo = tuple(min(p[i] for p in pts) for i in range(3))
-        self.hi = tuple(max(p[i] for p in pts) for i in range(3))
+        xs, ys, zs = zip(*(p for tri in tris for p in tri)) if tris else ((0.0,),) * 3
+        self.lo, self.hi = (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
         self.cells: list[list[int]] = [[] for _ in range(BEAM_CELLS * BEAM_CELLS)]
         for k, (amin, amax, bmin, bmax) in enumerate(spans):
-            ia0, ia1 = self._cell(amin - SKIP_MARGIN, self.a0, self.ca), self._cell(amax + SKIP_MARGIN, self.a0, self.ca)
-            ib0, ib1 = self._cell(bmin - SKIP_MARGIN, self.b0, self.cb), self._cell(bmax + SKIP_MARGIN, self.b0, self.cb)
+            ia0, ia1 = self._cells(amin, amax, self.a0, self.ca)
+            ib0, ib1 = self._cells(bmin, bmax, self.b0, self.cb)
             for ia in range(ia0, ia1 + 1):
                 for ib in range(ib0, ib1 + 1):
                     self.cells[ia * BEAM_CELLS + ib].append(k)
 
     @staticmethod
-    def _cell(x: float, x0: float, size: float) -> int:
-        return min(max(int(math.floor((x - x0) / size)), 0), BEAM_CELLS - 1)
+    def _cells(x0: float, x1: float, start: float, size: float) -> tuple[int, int]:
+        """The first and last cell (clamped to the grid) that [x0, x1], widened by
+        SKIP_MARGIN, overlaps."""
+        last = BEAM_CELLS - 1
+        i0 = int((x0 - SKIP_MARGIN - start) / size)   # truncation: negatives clamp to 0
+        i1 = int((x1 + SKIP_MARGIN - start) / size)
+        return min(max(i0, 0), last), min(max(i1, 0), last)
 
     def candidates(self, origin: Vec3, direction: Vec3) -> list[int] | None:
         """The triangles a ray may hit, in list order; None means all of them (a ray
@@ -360,13 +376,15 @@ class _Beam:
         length = math.sqrt(dot(direction, direction))
         if length < 1e-12:
             return None
-        ma = SKIP_MARGIN + reach * abs(dot(direction, self.ua)) / length
-        mb = SKIP_MARGIN + reach * abs(dot(direction, self.ub)) / length
+        ma = reach * abs(dot(direction, self.ua)) / length
+        mb = reach * abs(dot(direction, self.ub)) / length
         oa, ob = dot(origin, self.ua), dot(origin, self.ub)
-        if oa - ma < self.a0 or oa + ma > self.a1 or ob - mb < self.b0 or ob + mb > self.b1:
+        m = SKIP_MARGIN
+        if (oa - ma - m < self.a0 or oa + ma + m > self.a1
+                or ob - mb - m < self.b0 or ob + mb + m > self.b1):
             return None
-        ia0, ia1 = self._cell(oa - ma, self.a0, self.ca), self._cell(oa + ma, self.a0, self.ca)
-        ib0, ib1 = self._cell(ob - mb, self.b0, self.cb), self._cell(ob + mb, self.b0, self.cb)
+        ia0, ia1 = self._cells(oa - ma, oa + ma, self.a0, self.ca)
+        ib0, ib1 = self._cells(ob - mb, ob + mb, self.b0, self.cb)
         if ia0 == ia1 and ib0 == ib1:
             return self.cells[ia0 * BEAM_CELLS + ib0]
         return sorted({k for ia in range(ia0, ia1 + 1) for ib in range(ib0, ib1 + 1)
