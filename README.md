@@ -113,7 +113,12 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 Import `bpy` and the family's Blender modules inside `generate`, so the family's pure
 modules can be imported and tested without Blender. `make contract` checks the names
 above and the options. Shared helpers go in `core/` only
-once a second family needs them. Add a `tests/test_<name>.py`.
+once a second family needs them. Add a `tests/test_<name>.py`, with a **seed sweep**: a
+test named `test_every_seed_*` that plans every kind over thousands of seeds (each
+structural option forced over a shorter run, a few huge seeds), without Blender, and
+holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
+ranges, no part where it cannot be. `make contract` fails a family without one; the
+vessels sweep is the model.
 
 ## Files
 

@@ -14,7 +14,7 @@ help:
 	@echo "make gates    syntax, pure, contract, test: what CI blocks on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
-	@echo "make contract every family defines what tools/generate.py uses and declares none of its options"
+	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
@@ -39,7 +39,8 @@ pure:
 	|| { echo "pure: a family module other than build.py or addon.py does not import without Blender; keep bpy in build.py and import it inside generate()"; exit 1; }
 
 # The family contract (tools/contract.py): every family defines the names the tool
-# uses, and leaves the tool's own options (--seed, --out, --count, ...) to the tool.
+# uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, and has a
+# seed sweep (a test_every_seed_* test in tests/test_<family>.py).
 contract:
 	@python3 tools/contract.py
 

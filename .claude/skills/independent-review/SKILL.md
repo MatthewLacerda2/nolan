@@ -135,10 +135,12 @@ the earlier round is in the record, and nothing else should carry over.
 
 Paste every list whose trigger the PR hits.
 
-- **What a generator makes**: each kind at the smallest and largest value of every
-  range, and at seed 0 and a large seed; a degenerate result (a zero-size part, a face
-  with no area, parts that intersect, a mesh open or inside-out, anything below z = 0);
-  a structural option that only some seeds reach; the kind's triangle ceiling held by
+- **What a generator makes**: the family's seed sweep (`test_every_seed_*` in its
+  test file) plans thousands of seeds with every option forced and holds the family's
+  placement rules, so read it rather than redo it: does it cover every option, range
+  and part the PR adds, and does its rule hold the new part? Beyond it: a degenerate
+  result only the built mesh shows (a zero-size part, a face with no area, parts that
+  intersect, a mesh open or inside-out); the kind's triangle ceiling held by
   a test at the largest spec, and its suggestion still near what a typical seed takes; the sidecar still matching the mesh (dimensions, positions, names); the
   conventions (metres, front at -Y, object per material role, origin of a moved part).
 - **What is seen**: the PR description carries a `Looked at` line

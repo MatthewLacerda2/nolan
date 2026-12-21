@@ -160,6 +160,27 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(SystemExit):
             generate._build(fake, types.SimpleNamespace(family="fake"))
 
+    def test_every_family_has_a_seed_sweep(self):
+        for name in contract.families():
+            self.assertEqual(contract.check_sweep(name), [], name)
+
+    def test_a_family_without_a_seed_sweep_is_flagged(self):
+        tmp = tempfile.mkdtemp(prefix="nolan_contract_")
+        try:
+            path = os.path.join(tmp, "test_fake.py")
+            with open(path, "w") as f:
+                f.write("import bpy\nclass T:\n    def test_every_kind_plans(self): pass\n")
+            problems = contract.check_sweep("fake", path)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("test_every_seed_", problems[0])
+            self.assertIn("test_vessels.py", problems[0])
+            with open(path, "a") as f:
+                f.write("    def test_every_seed_plans(self): pass\n")
+            self.assertEqual(contract.check_sweep("fake", path), [])
+            self.assertEqual(len(contract.check_sweep("fake", os.path.join(tmp, "none.py"))), 1)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
     def test_tool_owns_its_options(self):
         self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",
                               "--blend"}, contract.tool_options())

@@ -6,6 +6,7 @@ Exit code 0 means every test passed. Previews land in tests/out/.
 """
 import argparse
 import json
+import math
 import os
 import struct
 import sys
@@ -27,7 +28,7 @@ from core.preview import render_preview  # noqa: E402
 from families import cars  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS, PALETTES  # noqa: E402
-from families.cars.mesh import face_area, signed_volume, triangles  # noqa: E402
+from families.cars.mesh import bounds, face_area, signed_volume, triangles  # noqa: E402
 from families.cars.plan import ROLES, pick_variants, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 
@@ -35,6 +36,45 @@ OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
+# the sweep's seeds per kind at the default spec: what about 30 s of planning buys;
+# raise it when the planner gets faster
+SWEEP_SEEDS = 60
+OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
+
+
+def _sweep_problem(plan):
+    """The first way `plan` puts a part where it cannot be, or None: a dimension outside
+    the kind's range, anything below z = 0, a wheel outside the body's width or its arch
+    (`plan.cutters[0]` and `[1]`, the front and rear arch cylinders), or a light off the
+    body or at the wrong end."""
+    kind, d = KINDS[plan.spec.kind], plan.dims
+    for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
+                                  (d.height, kind.height, "height"),
+                                  (d.wheelbase, kind.wheelbase, "wheelbase"),
+                                  (2 * d.wheel_radius, kind.wheel_diameter, "wheel diameter")):
+        if not lo - 1e-3 <= value <= hi + 1e-3:
+            return f"{what} {value} is outside the kind's {lo}-{hi}"
+    blo, bhi = bounds([plan.shell, plan.parts])
+    if blo[2] < 0.0:
+        return f"the body reaches {blo[2]:.4f} m below the ground"
+    for w in plan.wheels:
+        if abs(w.hub[0]) + w.width / 2 > d.width / 2 + 1e-6:
+            return f"{w.name} stands out of the body's width"
+        if abs(w.hub[2] - w.radius) > TOL:
+            return f"{w.name} does not stand on the ground"
+        alo, ahi = bounds([plan.cutters[0 if w.steers else 1]])
+        centre = ((alo[1] + ahi[1]) / 2, (alo[2] + ahi[2]) / 2)
+        inner = (ahi[1] - alo[1]) / 2 * math.cos(math.pi / 32)   # the 32-gon's apothem
+        if math.dist(centre, w.hub[1:]) + w.radius > inner + 1e-6:
+            return f"{w.name} does not fit inside its wheel arch"
+    for light in plan.lights:
+        x, y, z = light.centre
+        if not (abs(x) <= d.width / 2 + 0.02 and blo[1] - 0.02 <= y <= bhi[1] + 0.02
+                and 0.0 < z <= bhi[2]):
+            return f"{light} is off the body"
+        if (y < 0) != (light.role == "headlight"):
+            return f"{light} is at the wrong end of the car"
+    return None
 
 
 def _fresh_scene():
@@ -54,6 +94,28 @@ def _world_verts(obj):
 
 
 class PlanTests(unittest.TestCase):
+    def test_every_seed_plans_and_every_part_sits_on_the_car(self):
+        """The sweep: SWEEP_SEEDS of every kind at the default spec, OVERRIDE_SEEDS of
+        every kind with each roof and wheel style it allows forced, and a few huge seeds.
+        Each plans without raising and puts every part where it can be
+        (`_sweep_problem`). A seed that cannot plan is a range to fix, never one to skip."""
+        start = time.time()
+        count = 0
+        for name, kind in KINDS.items():
+            overrides = ([{"roof": r} for r in sorted(set(kind.roofs))]
+                         + [{"wheels": w} for w in WHEEL_STYLES])
+            runs = [({}, seed) for seed in [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]]
+            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
+            for kwargs, seed in runs:
+                spec = CarSpec(kind=name, seed=seed, **kwargs)
+                try:
+                    plan = plan_car(spec)
+                except Exception as e:  # noqa: BLE001 - any raise is a seed to report
+                    self.fail(f"{spec} does not plan: {e!r}")
+                self.assertIsNone(_sweep_problem(plan), spec)
+                count += 1
+        print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
     def test_every_kind_plans_a_closed_outward_shell(self):
         for kind in KINDS:
             for seed in range(4):

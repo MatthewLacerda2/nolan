@@ -26,7 +26,7 @@ from families import buildings  # noqa: E402
 from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict  # noqa: E402
-from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
+from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
@@ -159,8 +159,66 @@ LEVEL_CASES = (
     {"front": "full", "back": "full", "left": "full", "right": "full"},
 )
 
+SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
+OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
+_U = {"front": 0, "back": 0, "left": 1, "right": 1}
+EPS = 1e-6
+
+
+def _sweep_problem(plan):
+    """The first way `plan` breaks the lot's rules, or None: something below z = 0, a
+    tier outside the lot, the wrong storey count, a box past a face that is not full or
+    past a full face's allowance, or an opening that is not inside the wall of a tier."""
+    spec = plan.spec
+    w2, d2 = spec.width / 2, spec.depth / 2
+    if len(plan.storeys) != spec.floors:
+        return f"{len(plan.storeys)} storeys for {spec.floors} floors"
+    for t in plan.tiers:
+        if not (-w2 - EPS <= t.lo[0] < t.hi[0] <= w2 + EPS
+                and -d2 - EPS <= t.lo[1] < t.hi[1] <= d2 + EPS and 0 <= t.lo[2] < t.hi[2]):
+            return f"tier {t.lo} {t.hi} is not inside the {spec.width} x {spec.depth} lot"
+    for role, lo, hi in _extents(plan):
+        if lo[2] < -EPS:
+            return f"{role} {lo} {hi} reaches below the ground"
+        for face, level in plan.levels.items():
+            reach = _projection(lo, hi, face, spec)
+            limit = plan.allowance if level == "full" or (role == "metal" and level == "plain") else 0.0
+            if reach > limit + EPS:
+                return f"{role} {lo} {hi} reaches {reach:.3f} m past the {level} {face} face"
+    for o in plan.openings:
+        ua = _U[o.face]
+        if not any(t.lo[ua] - EPS <= o.u0 < o.u1 <= t.hi[ua] + EPS
+                   and t.lo[2] - EPS <= o.z0 < o.z1 <= t.hi[2] + EPS for t in plan.tiers):
+            return f"{o} is not inside the wall of any tier"
+    return None
+
 
 class LotTests(unittest.TestCase):
+    def test_every_seed_plans_inside_its_lot(self):
+        """The sweep: SWEEP_SEEDS of every style at the default spec, OVERRIDE_SEEDS of
+        every style with each face at each level and with the smallest and largest width,
+        depth and floors it allows, and a few huge seeds. Each plans without raising and
+        keeps the lot's rules (`_sweep_problem`). A seed that cannot plan is a range to
+        fix, never one to skip."""
+        start = time.time()
+        count = 0
+        for name, st in STYLES.items():
+            overrides = [{face: level} for face in FACES for level in ("full", "plain", "blank")]
+            overrides += [{"width": WIDTH_MIN}, {"width": st.max_width},
+                          {"depth": DEPTH_RANGE[0]}, {"depth": DEPTH_RANGE[1]},
+                          {"floors": FLOORS_MIN}, {"floors": st.max_floors}]
+            runs = [({}, seed) for seed in [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]]
+            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
+            for kwargs, seed in runs:
+                spec = BuildingSpec(archetype=name, seed=seed, **kwargs)
+                try:
+                    plan = plan_building(spec)
+                except Exception as e:  # noqa: BLE001 - any raise is a seed to report
+                    self.fail(f"{spec} does not plan: {e!r}")
+                self.assertIsNone(_sweep_problem(plan), spec)
+                count += 1
+        print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
     def specs(self, seeds=range(6), floors=(3, 9)):
         for name in STYLES:
             for levels in LEVEL_CASES:
