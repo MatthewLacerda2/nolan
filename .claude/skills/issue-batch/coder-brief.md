@@ -69,8 +69,11 @@ the image with `Read`, write down what is wrong, fix, repeat.
   the result, so read the `Ran N tests` line and any `FAIL:` or `ERROR:` from the log,
   never the terminal.
 - **Before readying, check your change at its edges**: each kind at the smallest and
-  largest value of every range, seed 0 and a large seed, every structural option forced
-  on at least once. They are what independent reviews send back most.
+  largest value of every range and every structural option forced on at least once.
+  They are what independent reviews send back most. Over seeds, the family's sweep
+  (`test_every_seed_*` in its test file) does this: a change to a plan extends the
+  sweep to every option and range the change adds, and to the rule a part it adds must
+  keep (`make contract` fails a family without a sweep).
 - **Before readying, find every doc that restates what you changed**: the root README,
   the family's README (its sidecar and options), `CLAUDE.md`, a skill. The gates catch
   a name that no longer exists, never a sentence that is no longer true. An absolute

@@ -36,8 +36,9 @@ All green, fastest-failing first, run on the committed tree:
 - `make syntax`: every Python file compiles.
 - `make pure`: every family module except `build.py` and `addon.py` imports with the
   system's Python, where there is no `bpy`.
-- `make contract`: every family defines what `tools/generate.py` uses and declares none
-  of the tool's own options (`tools/contract.py`).
+- `make contract`: every family defines what `tools/generate.py` uses, declares none
+  of the tool's own options and has a seed sweep, a `test_every_seed_*` test in
+  `tests/test_<family>.py` (`tools/contract.py`).
 - `make test`: every `tests/test_*.py` inside headless Blender, one after another. Each
   writes `.gates/<name>.log`; the verb prints one line per file and the failing tests'
   names. `make test T=tests/test_cars.py` runs one file.
