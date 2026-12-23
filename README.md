@@ -28,8 +28,10 @@ Three families so far, each documented in its own folder:
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check
-- `tests/` one test file per family or `core/` technique and one for the command line,
-  run inside Blender; `glb.py` reads an exported GLB back for them
+- `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
+- `tests/` the tests of each family, `core/` technique, the family contract and the
+  command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
+  `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them
 
 ## Generating an asset
 
@@ -78,12 +80,16 @@ A batch is one kind; the family's other options apply to every asset. `--out`,
 ## Tests and gates
 
 ```sh
-make gates                        # syntax, pure, contract, every test file: what CI blocks on
-make test T=tests/test_cars.py    # one test file
+make gates                            # syntax, pure, contract, every test file: what CI blocks on
+make test-pure                        # the plan tests and seed sweeps, without Blender
+make test-pure T=tests/pure_cars.py   # one of them
+make test T=tests/test_cars.py        # one test file inside headless Blender
 ```
 
-Each test file runs inside headless Blender and logs to `.gates/`; preview images go
-to `tests/out/`. `BLENDER=<path>` names a Blender other than the one on `PATH`. How
+A test that needs no Blender goes in `tests/pure_<name>.py`, which the system's `python3`
+runs, one that needs a built mesh or a render in `tests/test_<name>.py`. Each file logs to
+`.gates/<file>.log`; preview images go to `tests/out/`. `BLENDER=<path>` names a Blender
+other than the one on `PATH`, `JOBS=<n>` how many Blender test files run at once (2). How
 work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 
 ## Conventions
@@ -183,12 +189,13 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 Import `bpy` and the family's Blender modules inside `generate`, so the family's pure
 modules can be imported and tested without Blender. `make contract` checks the names
 above and the options. Shared helpers go in `core/` only
-once a second family needs them. Add a `tests/test_<name>.py`, with a **seed sweep**: a
+once a second family needs them. Add a `tests/test_<name>.py` for what needs a built mesh
+and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each
-structural option forced over a shorter run, a few huge seeds), without Blender, and
+structural option forced over a shorter run, a few huge seeds) and
 holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
-vessels sweep is the model.
+sweep in `tests/pure_vessels.py` is the model.
 
 ## Files
 

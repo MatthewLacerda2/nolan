@@ -240,7 +240,8 @@ seed chose).
 
 ## Commit gate (programmatic, no AI needed)
 `make gates` runs everything CI blocks on, fastest-failing first: `make syntax`, `make
-pure`, `make contract`, `make test` (every `tests/test_*.py` inside headless Blender; logs in
+pure`, `make contract`, `make test-pure` (every `tests/pure_*.py`: the plans and seed
+sweeps, without Blender), `make test` (every `tests/test_*.py` inside headless Blender; logs in
 `.gates/`). **Nothing is grandfathered.** `ci-merge` has the steps.
 
 ## Overrides

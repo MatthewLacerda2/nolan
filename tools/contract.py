@@ -7,9 +7,9 @@ in `add_common_arguments` belong to the tool (it steps `--seed` through a batch)
 family's `add_arguments` never declares one of them; `generate(args)` still reads them,
 `args.seed` above all.
 
-Every family also has a seed sweep: `tests/test_<family>.py` defines a test named
-`test_every_seed_*` that plans thousands of seeds without Blender and holds the family's
-own rules on each (`check_sweep`).
+Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without Blender
+(`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
+and holds the family's own rules on each (`check_sweep`).
 """
 import argparse
 import ast
@@ -77,9 +77,9 @@ def check_sidecar(name: str, doc: dict) -> list[str]:
 
 
 def check_sweep(name: str, path: str | None = None) -> list[str]:
-    """Whether the family's test file defines its seed sweep, read as source (the test
-    files import bpy, so they are parsed, never imported). One sentence, or none."""
-    path = path or os.path.join(ROOT, "tests", f"test_{name}.py")
+    """Whether the family's pure test file defines its seed sweep, read as source, so a
+    file that fails to import is reported by its own run. One sentence, or none."""
+    path = path or os.path.join(ROOT, "tests", f"pure_{name}.py")
     rel = os.path.relpath(path, ROOT)
     tests = []
     if os.path.isfile(path):
@@ -90,7 +90,7 @@ def check_sweep(name: str, path: str | None = None) -> list[str]:
         return []
     return [f"{rel} has no seed sweep: add a test named {SWEEP_PREFIX}* that plans every "
             f"kind over thousands of seeds (each option forced, a few huge seeds) and holds "
-            f"the family's rules on each plan; model it on tests/test_vessels.py "
+            f"the family's rules on each plan; model it on tests/pure_vessels.py "
             f"test_every_seed_plans_and_no_part_meets_another"]
 
 

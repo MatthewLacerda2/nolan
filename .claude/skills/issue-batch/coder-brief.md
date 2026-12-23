@@ -66,14 +66,17 @@ the image with `Read`, write down what is wrong, fix, repeat.
 - **`make gates` green on the head commit, run on the committed tree**, before
   readying: commit before the gates, not after. A round's session (a `Round:` brief)
   runs the same.
-- **Run each gate once, into its log, then grep it.** `make test` writes
-  `.gates/<test file>.log`; Blender prints thousands of lines of its own noise around
+- **A plan is tested without Blender.** A test that needs no built mesh goes in
+  `tests/pure_<name>.py`; run `make test-pure T=tests/pure_<name>.py` while changing a
+  plan, before any Blender starts.
+- **Run each gate once, into its log, then grep it.** `make test-pure` and `make test`
+  write `.gates/<test file>.log`; Blender prints thousands of lines of its own noise around
   the result, so read the `Ran N tests` line and any `FAIL:` or `ERROR:` from the log,
   never the terminal.
 - **Before readying, check your change at its edges**: each kind at the smallest and
   largest value of every range and every structural option forced on at least once.
   They are what independent reviews send back most. Over seeds, the family's sweep
-  (`test_every_seed_*` in its test file) does this: a change to a plan extends the
+  (`test_every_seed_*` in `tests/pure_<family>.py`) does this: a change to a plan extends the
   sweep to every option and range the change adds, and to the rule a part it adds must
   keep (`make contract` fails a family without a sweep).
 - **Before readying, find every doc that restates what you changed**: the root README,

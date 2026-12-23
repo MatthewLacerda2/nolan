@@ -38,10 +38,14 @@ All green, fastest-failing first, run on the committed tree:
   system's Python, where there is no `bpy`.
 - `make contract`: every family defines what `tools/generate.py` uses, declares none
   of the tool's own options and has a seed sweep, a `test_every_seed_*` test in
-  `tests/test_<family>.py` (`tools/contract.py`).
-- `make test`: every `tests/test_*.py` inside headless Blender, one after another. Each
-  writes `.gates/<name>.log`; the verb prints one line per file and the failing tests'
-  names. `make test T=tests/test_cars.py` runs one file.
+  `tests/pure_<family>.py` (`tools/contract.py`).
+- `make test-pure`: every `tests/pure_*.py`, the tests that need no Blender (the plans
+  and seed sweeps), with the system's Python.
+- `make test`: every `tests/test_*.py` inside headless Blender, two files at once
+  (`JOBS=<n>`).
+
+Both test verbs write `.gates/<name>.log` per file and print one line per file and the
+failing tests' names; `T=tests/test_cars.py` runs one file.
 
 `BLENDER=<path>` names a Blender other than the one on `PATH`. The gate passes
 `--python-exit-code 1`, so a script that dies on an import error fails the gate instead
