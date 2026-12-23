@@ -71,7 +71,8 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     out = [cup(face, points, front, ((1.0, back - front), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
-    rim = shifted(ellipse(r * share, r * share, 20), *c)
+    # fewer sides on a bulb a few millimetres wide
+    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
     if eye == "projector":
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
@@ -198,8 +199,9 @@ def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float 
     a0, a1, b0, b1 = spread(points)
     if min(a1 - a0, b1 - b0) < 0.012:
         return []
-    return [relief(face, points, role, DEPTH, 0.004, ribs, edge=0.01, pitch=ribbing[0],
-                   sink=sink, press=ribbing[1])]
+    pane = relief(face, points, role, DEPTH, 0.004, ribs, edge=0.01, pitch=ribbing[0], sink=sink,
+                  press=ribbing[1])
+    return [pane] if pane else []
 
 
 # ---------- small lamps ----------------------------------------------------

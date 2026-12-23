@@ -396,8 +396,8 @@ def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: flo
     room = high - low
     least = SPARE * k.r + 0.03 if "spare_wheel" in v.options else 0.0
     if v.taillights == "vertical":
-        if not k.pickup:                # up beside the rear glass
-            high = max(high, k.belt + 0.32 * (k.height - k.belt))
+        if not k.pickup:                # up to where the body steps in under the windows
+            high = lay.belt.at(k.y1) - 0.015
         inner = _line_x(line, low, high)[1] + 0.014
         return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
     share = {"rect": (0.6, 0.8), "wrap": (0.65, 0.9), "fin": (0.9, 1.0), "block": (0.9, 1.0),
@@ -573,7 +573,7 @@ def _strips(out: Dressing, v, k, lay: Layout, doors: Sequence, face: Face) -> No
         low, high = (out.ends[at_front][J_BUMPER_LO + d] for d in (0, 1))
         path = lines.level_path([lerp(p, q, STRIP_AT) for p, q in zip(low, high)], y_arch)
         path = [(p, n) for p, n in path if p[0] > 0.0 and abs(p[1] - y_arch) > clear
-                and (p[1] < y_arch) == at_front]
+                and (p[1] < y_arch) == at_front and (at_front or p[1] > out.door_end + 0.02)]
         # it stops at the plate, and at a grille that goes down behind it
         gap = max([fittings.PLATE[0] + 0.03, *(
             max(x for x, _, _ in f.outline) + 0.012 for f in out.footprints

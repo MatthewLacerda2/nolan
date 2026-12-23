@@ -296,15 +296,16 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
 
 def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
            ribs: int | None, edge: float = 0.016, pitch: float = 0.015,
-           sink: float = 0.002, press: float | None = None) -> Mesh:
+           sink: float = 0.002, press: float | None = None) -> Mesh | None:
     """A moulded pane that fills a convex outline and bulges `crown` out of the body, rounded
     off within `edge` of its rim, its sides going down to `back`. `ribs` presses half-round
     ribs in it, each at one place on that axis (0: upright flutes, 1: level ribs). Its rim
-    lies `sink` under the body, the ribs' feet `press` under their tops."""
+    lies `sink` under the body, the ribs' feet `press` under their tops.
+    None where the outline has no room for one."""
     axis = ribs or 0
     lo, hi = spread(points)[2 * axis:2 * axis + 2]
     soft = min(edge, 0.3 * (hi - lo))
-    rim = (0.0012, 0.3 * soft, 0.65 * soft)
+    rim = (0.1 * soft, 0.35 * soft, 0.7 * soft) if soft > 0.0125 else (0.35 * soft,)
 
     def round_off(t: float) -> float:
         return math.sqrt(1.0 - (1.0 - min(1.0, max(0.0, t))) ** 2)
@@ -323,7 +324,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     for s, low in places:
         t0, t1 = across(points, axis, s)
         length = t1 - t0
-        if length < 0.006:
+        if length < 0.014:
             continue
         near = min(edge, 0.3 * length)
         steps = [0.0, 0.3 * near, 0.65 * near]
@@ -340,6 +341,8 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
 
     def wind(ids: Sequence[int]) -> Sequence[int]:
         return face._wind(ids if axis == 0 else ids[::-1])
+    if len(rows) < 2:
+        return None
     for one, two in zip(rows, rows[1:]):
         for k in range(len(one) - 1):
             mb.face(wind([one[k], two[k], two[k + 1], one[k + 1]]), role)

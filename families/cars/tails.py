@@ -8,8 +8,8 @@ their rings. The glass is opaque, so what shines through a real lens is relief h
 import math
 from collections.abc import Sequence
 
-from .laid import (Face, Outline, across, bead, clip, ellipse, hull, inset, lens, pocket, relief, shifted,
-                   spread)
+from .laid import (Face, Outline, across, bead, clip, ellipse, hull, inset, lens, pocket, relief,
+                   shifted, spread, tidy)
 from .lamps import Lamp, unit_row
 from .mesh import Mesh
 
@@ -94,7 +94,7 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
             if min(p1 - p0, q1 - q0) > LEAST:
                 out.append(relief(face, part, role, DEPTH, CROWN[role],
                                   {"smooth": None, "flutes": 0, "ribs": 1}[kind]))
-    return out
+    return [pane for pane in out if pane]
 
 
 def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
@@ -108,7 +108,7 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
     rooms = sorted((r for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
     if hoop:
         for room in rooms:
-            meshes.append(bead(face, inset(room, 0.0125), HOOP, "taillight"))
+            meshes.append(bead(face, tidy(inset(room, 0.0125), 0.007), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
     if tall and len(rooms) == 1:
         flat = [(a / squeeze, b) for a, b in rooms[-1]]
@@ -130,7 +130,8 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         whole = a1 - spread(rooms[0])[0]
         cut = a1 - min(0.15 * whole / (share[1] - share[0]), 0.4 * (a1 - a0))
         signal = inset(clip(rooms[-1], -1, 0, -cut), BETWEEN)
-        meshes.append(relief(face, signal, "indicator", DEPTH, CROWN["indicator"], None))
+        meshes += [m for m in (relief(face, signal, "indicator", DEPTH, CROWN["indicator"], None),)
+                   if m]
         rooms[-1] = clip(rooms[-1], 1, 0, cut - 0.002)
     placed: list[Outline] = []
     for room in rooms:
@@ -168,6 +169,8 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
     """A round unit: a bright bezel, a red ring that slopes in, and a domed eye."""
     c = _middle(points)
     core = [(c[0] + 0.5 * (a - c[0]), c[1] + 0.5 * (b - c[1])) for a, b in points]
+    if spread(core)[3] - c[1] < 0.018:      # fewer sides on a small one
+        core = core[::2]
     return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
                                 (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
                  ("chrome", "chrome", "chrome", *("taillight",) * 5)),
