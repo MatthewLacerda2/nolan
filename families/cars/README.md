@@ -2,7 +2,7 @@
 
 Procedural traffic cars of roughly 1995-2015, generic (no makes or logos: a plain
 oval stands where a badge would be), at
-PS3/Xbox 360 level: about 31,000 to 38,000 triangles a car today, a fifth of them
+PS3/Xbox 360 level: about 40,000 to 48,000 triangles a car today, a fifth of them
 in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
