@@ -29,7 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .mesh import Mesh, MeshBuilder, RayMesh, bounds
+from .mesh import Mesh, MeshBuilder, RayMesh
 
 # half-section rows, bottom centre to top centre
 ROWS = 30
@@ -541,36 +541,28 @@ class Surface:
 
     def __init__(self, shell: Mesh) -> None:
         self.rays = RayMesh(shell)
-        self._lo, self._hi = bounds([shell])
-        self._beams: dict[int, RayMesh] = {}        # by axis
 
-    def _hit(self, axis: int, sign: float, a: float, b: float) -> float:
-        """Where the ray along `axis`, coming from its `sign` end, meets the shell; a and b
+    def _hit(self, axis: int, a: float, b: float) -> float:
+        """Where the ray along `axis`, coming from its positive end, meets the shell; a and b
         are its place on the other two axes, in order."""
+        i, j = (k for k in range(3) if k != axis)
+        ua, ub = (tuple(float(k == n) for k in range(3)) for n in (i, j))
         origin, direction = [a, b], [0.0, 0.0]
-        origin.insert(axis, sign * 9.0)
-        direction.insert(axis, -sign)
-        hit = self._beam(axis).cast(tuple(origin), tuple(direction))
+        origin.insert(axis, 9.0)
+        direction.insert(axis, -1.0)
+        hit = self.rays.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
         if hit is None:
             raise ValueError(f"no body at {origin} along axis {axis}")
         return hit[0][axis]
 
-    def _beam(self, axis: int) -> RayMesh:
-        if axis not in self._beams:
-            i, j = (k for k in range(3) if k != axis)
-            ua, ub = (tuple(float(k == n) for k in range(3)) for n in (i, j))
-            self._beams[axis] = self.rays.near(ua, ub, (
-                self._lo[i] - 0.1, self._hi[i] + 0.1, self._lo[j] - 0.1, self._hi[j] + 0.1))
-        return self._beams[axis]
-
     def top(self, x: float, y: float) -> float:
         """Height of the body at (x, y), seen from above."""
-        return self._hit(2, 1.0, x, y)
+        return self._hit(2, x, y)
 
     def side(self, y: float, z: float) -> float:
         """Half-width of the body at (y, z), seen from the side."""
-        return self._hit(0, 1.0, y, z)
+        return self._hit(0, y, z)
 
     def tail(self, x: float, z: float) -> float:
         """The y of the body's rear face at (x, z), seen from behind."""
-        return self._hit(1, 1.0, x, z)
+        return self._hit(1, x, z)

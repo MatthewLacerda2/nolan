@@ -140,6 +140,14 @@ def _spoiler_problem(plan):
         return "a spoiler is fitted but none is there"
     rm = RayMesh(plan.shell)
 
+    def down(x, y):
+        return rm.near((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (x, x, y, y)).cast(
+            (x, y, 9.0), (0.0, 0.0, -1.0))
+
+    def forward(x, z):
+        return rm.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
+            (x, 9.0, z), (0.0, -1.0, 0.0))
+
     def struts(p):
         return max(x for x, _, _ in p) - min(x for x, _, _ in p) < 0.1
     # the tail face just under a boot spoiler; a roof spoiler may overhang the rear glass
@@ -150,7 +158,7 @@ def _spoiler_problem(plan):
     for p in pieces:
         for x in {x for x, _, _ in p}:
             at_x = [(y, z) for xx, y, z in p if xx == x]
-            behind = [rm.cast((x, 9.0, z), (0.0, -1.0, 0.0)) for z in heights]
+            behind = [forward(x, z) for z in heights]
             tail = max((hit[0][1] for hit in behind if hit), default=-9.0)
             if max(y for y, _ in at_x) > tail + 0.01:
                 return f"a spoiler hangs {max(y for y, _ in at_x) - tail:.3f} m past the tail"
@@ -158,7 +166,7 @@ def _spoiler_problem(plan):
                 continue
             # a foot is the underside: at least its front edge is in the body, both on a strut
             feet = sorted((min(z for yy, z in at_x if yy == y), y) for y in {y for y, _ in at_x})
-            gaps = [z - hit[0][2] if (hit := rm.cast((x, y, 9.0), (0.0, 0.0, -1.0))) else 1.0
+            gaps = [z - hit[0][2] if (hit := down(x, y)) else 1.0
                     for z, y in feet]
             gap = max(gaps) if struts(p) else min(gaps)
             if gap > 0.0:
