@@ -17,7 +17,6 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.preview import render_preview  # noqa: E402
-from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 
@@ -43,8 +42,7 @@ def main():
             o.location.x = i * args.width
             objs.append(o)
     bpy.context.view_layer.update()
-    render_preview(args.out, objs, width=1600, height=700, samples=24, view=(0.25, -1.0, 0.12),
-                   see_through=PREVIEW_SEE_THROUGH)
+    render_preview(args.out, objs, width=1600, height=700, samples=24, view=(0.25, -1.0, 0.12))
     print(f"[nolan] wrote {args.out}")
 
 
