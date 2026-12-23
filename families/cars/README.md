@@ -31,11 +31,11 @@ window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`
 the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
 `vertical`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
 grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fill
-(`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`,
-`none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
+(`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`),
+bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
-and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
-`spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
+and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels
+(`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
 boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
