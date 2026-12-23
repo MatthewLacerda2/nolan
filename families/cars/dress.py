@@ -159,7 +159,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     inner = min(x for f in out.footprints for x, _, _ in f.outline if x > 0)
 
     middle = Face(on.rays, (0.0, k.y0, 0.0), FRONT)
-    plate = lay.z_bumper[1] - 0.032 - fittings.PLATE[1]
+    plate = lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
     lip, ceiling = _lip(out, True) + 0.018, lay.z_bumper[1] - 0.065    # room for intakes
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
@@ -258,6 +258,8 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
     """Tail lamps, the line of the boot or the doors, plate and exhaust."""
     ledge = lay.z_bumper[1] + LEDGE
     top = k.deck - lay.crown.at(k.y1) - lay.rear.drop       # the boot's edge at the tip
+    if not deck and not k.pickup:       # under the step in to the windows
+        top = min(top, lay.belt.at(k.y1) + 0.005)
     w = lay.half_width.at(k.y1 - 0.3) - 0.04
 
     glass = lay.zones.rear_glass
@@ -296,7 +298,7 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
         out.footprint("plate", middle, points)
         meshes, centre = fittings.plate(middle, b, proud=-0.012)
     else:
-        b = lay.z_bumper[1] - 0.032 - fittings.PLATE[1]
+        b = lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
         out.footprint("plate", middle, fittings.plate_outline(b, 0.008))
         meshes, centre = fittings.plate(middle, b)
     out.add("plate_rear", meshes)
@@ -396,8 +398,6 @@ def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: flo
     room = high - low
     least = SPARE * k.r + 0.03 if "spare_wheel" in v.options else 0.0
     if v.taillights == "vertical":
-        if not k.pickup:                # up to where the body steps in under the windows
-            high = lay.belt.at(k.y1) - 0.015
         inner = _line_x(line, low, high)[1] + 0.014
         return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
     share = {"rect": (0.6, 0.8), "wrap": (0.65, 0.9), "fin": (0.9, 1.0), "block": (0.9, 1.0),

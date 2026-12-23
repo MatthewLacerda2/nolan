@@ -105,10 +105,10 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
     meshes: list[Mesh] = []
     squeeze = abs(face.d[1])        # a circle on the tail is this narrow, seen from the corner
     ends = share[0] == 0.0, share[1] == 1.0         # which ends of the whole lamp are here
-    rooms = sorted((r for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
+    rooms = sorted((inset(r, 0.002) for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
     if hoop:
         for room in rooms:
-            meshes.append(bead(face, tidy(inset(room, 0.0125), 0.007), HOOP, "taillight"))
+            meshes.append(bead(face, tidy(inset(room, 0.0125), 0.012), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
     if tall and len(rooms) == 1:
         flat = [(a / squeeze, b) for a, b in rooms[-1]]
@@ -169,7 +169,7 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
     """A round unit: a bright bezel, a red ring that slopes in, and a domed eye."""
     c = _middle(points)
     core = [(c[0] + 0.5 * (a - c[0]), c[1] + 0.5 * (b - c[1])) for a, b in points]
-    if spread(core)[3] - c[1] < 0.018:      # fewer sides on a small one
+    if spread(core)[3] - c[1] < 0.022:      # fewer sides on a small one
         core = core[::2]
     return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
                                 (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
