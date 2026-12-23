@@ -135,11 +135,13 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
 
     middle = Face(on.rays, (0.0, k.y0, 0.0), FRONT)
     plate = lay.z_bumper[1] - 0.018 - fittings.PLATE[1]
-    foot = plate - fittings.PLATE[1] + 0.02     # of a grille that goes down behind the plate
+    lip, ceiling = _lip(out, True) + 0.018, lay.z_bumper[1] - 0.065    # room for intakes
+    # the foot of a grille that goes down behind the plate: a strip stays free below it
+    foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
     if v.grille != "none":
         _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, rng)
-    ceiling = foot - 0.035 if v.grille == "tall" else lay.z_bumper[1] - 0.065
-    _intakes(out, v, on, k, middle, w, (_lip(out, True) + 0.018, ceiling), rng)
+    _intakes(out, v, on, k, middle, w, (lip, ceiling),
+             foot - 0.035 if v.grille == "tall" else ceiling, rng)
     meshes, centre = fittings.plate(middle, plate)
     out.add("plate_front", meshes)
     out.points["plate_front"] = _round(centre)
@@ -171,11 +173,12 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
 
 
 def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
-             heights: tuple[float, float], rng: random.Random) -> None:
-    """The bumper's openings between two heights: one in the middle, one a side, fog lamps."""
+             heights: tuple[float, float], under: float, rng: random.Random) -> None:
+    """The bumper's openings between two heights: one in the middle, no higher than `under`,
+    one a side, fog lamps."""
     b0, b1 = heights
     fogs = "fog_lights" in v.options
-    tall = min(b1 - b0, rng.uniform(0.07, 0.11))
+    tall = min(under - b0, rng.uniform(0.07, 0.11))
     side = 0.76 * w                     # x of what is at the corners
     if v.intake != "none" and tall > 0.035:
         hw = {"slot": 0.42, "wide": 0.62, "trio": 0.46}[v.intake] * w

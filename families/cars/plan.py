@@ -69,7 +69,7 @@ class Variants:
 @dataclass(frozen=True)
 class Dims:
     length: float
-    width: float                # body, without mirrors
+    width: float                # body, without mirrors and door handles
     height: float               # highest point, roof rails included
     wheelbase: float
     track: float
@@ -223,7 +223,7 @@ class _Keys:
 
 def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Keys, dict]:
     size = rng.uniform(*roof.size)
-    # length and width are overall: a bull bar, spare wheel or flares take their share
+    # length and width are overall: a bull bar, spare wheel, flares or strips take their share
     ahead = 0.14 if "bull_bar" in v.options else 0.0
     behind = 0.19 if "spare_wheel" in v.options else 0.0
     # the rounded ends stop short of the length drawn, by up to END_SHORT
@@ -231,8 +231,10 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
                  kind.length[0] + END_SHORT) - ahead - behind
     wb_t = min(1.0, max(0.0, size + rng.uniform(-0.25, 0.25)))
     wheelbase = _draw(rng, (kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
-    width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005, kind.width[1] - 0.005))
+    strip = 0.01 if v.bumper.startswith("strip") else 0.0
+    width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005 + strip, kind.width[1] - 0.005))
     width -= 2 * (FLARE_OUT if "arch_flares" in v.options else parts.LIP_OUT)
+    width -= strip
     extra = max([ROOF_EXTRA.get(o, 0.0) for o in v.options] + [0.0])
     height = _draw(rng, (kind.height[0] + 0.005, kind.height[1] - 0.005)) - extra
     r = _draw(rng, kind.wheel_diameter) / 2
@@ -477,13 +479,15 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
         x = xr - 0.12
         # the rails' top is the car's highest point: body height + ROOF_EXTRA
         rail_z = k.height + ROOF_EXTRA["roof_rails"] - 0.017
+        z = k.height + ROOF_EXTRA["roof_rack"] - 0.016
+        if "roof_rack" in opts:
+            rail_z = z - 0.026      # its bars lie on the rails
         ys = [ya, ya + 0.07, ya + 0.16, yb - 0.16, yb - 0.07, yb]
         hs = [on.top(x, ya) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
               on.top(x, yb) - 0.01]
         rr = "chrome" if rng.random() < 0.4 else "trim"
         wear("rails", parts.rails(x, ys, hs, 0.017, rr))
         if "roof_rack" in opts:
-            z = k.height + ROOF_EXTRA["roof_rack"] - 0.016
             for yy in (ya + 0.35, yb - 0.35, 0.5 * (ya + yb)):
                 wear("rack", parts.bar((-x - 0.03, yy, z), (x + 0.03, yy, z), 0.016, "trim"))
     made += [Part("spoiler", m) for m in _spoilers(opts, k, lay, on)]
@@ -498,7 +502,7 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
             wear("bull_bar", parts.bar(p, q, radius, rb), both=True)
         wear("bull_bar", parts.bar((-x * 0.45, y, zt), (x * 0.45, y, zt), 0.03, rb))
         z = lay.z_bumper[1]
-        wear("bull_bar", parts.bar((-x, y + 0.08, z), (x, y + 0.08, z), 0.028, rb))
+        wear("bull_bar", parts.bar((-x, y + 0.05, z), (x, y + 0.05, z), 0.028, rb))
     if "spare_wheel" in opts:
         r = dress.SPARE * k.r
         z = lay.z_bumper[1] + 0.03 + r
@@ -646,8 +650,8 @@ def plan_car(spec: CarSpec) -> Plan:
     colors = pick_colors(kind, spec, v)
 
     lo, hi = bounds([shell, *(p.mesh for p in worn)])
-    body_w = 2 * max(abs(p[0]) for m in (shell, *(p.mesh for p in worn if p.name != "mirror"))
-                     for p in m.verts)
+    on_body = [p.mesh for p in worn if p.name not in ("mirror", "handle")]
+    body_w = 2 * max(abs(p[0]) for m in (shell, *on_body) for p in m.verts)
     dims = Dims(length=round(hi[1] - lo[1], 4), width=round(body_w, 4),
                 height=round(hi[2], 4), wheelbase=round(keys.yr - keys.yf, 4),
                 track=round(2 * wheels[0].hub[0], 4), wheel_radius=round(keys.r, 4),

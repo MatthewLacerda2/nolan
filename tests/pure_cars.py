@@ -141,6 +141,8 @@ class _Inside:
         p = (abs(p[0]), *p[1:])
         for view in self.views:
             hit = view.hit(dot(p, view.ua), dot(p, view.ub))
+            if hit is None and view.d[1]:
+                continue            # an end's view keeps to its own half of the body
             if hit is None or dot(p, view.d) < hit[0] + 5e-4:
                 return False
         return True
