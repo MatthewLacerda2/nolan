@@ -48,7 +48,9 @@ Review 1 left these out by owner decision. They are now in:
   that were excluded, and also replace the single front/rear "dressing level" from
   Review 1 section 5.
 
-Still out: awnings, water towers, rooftop equipment, signage beyond the sign band.
+- **Awnings**, over shops.
+
+Still out: water towers, rooftop equipment, text on signs.
 
 ## Order of work
 
@@ -210,7 +212,7 @@ Placement and rules:
   section 4. Never over the entrance bay.
 - Also allowed on a `plain` rear face. Never on a `blank` face.
 - It uses the projection allowance from section 3.
-- It is its own object (`FireEscape`) with its own shared material role (`metal`),
+- It is its own object (`Ironwork`) with its own shared material role (`metal`),
   and it is listed in the sidecar with platform positions and sizes.
 
 Budget: about 60 triangles per storey, with a test.
