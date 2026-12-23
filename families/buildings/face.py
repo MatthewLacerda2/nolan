@@ -19,9 +19,9 @@ OUT_ONLY: tuple[str, ...] = ("out",)
 STEP_FACES: tuple[str, ...] = ("out", "u-", "u+", "z+")
 
 Vec3 = tuple[float, float, float]
-OpeningKind = Literal["window", "shopfront", "shopdoor", "door"]
+OpeningKind = Literal["window", "shopfront", "door"]
 BoxRole = Literal["facade", "base", "curtain", "trim", "frame", "glass", "door", "metal",
-                  "blind", "ac", "cut"]
+                  "blind", "ac", "awning", "shutter", "cut"]
 
 
 @dataclass(frozen=True)
@@ -34,7 +34,7 @@ class Opening:
     z1: float
     recess: float
     uc: float        # centre along the face
-    variant: str = ""  # window dressing, or entrance type for doors
+    variant: str = ""  # window dressing, entrance type for doors, layout for shops
     bay_u0: float = 0.0   # the bay the opening sits in (doors only)
     bay_u1: float = 0.0
     blind: float = 0.0    # share of the window's height a drawn blind covers, from the top
@@ -47,13 +47,13 @@ class Box:
     lo: Vec3
     hi: Vec3
     faces: tuple[str, ...] | None = None  # subset of "-x +x -y +y -z +z"; None = closed box
-    tag: str = ""         # what it is a part of, for the tests (towers)
+    tag: str = ""         # what it is a part of, for the tests; a row building's windows have none
 
 
 @dataclass(frozen=True)
 class Quad:
     """A flat quad given by its four corners, counter-clockwise from the side it is seen
-    from. Only "metal" (fire escape rails, stairs) is seen from both."""
+    from. Only "metal" (rails, bars, stairs) and "awning" are seen from both."""
     role: BoxRole
     pts: tuple[Vec3, Vec3, Vec3, Vec3]
     tag: str = ""

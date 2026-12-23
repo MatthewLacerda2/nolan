@@ -6,7 +6,7 @@ A thin bar is one flat strip facing the way it is looked at (the metal is double
 only what shows its thickness is a box.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .face import NO_BACK, Bay, Box, Quad, Vec3, face_box, face_pt
 
@@ -79,12 +79,12 @@ class _Iron:
             keep: tuple[str, ...]) -> None:
         if u1 <= u0 or z1 <= z0:    # face_box would turn it round and hide the mistake
             raise ValueError(f"fire escape part of no size: {(u0, u1, z0, z1)}")
-        self.boxes.append(face_box(*self.wall, u0, u1, z0, z1, off1, off0, "metal", keep))
+        self.boxes.append(replace(face_box(*self.wall, u0, u1, z0, z1, off1, off0, "metal", keep), tag="escape"))
 
     def quad(self, *pts: tuple[float, float, float]) -> None:
         """A flat strip through four (u, z, off) corners."""
         a, b, c, d = (face_pt(*self.wall, *p) for p in pts)
-        self.quads.append(Quad("metal", (a, b, c, d)))
+        self.quads.append(Quad("metal", (a, b, c, d), "escape"))
 
     def across(self, u0: float, u1: float, z0: float, z1: float, off: float) -> None:
         """An upright strip along the wall."""

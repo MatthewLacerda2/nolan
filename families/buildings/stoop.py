@@ -1,0 +1,239 @@
+"""Steps up to a street door: the brownstone's high stoop, the tenement's few steps. No bpy.
+
+A flight comes straight out from the wall (`straight`), or down along it from a landing at the
+door (`side`). Its open sides have an iron railing on a low curb, a stone balustrade or a solid
+stone wall, between newel posts. New York stoops have risers of about 7 in and treads of 11 in, a
+landing, and rails about 3 ft high (estimates from stair rules and photographs).
+"""
+import math
+from dataclasses import dataclass
+
+from .art import Art, Line
+from .doors import door_unit
+from .face import NO_BACK, OUT_ONLY, STEP_FACES, Quad
+from .outline import Wall
+
+RISER: float = 0.185
+TREAD: float = 0.28
+TREAD_MIN: float = 0.25
+NOSING: float = 0.03
+SLAB: float = 0.045              # thickness of a tread
+LANDING: float = 0.55            # depth of the landing of a straight flight, at the least
+SIDE_LANDING: float = 1.2        # and how far a side flight stands out from the wall
+CHEEK: float = 0.24              # what a side takes of the width
+STONE: float = 0.2               # thickness of a stone cheek
+CURB: float = 0.07               # a cheek's top over the steps' edges
+RAIL: float = 0.88
+BAR_GAP: float = 0.13
+POST_GAP: float = 1.3
+NEWEL: dict[str, float] = {"iron": 0.12, "balustrade": 0.2, "solid": 0.2}
+UNDER: tuple[float, float] = (0.72, 1.45)      # the door under a stoop: least width, least height
+BALUSTER: Line = ((0.035, 0.0), (0.035, 0.1), (0.055, 0.22), (0.052, 0.34), (0.026, 0.6), (0.026, 0.7), (0.04, 0.76))
+SIDES: int = 6
+CASING: float = 0.07             # stone round that door
+
+
+@dataclass(frozen=True)
+class Stoop:
+    """Summary of the steps, for the sidecar. u0, u1 and out are the ground they cover."""
+    kind: str                    # straight | side
+    railing: str                 # iron | balustrade | solid
+    steps: int                   # risers
+    height: float
+    u0: float
+    u1: float
+    out: float
+    under_door: bool             # a service door under the landing
+
+
+def risers(height: float) -> int:
+    return max(1, round(height / RISER))
+
+
+@dataclass(frozen=True)
+class _Flight:
+    """Steps down from the edge of a landing, `start` out from the wall it is drawn on."""
+    height: float
+    start: float
+    count: int
+    tread: float
+
+    @property
+    def end(self) -> float:
+        return self.start + (self.count - 1) * self.tread
+
+    def line(self, over: float, stop: float) -> Line:
+        """(off, z), `over` the edges of the steps, from the wall out along the landing and down
+        to `stop`."""
+        low = self.height - self.height / self.count / self.tread * (stop - self.start)
+        flat = ((0.0, self.height + over),) if self.start > 0.01 else ()
+        return (*flat, (self.start, self.height + over), (stop, low + over))
+
+
+def _steps(art: Art, f: _Flight, u0: float, u1: float) -> None:
+    rise = f.height / f.count
+    for k in range(1, f.count):
+        off, z = f.end - (k - 1) * f.tread, k * rise
+        art.block(u0, u1, z - rise, z - SLAB, off, off - f.tread, "trim", ("out", "u-", "u+"))
+        art.block(u0, u1, z - SLAB, z, off + NOSING, off - f.tread, "trim")
+    if f.start > 0.01:
+        art.block(u0, u1, f.height - rise, f.height - SLAB, f.start, 0.0, "trim", OUT_ONLY)
+
+
+def _newel(art: Art, u: float, off: float, foot: float, kind: str) -> None:
+    """A post centred on (u, off): cast iron with a ball, or a stone pier with a cap."""
+    def tier(half: float, z0: float, z1: float, keep: tuple[str, ...] = ("out", "in", "u-", "u+", "z+")) -> None:
+        art.block(u - half, u + half, foot + z0, foot + z1, off + half, off - half, role, keep)
+
+    if kind == "iron":
+        role = "metal"
+        tier(0.06, 0.0, 0.16)
+        tier(0.04, 0.16, 0.92)
+        tier(0.055, 0.92, 0.97, (*NO_BACK, "in"))
+        tier(0.03, 0.97, 1.02)
+        tier(0.045, 1.02, 1.11, (*NO_BACK, "in"))
+        return
+    role = "trim"
+    tier(0.1, 0.0, 0.16)
+    tier(0.088, 0.16, 1.02)
+    tier(0.105, 1.02, 1.07, (*NO_BACK, "in"))
+    tier(0.12, 1.07, 1.13, (*NO_BACK, "in"))
+    tier(0.07, 1.13, 1.2)
+
+
+def _baluster(art: Art, u: float, off: float, foot: float, height: float) -> None:
+    rings = [[(u + r * math.cos(2 * math.pi * k / SIDES), off + r * math.sin(2 * math.pi * k / SIDES),
+               foot + z * height / 0.76) for k in range(SIDES)] for r, z in BALUSTER]
+    for low, high in zip(rings, rings[1:]):
+        for k in range(SIDES):
+            j = (k + 1) % SIDES
+            art.quad("trim", low[j], low[k], high[k], high[j])
+
+
+def _stations(a: float, b: float, gap: float) -> list[float]:
+    """Evenly spaced points strictly between a and b, at most `gap` apart."""
+    n = max(1, math.ceil((b - a) / gap - 1e-9))
+    return [a + (b - a) * k / n for k in range(1, n)]
+
+
+def _railing(art: Art, line: Line, u: float, kind: str) -> None:
+    """A rail over a cheek whose top is `line`, centred on `u`, between its two ends."""
+    def shifted(dz: float) -> Line:
+        return tuple((o, z + dz) for o, z in line)
+
+    def height(off: float) -> float:
+        for (o0, z0), (o1, z1) in zip(line, line[1:]):
+            if o0 - 1e-9 <= off <= o1 + 1e-9:
+                return z0 + (z1 - z0) * (off - o0) / (o1 - o0)
+        raise ValueError(f"{off} is not along the rail {line}")
+
+    first, last = line[0][0], line[-1][0]
+    if kind == "iron":
+        top = RAIL - CURB
+        art.ramp(u - 0.028, u + 0.028, shifted(top), shifted(top - 0.035), "metal", NO_BACK)
+        art.ramp(u - 0.014, u + 0.014, shifted(0.12), shifted(0.095), "metal", ("u-", "u+", "z-", "z+"))
+        posts = _stations(first, last, POST_GAP)
+        for off in posts:
+            z = height(off)
+            art.block(u - 0.02, u + 0.02, z - 0.02, z + top - 0.03, off + 0.02, off - 0.02, "metal",
+                      ("out", "in", "u-", "u+"))
+        for off in _stations(first, last, BAR_GAP):
+            if all(abs(off - p) > 0.04 for p in posts):
+                a, b = off - 0.009, off + 0.009
+                za, zb = height(max(a, first)), height(min(b, last))
+                art.quad("metal", (u, a, za + 0.1), (u, b, zb + 0.1), (u, b, zb + top - 0.02), (u, a, za + top - 0.02))
+        return
+    art.ramp(u - 0.09, u + 0.09, shifted(RAIL - CURB), shifted(RAIL - CURB - 0.12), "trim", ("u-", "u+", "z-", "z+"))
+    for off in _stations(first, last, 0.21):
+        z = height(off)
+        _baluster(art, u, off, z - 0.03, RAIL - CURB - 0.07)
+
+
+def _side(art: Art, f: _Flight, u: float, kind: str) -> None:
+    """One open side of a flight centred on `u`: a cheek of stone, a rail and a newel at its foot."""
+    stop = f.end - 0.02
+    line = f.line(RAIL if kind == "solid" else CURB, stop)
+    _cheek(art, u, line, tuple((off, 0.0) for off, _ in line), kind)
+    _newel(art, u, stop + NEWEL[kind] / 2 + 0.005, 0.0, kind)       # in front of the cheek's end
+
+
+def _guard(art: Art, u: float, a: float, b: float, level: float, kind: str) -> None:
+    """The edge of a landing, from `a` to `b` out from the wall it is drawn on."""
+    top = level + (RAIL if kind == "solid" else CURB)
+    _cheek(art, u, ((a, top), (b, top)), ((a, level), (b, level)), kind)
+
+
+def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
+    half = STONE / 2
+    art.ramp(u - half, u + half, line, foot, "trim")
+    if kind == "solid":
+        art.ramp(u - half - 0.015, u + half + 0.015, tuple((off, z + 0.07) for off, z in line), line,
+                 "trim", NO_BACK)
+    else:
+        _railing(art, line, u, kind)
+
+
+def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str,
+               room: float, lot: tuple[float, float], reach: float, under: bool) -> tuple[list[Quad], Stoop]:
+    """The steps up to a door centred on `uc` whose foot is `height` up the wall `front`, inside
+    `room` either side of it and `reach` out. A side flight goes down towards the further end of
+    `lot`. What does not fit is built simpler, and the summary says what was built."""
+    count = risers(height)
+    art = Art(front, "stoop")
+    half = min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
+    inner = half - CHEEK
+    toward = 1.0 if lot[1] - uc > uc - lot[0] else -1.0
+    left = max(lot[1] - uc, uc - lot[0]) - half         # wall past the landing
+    foot = NEWEL[railing] / 2 + (0.12 if railing != "iron" else 0.06) - 0.015     # past the last step
+    if kind == "side" and (count - 1) * TREAD_MIN + foot > left:
+        kind = "straight"
+
+    def across(u: float, faces: float) -> Wall:
+        """The wall at `u` across the front one, facing along it: up `u` for 1, down for -1. Its
+        own u is 0 at the front wall and counts out from it, negative when it faces up."""
+        return Wall(front.at(u), front.at(u, -faces), True, 1.0)
+
+    if kind == "straight":
+        landing = LANDING if count > 4 else 0.45
+        f = _Flight(height, landing, count, min(TREAD, (reach - foot - landing) / max(1, count - 1)))
+        _steps(art, f, uc - inner, uc + inner)
+        art.block(uc - inner, uc + inner, height - SLAB, height, landing + NOSING, 0.0, "trim")
+        for side in (-1, 1):
+            _side(art, f, uc + side * (inner + CHEEK / 2), railing)
+        out, u0, u1 = f.end + foot, uc - half, uc + half
+        # the way in is in the cheek's outer face, under the landing and the top steps
+        gate = across(uc + toward * (inner + (CHEEK + STONE) / 2), toward)
+        a, b = 0.14, 0.14 + UNDER[0]
+        spot = (-b, -a) if toward > 0 else (a, b)
+        slope = height / count / f.tread
+        high = height - slope * max(0.0, b + CASING - landing) + CURB - CASING - 0.04
+    else:
+        depth = SIDE_LANDING
+        art.block(uc - half, uc + half, 0.0, height - SLAB, depth, 0.0, "trim", ("out", "u-", "u+"))
+        art.block(uc - half, uc + half, height - SLAB, height, depth + NOSING, 0.0, "trim")
+        far, edge = uc - toward * half, uc + toward * half
+        middle, end = depth - CHEEK / 2, far + toward * CHEEK / 2
+        down = art.on(across(edge, toward))
+        f = _Flight(height, 0.0, count, min(TREAD, (left - foot) / (count - 1)))
+        inside = -toward * (depth - CHEEK)
+        _steps(down, f, min(0.0, inside), max(0.0, inside))
+        _side(down, f, -toward * middle, railing)
+        size = NEWEL[railing]
+        _guard(art, end, 0.0, middle - size / 2, height, railing)
+        _guard(art.on(across(far, toward)), -toward * middle, (CHEEK + size) / 2, 2 * half - size - 0.03,
+               height, railing)
+        for u in (end, edge - toward * (size / 2 + 0.03)):
+            _newel(art, u, middle, height, railing)
+        last = edge + toward * (f.end + foot)
+        out, u0, u1 = depth + NOSING, min(far, last), max(far, last)
+        gate = Wall(front.at(0.0, depth), front.at(1.0, depth), True, 1.0)
+        spot, high = (uc - 0.42, uc + 0.42), height - SLAB - CASING - 0.04
+    built = under and high >= UNDER[1]
+    if built:
+        door, top = art.on(gate, "under_door"), min(high, 1.95)
+        for a, b in ((spot[0] - CASING, spot[0]), (spot[1], spot[1] + CASING)):
+            door.block(a, b, 0.0, top + CASING, 0.09, 0.0, "trim", STEP_FACES)
+        door.block(*spot, top, top + CASING, 0.09, 0.0, "trim", ("out", "z-", "z+"))
+        door_unit(door, *spot, 0.0, top, -0.06, "single", "four_panel", "none")
+    return art.quads, Stoop(kind, railing, count, round(height, 4), round(u0, 4), round(u1, 4),
+                            round(out, 4), built)

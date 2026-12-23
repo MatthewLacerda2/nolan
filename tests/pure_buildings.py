@@ -145,12 +145,14 @@ class PlanTests(unittest.TestCase):
 
 
 def _extents(plan):
-    """Every box and quad of a plan as (role, lo, hi); tier solids have role "tier"."""
+    """Every box and quad of a plan as (role, lo, hi); tier solids have role "tier", metal that is
+    not a fire escape's "iron"."""
     out = [("tier", t.lo, t.hi) for t in plan.tiers]
     out += [(b.role, b.lo, b.hi) for b in plan.parts]
     for q in plan.quads:
         a, b, c, d = q.pts
-        out.append((q.role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
+        role = "iron" if q.role == "metal" and q.tag != "escape" else q.role
+        out.append((role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
     return out
 
 
@@ -293,7 +295,7 @@ def _bracket_problem(plan, escape, side):
     """A bracket under a hatch or through a flight, or None. A bracket carries the floor,
     so every row of slats runs unbroken over its bearer; and no sloping bar (a stair's
     string or handrail) passes it between the brace's foot and the floor."""
-    iron = [q.pts for q in plan.quads if q.pts[0][1] * side > 0]
+    iron = [q.pts for q in plan.quads if q.tag == "escape" and q.pts[0][1] * side > 0]
     level = [p for p in iron if len({c[2] for c in p}) == 1]
     sloping = [p for p in iron if p[0][1] == p[1][1] and p[0][2] != p[1][2]]
     wall = plan.spec.depth / 2

@@ -4,9 +4,8 @@ Pure bookkeeping, no bpy, so the layout can be reasoned about and tested on
 its own. Conventions: Z is up, the footprint is centred on the origin, the
 street ("front") faces -Y, and the building stands on z = 0.
 
-Everything is an axis-aligned box given as (lo, hi) corner tuples, except the
-fire-escape bars, slats and stairs, most of a glass tower and some of a deco one, which are
-quads given by four corners. A box may list only the faces that can be seen (`Box.faces`);
+Walls and windows are axis-aligned boxes given as (lo, hi) corner tuples; mouldings, doors,
+shops, steps, ironwork and most of a tower are quads given by four corners. A box may list only the faces that can be seen (`Box.faces`);
 hidden faces are not built. This module lays out the row styles; the towers have their own,
 tower.py (glass) and deco.py.
 
@@ -14,115 +13,53 @@ Each face has a level (see spec.py): full, plain or blank. Cornices and courses
 run along full faces only. Each face has one bay grid, shared by every storey.
 
 Order of work in plan_building for a row style:
-  storeys -> bay grids -> tiers (a raised base, clad base storeys, the rest) ->
-  openings and their parts per face level -> courses -> cornice, raised
-  parapet, bulkhead -> stoop -> fire escapes.
+  storeys -> bay grids -> fire escapes -> shops and their openings -> tiers (a raised base,
+  clad base storeys, the rest) -> openings and their parts per face level -> courses ->
+  entrance and stoop -> cornice, raised parapet, bulkhead -> what was built (`Variants`).
 """
 import random
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from .face import (FACES, NO_BACK, OUT_ONLY, STEP_FACES, U_AXIS, Bay, Box, BoxRole, Opening,
-                   OpeningKind, Quad, Tier, Vec3, face_box, face_ring)
+from .art import Art, building, facade, run
+from .cornice import WATER_TABLE, course, plan_cornice
 from .deco import plan_deco
+from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
+from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, Tier, Vec3, face_box, face_ring
 from .fire_escape import Escape, escape_run, fire_escape
 from .glazing import air_conditioner_fits, glaze
-from .grid import bays_between, bounds
+from .grid import bays_between
+from .outline import Wall
+from .shopfront import SIGN_ZONE, STEP, Shop, plan_shops
 from .spec import BuildingSpec
+from .stoop import Stoop, plan_stoop
 from .styles import STYLES, Style
 from .tower import plan_tower
-from .windows import (DRESS_REACH, FRAME, bar, frame_ring, framed, pane, window_dressing)
+from .variants import Variants, only
+from .windows import DRESS_REACH, framed, window_dressing
 
 PLAN_VERSION: int = 2
 
 CUTTER_OVERSHOOT: float = 0.3          # cutters poke this far out past the wall
-DOOR_RECESS: float = 0.3
-SHOPFRONT_RECESS: float = 0.45
-STALL_RISER: float = 0.5               # solid wall under the shop glass
-SHOP_HEAD: float = 0.7                 # wall above the shop glass (fascia zone)
-FASCIA_HEIGHT: float = 0.6
-FASCIA_OUT: float = 0.22
-GROUND_PIER: float = 0.35              # pier width between shop bays
-STOOP_STEP: float = 0.2                # target riser height
-STOOP_RUN: float = 0.28
-STOOP_MAX_WIDTH: float = 1.8
-STOOP_CHEEK: float = 0.22              # stepped side wall of the stoop
-PARAPET_HEIGHT: float = 0.7
-PARAPET_THICK: float = 0.25
-CORNICE_OUT: float = 0.25
-CORNICE_IN: float = 0.15
+DOOR_RECESS: float = 0.35              # depth of a street door's hole
+DOOR_BACK: float = 0.18                # of its frame in it
+BASEMENT_WINDOWS: float = 1.4          # lowest basement that has windows
 # how much of a window a drawn blind covers; most stop part-way
 BLINDS: tuple[float, ...] = (0.2, 0.3, 0.35, 0.45, 0.5, 0.65, 0.8, 1.0)
 LOBBY_FLOORS: int = 8                  # buildings this tall get a lobby entrance
 
-# entrance type -> (door width, door height, wall margin each side within its bay)
+# entrance type -> (width of a single door, of a double one, wall each side within its bay)
 ENTRANCES: dict[str, tuple[float, float, float]] = {
-    "stoop": (1.2, 2.6, 0.4),
-    "surround": (1.3, 2.4, 0.5),
-    "shop_side": (1.0, 2.3, 0.225),
-    "lobby": (3.2, 3.4, 0.6),
+    "stoop": (1.15, 1.5, 0.45),
+    "surround": (1.1, 1.5, 0.5),
+    "shop_side": (1.0, 1.0, 0.3),
+    "lobby": (3.2, 3.2, 0.6),
 }
-
-
-@dataclass(frozen=True)
-class Variants:
-    """Component, massing and dimension choices for one building, all picked by the seed. A
-    deco tower's say what was built, and are none, false or 0 where it has no such part."""
-
-    window: str          # glazing pattern, modelled on full faces
-    lintel: str
-    cornice: str
-    door: str            # a deco tower has double | single leaves
-    courses: str
-    shopfront_panes: int     # deco tower: the fewest in a shop window
-    sign_band: bool
-    pier: str            # flat | ribbed | fluted | prow (deco tower)
-    rhythm: str          # deco tower: single | pair | triple, the windows between two piers
-    bulkhead: bool
-    bulkhead_pos: tuple[float, float]
-    raised_parapet: bool
-    attic: bool
-    ground_shops: bool
-    entrance_side: int   # 0 = left end, 1 = right end (side entrances)
-    shopdoor_phase: int
-    crown: str
-    rear_flat: bool
-    setback_shift: float
-    bay_width: float     # deco tower: its narrowest bay
-    window_ratio: float
-    sill: float
-    head: float
-    storey_height: float
-    ground_height: float
-    # massing (tower styles use the whole list; row styles only "slab")
-    massing: str         # slab | podium | setbacks | notch | slot | shaft | shoulders
-    corner: str          # square | stepped | chamfer (towers)
-    corner_size: float   # share of the narrower side a corner cut takes
-    setback_count: int
-    podium: int          # storeys of podium
-    notch: tuple[int, int]   # corner notch size in modules
-    notch_corner: int
-    slot_pick: float     # which full face gets the slot
-    slot_width: int      # modules
-    slot_depth: int      # modules
-    curtain: str         # glass | spandrel | ribbon | fins (glass tower facade)
-    fin_step: int        # a fin on every n-th bay boundary
-    ground: str          # arcade | piers: the columns round a glass tower's lobby
-    column: str          # round | square (arcade)
-    lobby_doors: str     # revolving | swing
-    lobby_stone: float   # odds that a side bay of the lobby is stone, not glass
-    mechanical_shift: float   # moves the mechanical floors up or down
-    mast: float          # height of the mast, as a share of the roof's
-    lean: int            # side a wedge top rises to: 0 left, 1 right, 2 front, 3 back
-    spandrel: str        # plain | ribbed | panel | chevron (deco tower)
-    portal: str          # stepped | fluted | corbelled (deco tower)
-    window_width: float  # deco tower: its narrowest window
-    loft_triple: bool    # storefront: wide triple window in the centre bays
-    escape_front: bool
-    escape_rear: bool
-    escape_bays: int     # platform spans 1 or 2 bays
-    escape_pick: float
-    escape_dir: int
+DOOR_HEIGHT: float = 2.65              # of a door's hole, its transom included
+LOBBY_HEIGHT: float = 3.4
+LOBBY_GROUND: float = LOBBY_MIN + 0.8  # lowest ground storey with a lobby
+OVER_DOOR: dict[str, float] = {        # least wall from a door's hole to the storey's top
+    "stoop": 0.6, "surround": 0.55, "shop_side": SIGN_ZONE, "lobby": 0.75}
 
 
 BayRow = tuple[int, str, tuple[tuple[float, float], ...]]   # (tier index, face, bays)
@@ -146,6 +83,8 @@ class Plan:
     escapes: tuple[Escape, ...]
     modules: dict[str, float]         # curtain-wall module width per face (glass towers)
     mechanical: tuple[int, ...] = ()  # storeys that are louvred plant floors (glass towers)
+    shops: tuple[Shop, ...] = ()
+    stoop: Stoop | None = None        # the steps up to the door
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -158,7 +97,7 @@ def _stream(spec: BuildingSpec, concern: str) -> random.Random:
 def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
     trim, dims, mass = _stream(spec, "trim"), _stream(spec, "dims"), _stream(spec, "massing")
     extra, tower = _stream(spec, "extra"), _stream(spec, "tower_variants")
-    deco = _stream(spec, "deco_variants")
+    deco, street = _stream(spec, "deco_variants"), _stream(spec, "street")
 
     def jitter(base: float, amount: float) -> float:
         return round(base + dims.uniform(-amount, amount), 3)
@@ -176,7 +115,6 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         door=trim.choice(st.doors),
         courses=courses,
         shopfront_panes=trim.randint(2, 4),
-        sign_band=trim.random() < st.sign_band_chance or ground_shops,
         pier=pier,
         rhythm=mass.choice(st.rhythms),
         bulkhead=chance(st.bulkhead_chance),
@@ -185,7 +123,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         attic=chance(st.attic_chance),
         ground_shops=ground_shops,
         entrance_side=mass.randint(0, 1),
-        shopdoor_phase=mass.randint(0, 1),
+        paired=bool(mass.randint(0, 1)),
         crown=mass.choice(st.crowns),
         rear_flat=chance(st.rear_flat_chance),
         setback_shift=round(mass.uniform(-st.setback_jitter, st.setback_jitter), 3),
@@ -224,6 +162,14 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         spandrel=deco.choice(st.spandrels),
         portal=deco.choice(st.portals),
         window_width=round(deco.uniform(1.15, 1.4), 3),
+        door_style=street.choice(st.door_styles),
+        transom=street.choice(st.transoms),
+        surround=street.choice(st.surrounds),
+        stoop=street.choice(st.stoops),
+        railing=street.choice(st.railings),
+        base_height=street.choice(st.base_heights),
+        under_door=st.basement,
+        shops=(), signs=(), awnings=(),
     )
 
 
@@ -244,6 +190,11 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     }
     colors["blind"] = rng.choice(("#b9b09c", "#c4c1b8", "#a08c6c", "#8d9088"))
     colors["ac"] = rng.choice(("#b8b3a4", "#a3a6a6", "#c6c1b4"))
+    if st.door_colors:
+        colors["door"] = rng.choice(st.door_colors)
+    if st.awning_colors:
+        colors["awning"] = rng.choice(st.awning_colors)
+        colors["shutter"] = rng.choice(("#8d9092", "#6f7476", "#5b6163"))
     if st.layout == "glass":
         colors["frame"] = "#2b2f33"
         colors["door"] = rng.choice(("#8d9296", "#57452f", "#3a3f45"))
@@ -253,105 +204,15 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     return colors
 
 
-# ---------- doors and shopfronts --------------------------------------------
+# ---------- windows ---------------------------------------------------------
 
-def _door_parts(lo: Vec3, hi: Vec3, o: Opening, style: str) -> list[Box]:
-    """Frame, leaf (or leaves) and optional transom / hood for a street door."""
-    depth = 0.18
-
-    def box(u0: float, u1: float, z0: float, z1: float, role: BoxRole, keep: tuple[str, ...],
-            off: float = 0.0, thick: float = 0.05) -> Box:
-        return face_box(lo, hi, o.face, u0, u1, z0, z1, -depth - off, -depth - off - thick,
-                         role, keep)
-
-    iu0, iu1, top = o.u0 + 0.08, o.u1 - 0.08, o.z1 - 0.08
-    parts = [box(o.u0, iu0, o.z0, o.z1, "frame", ("out", "u+"), thick=0.12),
-             box(iu1, o.u1, o.z0, o.z1, "frame", ("out", "u-"), thick=0.12),
-             box(iu0, iu1, top, o.z1, "frame", ("out", "z-"), thick=0.12)]
-    leaf_top = top
-    if style == "transom":
-        leaf_top = o.z0 + 0.8 * (o.z1 - o.z0)
-        parts.append(box(iu0, iu1, leaf_top, leaf_top + 0.07, "frame", ("out", "z-", "z+"), thick=0.12))
-        parts.append(box(iu0, iu1, leaf_top + 0.07, top, "glass", OUT_ONLY, 0.02, 0.03))
-    if style == "double":
-        parts.append(box(iu0, o.uc - 0.02, o.z0, leaf_top, "door", OUT_ONLY))
-        parts.append(box(o.uc + 0.02, iu1, o.z0, leaf_top, "door", OUT_ONLY))
-        parts.append(box(o.uc - 0.02, o.uc + 0.02, o.z0, leaf_top, "frame", OUT_ONLY))
-    else:
-        parts.append(box(iu0, iu1, o.z0, leaf_top, "door", OUT_ONLY))
-    if style == "hood":
-        parts.append(face_box(lo, hi, o.face, o.u0 - 0.25, o.u1 + 0.25,
-                               o.z1 + 0.02, o.z1 + 0.18, 0.4, 0.0, "trim", NO_BACK))
-    return parts
-
-
-def _entrance_parts(lo: Vec3, hi: Vec3, o: Opening, v: Variants) -> list[Box]:
-    def trim(u0: float, u1: float, z0: float, z1: float, out: float) -> Box:
-        return face_box(lo, hi, o.face, u0, u1, z0, z1, out, 0.0, "trim", NO_BACK)
-
-    if o.variant == "lobby":
-        # glazed double doors under a transom, metal kick plates, canopy slab
-        door_frac = min(0.75, 2.3 / (o.z1 - o.z0))
-        parts = framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess,
-                        (0.25, 0.5, 0.75), (door_frac,))
-        for a, b in ((o.u0 + 0.8, o.uc - 0.03), (o.uc + 0.03, o.u1 - 0.8)):
-            parts.append(face_box(lo, hi, o.face, a, b, o.z0 + FRAME, o.z0 + 0.35,
-                                   -0.6 * o.recess + 0.01, -0.6 * o.recess - 0.02, "door", OUT_ONLY))
-        parts.append(trim(o.u0 - 0.4, o.u1 + 0.4, o.z1 + 0.15, o.z1 + 0.35, 1.2))
-        return parts
-    if o.variant == "shop_side":
-        return _door_parts(lo, hi, o, "transom")
-    if o.variant == "surround":
-        style = "single" if v.door == "hood" else v.door
-        # the surround fills the bay: pilasters out to the bay edge (0.26 to 0.7 wide)
-        spare = (o.bay_u1 - o.bay_u0 - (o.u1 - o.u0)) / 2 if o.bay_u1 > o.bay_u0 else 0.5
-        side = min(0.7, max(0.26, spare - 0.16))
-        return _door_parts(lo, hi, o, style) + [
-            trim(o.u0 - 0.06 - side, o.u0 - 0.06, o.z0, o.z1 + 0.1, 0.12),
-            trim(o.u1 + 0.06, o.u1 + 0.06 + side, o.z0, o.z1 + 0.1, 0.12),
-            trim(o.u0 - 0.16 - side, o.u1 + 0.16 + side, o.z1 + 0.1, o.z1 + 0.42, 0.18),
-        ]
-    return _door_parts(lo, hi, o, v.door)  # stoop door
-
-
-def _shopdoor_parts(lo: Vec3, hi: Vec3, o: Opening) -> list[Box]:
-    """Shop bay with a recessed door in the middle: glass either side, transom over."""
-    depth = 0.6 * o.recess
-    iu0, iu1, iz0, iz1 = o.u0 + FRAME, o.u1 - FRAME, o.z0 + FRAME, o.z1 - FRAME
-    d0, d1 = o.uc - 0.5, o.uc + 0.5
-    dz = min(o.z0 + 2.3, iz1 - 0.4)
-    parts = frame_ring(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, depth)
-    parts += [bar(lo, hi, o.face, d0 - FRAME, d0, iz0, iz1, depth),
-              bar(lo, hi, o.face, d1, d1 + FRAME, iz0, iz1, depth),
-              bar(lo, hi, o.face, d0, d1, dz, dz + FRAME, depth)]
-    if d0 - FRAME - iu0 > 0.1:
-        parts.append(pane(lo, hi, o.face, iu0, d0 - FRAME, iz0, iz1, depth))
-        parts.append(pane(lo, hi, o.face, d1 + FRAME, iu1, iz0, iz1, depth))
-    parts.append(pane(lo, hi, o.face, d0, d1, dz + FRAME, iz1, depth))
-    parts.append(face_box(lo, hi, o.face, d0, d1, iz0, dz, -depth - 0.1, -depth - 0.15,
-                           "door", OUT_ONLY))
-    return parts
-
-
-def _opening_boxes(lo: Vec3, hi: Vec3, o: Opening, v: Variants, glazing: bool) -> tuple[Box, list[Box]]:
-    """Return (cutter, [added parts]) for one opening. `glazing` models the window's
-    pattern (glazing.py); otherwise a window is a frame and one pane."""
-    z0 = o.z0 - 0.2 if o.kind in ("door", "shopdoor") else o.z0
-    cutter = face_box(lo, hi, o.face, o.u0, o.u1, z0, o.z1,
-                       CUTTER_OVERSHOOT, -o.recess, "cut")
-    if o.kind == "door":
-        return cutter, _entrance_parts(lo, hi, o, v)
-    if o.kind == "shopdoor":
-        return cutter, _shopdoor_parts(lo, hi, o)
-    if o.kind == "shopfront":
-        n = v.shopfront_panes
-        return cutter, framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess,
-                               tuple(k / n for k in range(1, n)), (0.76,))
+def _window_parts(lo: Vec3, hi: Vec3, o: Opening, v: Variants, glazing: bool) -> list[Box]:
+    """`glazing` models the window's pattern (glazing.py); otherwise it is a frame and one pane."""
     if glazing:
         parts = glaze(lo, hi, o, v.window)
     else:
         parts = framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess)
-    return cutter, parts + window_dressing(lo, hi, o)
+    return parts + window_dressing(lo, hi, o)
 
 
 # ---------- layout ---------------------------------------------------------
@@ -431,38 +292,36 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
                     t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical)
     full = tuple(f for f in FACES if levels[f] == "full")
-
-    # storeys
     n = spec.floors
     w2, d2 = spec.width / 2, spec.depth / 2
-    heights: list[float] = [v.storey_height] * n
-    heights[0] = v.ground_height
-    if v.attic and n >= 4:
-        heights[-1] = round(0.8 * v.storey_height, 3)
-    storey_z: list[float] = []
-    z = st.base_height
-    for h in heights:
-        storey_z.append(z)
-        z += h
-    top = z
+    street = facade(-d2)
 
     # entrance (street face only, and only if the front is a full face)
     entrance = ""
     if st.door and levels["front"] == "full":
         entrance = "lobby" if n >= LOBBY_FLOORS else st.entrance
-    door_w, door_h, margin = ENTRANCES.get(entrance, (0.0, 0.0, 0.0))
-    if entrance == "stoop" and v.door == "double":
-        door_w = 1.5
-    if entrance == "lobby":
-        door_w = min(door_w, spec.width - 2 * margin)
-        door_h = min(door_h, heights[0] - 0.6)
-    if entrance == "shop_side":
-        door_h = max(door_h, heights[0] - SHOP_HEAD)   # door and transom fill the bay
-    entrance_bay = door_w + 2 * margin if entrance else None
+    has_shops = levels["front"] == "full" and (st.shopfront or v.ground_shops)
+
+    # storeys. A basement lifts the ground storey; without one a raised door lifts its floor, and
+    # with it its windows, over the pavement
+    base = v.base_height if st.basement else 0.0
+    lift = v.base_height if not st.basement and entrance == "surround" and not has_shops else 0.0
+    heights: list[float] = [v.storey_height] * n
+    heights[0] = round(max(v.ground_height, LOBBY_GROUND if entrance == "lobby" else 0.0) + lift, 3)
+    if v.attic and n >= 4:
+        heights[-1] = round(0.8 * v.storey_height, 3)
+    storey_z: list[float] = []
+    z = base
+    for h in heights:
+        storey_z.append(z)
+        z += h
+    top = z
 
     # one bay grid per face, shared by every storey
-    grid_x = _layout(st, v, -w2, w2, v.rhythm, entrance_bay, st.entrance_pos,
-                     entrance == "shop_side")
+    single, double, margin = ENTRANCES.get(entrance, (0.0, 0.0, 0.0))
+    door_w = min(double if v.door == "double" else single, spec.width - 2 * margin)
+    grid_x = _layout(st, v, -w2, w2, v.rhythm, door_w + 2 * margin if entrance else None,
+                     st.entrance_pos, entrance == "shop_side")
     grid_back = [Bay(b.u0, b.u1, b.windows) for b in grid_x]
     grid_y = _layout(st, v, -d2, d2, "uniform", None, st.entrance_pos)
     grids = {"front": grid_x, "back": grid_back, "left": grid_y, "right": grid_y}
@@ -490,7 +349,38 @@ def plan_building(spec: BuildingSpec) -> Plan:
     runs: dict[str, list[Bay]] = {}
     for face, wanted in (("front", v.escape_front), ("back", v.escape_rear)):
         if wanted and levels[face] != "blank" and n >= 2:
-            runs[face] = escape_run(grids[face], v.escape_bays, v.escape_pick)
+            found = escape_run(grids[face], v.escape_bays, v.escape_pick)
+            if found:
+                runs[face] = found
+
+    # the ground floor's own openings: the street door with its steps, and the shops
+    door: Opening | None = None
+    steps: Stoop | None = None
+    ground: list[Opening] = []
+    shops: list[Shop] = []
+    if entrance:
+        bay = next(b for b in grid_x if b.entrance)
+        room = heights[0] - lift - OVER_DOOR[entrance]
+        foot = lift or (0.0 if st.basement else STEP)
+        head = lift + (room if entrance == "shop_side" else min(
+            LOBBY_HEIGHT if entrance == "lobby" else DOOR_HEIGHT, room))
+        uc = (bay.u0 + bay.u1) / 2
+        door = Opening("door", "front", uc - door_w / 2, uc + door_w / 2, base + foot, base + head,
+                       0.5 if entrance == "lobby" else DOOR_RECESS, uc, entrance, bay.u0, bay.u1)
+        drawn, v = _entrance(street, door, v, storey_z[0] + heights[0], base + lift)
+        quads += drawn
+        ground.append(door)
+        if base + lift > 0:
+            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing,
+                                      (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
+            quads += drawn
+    if has_shops:
+        under = runs.get("front")
+        drawn, found_openings, shops = plan_shops(
+            street, grid_x, heights[0], st, v.pier if st.shopfront else "none", v.door_style,
+            _stream(spec, "shops"), (under[0].u0, under[-1].u1) if under else None, (-w2, w2))
+        quads += drawn
+        ground += found_openings
 
     dress_rng = _stream(spec, "windows")
     blind_share, ac_share = dress_rng.uniform(*st.blind_share), dress_rng.uniform(*st.ac_share)
@@ -505,23 +395,20 @@ def plan_building(spec: BuildingSpec) -> Plan:
                        and air_conditioner_fits(o, v.window))
 
     def add_opening(lo: Vec3, hi: Vec3, o: Opening, cutters: list[Box]) -> None:
-        glazing = st.glazing and o.kind == "window" and levels[o.face] == "full"
-        if glazing:
-            o = dressed(o)
+        if o.kind == "window":
+            glazing = st.glazing and levels[o.face] == "full"
+            o = dressed(o) if glazing else o
+            parts.extend(_window_parts(lo, hi, o, v, glazing))
         openings.append(o)
-        cut, extra = _opening_boxes(lo, hi, o, v, glazing)
-        cutters.append(cut)
-        parts.extend(extra)
+        # a hole down to its tier's foot is cut through it: its floor is the tier below
+        z0 = o.z0 - 0.2 if o.z0 < lo[2] + 1e-6 else o.z0
+        cutters.append(face_box(lo, hi, o.face, o.u0, o.u1, z0, o.z1, CUTTER_OVERSHOOT, -o.recess, "cut"))
 
-    def storey_openings(face: str, bays: list[Bay], storey: int, level: str,
-                        lo: Vec3, hi: Vec3) -> list[Opening]:
+    def storey_windows(face: str, bays: list[Bay], storey: int, level: str) -> list[Opening]:
         out: list[Opening] = []
-        zb, h = storey_z[storey], heights[storey]
-        w0, w1, ratio = _window_z(st, v, storey, n, zb, h)
+        up = lift if storey == 0 else 0.0
+        w0, w1, ratio = _window_z(st, v, storey, n, storey_z[storey] + up, heights[storey] - up)
         dress = "plain" if level == "plain" else v.lintel
-        shop_ground = (storey == 0 and face == "front" and level == "full"
-                       and (st.shopfront or v.ground_shops))
-        shop_j = 0
         nb = len(bays)
         triple: list[int] = []
         if v.loft_triple and face == "front" and storey > 0 and nb >= 3:
@@ -529,71 +416,38 @@ def plan_building(spec: BuildingSpec) -> Plan:
             if any(bays[i].entrance for i in triple):
                 triple = []
         for i, b in enumerate(bays):
-            uc = (b.u0 + b.u1) / 2
-            if storey == 0 and face == "front" and b.entrance and entrance:
-                out.append(Opening("door", face, uc - door_w / 2, uc + door_w / 2,
-                                   zb, zb + door_h, 0.5 if entrance == "lobby" else DOOR_RECESS,
-                                   uc, entrance, b.u0, b.u1))
-            elif i in triple:
+            if i in triple:
                 if i == triple[0]:
                     a, c = bays[triple[0]].u0, bays[triple[-1]].u1
                     ww = min(c - a - 0.6, 4.2)
                     m = (a + c) / 2
                     out.append(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
                                        st.recess, m, dress))
-            elif shop_ground:
-                ww = (b.u1 - b.u0) - GROUND_PIER - 0.3
-                kind: OpeningKind = "shopdoor" if shop_j % 2 == v.shopdoor_phase else "shopfront"
-                shop_j += 1
-                z0 = zb if kind == "shopdoor" else zb + STALL_RISER
-                out.append(Opening(kind, face, uc - ww / 2, uc + ww / 2, z0, zb + h - SHOP_HEAD,
-                                   SHOPFRONT_RECESS, uc))
-            else:
+            elif not (storey == 0 and face == "front" and (has_shops or b.entrance and entrance)):
                 for a, c in _window_spans(b, v, ratio):
                     out.append(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress))
         return out
 
-    def wrap(face: str, ext: float) -> tuple[float, float]:
-        """How far a band on this face runs past each end: only round a corner
-        where the neighbouring side face is full too."""
-        if face not in ("front", "back"):
-            return 0.0, 0.0
-        return (ext if "left" in full else 0.0), (ext if "right" in full else 0.0)
-
-    def courses(lo: Vec3, hi: Vec3, storey: int) -> None:
-        wanted = (v.courses == "every"
-                  or (v.courses == "alternate" and storey % 2 == 0)
-                  or (v.courses == "ground" and storey == 0))
-        if not wanted or storey >= n - 1:
-            return
-        zt = storey_z[storey] + heights[storey]
-        for face in full:
-            ua = U_AXIS[face]
-            e0, e1 = wrap(face, 0.08)
-            parts.append(face_box(lo, hi, face, lo[ua] - e0, hi[ua] + e1,
-                                   zt - 0.04, zt + 0.08, 0.08, 0.0, "trim", NO_BACK))
-
-    # raised stone base (brownstone) with garden-level windows
-    base_tier: Tier | None = None
-    if st.base_height > 0:
-        lo, hi = (-w2, -d2, 0.0), (w2, d2, st.base_height)
+    # raised stone base (brownstone), with garden-level windows where it is high enough
+    if base > 0:
+        lo, hi = (-w2, -d2, 0.0), (w2, d2, base)
         cutters: list[Box] = []
         tb = tier_bays(lo, hi)
         for face in FACES:
-            if levels[face] == "blank":
+            if levels[face] == "blank" or base < BASEMENT_WINDOWS:
                 continue
             for b in tb[face]:
-                if b.entrance:
+                # none behind the steps, nor where a flight comes down along the wall
+                if b.entrance or face == "front" and steps and steps.u0 < b.u1 and b.u0 < steps.u1:
                     continue
                 uc = (b.u0 + b.u1) / 2
                 ww = (b.u1 - b.u0) * v.window_ratio
                 add_opening(lo, hi, Opening("window", face, uc - ww / 2, uc + ww / 2, 0.3,
-                                            st.base_height - 0.3, st.recess, uc,
+                                            base - 0.3, st.recess, uc,
                                             "plain" if levels[face] == "plain" else "sill_only"),
                             cutters)
-        base_tier = Tier(lo=lo, hi=hi, role="base", cutters=tuple(cutters))
         record(len(tiers), tb)
-        tiers.append(base_tier)
+        tiers.append(Tier(lo=lo, hi=hi, role="base", cutters=tuple(cutters)))
 
     for i, s in enumerate(starts):
         e = starts[i + 1] if i + 1 < len(starts) else n
@@ -602,82 +456,47 @@ def plan_building(spec: BuildingSpec) -> Plan:
         role: Literal["facade", "base", "curtain"] = "base" if s < bs else "facade"
         tb = tier_bays(lo, hi)
         cutters = []
+        for o in ground if s == 0 else ():
+            add_opening(lo, hi, o, cutters)
         for storey in range(s, e):
             for face in FACES:
-                if levels[face] == "blank":
-                    continue
-                for o in storey_openings(face, tb[face], storey, levels[face], lo, hi):
-                    add_opening(lo, hi, o, cutters)
-            courses(lo, hi, storey)
-
-        if s == 0 and (st.shopfront or v.ground_shops) and levels["front"] == "full":
-            zt = storey_z[0] + heights[0]
-            if st.shopfront:   # piers between the shop bays, on bay boundaries
-                for u in bounds(tb["front"]):
-                    u = min(max(u - GROUND_PIER / 2, lo[0]), hi[0] - GROUND_PIER)
-                    parts.append(face_box(lo, hi, "front", u, u + GROUND_PIER, storey_z[0],
-                                           zt - (FASCIA_HEIGHT if v.sign_band else 0.0), 0.1, 0.0,
-                                           "trim", NO_BACK))
-            if v.sign_band:    # fascia over the shops
-                parts.append(face_box(lo, hi, "front", lo[0] + 0.1, hi[0] - 0.1,
-                                       zt - FASCIA_HEIGHT - 0.05, zt - 0.05, FASCIA_OUT, 0.0,
-                                       "trim", NO_BACK))
-
+                if levels[face] != "blank":
+                    for o in storey_windows(face, tb[face], storey, levels[face]):
+                        add_opening(lo, hi, o, cutters)
         record(len(tiers), tb)
         tiers.append(Tier(lo=lo, hi=hi, role=role, cutters=tuple(cutters)))
 
-    # cornice on the top tier
+    # mouldings: a water table over a raised floor, string courses, the cornice
     tlo, thi = tiers[-1].lo, tiers[-1].hi
-    cornice_parts, cornice_top = _cornice(tlo, thi, top, v.cornice, full)
-    parts.extend(cornice_parts)
-
-    # raised parapet block over the centre of the front
-    if v.raised_parapet and levels["front"] == "full":
-        pw = 0.38 * (thi[0] - tlo[0])
-        pz1 = cornice_top + 0.7
-        parts.append(face_box(tlo, thi, "front", -pw / 2, pw / 2, cornice_top - 0.05, pz1,
-                               0.0, -0.3, "facade"))
-        parts.append(face_box(tlo, thi, "front", -pw / 2 - 0.08, pw / 2 + 0.08, pz1, pz1 + 0.12,
-                               0.08, -0.38, "trim"))
+    walls = building(tlo, thi, full)
+    if base + lift > 0:
+        quads += run(walls, tuple((off, h + base + lift) for off, h in WATER_TABLE), -0.05, "trim", "water_table")
+    courses = [k for k in range(n - 1) if v.courses == "every" or v.courses == "alternate" and k % 2 == 0
+               or k == 0 and (v.courses == "ground" or has_shops)] if full else []
+    for k in courses:
+        quads += course(walls, storey_z[k] + heights[k], k == 0 and has_shops)
+    raised = v.raised_parapet and levels["front"] == "full"
+    boxes, drawn = plan_cornice(tlo, thi, v.cornice, v.paired, raised, full)
+    parts += boxes
+    quads += drawn
 
     # stair bulkhead on the roof
-    bw, bd = min(2.6, 0.4 * (thi[0] - tlo[0])), min(3.2, 0.3 * (thi[1] - tlo[1]))
-    if v.bulkhead and bw >= 1.6 and bd >= 2.0:
+    bw, bd = min(2.6, 0.4 * spec.width), min(3.2, 0.3 * spec.depth)
+    bulkhead = v.bulkhead and bw >= 1.6 and bd >= 2.0
+    if bulkhead:
         fx, fy = v.bulkhead_pos
-        x0 = tlo[0] + 0.8 + fx * max(0.0, (thi[0] - tlo[0]) - 1.6 - bw)
-        y0 = (tlo[1] + thi[1]) / 2 + fy * max(0.0, (thi[1] - 0.8 - bd) - (tlo[1] + thi[1]) / 2)
+        x0 = tlo[0] + 0.8 + fx * max(0.0, spec.width - 1.6 - bw)
+        y0 = fy * max(0.0, d2 - 0.8 - bd)
         blo, bhi = (x0, y0, top), (x0 + bw, y0 + bd, top + 2.5)
-        parts.append(Box("facade", blo, bhi))
-        parts.extend(face_ring(blo, bhi, bhi[2], bhi[2] + 0.18, 0.08, 0.1))
+        parts.append(Box("facade", blo, bhi, None, "bulkhead"))
+        parts += [replace(b, tag="bulkhead") for b in face_ring(blo, bhi, bhi[2], bhi[2] + 0.18, 0.08, 0.1)]
         roof_levels.append(bhi[2])
 
-    # brownstone stoop: steps up to the parlor door, stepped cheek walls either side
-    door = next((o for o in openings if o.kind == "door"), None)
-    if st.stoop and base_tier is not None and door is not None:
-        blo, bhi = base_tier.lo, base_tier.hi
-        bay = next(b for b in grid_x if b.entrance)
-        room = min(door.uc - bay.u0, bay.u1 - door.uc) * 2
-        width = max(door.u1 - door.u0 + 0.2, min(STOOP_MAX_WIDTH, room - 2 * STOOP_CHEEK))
-        cheeks = width + 2 * STOOP_CHEEK <= room + 1e-6
-        count = max(3, round(st.base_height / STOOP_STEP))
-        rise = st.base_height / count
-        for k in range(count):
-            outer, inner = (count - k) * STOOP_RUN, (count - k - 1) * STOOP_RUN
-            zk = (k + 1) * rise
-            parts.append(face_box(blo, bhi, "front", door.uc - width / 2, door.uc + width / 2,
-                                   0.0, zk, outer, inner, "trim", STEP_FACES))
-            if cheeks:
-                for a in (door.uc - width / 2 - STOOP_CHEEK, door.uc + width / 2):
-                    parts.append(face_box(blo, bhi, "front", a, a + STOOP_CHEEK, 0.0, zk + 0.85,
-                                           outer, inner, "trim", STEP_FACES))
-
-    for face, run in runs.items():
-        if run:
-            boxes, qs, info = fire_escape(tlo, thi, face, run, storey_z,
-                                          v.escape_dir)
-            parts.extend(boxes)
-            quads.extend(qs)
-            escapes.append(info)
+    for face, bays in runs.items():
+        iron, strips, info = fire_escape(tlo, thi, face, bays, storey_z, v.escape_dir)
+        parts += iron
+        quads += strips
+        escapes.append(info)
 
     roof_levels.extend(t.hi[2] for t in tiers)
     return Plan(
@@ -687,7 +506,8 @@ def plan_building(spec: BuildingSpec) -> Plan:
         quads=tuple(quads),
         openings=tuple(openings),
         colors=colors,
-        variants=v,
+        variants=_built(st, v, n, heights, grid_x, grid_y, openings, levels, courses, shops, steps,
+                        door, runs, bulkhead, raised, base + lift),
         storeys=tuple(zip(storey_z, heights)),
         entrance=entrance,
         roof_levels=tuple(sorted(set(round(z, 6) for z in roof_levels))),
@@ -696,53 +516,71 @@ def plan_building(spec: BuildingSpec) -> Plan:
         bays=tuple(bay_rows),
         escapes=tuple(escapes),
         modules={},
+        shops=tuple(shops),
+        stoop=steps,
     )
 
 
-def _cornice(lo: Vec3, hi: Vec3, top: float, style: str, full: tuple[str, ...]
-             ) -> tuple[list[Box], float]:
-    """Cornice parts and the height of their top.
+def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float
+              ) -> tuple[list[Quad], Variants]:
+    """The street door in the hole `o` and what is round it, under a storey that ends at `top`
+    and over a `floor`; and the variants with what the hole and the wall had room for."""
+    art = Art(street, "door")
+    if o.variant == "lobby":
+        lobby_door(art, o)
+        return art.quads, replace(v, door="double", door_style="full_glass", transom="light",
+                                  surround="none", lobby_doors="swing")
+    door = leaves(o.u1 - o.u0, v.door)
+    transom = transom_of(o.z1 - o.z0, v.transom)
+    side = (o.bay_u1 - o.bay_u0 - o.u1 + o.u0) / 2
+    kind = "none" if o.variant == "shop_side" else surround_of(v.surround, o.u1 - o.u0, side, top - o.z1 - 0.12)
+    door_unit(art, o.u0, o.u1, o.z0, o.z1, DOOR_BACK, door, v.door_style, transom)
+    surround(art.on(street, "surround"), replace(o, z0=floor), kind, side)
+    return art.quads, replace(v, door=door, transom=transom, surround=kind, lobby_doors="none")
 
-    The profile runs along full faces only. It wraps a corner where two full
-    faces meet and stops flush at a face that is not full, so nothing pokes past
-    a party wall. A parapet wall is built on every face (it stays inside the
-    planes); its coping follows the full faces.
-    """
-    if style == "none":
-        return [], top
-    if style == "parapet":
-        wall = top + PARAPET_HEIGHT
-        return (face_ring(lo, hi, top, wall, 0.0, PARAPET_THICK, "facade")
-                + face_ring(lo, hi, wall, wall + 0.12, 0.08, PARAPET_THICK + 0.05,
-                             faces=full)), wall + 0.12
 
-    def ring(z0: float, z1: float, out: float) -> list[Box]:
-        return face_ring(lo, hi, z0, z1, out, CORNICE_IN, faces=full)
-
-    if style == "slab":
-        parts, height = ring(top, top + 0.42, CORNICE_OUT), 0.42
-    elif style == "bracketed":
-        parts, height = ring(top, top + 0.25, 0.2) + ring(top + 0.25, top + 0.6, 0.5), 0.6
-        for face in full:
-            ua = U_AXIS[face]
-            span = hi[ua] - lo[ua] - 0.3
-            count = max(2, round(span / 1.6)) + 1
-            for k in range(count):
-                u = lo[ua] + 0.15 + k * span / (count - 1)
-                parts.append(face_box(lo, hi, face, u - 0.1, u + 0.1, top - 0.4, top,
-                                       0.3, 0.0, "trim", NO_BACK))
-    else:   # stepped, dentil
-        parts, height = ring(top, top + 0.18, 0.15) + ring(top + 0.18, top + 0.42, 0.34), 0.42
-        if style == "dentil":
-            for face in full:
-                ua = U_AXIS[face]
-                count = max(1, int((hi[ua] - lo[ua]) / 0.36))
-                step = (hi[ua] - lo[ua]) / count
-                for k in range(count):
-                    u = lo[ua] + (k + 0.5) * step
-                    parts.append(face_box(lo, hi, face, u - 0.08, u + 0.08,
-                                           top - 0.14, top, 0.14, 0.0, "trim", NO_BACK))
-    return parts, top + height
+def _built(st: Style, v: Variants, n: int, heights: list[float], grid_x: list[Bay], grid_y: list[Bay],
+           openings: list[Opening], levels: dict[str, str], courses: list[int], shops: list[Shop],
+           steps: Stoop | None, door: Opening | None, runs: dict[str, list[Bay]], bulkhead: bool,
+           raised: bool, base: float) -> Variants:
+    """The variants of a row building as it was built."""
+    windows = [o for o in openings if o.kind == "window"]
+    full = [o for o in windows if levels[o.face] == "full"]
+    some = "full" in levels.values()
+    over = n > 1 and windows              # a storey with v.sill, if any
+    triple = any(o.u1 - o.u0 > max(b.u1 - b.u0 for b in grid_x) - 0.601 for o in windows if o.face == "front"
+                 ) if v.loft_triple else False
+    kept: dict[str, object] = {}
+    if door:
+        kept = {k: getattr(v, k) for k in ("door", "door_style", "transom", "surround", "lobby_doors")}
+        kept["entrance_side"] = int(door.uc > 1e-6)
+    if steps:
+        kept |= {"stoop": steps.kind, "railing": steps.railing, "under_door": steps.under_door}
+    if shops:
+        kept |= {"ground_shops": True, "shops": tuple(s.layout for s in shops),
+                 "signs": tuple(s.sign for s in shops), "awnings": tuple(s.awning for s in shops)}
+    if st.shopfront and levels["front"] == "full":
+        kept["pier"] = v.pier if len(grid_x) > 1 else "flat"
+    if runs:
+        kept |= {"escape_front": "front" in runs, "escape_rear": "back" in runs,
+                 "escape_bays": max(map(len, runs.values())), "escape_dir": v.escape_dir}
+    if windows:
+        kept |= {"sill": v.sill if over or st.ground_sill is None else st.ground_sill, "head": v.head,
+                 "window_width": round(min(o.u1 - o.u0 for o in windows), 3)}
+    return only(
+        v, **kept, massing="slab", base_height=base, storey_height=v.storey_height if n > 1 else 0.0,
+        ground_height=heights[0], attic=v.attic and n >= 4,
+        bay_width=round(min(b.u1 - b.u0 for b in (*grid_x, *grid_y)), 3),
+        rhythm=v.rhythm if len(grid_x) >= (3 if v.rhythm == "paired_outer" else 1) and (
+            v.rhythm != "wide_center" or len(grid_x) >= 3 and len(grid_x) % 2) else "uniform",
+        window=v.window if full else "none",
+        lintel=v.lintel if any(o.z0 > base for o in full) else "none",
+        cornice=v.cornice if some or v.cornice == "parapet" else "none",
+        paired=v.paired and v.cornice == "bracketed" and some,
+        courses="none" if not courses else "ground" if courses == [0] else "every" if len(courses) == n - 1
+        else "alternate",
+        raised_parapet=raised, loft_triple=triple, bulkhead=bulkhead,
+        bulkhead_pos=v.bulkhead_pos if bulkhead else (0.0, 0.0))
 
 
 def _tier_to_dict(t: Tier) -> dict:
@@ -774,6 +612,8 @@ def plan_to_dict(plan: Plan) -> dict:
                       for k, x in asdict(o).items()} for o in plan.openings],
         "fire_escapes": [{k: ([round(z, 4) for z in x] if isinstance(x, tuple) else x)
                           for k, x in asdict(e).items()} for e in plan.escapes],
+        "shops": [asdict(shop) for shop in plan.shops],
+        "stoop": asdict(plan.stoop) if plan.stoop else None,
     }
     if plan.modules:   # curtain wall: one texture panel per module
         doc["curtain"] = {"module_width": dict(plan.modules),
