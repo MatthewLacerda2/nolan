@@ -6,8 +6,9 @@
 #   make gates BLENDER=/path/to/blender
 
 BLENDER ?= blender
-# Test files run at once. Two Blenders, no more: the render tests share one GPU and the
-# time budgets must hold beside another coder's work.
+# Test files run at once. Two, no more: the render tests share one GPU and the time budgets
+# must hold beside another coder's work. (test_repeat.py starts a second Blender of its own
+# for a few seconds; it renders nothing.)
 JOBS ?= 2
 PURE_JOBS ?= 4
 export BLENDER
