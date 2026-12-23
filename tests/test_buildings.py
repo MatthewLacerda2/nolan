@@ -68,14 +68,15 @@ class GeometryTests(unittest.TestCase):
 
     def test_every_variant_builds_watertight_with_uvs(self):
         """Solids (Facade, Base, Curtain) are closed; detail meshes only build visible faces.
-        A glass tower's bands and parapets are open strips joined into them, so its
-        tiers are looked at without."""
+        A tower's piers, bands and parapets are open boxes joined into them, so its tiers
+        are looked at without."""
         for name, style in STYLES.items():
             for seed in range(8):
                 _fresh_scene()
                 spec = BuildingSpec(archetype=name, floors=4, seed=seed)
-                if style.curtain:
-                    spec = replace(spec, width=30.0, depth=26.0, floors=24)
+                if style.layout != "row":
+                    spec = (replace(spec, width=30.0, depth=26.0, floors=24) if style.layout == "glass"
+                            else replace(spec, width=16.0, depth=18.0, floors=8))
                     build_building(spec)
                     _fresh_scene()
                     plan = replace(plan_building(spec), parts=(), quads=())

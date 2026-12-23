@@ -13,6 +13,7 @@ largest spec the archetype accepts, set several times higher: reaching it means 
 asset needs optimising, never trimming the shape to fit.
 """
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
@@ -51,7 +52,6 @@ class Style:
     courses: tuple[str, ...]    # empty = never
     rhythms: tuple[str, ...]    # bay rhythm on the front
     crowns: tuple[str, ...]
-    piers_chance: float
     shops_chance: float         # ground-floor shops either side of the door
     attic_chance: float         # short top storey with small windows
     parapet_chance: float       # raised parapet block over the centre of the front
@@ -65,7 +65,7 @@ class Style:
     allowance: float            # how far a full face may project past its plane, m
     max_width: float            # spec limits for this style
     max_floors: int
-    massing: tuple[str, ...]    # allowed massing: slab podium setbacks notch slot
+    massing: tuple[str, ...]    # allowed massing: slab podium setbacks notch slot shaft shoulders
     # triangle counts (see the module docstring)
     triangle_suggestion: int    # a typical seed at the default spec
     triangle_ceiling: int       # the largest spec, every face full
@@ -77,12 +77,15 @@ class Style:
     escape_rear_chance: float = 0.0  # fire escape on a non-blank rear
     loft_triple_chance: float = 0.0  # wide triple window in the centre of the upper floors
     setbacks_min: int = 99           # fewest setbacks the seed may use (99 = all of them)
-    curtain: bool = False            # glass curtain-wall tower, laid out by tower.py
+    layout: Literal["row", "glass", "deco"] = "row"  # which module plans it: plan.py tower.py deco.py
     curtains: tuple[str, ...] = ("glass",)   # tower facade variants
     curtain_colors: tuple[str, ...] = ()
     base_colors: tuple[str, ...] = ()        # of the stone base (empty = the trim colours)
     corners: tuple[str, ...] = ("square",)   # tower corners: square stepped chamfer
     grounds: tuple[str, ...] = ("arcade",)   # columns round a tower's lobby: arcade piers
+    piers: tuple[str, ...] = ("none",)       # deco pier fronts: flat ribbed fluted prow
+    spandrels: tuple[str, ...] = ("none",)   # and what is cast between windows: plain ribbed panel chevron
+    portals: tuple[str, ...] = ("none",)     # and the entrance: stepped fluted corbelled
 
 
 ROW_LEVELS = ("full", "plain", "blank", "blank")   # street face, rear yard, party walls
@@ -106,7 +109,7 @@ STYLES = {
         courses=("every", "ground", "none", "alternate"),
         rhythms=("uniform",),
         crowns=("none",),
-        piers_chance=0.0, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
         bulkhead_chance=0.5, rear_flat_chance=0.0, sign_band_chance=0.0,
         facade_colors=("#6e4b35", "#7f5c40", "#5e4331"),
         trim_colors=("#9c8b76", "#b3a48e"),
@@ -130,7 +133,7 @@ STYLES = {
         courses=("every", "alternate", "none", "ground"),
         rhythms=("uniform", "wide_center", "paired_outer"),
         crowns=("none",),
-        piers_chance=0.0, shops_chance=0.4, attic_chance=0.3, parapet_chance=0.4,
+        shops_chance=0.4, attic_chance=0.3, parapet_chance=0.4,
         bulkhead_chance=0.8, rear_flat_chance=0.0, sign_band_chance=0.0,
         facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
         trim_colors=("#c8bfb0", "#d6cdbd"),
@@ -155,7 +158,7 @@ STYLES = {
         courses=(),
         rhythms=("uniform", "uniform", "wide_center"),
         crowns=("none",),
-        piers_chance=0.0, shops_chance=0.0, attic_chance=0.25, parapet_chance=0.5,
+        shops_chance=0.0, attic_chance=0.25, parapet_chance=0.5,
         bulkhead_chance=0.7, rear_flat_chance=0.0, sign_band_chance=0.8,
         facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
         trim_colors=("#4b4f57", "#5a5e66"),
@@ -166,26 +169,37 @@ STYLES = {
     ),
     "deco_setback": Style(
         label="Art Deco setback",
-        description="Terracotta tower with a stone base, piers and spandrels, setbacks and a crown",
+        description="Limestone or brick tower: piers past the parapet, dark spandrels, setbacks, a portal and a crown",
+        # laid out by deco.py: its bays come from `rhythms` (deco.RHYTHMS), not from these
         bay_width=2.6, bays=(1, 99), window_ratio=0.55,
-        sill=0.9, ground_sill=None, head=0.4, taper=0.0, recess=0.25,
-        storey_height=3.2, ground_height=4.2,
+        sill=0.85, ground_sill=None, head=0.4, taper=0.0, recess=0.5,
+        storey_height=3.6, ground_height=5.0,
         base_height=0.0, base_storeys=2, stoop=False, door=True,
-        entrance="surround", entrance_pos="center", shopfront=False,
-        setbacks=((0.6, 1.4), (0.85, 2.8)), setback_jitter=0.08,
+        entrance="lobby", entrance_pos="center", shopfront=False,
+        setbacks=((0.48, 3.0), (0.66, 6.0), (0.82, 9.0)), setback_jitter=0.07,
         windows=("casement", "transom", "sash"),
-        lintels=("sill_only", "flat"),
-        cornices=("slab", "parapet", "stepped"),
-        doors=("double", "transom"),
-        courses=("every", "none"),
-        rhythms=("uniform", "wide_center"),
-        crowns=("tower", "stepped", "none", "tower"),
-        piers_chance=0.75, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.0, rear_flat_chance=0.5, sign_band_chance=0.0,
-        facade_colors=("#c9956a", "#b98457", "#d4a57a"),
-        trim_colors=("#6f7378", "#8a8e93"),
-        face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("setbacks",),
-        triangle_suggestion=2600, triangle_ceiling=330000,
+        lintels=("none",),
+        cornices=("none",),
+        doors=("double",),
+        courses=(),
+        rhythms=("single", "pair", "pair", "triple"),
+        crowns=("ziggurat", "fins", "lantern", "pyramid"),
+        corners=("square", "stepped"),
+        shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        bulkhead_chance=0.0, rear_flat_chance=0.3, sign_band_chance=0.0,
+        # limestone, pale grey stone, buff brick; terracotta one in nine
+        facade_colors=("#bfb6a2", "#b5ad9d", "#c8c0b0", "#aeaaa1", "#a3a19b", "#ab9674", "#a08867",
+                       "#94806a", "#a88268"),
+        # the spandrels: dark bronze, black iron, dull aluminium, green copper
+        trim_colors=("#453d34", "#33363a", "#6f7274", "#4f5a52", "#574539"),
+        base_colors=("#b8ae9b", "#c4bcab", "#9d9991", "#8a8279"),
+        face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30,
+        massing=("setbacks", "setbacks", "shaft", "shoulders"), setbacks_min=2,
+        triangle_suggestion=8700, triangle_ceiling=1500000,
+        layout="deco", glazing=True, blind_share=(0.1, 0.4),
+        piers=("flat", "ribbed", "fluted", "prow"),
+        spandrels=("plain", "ribbed", "panel", "chevron"),
+        portals=("stepped", "fluted", "corbelled"),
     ),
     "glass_tower": Style(
         label="Glass tower",
@@ -204,7 +218,7 @@ STYLES = {
         rhythms=("uniform",),
         crowns=("louvred", "stepped", "screen", "frame", "wedge"),
         corners=("square", "square", "stepped", "chamfer"), grounds=("arcade", "piers"),
-        piers_chance=0.0, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
+        shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
         bulkhead_chance=0.0, rear_flat_chance=0.0, sign_band_chance=0.0,
         facade_colors=("#6c7278", "#565c63", "#b9b4a8", "#8c8577", "#d0cdc4"),
         trim_colors=("#2b2f33", "#3a3f45", "#6a5540", "#9da2a5", "#c9cac7"),
@@ -213,7 +227,7 @@ STYLES = {
         massing=("slab", "podium", "setbacks", "setbacks", "notch", "slot"),
         triangle_suggestion=2600, triangle_ceiling=100000,
         setbacks_min=1,
-        curtain=True,
+        layout="glass",
         curtains=("glass", "spandrel", "ribbon", "fins"),
         curtain_colors=("#4a7a96", "#3f6f8a", "#5a8c8f", "#2f5568", "#5d6d74", "#7fa3b3", "#54483a"),
     ),
