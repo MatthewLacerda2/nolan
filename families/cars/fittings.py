@@ -123,6 +123,14 @@ def plate_recess(face: Face, b: float) -> tuple[Mesh, Outline]:
     return pocket(face, points, 0.02, "body", "body"), points
 
 
+def badge(face: Face, b: float) -> tuple[Mesh, Outline]:
+    """A plain oval badge at height b: a bright rim round a dark field with a bright bar."""
+    points = shifted(ellipse(0.058, 0.036, 28), 0.0, b)
+    return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.93, -0.007), (0.8, -0.007),
+                               (0.74, -0.0035), (0.36, -0.0035), (0.3, -0.007)),
+                ("chrome", "chrome", "chrome", "chrome", "trim", "chrome", "chrome")), points
+
+
 # ---------- the sides ------------------------------------------------------
 
 def moulding(path: Path, height: float, out: float, role: str) -> Mesh:

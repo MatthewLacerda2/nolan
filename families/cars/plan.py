@@ -166,6 +166,10 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
+    grille = style.choice(kind.grilles)
+    fill, frame = face.choice(kind.grille_fills), face.choice(kind.grille_frames)
+    if grille == "none":
+        fill = frame = "none"
     corner = "none" if headlights == "round_pair" else face.choice(
         ("clear", "clear", "amber", "stripe"))
     return Variants(
@@ -173,7 +177,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         quarter_window=shape.random() < roof.quarter,
         shoulder=_stream(spec, "crease").choice(kind.shoulders),
         headlights=headlights, taillights=taillights,
-        grille=style.choice(kind.grilles),
+        grille=grille,
         intake=style.choice(kind.intakes),
         bumper=style.choice(kind.bumpers),
         wheels=wheels, options=options,
@@ -183,7 +187,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         headlight_housing={"fluted": "chrome", "bowls": face.choice(("chrome", "trim"))}.get(
             units, "trim"),
         headlight_corner=corner, taillight_cells=cells, taillight_surround=surround,
-        grille_fill=face.choice(kind.grille_fills), grille_frame=face.choice(kind.grille_frames),
+        grille_fill=fill, grille_frame=frame,
         intake_fill=face.choice(("slats", "blades", "mesh")),
         rear_plate=plate,
         handles=face.choice(kind.handles), handle_finish=face.choice(kind.handle_finishes),
@@ -638,6 +642,11 @@ def plan_car(spec: CarSpec) -> Plan:
     doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
     dressing = dress.dress(kind, v, keys, lay, on, doors, info["spans"], roof.deck[1] > 0,
                            roof.side_windows.startswith("van"), lambda concern: _stream(spec, concern))
+    fitted = {part.name for part in dressing.parts}
+    if "intake" not in fitted:          # a low bumper has no room for one
+        v = replace(v, intake="none")
+    if not fitted & {"intake", "intake_side"}:
+        v = replace(v, intake_fill="none")
     tyre_w = _draw(part_rng, kind.tyre_width)
     rim_ratio = _draw(part_rng, kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)

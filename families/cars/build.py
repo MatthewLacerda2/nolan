@@ -132,7 +132,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
-            if (new_volume is not None and volume - new_volume <= most + VOLUME_NOISE
+            if (new_volume is not None and 0.0 < volume - new_volume <= most + VOLUME_NOISE
                     and len(result.polygons) != len(body.data.polygons)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)

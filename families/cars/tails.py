@@ -32,7 +32,7 @@ WIDE: dict[str, tuple[Cell, ...]] = {
     "band": (("taillight", 0, 1, 0.64, 1, "smooth"), ("reverse", 0, 0.5, 0.36, 0.64, "flutes"),
              ("taillight", 0.5, 0.8, 0.36, 0.64, "smooth"),
              ("indicator", 0.8, 1, 0.36, 0.64, "smooth"), ("taillight", 0, 1, 0, 0.36, "ribs")),
-    "plain": (("taillight", 0, 1, 0, 1, "flutes"),),
+    "plain": (("taillight", 0, 1, 0, 1, "ribs"),),
 }
 TALL: dict[str, tuple[Cell, ...]] = {
     "stacked": (("taillight", 0, 1, 0.5, 1, "ribs"), ("indicator", 0, 1, 0.38, 0.5, "smooth"),
@@ -43,7 +43,8 @@ TALL: dict[str, tuple[Cell, ...]] = {
              ("indicator", 0.62, 1, 0.38, 0.6, "smooth"), ("taillight", 0, 1, 0, 0.38, "ribs")),
 }
 
-Seam = tuple[float, float, float]       # the boot's line on a face: na * a + nb * b = limit
+# the boot's line on a face runs between a = slope * b + near and slope * b + far
+Seam = tuple[float, float, float]
 
 
 def tail_lamp(face: Face, points: Outline, cells: str, surround: str, seam: Seam | None = None,
@@ -54,8 +55,8 @@ def tail_lamp(face: Face, points: Outline, cells: str, surround: str, seam: Seam
     cutter = pocket(face, points, DEPTH, "trim", surround)
     inner = inset(points, GAP)
     rooms = [inner] if seam is None else [
-        inset(clip(inner, *seam), 0.0015),
-        inset(clip(inner, -seam[0], -seam[1], -seam[2]), 0.0015)]
+        inset(clip(inner, 1.0, -seam[0], seam[1]), 0.0015),
+        inset(clip(inner, -1.0, seam[0], -seam[2]), 0.0015)]
     a0, a1, b0, b1 = spread(inner)
     tall = b1 - b0 > 1.15 * (a1 - a0)
     if cells in ("rounds", "hoop"):
@@ -72,7 +73,7 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
     a0, a1, b0, b1 = box
     joint = None
     if seam is not None:
-        joint = (seam[2] - seam[1] * (b0 + b1) / 2) / seam[0]
+        joint = (seam[1] + seam[2]) / 2 + seam[0] * (b0 + b1) / 2
 
     def at(u: float) -> float:
         """The a of a share of the whole lamp; one near the seam moves to it."""
@@ -112,9 +113,10 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
     if tall:
         turned = [(b, a / squeeze) for a, b in rooms[-1]][::-1]
         lo, hi, _, _ = spread(turned)
-        units = unit_row(turned, lo, hi, 2 if hoop else 3, False, 0.075)
-        eyes = ("indicator", "reverse") if hoop else ("taillight", "indicator", "reverse")
-        for k, (unit, eye) in enumerate(zip(units, eyes)):
+        units = unit_row(turned, lo, hi, 3, False, 0.09)
+        spare = (spread(units[-1])[0] - lo) / (len(units) + 1)
+        units = [shifted(unit, -spare * (k + 1), 0.0) for k, unit in enumerate(units)]
+        for unit, eye in zip(units, ("taillight", "indicator", "reverse")):
             size = 0.72 if eye == "indicator" else 1.0
             ca, cb = _middle(unit)
             unit = [(cb * squeeze + (b - cb) * squeeze * size, ca + (a - ca) * size)

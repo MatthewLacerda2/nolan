@@ -203,6 +203,12 @@ def fog_lamp(face: Face, points: Outline) -> Lamp:
     return Lamp(cutter, tuple(_reflector(face, cell, 0.045, "projector")), face, points)
 
 
+def reflector(face: Face, points: Outline) -> Mesh:
+    """A red reflector standing on the bumper."""
+    return lens(face, points, ((1.0, 0.004), (1.0, -0.003), (0.9, -0.005), (0.4, -0.006)),
+                "taillight")
+
+
 def repeater(face: Face, points: Outline) -> Mesh:
     """A side turn signal: a small amber lens standing on the wing."""
     return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.85, -0.007), (0.4, -0.008)),

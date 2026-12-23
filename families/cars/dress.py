@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from . import fittings, lamps, lines, tails
 from .body import (J_BUMPER_LO, J_ROCKER, LEDGE, ROWS, Layout, Surface, glass_ends, row_line,
                    station_line, wrap_lines)
-from .laid import Face, Path, Point2, inset_ring, rounded, shifted, spread
+from .laid import Face, Path, Point2, clip, inset_ring, rounded, shifted, spread
 from .lines import Line
 from .mesh import Mesh, Vec3, add, dot, lerp, norm, scale, sub
 from .parts import mirror_x, with_mirror
@@ -89,6 +89,11 @@ class Dressing:
             self.cover("strip", [(*p[:2], p[2] - h), (*q[:2], q[2] - h), (*q[:2], q[2] + h),
                                  (*p[:2], p[2] + h)], norm(scale(add(n, m), -1.0)), both=True)
 
+    def badge(self, face: Face, b: float) -> None:
+        mesh, points = fittings.badge(face, b)
+        self.add("badge", [mesh])
+        self.footprint("badge", face, points)
+
     def lamp(self, lamp: lamps.Lamp, role: str, kind: str, shape: str, both: bool = True) -> None:
         self.cut(f"{role}_{kind}", lamp.cutter, both)
         self.add(role if kind == "main" else kind, lamp.meshes, both)
@@ -129,7 +134,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     room = max(0.08, top - ledge) / 2 - MARGIN      # half the height free for a lamp
 
     shape = v.headlights
-    hh = min(room, {"slim": rng.uniform(0.045, 0.055), "round_pair": 0.085}.get(
+    hh = min(room, 0.105, {"slim": rng.uniform(0.045, 0.055), "round_pair": 0.085}.get(
         shape, room * rng.uniform(0.8, 1.0)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * rng.uniform(0.5, 1.0)
     inner = w * rng.uniform(0.46, 0.56)
@@ -158,6 +163,8 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
     if v.grille != "none":
         _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, rng)
+    else:
+        out.badge(middle, min(hz + 0.02, top - 0.045))
     _intakes(out, v, on, k, middle, w, (lip, ceiling),
              foot - 0.035 if v.grille == "tall" else ceiling, rng)
     meshes, centre = fittings.plate(middle, plate)
@@ -241,6 +248,7 @@ class _Tail:
     high: float
     share: tuple[float, float] = (0.0, 1.0)     # of the whole lamp, where it is split in two
     outer: float = 0.0                          # its outer end's x, where it stays on the tail
+    beside: bool = False                        # all of it outside the opening's line
 
 
 def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
@@ -288,6 +296,18 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
         meshes, centre = fittings.plate(middle, b)
     out.add("plate_rear", meshes)
     out.points["plate_rear"] = _round(centre)
+    # a badge over the plate, where nothing else is
+    foot = max((z for f in out.footprints if f.name == "plate" for _, y, z in f.outline if y > 0),
+               default=0.0)
+    low, high = max(foot, ledge) + 0.05, top - 0.055
+    if high > low and not twin and v.taillights != "bar" and "spare_wheel" not in v.options:
+        out.badge(middle, low + 0.7 * (high - low))
+    if v.bumper in ("painted", "black"):
+        face = Face(on.rays, (0.76 * w, k.y1, lay.z_bumper[0] + 0.4 * (lay.z_bumper[1]
+                                                                       - lay.z_bumper[0])), REAR)
+        points = lamps.outline("slim", 0.075, 0.017)
+        out.add("reflector", [lamps.reflector(face, points)], both=True)
+        out.footprint("reflector", face, points, both=True)
     if twin:
         _twin_doors(out, k, lay, on, middle, ledge - 0.002)
 
@@ -308,20 +328,35 @@ def boot_plate_fits(lay: Layout, k) -> bool:
     return top - lay.z_bumper[1] - LEDGE > 2 * fittings.PLATE[1] + 0.09
 
 
-def _line_x(line: lines.Line, low: float, high: float) -> tuple[float, float]:
-    """The least and the greatest x of the opening's line on the +X side between two heights,
-    where it comes down the tail."""
+def _line_up(line: lines.Line, low: float, high: float) -> list[Vec3]:
+    """The opening's line on the +X side between two heights, from its foot up the tail."""
     half = [p for p, _ in line.path if p[0] > 0.0]
     if half[0][2] > half[-1][2]:
-        half = half[::-1]               # from the foot up
-    xs = []
+        half = half[::-1]
+    out: list[Vec3] = []
     for p, q in zip(half, half[1:]):
-        if max(p[1] - q[1], abs(p[0] - q[0])) > 2 * (q[2] - p[2]):
-            break                       # over the edge, and on along the lid
-        for z in (max(low, p[2]), min(high, q[2])):
-            if p[2] - 1e-9 <= z <= q[2] + 1e-9:
-                xs.append(p[0] + (q[0] - p[0]) * (z - p[2]) / (q[2] - p[2]))
-    return (min(xs), max(xs)) if xs else (half[0][0], half[0][0])
+        if q[2] > p[2] and q[2] >= low and p[2] <= high:
+            for z in (max(low, p[2]), min(high, q[2])):
+                out.append(lerp(p, q, (z - p[2]) / (q[2] - p[2])))
+        if q[2] >= high:
+            break
+    return out or half[:1]
+
+
+def _line_x(line: lines.Line, low: float, high: float) -> tuple[float, float]:
+    """The least and the greatest x of the opening's line between two heights."""
+    xs = [x for x, _, _ in _line_up(line, low, high)]
+    return min(xs), max(xs)
+
+
+def _seam(face: Face, line: lines.Line, low: float, high: float) -> tails.Seam:
+    """The opening's line as the face sees it: between two straight ones."""
+    seen = [(dot(q, face.ua), dot(q, face.ub)) for q in
+            (sub(p, face.centre) for p in _line_up(line, low, high))]
+    (a0, b0), (a1, b1) = seen[0], seen[-1]
+    slope = (a1 - a0) / (b1 - b0) if b1 - b0 > 0.01 else 0.0
+    offsets = [a - slope * b for a, b in seen]
+    return slope, min(offsets), max(offsets)
 
 
 def _tail(out: Dressing, v, k, on: Surface, line: lines.Line, t: _Tail) -> None:
@@ -337,13 +372,12 @@ def _tail(out: Dressing, v, k, on: Surface, line: lines.Line, t: _Tail) -> None:
     half = dot(sub(q, p), face.ua) / 2
     points = lamps.outline(t.shape, half, (t.high - t.low) / 2)
     seam = None
-    low, high = (_line_x(line, h, h)[0] for h in (t.low, t.high))
-    if not k.pickup and t.inner < max(low, high):
-        a0, a1 = (dot(sub((x, on.tail(x, h), h), face.centre), face.ua)
-                  for x, h in ((low, t.low), (high, t.high)))
-        if min(a0, a1) > -half and max(a0, a1) < half:
-            slope = (a1 - a0) / (t.high - t.low)
-            seam = (1.0, -slope, (a0 + a1) / 2)
+    if line.name == "rear" or v.taillights == "vertical":
+        slope, near, far = seam = _seam(face, line, t.low, t.high)
+        if far + 0.014 - abs(slope) * (t.high - t.low) / 2 > half - 0.05 or t.outer:
+            seam = None                 # the lamp is all on the lid
+        elif t.beside:
+            points, seam = clip(points, -1.0, slope, -far - 0.014), None
     out.lamp(tails.tail_lamp(face, points, v.taillight_cells, v.taillight_surround, seam, t.share),
              "taillight", "main", t.shape)
 
@@ -359,7 +393,7 @@ def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: flo
         if not k.pickup:                # up beside the rear glass
             high = max(high, k.belt + 0.32 * (k.height - k.belt))
         inner = _line_x(line, low, high)[1] + 0.014
-        return [_Tail("vertical", inner, 0.1, low, high)]
+        return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
     share = {"rect": (0.6, 0.8), "wrap": (0.65, 0.9), "fin": (0.9, 1.0), "block": (0.9, 1.0),
              "split": (0.6, 0.85), "bar": (0.4, 0.55)}[v.taillights]
     tall = min(room, max(0.085, min(0.26, room * rng.uniform(*share))))
@@ -372,16 +406,18 @@ def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: flo
     inner = max(inner, least)
     wrap = rng.uniform(*wrap)
     near, far = _line_x(line, base, high)
+    beside = False
     if v.taillights == "split":         # its inner part sits on the boot lid
         inner = max(least, min(inner, near - 0.12))
         whole = w + 0.5 * wrap - inner
         cut = (far - inner) / whole
-        return [_Tail("rect", far + 0.012, wrap, base, high, (cut, 1.0)),
+        return [_Tail("rect", far + 0.012, wrap, base, high, (cut, 1.0), beside=True),
                 _Tail("rect", inner, 0.0, base, high, (0.0, cut), outer=near - 0.012)]
     if inner > near - (0.15 if v.taillight_cells in ("rounds", "hoop") else 0.08):
         # no room for a piece on the lid: all beside it
-        inner = max(least, far + 0.012)
-    return [_Tail(v.taillights if v.taillights != "bar" else "rect", inner, wrap, base, high)]
+        inner, beside = max(least, far + 0.012), True
+    return [_Tail(v.taillights if v.taillights != "bar" else "rect", inner, wrap, base, high,
+                  beside=beside)]
 
 
 def _round_tails(out: Dressing, v, k, on: Surface, line: lines.Line, w: float, ledge: float,

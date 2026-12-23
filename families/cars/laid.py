@@ -242,7 +242,9 @@ class Bridge(Face):
         if low is None or high is None:
             return found
         t = (b - b0) / (b1 - b0)
-        return min(found[0], low[0] + (high[0] - low[0]) * t), found[1]
+        near = [hit[0] for d in (-0.05, -0.025, 0.025, 0.05)    # clear of a step close by
+                if b0 < b + d < b1 and (hit := self._under.hit(a, b + d))]
+        return min(found[0], low[0] + (high[0] - low[0]) * t, *near), found[1]
 
 
 # ---------- solids and surfaces on a face ----------------------------------
