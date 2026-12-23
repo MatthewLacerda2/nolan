@@ -23,7 +23,7 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 
 | Seeded choice | Options |
 |---|---|
-| `shops` | per shop, left to right: `splayed` (a middle door 0.9 m back between slanted display windows), `centre` (the same, square), `side` (the recess at one end), `flush` (the door in the front), `window` (none), `shutter` (a roll-down shutter, closed) |
+| `shops` | per shop, left to right: `splayed` (a middle door 1 m back between slanted display windows), `centre` (the same, square), `side` (the recess at one end), `flush` (the door in the front), `window` (none), `shutter` (a roll-down shutter, closed) |
 | `signs` | per shop, a band with no text: a framed `board`, a `box`, or a board under `lamps` |
 | `awnings` | per shop: `open` cloth on a frame, `closed` with ends, a `shallow` one, `none` |
 | `door`, `door_style`, `transom` | one leaf or two; `six_panel`, `four_panel`, `half_glass`, `full_glass`; over them a `light`, one with `bars`, `none` |
