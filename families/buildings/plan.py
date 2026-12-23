@@ -239,7 +239,7 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     colors["ac"] = rng.choice(("#b8b3a4", "#a3a6a6", "#c6c1b4"))
     if st.curtain:
         colors["frame"] = "#2b2f33"
-        colors["door"] = rng.choice(("#8d9296", "#6e5538", "#3a3f45"))
+        colors["door"] = rng.choice(("#8d9296", "#57452f", "#3a3f45"))
     return colors
 
 

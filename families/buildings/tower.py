@@ -48,7 +48,8 @@ CURTAINS: dict[str, Curtain] = {
     "glass": Curtain(mullion=(0.065, 0.1), line=(0.07, 0.07, 0.07), shadow=0.9),
     "spandrel": Curtain(mullion=(0.08, 0.16), line=(0.5, 0.75, 0.05), line_role="facade"),
     "ribbon": Curtain(mullion=(0.065, 0.08), line=(0.55, 0.9, 0.3), line_role="facade"),
-    "fins": Curtain(mullion=(0.065, 0.06), line=(0.09, 0.09, 0.09), fin=(0.15, 0.45)),
+    "fins": Curtain(mullion=(0.065, 0.06), line=(0.09, 0.09, 0.09), fin=(0.15, 0.45),
+                    shadow=0.6),
 }
 
 

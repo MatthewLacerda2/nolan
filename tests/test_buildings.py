@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -66,11 +67,21 @@ class GeometryTests(unittest.TestCase):
         self.assertAlmostEqual(max(xs) - min(xs), 8.0, places=3)
 
     def test_every_variant_builds_watertight_with_uvs(self):
-        """Solids (Facade, Base) are closed; detail meshes only build visible faces."""
-        for name in STYLES:
+        """Solids (Facade, Base, Curtain) are closed; detail meshes only build visible faces.
+        A glass tower's bands and parapets are open strips joined into them, so its
+        tiers are looked at without."""
+        for name, style in STYLES.items():
             for seed in range(8):
                 _fresh_scene()
-                for o in build_building(BuildingSpec(archetype=name, floors=4, seed=seed)):
+                spec = BuildingSpec(archetype=name, floors=4, seed=seed)
+                if style.curtain:
+                    spec = replace(spec, width=30.0, depth=26.0, floors=24)
+                    build_building(spec)
+                    _fresh_scene()
+                    plan = replace(plan_building(spec), parts=(), quads=())
+                else:
+                    plan = plan_building(spec)
+                for o in build_building(spec, plan=plan):
                     self.assertEqual(len(o.data.uv_layers), 1, o.name)
                     self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
                     if o.name not in ("Facade", "Base", "Curtain"):
@@ -91,17 +102,23 @@ class GeometryTests(unittest.TestCase):
                     self.assertLessEqual(max(xs), 4.5 + 1e-4, (name, seed, o.name))
 
     def test_glass_tower_is_built_from_shared_modules(self):
-        """The curtain wall is one module repeated, not geometry per window: twenty more
-        storeys add fewer triangles than the module cells they add."""
+        """The curtain wall is lines the length of a wall, not geometry per window: more
+        storeys add fewer triangles than the module cells they add, or, on a plan with more
+        than four walls (a slot, a notch, cut corners), than one quad a cell. Both heights
+        have one plant floor."""
         width, depth, bay = 30, 28, STYLES["glass_tower"].bay_width
-        cells = 20 * 2 * (width + depth) / bay
+        cells = 19 * 2 * (width + depth) / bay
         for seed in range(8):
             counts = []
-            for floors in (20, 40):
+            for floors in (20, 39):
                 _fresh_scene()
                 spec = BuildingSpec("glass_tower", width, depth, floors, seed)
-                counts.append(sum(triangle_counts(build_building(spec)).values()))
-            self.assertLess(counts[1] - counts[0], cells, (seed, counts))
+                plan = plan_building(spec)
+                self.assertEqual(len(plan.mechanical), 1)
+                counts.append(sum(triangle_counts(build_building(spec, plan=plan)).values()))
+            v = plan.variants
+            plain = v.corner == "square" and v.massing not in ("notch", "slot")
+            self.assertLess(counts[1] - counts[0], cells if plain else 2 * cells, (seed, counts))
 
     def test_largest_spec_stays_under_the_ceiling(self):
         """The widest, tallest, deepest lot the archetype accepts, every face full.

@@ -163,7 +163,7 @@ def _clear(fp: Footprint, slot: tuple[int, float, float, float] | None, v: "Vari
                 x0 = max(x0, px)
             else:
                 x1 = min(x1, px)
-    if v.corner == "chamfer" and v.massing != "notch":
+    if v.corner == "chamfer":
         cut = max((abs(w.p1[0] - w.p0[0]) for w in outline
                    if abs(w.along[0]) > 1e-6 and abs(w.along[1]) > 1e-6), default=0.0)
         x0, x1 = max(x0, fp[0] + cut), min(x1, fp[1] - cut)
@@ -247,9 +247,10 @@ def plan_top(outline: Outline, fp: Footprint, slot: tuple[int, float, float, flo
     high = top + wall_height(v)
     if v.crown == "screen":
         quads = _wall_ring(outline, top, high, 0.0, "curtain")
-        for z in (top + storey,):
-            quads += ring(outline, lambda w: band(cur.line[2], z - cur.line[0], z + cur.line[1])
-                          if w.full else None, cur.line_role, "line")
+        for z in (top, top + storey):       # the floor lines go on up it
+            low, high_line = max(z - cur.line[0], top), z + cur.line[1]
+            quads += ring(outline, lambda w: band(cur.line[2], low, high_line) if w.full else None,
+                          cur.line_role, "line")
     else:
         out = max(0.05, cur.line[2] if cur.line_role == "facade" else 0.0)
         quads = _wall_ring(outline, top, top + PARAPET, out, "facade")

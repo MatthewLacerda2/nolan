@@ -231,13 +231,16 @@ def _drum(art: _WallArt, centre: float) -> None:
                                        (*pts[0], DRUM_HEIGHT - 0.3)), "door"))
 
 
-def _entrance(art: _WallArt, a: float, b: float, c: _Columns, style: str) -> tuple[Opening, tuple[float, float]]:
-    """The doors in the middle bay a..b of the front and the canopy over them. Returns
-    the opening for the sidecar and the stretch the doors take."""
-    room = b - a - 0.3
+def _entrance(art: _WallArt, a: float, b: float, way: tuple[float, float], c: _Columns,
+              style: str) -> tuple[Opening, tuple[float, float]]:
+    """The doors in the middle bay a..b of the front and the canopy over them, both inside
+    `way`, the open stretch between the columns in front. Returns the opening for the
+    sidecar and the stretch the doors take."""
+    mid = (way[0] + way[1]) / 2
+    clear = way[1] - way[0] - 0.2
+    room = min(clear - 0.1, 2 * min(mid - a, b - mid) - 0.2)
     units = _door_units(room, style)
     width = sum(w for _, w in units) + DOOR_GAP * (len(units) - 1)
-    mid = (a + b) / 2
     u = mid - width / 2
     for kind, w in units:
         if kind == "drum":
@@ -245,7 +248,7 @@ def _entrance(art: _WallArt, a: float, b: float, c: _Columns, style: str) -> tup
         else:
             _swing(art, u, u + w)
         u += w + DOOR_GAP
-    over = min(width + 1.6, b - a - 0.1)
+    over = min(width + 1.6, clear)
     reach = c.behind + CANOPY_OUT
     art.strip(mid - over / 2, mid + over / 2, band(reach, *CANOPY), "trim", "canopy")
     lip = CANOPY[1]
@@ -253,7 +256,7 @@ def _entrance(art: _WallArt, a: float, b: float, c: _Columns, style: str) -> tup
               "frame", "canopy")
     centre = art.outline[art.i].at(mid)[0]
     door = Opening("door", "front", centre - width / 2, centre + width / 2, 0.0, DOOR_HEIGHT,
-                   c.behind, centre, "lobby", centre - (b - a) / 2, centre + (b - a) / 2)
+                   c.behind, centre, "lobby", centre - clear / 2, centre + clear / 2)
     return door, (mid - width / 2, mid + width / 2)
 
 
@@ -274,9 +277,9 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
             continue
         lines = column_lines(w)
         near = c.edge + c.size / 2
-        for k, u in enumerate(lines):
+        stand = [min(max(u, near), w.length - near) for u in lines]
+        for k, u in enumerate(stand):
             corner = k in (0, len(lines) - 1)
-            u = min(max(u, near), w.length - near)
             spot = tuple(round(x, 3) + 0.0 for x in w.at(u, -near))
             if spot in placed:       # the wall before has this corner's column
                 continue
@@ -293,6 +296,8 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
         front = i == 0
         bays = [(max(a - shift + gap, 0.1), min(b - shift - gap, length - 0.1))
                 for a, b in zip(lines, lines[1:])]
+        ways = [(a - shift + c.size / 2, b - shift - c.size / 2) for a, b in zip(stand, stand[1:])]
+        ways = [y for y, x in zip(ways, bays) if x[1] - x[0] > 0.6]
         bays = [x for x in bays if x[1] - x[0] > 0.6]
         middle = len(bays) // 2
         service = rng.randrange(len(bays)) if bays and not front else -1
@@ -301,7 +306,7 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
             if front:
                 clear = None
                 if k == middle:
-                    door, clear = _entrance(art, a, b, c, v.lobby_doors)
+                    door, clear = _entrance(art, a, b, ways[k], c, v.lobby_doors)
                     openings.append(door)
                 _glass_bay(art, a, b, 0.02, head, w.module, clear)
             elif k == service and len(bays) > 1:
