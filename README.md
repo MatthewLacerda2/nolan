@@ -139,7 +139,7 @@ relative to the main one, so 0.1 makes it ten times larger) or in a decal (rusty
 `docs/api/Decals.md`), both on the engine's side.
 
 **Thin parts want a plain surface**: smooth paint or metal, lightly worn, no chips or
-blotches. A window frame's members are 7 cm wide, so a chipped-metal texture made for a
+blotches. A window frame's members are 3 to 10 cm wide, so a chipped-metal texture made for a
 large panel reads there as noise.
 
 **Glass is an opaque, smooth surface with nothing behind it.** It needs something to
@@ -156,12 +156,14 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_base` | the raised base, or the clad lowest storeys | cut stone; on `storefront`, smooth paint |
 | `CityGen_trim` | sills, lintels, cornices, courses, the stoop | smooth stone; on `storefront` and `glass_tower`, painted metal |
 | `CityGen_frame`, `CityGen_door` | window and door frames, door leaves | plain paint |
-| `CityGen_metal` | the fire escape | plain dark metal |
+| `CityGen_metal` | the fire escape, in single strips: keep it double-sided | plain dark metal |
+| `CityGen_blind` | a drawn blind, in the plane of the pane | none needed; keep the glass's low roughness |
+| `CityGen_ac` | window air conditioners | plain painted metal |
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
 | `CityGen_glass` | window panes, shop windows, a `ribbon` tower's window strips | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, one flat sheet | reflections, and a grid of mullions: one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-What a family leaves for textures to draw (glazing bars, a curtain wall's panels, a car's
+What a family leaves for textures to draw (a curtain wall's panels, a car's
 door seams) is in its README, with the sidecar fields that place it.
 
 ## Adding a family

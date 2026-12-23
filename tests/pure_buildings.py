@@ -10,8 +10,12 @@ import json
 import sys
 import time
 import unittest
+from dataclasses import replace
+from unittest import mock
 
 from families import buildings
+from families.buildings.fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL
+from families.buildings.glazing import AC_OUT, FLAT_ABOVE, glaze
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -148,6 +152,16 @@ def _extents(plan):
     return out
 
 
+def _role_bounds(extents):
+    """[(role, lo, hi)] of `_extents` with one box round everything of a role: what reaches
+    furthest is the same, and a sweep has far fewer of them to look at."""
+    groups = {}
+    for role, lo, hi in extents:
+        groups.setdefault(role, []).append((lo, hi))
+    return [(role, tuple(map(min, zip(*(lo for lo, _ in g)))), tuple(map(max, zip(*(hi for _, hi in g)))))
+            for role, g in groups.items()]
+
+
 def _projection(lo, hi, face, spec):
     """How far a box reaches past the plane of a face (negative = inside it)."""
     w2, d2 = spec.width / 2, spec.depth / 2
@@ -163,6 +177,7 @@ LEVEL_CASES = (
 
 SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
 OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
+FORCED_SEEDS = 4            # per forced glazing pattern, escape and size, in the sweep
 _U = {"front": 0, "back": 0, "left": 1, "right": 1}
 EPS = 1e-6
 
@@ -179,7 +194,8 @@ def _sweep_problem(plan):
         if not (-w2 - EPS <= t.lo[0] < t.hi[0] <= w2 + EPS
                 and -d2 - EPS <= t.lo[1] < t.hi[1] <= d2 + EPS and 0 <= t.lo[2] < t.hi[2]):
             return f"tier {t.lo} {t.hi} is not inside the {spec.width} x {spec.depth} lot"
-    for role, lo, hi in _extents(plan):
+    extents = _extents(plan)
+    for role, lo, hi in _role_bounds(extents):
         if lo[2] < -EPS:
             return f"{role} {lo} {hi} reaches below the ground"
         for face, level in plan.levels.items():
@@ -192,14 +208,90 @@ def _sweep_problem(plan):
         if not any(t.lo[ua] - EPS <= o.u0 < o.u1 <= t.hi[ua] + EPS
                    and t.lo[2] - EPS <= o.z0 < o.z1 <= t.hi[2] + EPS for t in plan.tiers):
             return f"{o} is not inside the wall of any tier"
+    return _escape_problem(plan, extents) or _glazing_problem(plan)
+
+
+def _escape_problem(plan, extents):
+    """A side of the building whose metal is not within its escape's bays and heights, or None."""
+    for face, side in (("front", -1), ("back", 1)):
+        metal = [x for x in extents if x[0] == "metal" and x[1][1] * side + x[2][1] * side > 0]
+        escape = next((e for e in plan.escapes if e.face == face), None)
+        if bool(metal) != bool(escape):
+            return f"{len(metal)} metal parts on the {face} for the escape {escape}"
+        if metal:
+            _, lo, hi = _role_bounds(metal)[0]
+            foot = escape.platforms[0] - BRACE_DROP
+            foot = min(foot, ESC_LADDER_STOP) if escape.ladder else foot
+            if (lo[0] < escape.u0 - 1e-3 or hi[0] > escape.u1 + 1e-3 or lo[2] < foot - 1e-3
+                    or hi[2] > escape.platforms[-1] + ESC_RAIL + 1e-3):
+                return f"metal {lo} {hi} leaves the {escape}"
     return None
+
+
+def _glazing_problem(plan):
+    """The first modelled window with a part outside its hole, panes that overlap or leave
+    under half of it glazed, or an air conditioner under a fire escape, or None."""
+    st = STYLES[plan.spec.archetype]
+    if not st.glazing:
+        return None
+    w2, d2 = plan.spec.width / 2, plan.spec.depth / 2
+    lo, hi = (-w2, -d2, 0.0), (w2, d2, 1.0)
+    seen = set()
+    for o in plan.openings:
+        if o.kind != "window" or plan.levels[o.face] != "full":
+            if o.blind or o.air_conditioner:
+                return f"{o} has a blind or an air conditioner without modelled glazing"
+            continue
+        if o.air_conditioner and any(e.face == o.face and e.u0 < o.u1 and o.u0 < e.u1
+                                     for e in plan.escapes):
+            return f"{o} has an air conditioner inside a fire escape"
+        # windows of one size and dressing are the same boxes moved along the wall
+        shape = (o.face, round(o.u1 - o.u0, 6), round(o.z1 - o.z0, 6), o.blind, o.air_conditioner,
+                 o.z0 > FLAT_ABOVE)
+        if shape in seen:
+            continue
+        seen.add(shape)
+        ua, panes = _U[o.face], []
+        for b in glaze(lo, hi, o, plan.variants.window):
+            if not (o.u0 - EPS <= b.lo[ua] < b.hi[ua] <= o.u1 + EPS
+                    and o.z0 - EPS <= b.lo[2] < b.hi[2] <= o.z1 + EPS):
+                return f"{b} is outside its window {o}"
+            reach = _projection(b.lo, b.hi, o.face, plan.spec)
+            if reach > (AC_OUT if b.role == "ac" else 0.0) + EPS:
+                return f"{b} stands {reach:.3f} m out of its window {o}"
+            if b.hi[1 - ua] - b.lo[1 - ua] <= 0 or reach - (b.hi[1 - ua] - b.lo[1 - ua]) < -o.recess:
+                return f"{b} has no depth or reaches past the back of {o}"
+            if b.role in ("glass", "blind"):
+                panes.append((b.lo[ua], b.hi[ua], b.lo[2], b.hi[2]))
+        for i, p in enumerate(panes):
+            for q in panes[:i]:
+                if (min(p[1], q[1]) - max(p[0], q[0]) > EPS
+                        and min(p[3], q[3]) - max(p[2], q[2]) > EPS):
+                    return f"two panes overlap in {o}"
+        glazed = sum((b - a) * (d - c) for a, b, c, d in panes)
+        if glazed < (0.35 if o.air_conditioner else 0.5) * (o.u1 - o.u0) * (o.z1 - o.z0):
+            return f"only {glazed:.2f} m2 of {o} is glazed"
+    return None
+
+
+def _forced_styles():
+    """(style name, style) with each glazing pattern forced on, with and without an escape
+    on both faces, every window blinded and an air conditioner wherever one fits."""
+    for name, st in STYLES.items():
+        if st.glazing:
+            for pattern in dict.fromkeys(st.windows):
+                for escape in (0.0, 1.0):
+                    yield name, replace(st, windows=(pattern,), blind_share=(1.0, 1.0),
+                                        ac_share=(1.0, 1.0), escape_chance=escape,
+                                        escape_rear_chance=escape)
 
 
 class LotTests(unittest.TestCase):
     def test_every_seed_plans_inside_its_lot(self):
         """The sweep: SWEEP_SEEDS of every style at the default spec, OVERRIDE_SEEDS of
         every style with each face at each level and with the smallest and largest width,
-        depth and floors it allows, and a few huge seeds. Each plans without raising and
+        depth and floors it allows, a few huge seeds, and every glazing pattern and the fire
+        escapes forced on at the smallest and largest widths and floors. Each plans without raising and
         keeps the lot's rules (`_sweep_problem`). A seed that cannot plan is a range to
         fix, never one to skip."""
         start = time.time()
@@ -219,6 +311,16 @@ class LotTests(unittest.TestCase):
                     self.fail(f"{spec} does not plan: {e!r}")
                 self.assertIsNone(_sweep_problem(plan), spec)
                 count += 1
+        sizes = [(w, f) for w in (WIDTH_MIN, None) for f in (FLOORS_MIN, 2, None)]
+        for name, st in _forced_styles():
+            with mock.patch.dict(STYLES, {name: st}):
+                for width, floors in sizes:
+                    for seed in range(FORCED_SEEDS):
+                        spec = BuildingSpec(name, width or st.max_width, 14.0,
+                                            floors or st.max_floors, seed)
+                        self.assertIsNone(_sweep_problem(plan_building(spec)),
+                                          (spec, st.windows, st.escape_chance))
+                        count += 1
         print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
 
     def specs(self, seeds=range(6), floors=(3, 9)):
@@ -368,6 +470,33 @@ class LotTests(unittest.TestCase):
         for name in ("brownstone", "deco_setback", "glass_tower"):
             for seed in range(20):
                 self.assertFalse(plan_building(BuildingSpec(name, 12, 18, 10, seed)).escapes, name)
+
+    def test_fire_escape_railing_is_open(self):
+        """The strips of the front railing cover a small share of it, so the wall shows."""
+        seen = 0
+        for seed in range(20):
+            plan = plan_building(BuildingSpec("tenement", 10, 18, 5, seed))
+            for e in (e for e in plan.escapes if e.face == "front"):
+                z0, z1 = e.platforms[0], e.platforms[0] + ESC_RAIL
+                area = sum((hi[0] - lo[0]) * (hi[2] - lo[2]) for role, lo, hi in _extents(plan)
+                           if role == "metal" and lo[2] >= z0 and hi[2] <= z1 + EPS
+                           and lo[1] < -9 - e.depth + 0.05)
+                self.assertLess(area, 0.4 * (e.u1 - e.u0) * ESC_RAIL, seed)
+                self.assertGreater(area, 0.05 * (e.u1 - e.u0) * ESC_RAIL, seed)
+                seen += 1
+        self.assertGreater(seen, 5)
+
+    def test_blinds_and_air_conditioners_vary(self):
+        """Some windows of a style have a blind and some have none; air conditioners are
+        the odd window of a tenement and of no other style."""
+        for name in ("brownstone", "tenement", "storefront"):
+            windows = [o for seed in range(40)
+                       for o in plan_building(BuildingSpec(name, 10, 16, 5, seed)).openings
+                       if o.kind == "window" and o.face == "front"]
+            blinds = sum(o.blind > 0 for o in windows) / len(windows)
+            units = sum(o.air_conditioner for o in windows) / len(windows)
+            self.assertTrue(0.15 < blinds < 0.7, (name, blinds))
+            self.assertTrue(0.01 < units < 0.15 if name == "tenement" else units == 0, (name, units))
 
     def test_wall_to_wall_buildings_do_not_intersect(self):
         """Row buildings on adjacent lots stay inside their own lot, so they never meet."""

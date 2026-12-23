@@ -23,7 +23,6 @@ from core.export import export_glb, triangle_counts  # noqa: E402
 from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.shapes import add_box  # noqa: E402
-from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.plan import plan_building, plan_to_dict  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
@@ -58,7 +57,7 @@ class GeometryTests(unittest.TestCase):
         spec = BuildingSpec(archetype="tenement", width=8.0, depth=16.0, floors=5)
         objs = build_building(spec)
         names = sorted(o.name for o in objs)
-        self.assertEqual([n for n in names if n != "FireEscape"],
+        self.assertEqual([n for n in names if n not in ("FireEscape", "Blind", "AirConditioner")],
                          ["Door", "Facade", "Frame", "Glass", "Trim"])
         self.assertTrue(all(o.get("city_gen") for o in objs))
         facade = next(o for o in objs if o.name == "Facade")
@@ -80,16 +79,6 @@ class GeometryTests(unittest.TestCase):
                     bm.from_mesh(o.data)
                     self.assertTrue(all(e.is_manifold for e in bm.edges), (name, seed, o.name))
                     bm.free()
-
-    def test_windows_are_not_most_of_the_triangles(self):
-        """Frames and glass stay cheap: glazing bars belong in the texture."""
-        for name in ("brownstone", "tenement"):
-            for seed in range(3):
-                _fresh_scene()
-                tris = triangle_counts(build_building(
-                    BuildingSpec(archetype=name, width=10, floors=5, seed=seed)))
-                share = (tris["Frame"] + tris["Glass"]) / sum(tris.values())
-                self.assertLess(share, 0.5, (name, seed, tris))
 
     def test_row_buildings_stay_inside_side_planes(self):
         for name in ("brownstone", "tenement", "storefront"):
@@ -160,7 +149,7 @@ class GeometryTests(unittest.TestCase):
         build_building(BuildingSpec(archetype="brownstone", seed=1))
         build_building(BuildingSpec(archetype="brownstone", seed=2))
         names = sorted(m.name for m in bpy.data.materials if m.name.startswith("CityGen_"))
-        self.assertEqual(len(names), 7, names)   # six roles + roof, no .001 copies
+        self.assertEqual(len(names), 8, names)   # seven roles + roof, no .001 copies
         self.assertTrue(all("." not in n for n in names), names)
 
     def test_build_is_deterministic(self):
@@ -220,8 +209,7 @@ class PreviewTests(unittest.TestCase):
         objs = build_building(BuildingSpec(archetype="deco_setback", floors=8, seed=4))
         for device in ("CPU", "GPU"):
             path = os.path.join(OUT, f"deco_{device.lower()}.png")
-            used = render_preview(path, objs, width=320, height=240, samples=8, device=device,
-                                  see_through=PREVIEW_SEE_THROUGH)
+            used = render_preview(path, objs, width=320, height=240, samples=8, device=device)
             self.assertTrue(os.path.exists(path))
             self.assertGreater(os.path.getsize(path), 1000)
             self.assertIn(used, ("CPU", "GPU"))
@@ -233,8 +221,7 @@ class PreviewTests(unittest.TestCase):
             _fresh_scene()
             objs = build_building(BuildingSpec(archetype=name, floors=5, seed=11))
             path = os.path.join(OUT, f"{name}.png")
-            render_preview(path, objs, width=480, height=360, samples=16,
-                           see_through=PREVIEW_SEE_THROUGH)
+            render_preview(path, objs, width=480, height=360, samples=16)
             self.assertTrue(os.path.exists(path), name)
 
 

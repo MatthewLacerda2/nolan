@@ -5,6 +5,7 @@ the front and back, Y on the sides), z up, and an offset along the face's normal
 positive outward from the wall.
 """
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Literal
 
 FACES: tuple[str, ...] = ("front", "back", "left", "right")
@@ -67,6 +68,7 @@ def _plane(lo: Vec3, hi: Vec3, face: str) -> float:
     return {"front": lo[1], "back": hi[1], "left": lo[0], "right": hi[0]}[face]
 
 
+@lru_cache(maxsize=None)
 def _global_faces(face: str, keep: tuple[str, ...] | None) -> tuple[str, ...] | None:
     """Translate face-local names (out, in, u-, u+, z-, z+) to box faces (-x ... +z)."""
     if keep is None:

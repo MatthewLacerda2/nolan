@@ -28,7 +28,7 @@ STAIR_LANDING: float = 0.25            # from the platform's end to a flight's f
 STAIR_HATCH: float = 1.1               # longest hole a flight comes up through
 RISER: float = 0.23
 TREAD: float = 0.15
-STRING: float = 0.11                   # height of a stair string
+STRING: float = 0.11                   # half the height of a stair string
 HANDRAIL: float = 0.75
 LADDER_WIDTH: float = 0.42
 LADDER_OFF: float = 0.79               # the ladder hangs just inside the front railing
@@ -76,6 +76,8 @@ class _Iron:
 
     def box(self, u0: float, u1: float, z0: float, z1: float, off0: float, off1: float,
             keep: tuple[str, ...]) -> None:
+        if u1 <= u0 or z1 <= z0:    # face_box would turn it round and hide the mistake
+            raise ValueError(f"fire escape part of no size: {(u0, u1, z0, z1)}")
         self.boxes.append(face_box(*self.wall, u0, u1, z0, z1, off1, off0, "metal", keep))
 
     def quad(self, *pts: tuple[float, float, float]) -> None:
@@ -150,7 +152,7 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
         for off in (o0, o1):
             iron.across(h0, h1, under, z, off)
 
-    # an upright bearer per bracket with a brace under it, clear of the window heads
+    # a level bearer per bracket with a brace under it, clear of the window heads
     for u in bearers:
         iron.box(u, u + IRON, under - 0.03, under, 0.0, ESC_DEPTH - 0.06, NO_BACK)
         foot, tip, thick = z - BRACE_DROP, ESC_DEPTH - 0.12, 0.045
@@ -163,14 +165,12 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
 
 def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float) -> None:
     """A straight flight from (a, z0) up to (b, z1): two strings, treads, two handrails."""
-    def rail(lift: float, height: float, off: float) -> None:
-        iron.quad((a, z0 + lift, off), (b, z1 + lift, off),
-                  (b, z1 + lift + height, off), (a, z0 + lift + height, off))
-
     ahead = 1.0 if b > a else -1.0
+    toe = a + (b - a) * STRING / (z1 - z0)      # the string's underside meets the floor here
     for off in STAIR_BAND:
-        rail(-STRING, 2 * STRING, off)
-        rail(HANDRAIL, 0.035, off)
+        iron.quad((toe, z0, off), (b, z1 - STRING, off), (b, z1 + STRING, off), (a, z0 + STRING, off))
+        iron.quad((a, z0 + HANDRAIL, off), (b, z1 + HANDRAIL, off),
+                  (b, z1 + HANDRAIL + 0.035, off), (a, z0 + HANDRAIL + 0.035, off))
         for f in (0.04, 0.5, 0.96):
             u, z = a + f * (b - a), z0 + f * (z1 - z0)
             iron.across(u - 0.014, u + 0.014, z + STRING, z + HANDRAIL, off)
