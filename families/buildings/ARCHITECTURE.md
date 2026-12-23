@@ -34,7 +34,6 @@ Do not implement:
 - Structural engineering simulation.
 - Physically accurate construction systems.
 - Sophisticated urban planning algorithms.
-- Advanced LOD generation.
 - Destruction systems.
 - Complex material or texture generation.
 - An elaborate plugin architecture.
