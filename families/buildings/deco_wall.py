@@ -178,6 +178,12 @@ class Look:
     spandrel: str = "plain"     # plain | ribbed | panel | chevron
 
 
+def _ends(z0: float) -> tuple[str, ...]:
+    """The top and the foot of masonry from z0 up. Both are built: what stands on a tier is not
+    always the width of what is under it, and the difference is seen."""
+    return ("z+", "z-") if z0 > 0.0 else ("z+",)
+
+
 class Cladding:
     """Collects the boxes and quads of a tier's walls."""
 
@@ -191,7 +197,7 @@ class Cladding:
 
     def _dress_pier(self, s: Side, u: float, width: float, z0: float, z1: float,
                     role: BoxRole, style: str) -> None:
-        """Ribs up a pier's front, each closed at the top."""
+        """Ribs up a pier's front."""
         if style == "ribbed":
             ribs = [(0.0, 0.4)]
         elif style == "fluted":
@@ -201,7 +207,7 @@ class Cladding:
         for at, share in ribs:
             c, h = u + at * width, share * width / 2
             self.boxes.append(s.box(c - h, c + h, z0, z1, PIER_OUT + RIB_OUT, PIER_OUT, role,
-                                    ("out", "u-", "u+", "z+"), "pier"))
+                                    ("out", "u-", "u+", *_ends(z0)), "pier"))
 
     def _prow(self, s: Side, u: float, width: float, z0: float, z1: float, role: BoxRole) -> None:
         """A canted front, the full width of the pier at its foot."""
@@ -210,8 +216,9 @@ class Cladding:
         for (p, d), (q, e) in zip(plan, plan[1:]):
             self.quads.append(s.quad(((u + p, z0, d), (u + q, z0, e), (u + q, z1, e), (u + p, z1, d)),
                                      role, "pier"))
-        self.quads.append(s.quad([(u + p, z1, d) for p, d in (plan[0], plan[1], plan[2], plan[3])],
-                                 role, "pier"))
+        self.quads.append(s.quad([(u + p, z1, d) for p, d in plan], role, "pier"))
+        if z0 > 0.0:
+            self.quads.append(s.quad([(u + p, z0, d) for p, d in reversed(plan)], role, "pier"))
 
     def pier(self, s: Side, u: float, z0: float, z1: float, role: BoxRole, finial: float | None,
              style: str) -> None:
@@ -222,12 +229,12 @@ class Cladding:
         keep = ("u-", "u+") if out else ("out", "u-", "u+")
         if finial is None:
             self.boxes.append(s.box(u - w / 2, u + w / 2, z0, z1, r.pier, r.core, role,
-                                    (*keep, "z+"), "pier"))
+                                    (*keep, *_ends(z0)), "pier"))
             top = z1
         else:
             top = z1 + PARAPET + COPING + 0.55 * finial
             self.boxes.append(s.box(u - w / 2, u + w / 2, z0, top, r.pier, r.core, role,
-                                    (*keep, "in", "z+"), "pier"))
+                                    (*keep, "in", *_ends(z0)), "pier"))
             self.boxes.append(s.box(u - w / 2 + STEP_IN, u + w / 2 - STEP_IN, top, top + 0.45 * finial,
                                     r.pier - STEP_IN, r.core + STEP_IN / 2, role,
                                     (*NO_BACK[:3], "in", "z+"), "finial"))
@@ -257,9 +264,10 @@ class Cladding:
             m = self.g.pier / 2 - self.g.edge
             for k, (d, back) in enumerate(((out_x, y_side.relief.core), (out_y, x_side.relief.core))):
                 lo[k], hi[k] = sorted((p[k] + d * m, p[k] + d * back))
-            faces = ("-x" if out_x < 0 else "+x", "-y" if out_y < 0 else "+y")
+            ends = ("+z", "-z") if z0 > 0.0 else ("+z",)
+            faces = ("-x" if out_x < 0 else "+x", "-y" if out_y < 0 else "+y", *ends)
             if finial is not None:
-                hi[2], faces = z1 + PARAPET + COPING + 0.04, ("+x", "+y", "+z", "-x", "-y")
+                hi[2], faces = z1 + PARAPET + COPING + 0.04, ("+x", "+y", "-x", "-y", *ends)
             self.boxes.append(Box(role, tuple(lo), tuple(hi), faces, tag))
             return
         reach = (margin if x_side.level != "blank" else -y_side.relief.core,
@@ -271,9 +279,14 @@ class Cladding:
         inner = (grow if x_side.level != "blank" else 0.0, grow if y_side.level != "blank" else 0.0)
         for k, d in enumerate((out_x, out_y)):
             lo[k], hi[k] = sorted((p[k] + d * outs[k], p[k] - d * (reach[k] + inner[k])))
-        faces = {"-x" if out_x < 0 else "+x", "-y" if out_y < 0 else "+y"}
-        if finial is not None or tag != "corner":
-            faces.add("+z")      # else the tier above stands on it, or a parapet
+        faces = {"-x" if out_x < 0 else "+x", "-y" if out_y < 0 else "+y", "+z"}
+        if z0 > 0.0:
+            faces.add("-z")
+        if finial is None and tag == "corner":      # its top is over the core's too
+            if role == "base":
+                faces.discard("+z")                 # under the belt course
+            else:
+                hi[2] = z1 + 0.01
         if x_side.level != "blank" or finial is not None:
             faces.add("+x" if out_x < 0 else "-x")
         if y_side.level != "blank" or finial is not None:
@@ -289,7 +302,7 @@ class Cladding:
             for s, k in ((x_side, 0), (y_side, 1)):
                 if s.level == "full":
                     self._dress_pier(s, (lo[k] + hi[k]) / 2, hi[k] - lo[k], z0,
-                                     hi[2] - (0.25 if finial else 0.0), role, style)
+                                     hi[2] - 0.25 if finial else z1, role, style)
 
     # ---------- between the piers ------------------------------------------
 
@@ -357,7 +370,7 @@ class Cladding:
             back = min(r.core, r.parapet - PARAPET_THICK)
             sideways = [e for e, on in zip(("u-", "u+"), ends) if on or raised]
             self.boxes.append(s.box(u0, u1, z, top, r.parapet, back, role,
-                                    ("out", "in", "z-", *sideways), "parapet"))
+                                    ("out", "in", "z-", "z+", *sideways), "parapet"))
             # into the piers at its sides, or up to the ribs of a corner that goes on up
             stop = g.edge + PIER_OUT + self.ribs
             c0 = a + stop if ends[0] and self.ribs else u0 - 0.03
@@ -376,7 +389,7 @@ class Cladding:
         top = z1 + PARAPET
         for u0, u1 in runs:
             self.boxes.append(s.box(u0, u1, z1, top, 0.0, -PARAPET_THICK, role,
-                                    ("out", "in", "u-", "u+"), "parapet"))
+                                    ("out", "in", "u-", "u+", *_ends(z1)), "parapet"))
             low = self.ribs if u0 > s.lines[0] + self.g.pier else 0.0
             high = self.ribs if u1 < s.lines[-1] - self.g.pier else 0.0
             self.boxes.append(s.box(u0 + low, u1 - high, top, top + COPING, 0.0, -PARAPET_THICK - COPING_IN, "base",

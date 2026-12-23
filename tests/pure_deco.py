@@ -67,6 +67,18 @@ def _standing_problem(plan, parts):
     return None
 
 
+def _open_problem(parts):
+    """A piece of masonry with no face at its top or, above the ground, at its foot, or None: one
+    a little wider than what it meets there would show its hollow inside."""
+    for tag in ("pier", "corner", "parapet", "finial"):
+        for b in parts.get(tag, ()):
+            if tag == "corner" and b.role == "base" and "-z" not in b.faces:
+                continue                # the belt course lies on it
+            if b.faces and ("+z" not in b.faces or "-z" not in b.faces and b.lo[2] > EPS and tag != "finial"):
+                return f"the {tag} {b.lo} {b.hi} is open at an end"
+    return None
+
+
 def _grown(boxes, rib):
     """The boxes a rib is fixed to: as high as it is, a hair wider so that they touch."""
     for b in boxes:
@@ -99,7 +111,8 @@ def _crossing_problem(parts):
         for b in piers[i + 1:]:
             if b[0][0] >= a[1][0] - EPS:
                 break
-            if _overlap(a, b):
+            # a corner reaches 1 cm into the one that stands on it
+            if _overlap(a, b) and min(a[1][2], b[1][2]) - max(a[0][2], b[0][2]) > 0.011:
                 return f"two piers meet at {a} and {b}"
     return None
 
@@ -181,7 +194,7 @@ def deco_problem(plan):
     z = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
     bare = replace(plan, parts=tuple(b for b in plan.parts if b.tag != "window" or b.lo[2] < z))
     return (_sweep_problem(bare) or _quad_problem(bare) or _standing_problem(plan, parts)
-            or _crossing_problem(parts) or _entrance_problem(plan)
+            or _open_problem(parts) or _crossing_problem(parts) or _entrance_problem(plan)
             or _variant_problem(plan, parts) or _plane_problem(bare))
 
 
@@ -295,13 +308,14 @@ class DecoTests(unittest.TestCase):
         pane = next(b for b in plan.parts if b.tag == "window" and b.role == "glass" and "-y" in b.faces)
         wide = replace(pane, role="facade", lo=(pane.lo[0], pane.lo[1] - 0.3, pane.lo[2]), tag="slim")
         door = replace(pier, lo=(-0.2, -14.3, 0.0), hi=(0.2, -13.9, 2.0), tag="portal")
-        for bad, words in ((up, "stands on nothing"), (wide, "in front of a window"),
+        hollow = replace(pier, faces=("-x", "+x", "-y"))
+        for bad, words in ((hollow, "open at an end"), (up, "stands on nothing"), (wide, "in front of a window"),
                            (door, "in the way of the doors")):
             broken = replace(plan, parts=(*plan.parts, bad))
             parts = {}
             for b in broken.parts:
                 parts.setdefault(b.tag, []).append(b)
-            found = (_standing_problem(broken, parts) or _crossing_problem(parts)
+            found = (_standing_problem(broken, parts) or _open_problem(parts) or _crossing_problem(parts)
                      or _entrance_problem(broken))
             self.assertIn(words, found or "", bad)
         self.assertIn("crown", _variant_problem(
