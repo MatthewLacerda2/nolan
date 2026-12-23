@@ -61,7 +61,8 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mes
     half = [(rr - 0.004, hw - 0.031), (rr + 0.08 * sw, hw - 0.012), (rr + 0.2 * sw, hw - 0.003),
             (rr + 0.45 * sw, hw), (rr + 0.7 * sw, hw - 0.004), (rr + 0.86 * sw, hw - 0.014),
             (radius - 0.006, hw - 0.027), (radius - 0.001, hw - 0.04), (radius, hw - 0.06)]
-    lathe(mb, [(r, -x) for r, x in half] + half[::-1], TYRE_SEGMENTS, "tyre")
+    inner = [(r, -x) for r, x in (half[0], half[3], half[6], half[8])]      # rarely seen
+    lathe(mb, inner + half[::-1], TYRE_SEGMENTS, "tyre")
     face = hw - 0.016                       # x of the rim's outer face
     m = 32 if style in ("steel", "hubcap") else RIM_SEGMENTS    # their vents take a segment
     flange = [(rr - 0.004, face - 0.014), (rr + 0.005, face - 0.006), (rr + 0.004, face + 0.002),
@@ -88,7 +89,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mes
     hub = face - 0.026
     lathe(mb, [(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
                (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011),
-               (0.0, hub + 0.012)], m, "rim")
+               (0.0, hub + 0.012)], m // 2, "rim")
     count, w_hub, w_rim = SPOKES[style]
     for k in range(count):
         for off in ((-0.15, 0.15) if style == "split5" else (0.0,)):

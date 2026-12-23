@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -96,6 +98,49 @@ class GeometryTests(unittest.TestCase):
                 smallest = min(f.calc_area() for f in bm.faces)
                 self.assertGreater(smallest, 1e-7, (kind, seed))
                 bm.free()
+
+    def _shell_tree(self, plan):
+        return BVHTree.FromPolygons([Vector(v) for v in plan.shell.verts],
+                                    [list(f) for f in plan.shell.faces])
+
+    def test_glass_is_framed_and_set_in(self):
+        """All glass lies below the body's surface and none of it is folded over; a bright
+        frame, where the seed fits one, is Chrome beside the side windows."""
+        every = replace(KINDS["sedan"], options=dict.fromkeys(KINDS["sedan"].options, 1.0))
+        cases = [(name, kind, seed) for name, kind in KINDS.items() for seed in range(3)]
+        cases += [("sedan", every, seed) for seed in range(4)]
+        for name, kind, seed in cases:
+            _fresh_scene()
+            with mock.patch.dict(KINDS, {name: kind}):
+                plan = plan_car(CarSpec(name, seed))
+            objs = {o.name: o for o in build_car(plan.spec, plan=plan)}
+            tree = self._shell_tree(plan)
+            for p in objs["Glass"].data.polygons:
+                if p.area < 1e-5:
+                    continue
+                near, normal, _, _ = tree.find_nearest(p.center)
+                depth = (near - p.center).dot(normal)
+                self.assertGreater(depth, 0.003, (name, seed, tuple(p.center)))
+                self.assertLess(depth, 0.012, (name, seed, tuple(p.center)))
+                self.assertGreater(p.normal.dot(normal), 0.7, (name, seed, tuple(p.center)))
+            if "window_chrome" in plan.variants.options:
+                belt = plan.layout.belt.at(0.0)
+                self.assertTrue(any(p.center.z > belt - 0.02 and abs(p.center.x) > 0.4
+                                    for p in objs["Chrome"].data.polygons), (name, seed))
+
+    def test_no_daylight_through_the_wheel_wells(self):
+        """Looking along an axle through the gap beside a tyre, something stops the eye."""
+        for kind in KINDS:
+            _fresh_scene()
+            plan = plan_car(CarSpec(kind, 1))
+            objs = build_car(plan.spec, plan=plan)
+            under = next(o for o in objs if o.name == "Underside")
+            for w in plan.wheels[::2]:
+                top = max(v[2] for v in plan.cutters[0 if w.steers else 1].verts)
+                gap = 0.5 * (w.radius + (top - w.radius))
+                for side in (-1, 1):
+                    start = Vector((3.0, w.hub[1] + side * gap, w.radius))
+                    self.assertTrue(under.ray_cast(start, Vector((-1, 0, 0)))[0], (kind, w.name))
 
     def test_ground_wheels_and_hubs(self):
         for kind in KINDS:

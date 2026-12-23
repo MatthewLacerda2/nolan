@@ -11,7 +11,7 @@ Commands below run from the repository root.
 
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
-| `sedan`     | Three-box saloon, 4.4-4.9 m                                    | `notchback`, `fastback`                    |
+| `sedan`     | Three-box saloon, 4.5-4.9 m                                    | `notchback`, `fastback`                    |
 | `hatchback` | Short two-box car with a rear hatch, 3.8-4.3 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
 | `coupe`     | Low two-door, long bonnet, short deck, 1.27-1.38 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
@@ -23,13 +23,15 @@ its two triangle counts: `triangle_suggestion`, what a typical seed takes (a sig
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
 tests hold for every roofline with the heaviest wheel style.
 Besides proportions, the seed picks: the roofline (rear glass, deck, cab length,
-doors, an optional quarter window), headlight shape (`rect`, `swept`, `oval`, `slim`,
+doors, an optional quarter window), the shoulder crease along the side (`SHOULDERS`:
+`soft`, `full`, `rear`, `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`, `swept`, `oval`, `slim`,
 `round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`, `bar`),
 grille (`slot`, `wide`, `split`, `bars`, `none`), lower intake (`slot`, `wide`, `trio`,
 `none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`)
 and the optional parts per kind: roof rails, roof rack, lip spoiler, wing, roof
-spoiler, sunroof, bull bar, rear spare wheel, running boards, arch flares, black
+spoiler, sunroof, a bright frame round the side windows, a crease low on the doors, a
+ridge along the bonnet, bull bar, rear spare wheel, running boards, arch flares, black
 pillars, black mirrors, fog lights, pickup bed cover. Paint comes from a palette
 weighted like the real fleet (white, black, grey and silver are about three in four).
 
@@ -85,7 +87,8 @@ roof rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), w
 with mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines
 (side doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main
 or fog, side, centre, size, shape), named points (fuel filler, exhaust, plate centres,
-mirror tips, pickup bed floor) and the glass stations. Door seams and handles are not
+mirror tips, pickup bed floor) and the glass stations: `side` holds each side window's
+ends at the beltline and `side_lean` how far each end leans forward at its top. Door seams and handles are not
 modelled: the texture program draws them from the outlines.
 
 ## How it works
@@ -93,17 +96,19 @@ modelled: the texture program draws them from the outlines.
 `spec.py` -> `plan.py` (pure Python, no bpy) -> `build.py` (the only bpy module).
 
 - `body.py`: the body is one closed shell lofted along the length. Every station has
-  the same 17-point half cross-section, driven by side-view curves (top centreline,
+  the same half cross-section (`ROWS` points), driven by side-view curves (top centreline,
   beltline, floor), a plan-view half-width curve and the side-glass lean. The ends are
   rounded by shrinking the sections towards a reference height and closed with a
-  Coons patch. Material regions follow rows and stations (side glass is the band
+  Coons patch. A crease (shoulder, low door, bonnet edge, ridge: `Creases`) is a pair of
+  rows, close together where the line is sharp and apart where it fades. Material regions follow rows and stations (side glass is the band
   between two rows, the windscreen the top rows between two stations).
 - `parts.py`: wheels (lathed tyre and rim, spokes), lights laid on the shell as
-  decals by casting rays, cutters (wheel arches, grille and intake pockets, the
+  decals by casting rays, the lip round each wheel arch, cutters (wheel arches, grille and intake pockets, the
   pickup bed), mirrors and the optional parts.
 - `mesh.py`: the plain-data Mesh and a few primitives.
-- `build.py`: builds the shell, subtracts the cutters with one EXACT boolean, adds the
-  parts, splits by role, builds the four wheels, paints and unwraps.
+- `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
+  area-weighted normals (what makes a crease read, and what keeps a cut from denting the
+  paint), subtracts the cutters one by one with the EXACT boolean, adds the parts, splits by role, builds the four wheels, paints and unwraps.
 
 ## Tests
 
