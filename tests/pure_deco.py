@@ -45,7 +45,8 @@ def _standing_problem(plan, parts):
             return f"the tier at {t.lo[2]} does not start on the roof at {below.hi[2]}"
         if any(_depth_inside(p, below.outline) < -EPS for p in t.outline):
             return f"the tier at {t.lo[2]} overhangs the one under it"
-    solids = [*plan.tiers, *(b for tag in (*STANDING, "slim", "parapet", "coping", "portal", "peak") for b in parts.get(tag, ()))]
+    solids = [*plan.tiers, *(b for tag in (*STANDING, "slim", "parapet", "coping", "portal", "peak")
+                             for b in parts.get(tag, ()))]
     at = {}         # height -> what passes it or ends there
     for tag in STANDING:
         for b in parts.get(tag, ()):

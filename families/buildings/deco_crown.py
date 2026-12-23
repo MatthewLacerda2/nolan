@@ -186,7 +186,8 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: 
         b.spire(fp, z, _least(fp) * rng.uniform(1.15, 1.6))
     elif small >= 2.6:
         fp = _middle(fp, 3.2, 4.4)
-        b.boxes.append(Box("facade", (fp[0], fp[2], z), (fp[1], fp[3], z + 2.6), ("+x", "+y", "-x", "-y"), "bulkhead"))
+        b.boxes.append(Box("facade", (fp[0], fp[2], z), (fp[1], fp[3], z + 2.6),
+                           ("+x", "+y", "-x", "-y"), "bulkhead"))
         b.boxes.append(Box("base", (fp[0] - 0.08, fp[2] - 0.08, z + 2.6), (fp[1] + 0.08, fp[3] + 0.08, z + 2.78),
                            None, "bulkhead"))
     return Crown(tuple(b.tiers), tuple(b.boxes), tuple(b.quads))

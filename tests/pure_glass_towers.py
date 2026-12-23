@@ -465,6 +465,9 @@ class TowerTests(unittest.TestCase):
                         self.assertGreater(sum(normal[i] * (a[i] - mid[i]) for i in range(3)), 0, seed)
         self.assertEqual(leans, {0, 1, 2, 3})
 
+    def test_a_rib_on_the_line_of_a_stepped_corner_stays_on_the_roof(self):
+        self.assertIsNone(check(BuildingSpec("glass_tower", 20, 16, 8, 13)))
+
     def test_tower_module_fits_whole_numbers(self):
         for seed in range(10):
             spec = BuildingSpec("glass_tower", 31.3, 22.7, 20, seed)
