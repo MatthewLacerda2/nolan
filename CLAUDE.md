@@ -21,6 +21,17 @@ command**. The quality floor is a **PS3 / Xbox 360 game**: rusty's shading, ligh
 and textures carry the rest. The first yardstick is **New York as films show it**,
 Midtown and the blocks around Central Park, with traffic in its streets.
 
+**Two families bound the quality to expect.** The easiest one to make shows the best
+Nolan can do, so it is mastered first: the fundamentals (edges, proportions, joins,
+variety) are learned there and carried to the rest. The hardest one shows the least to
+accept: every other family should look at least as good. Today the easiest is
+**vessels** (the cups) and the hardest is **buildings**. A new family is placed between
+them, or becomes the new bound, and is judged against both.
+
+**Quality first, optimisation later.** Make the asset look right, then make it cheaper.
+Generation time only has to be reasonable, and triangles and file size are reported,
+not designed to, until the look is right; the triangle ceiling still holds.
+
 Nolan gets there one family at a time, each built when a game needs it: we are not
 trying to one-shot an asset library. What rusty already does is never built here: it
 makes **colliders** from the meshes, **textures** with its own generator, and it
