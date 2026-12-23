@@ -12,12 +12,31 @@ from the repository root.
 | `brownstone`   | Row house, 2-3 bays, flat front: raised base with garden windows, tall stoop to a side door on the parlor floor, bracketed cornice |
 | `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
 | `storefront`   | Mixed-use loft: shops between piers on whole bays, a narrow upper-floor door bay, 0.6 m fascia, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
-| `deco_setback` | Free-standing tower: two-storey stone base, piers and spandrels, setbacks snapped to the bay grid (rear optionally flush), lobby, crown |
+| `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of four crowns. See *Deco towers* |
 | `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: curtain wall on a modelled module grid (about 1.5 m, whole number per face), double-height lobby set back behind columns, louvred plant floors, one of five tops. See *Glass towers* |
 
 Row styles (all but the towers) keep every part inside their side planes, so they can
 stand wall to wall; only the massing of the tower styles varies the silhouette.
 Buildings of 8 or more floors get a lobby entrance whatever the archetype.
+
+### Deco towers
+
+| Seeded choice | Options |
+|---|---|
+| `massing` | `setbacks`: every side steps in, by turns where bays are wide. `shaft`: a tall tower on a low block. `shoulders`: the corners step in deeper as it rises. `slab`: none of them, where the lot has no room |
+| `corner` | `square`, `stepped` (one bay cut out from the base to the roof, or the shoulders) |
+| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal; `parapet` under 6 floors and on a roof too small |
+| `rhythm` | windows between two main piers: `single`, `pair`, `triple`, slim piers between them |
+| `pier` | its front: `flat`, `ribbed`, `fluted`, `prow` |
+| `spandrel` | what is cast in the panel under a window: `plain`, `ribbed`, `panel`, `chevron` |
+| `portal` | `stepped`, `fluted` or `corbelled` stone frames round the doors and a tall grille |
+
+The front has an odd number of bays and the doors are in the middle one, or in the middle three where
+bays are narrow. The storey at the pavement has shop windows on every `full` face. A tier is a closed
+core with everything seen laid over it, so no window is cut by a Boolean; what a lot has no room for
+falls back and every field of `variants` says what was built: `none`, false or 0 for a part this tower
+does not have, a choice of another kind's included. Corners are cut only
+between two `full` faces.
 
 ### Glass towers
 
@@ -80,13 +99,13 @@ are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
 Output is one object per material: `Facade`, `Base` (stone base or clad ground floor,
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
-`FireEscape` (tenement and storefront, some seeds), `Blind` (row styles) and
+`FireEscape` (tenement and storefront, some seeds), `Blind` (all but the glass tower) and
 `AirConditioner` (tenement), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
 the roof. Every object carries the custom property
 `city_gen = True`. Detail meshes (every other object) only build faces
-that can be seen; Facade, Base and Curtain are closed solids, and on a glass tower also
-hold open strips on them (bands, parapets, stone panels). Dimensions are metres, Z up, the street faces -Y, and the building
+that can be seen; Facade, Base and Curtain are closed solids, and on a tower also
+hold open strips on them (piers, bands, parapets, stone panels). Dimensions are metres, Z up, the street faces -Y, and the building
 stands on z = 0. Same spec and seed give identical geometry.
 
 ## Texturing
@@ -103,20 +122,21 @@ building, so a city batches by material. Each building's colours are in a corner
 colour attribute `COLOR_0`, which the engine multiplies into the base
 colour: a texture is neutral, never in the building's colour.
 
-On a `full` face of a row style (`Style.glazing`) a window is modelled by its pattern:
+On a `full` face of a row style or a deco tower (`Style.glazing`) a window is modelled by its pattern:
 
 | `variants.window` | What is built |
 |---|---|
 | `sash` | two sashes, the upper one standing proud of the lower, a meeting rail between them |
 | `two_over_two` | the same with an upright bar in each sash |
 | `casement` | a pair of leaves, each a column of lights |
+| `transom` | a pair of leaves of one light each, under a low light (deco tower) |
 | `loft` | a steel grid of small lights with a pivoted vent |
 | `triple` | a wide fixed light between two sashes (plain sashes where three do not fit) |
 
 An opening too wide for one window is split by mullions. A seeded share of these windows
 has a blind drawn part-way (a pale stretch of the pane, not a surface behind it), and the
 odd tenement sash window an air conditioner. A window is built the same on every floor.
-`plain` faces and the deco tower have a frame ring and one pane; glazing bars of those are
+`plain` faces have a frame ring and one pane; glazing bars of those are
 for a texture to draw. A glass tower's mullions, floor lines and louvres are modelled; on
 the cut faces of a `chamfer` corner the box projection stretches a texture by 1.4 sideways.
 
@@ -135,15 +155,17 @@ four faces and the style's `allowance`, the bay grid of every tier and face (`ba
 the fire escapes (face, extent, platform heights, ladder) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
-A glass tower's only opening is its entrance. Its tiers carry their `outline` (corner points,
+A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
 counter-clockwise from above; `lo` and `hi` bound it) and, for a wedge top, `slope` [a, b, c]:
-the roof is z = a x + b y + c. See `plan_to_dict` in `plan.py`.
+the roof is z = a x + b y + c. A deco tower's outline is that of the closed core: behind a `full` face
+it is 0.45 m in from the wall, behind a `plain` one 0.3 m. Where its corners are stepped, an opening is in
+the outermost wall of its face at that height and place. The glass in its crown is not an opening. See `plan_to_dict` in `plan.py`.
 
 ## Seed variation
 
 The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
-setback heights, flush rear, deco crown, bay rhythm, tower podium/notch/slot, tower corners and top), components
-(lintel, cornice, door, string courses, piers, shopfront divisions, fascia, glazing
+setback heights, flush rear, bay rhythm, tower podium/notch/slot/shaft/shoulders, tower corners and top), components
+(lintel, cornice, door, string courses, deco piers, spandrels and portal, shopfront divisions, fascia, glazing
 pattern, blinds, air conditioners, fire escape, tower facade, lobby columns and doors), colours, and small changes to bay width, window size and storey heights.
 `color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
 can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
@@ -192,7 +214,8 @@ builds into a new collection; Export GLB writes every City Gen object in the sce
 ```sh
 make test-pure T=tests/pure_buildings.py   # the plans and the seed sweep, without Blender
 make test-pure T=tests/pure_glass_towers.py   # the same for the glass tower
-python3 -m tests.pure_glass_towers 3000    # by hand: that many drawn tower specs, on every core
+make test-pure T=tests/pure_deco.py           # and for the deco tower
+python3 -m tests.pure_deco 3000            # by hand: that many drawn tower specs, on every core (or pure_glass_towers)
 make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
 ```
 
@@ -209,7 +232,7 @@ escape placement and open railings, modelled windows inside their openings, glas
 storeys add fewer triangles than module cells, or than one quad a cell where corners are cut),
 glass tower parts that stand on something and keep to their wall, usable doors, two materials
 never in one plane where they overlap and `variants` that match the parts (`tower_problem`), a floor
-line at every storey, swept rings that close and face out, each archetype's largest spec under its
+line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
 
@@ -221,7 +244,10 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `spec.py` user parameters (including face levels and colour seed) and validation
 - `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, doors, cornices, JSON summary
 - `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
-- `grid.py` bay grids and the setback footprints on them (deco and glass towers)
+- `deco.py` the deco tower: bay grid, massing, tiers, windows
+- `deco_wall.py` its walls: shapes on the bay grid, piers, spandrels, parapets, finials (`clad`)
+- `deco_entrance.py`, `deco_crown.py` its portal and its top
+- `grid.py` bay grids, and the setback footprints of the glass tower on them
 - `tower.py` the glass tower: massing, tiers, plant floors
 - `curtain.py` what its walls carry: mullions, fins, louvres (`CURTAINS`)
 - `lobby.py`, `tower_top.py` its ground floor and its top

@@ -188,8 +188,8 @@ def _upright_problem(plan, shaft, roof):
                 feet.setdefault(round(q.pts[0][2], 5), []).append(spot)
         elif q.tag == "crown":
             for p in q.pts:
-                if abs(p[2] - roof) < EPS and _depth_inside(p, walls[-1].outline) < -1e-4:
-                    return f"a post of the crown at {p} is off the roof"
+                if _depth_inside(p, walls[-1].outline) < -1e-4:
+                    return f"a post or a rib of the crown at {p} is out over the roof's edge"
     below = []
     plant_floors = {round(plan.storeys[m][0], 6) for m in plan.mechanical}
     for z in sorted(feet):
@@ -464,6 +464,9 @@ class TowerTests(unittest.TestCase):
                                   u[0] * w[1] - u[1] * w[0])
                         self.assertGreater(sum(normal[i] * (a[i] - mid[i]) for i in range(3)), 0, seed)
         self.assertEqual(leans, {0, 1, 2, 3})
+
+    def test_a_rib_on_the_line_of_a_stepped_corner_stays_on_the_roof(self):
+        self.assertIsNone(check(BuildingSpec("glass_tower", 20, 16, 8, 13)))
 
     def test_tower_module_fits_whole_numbers(self):
         for seed in range(10):

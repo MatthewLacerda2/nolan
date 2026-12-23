@@ -3,8 +3,8 @@ sweep. Run with the system's Python:
 
     make test-pure T=tests/pure_buildings.py
 
-A glass tower's own rules and its sweep are in tests/pure_glass_towers.py, so that the two run
-at once. What needs a built mesh is in tests/test_buildings.py.
+The towers' own rules and sweeps are in tests/pure_glass_towers.py and tests/pure_deco.py, so that
+they run at once. What needs a built mesh is in tests/test_buildings.py.
 """
 import argparse
 import json
@@ -99,7 +99,7 @@ class PlanTests(unittest.TestCase):
         plan = plan_building(BuildingSpec(archetype="deco_setback", width=16, floors=12))
         self.assertEqual(plan.entrance, "lobby")
         door = next(o for o in plan.openings if o.kind == "door")
-        self.assertGreater(door.u1 - door.u0, 2.5)
+        self.assertGreater(door.u1 - door.u0, 1.8)      # a pair of leaves
 
     def test_invalid_specs_rejected(self):
         with self.assertRaises(ValueError):
@@ -389,8 +389,8 @@ class LotTests(unittest.TestCase):
         start = time.time()
         count = 0
         for name, st in STYLES.items():
-            if st.curtain:
-                continue        # tests/pure_glass_towers.py
+            if st.layout != "row":
+                continue        # tests/pure_glass_towers.py and tests/pure_deco.py
             for spec in [*sweep_specs(name, SWEEP_SEEDS), *drawn_specs(name, DRAWN_SPECS)]:
                 try:
                     plan = plan_building(spec)
