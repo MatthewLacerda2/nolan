@@ -26,15 +26,16 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 | `curtain` | `glass`: thin mullions, a floor line, dark glass over each ceiling. `spandrel`: a panel band at every floor behind deep mullions. `ribbon`: heavy bands standing out over strips of glass. `fins`: deep uprights on every one or two modules |
 | `massing` | `slab`, `podium`, `setbacks`, `notch` (one corner), `slot` (up one face) |
 | `corner` | `square`, `stepped`, `chamfer`, from the shaft's foot to the roof |
-| `crown` | `louvred` plant room, `stepped` blocks, `screen` (the curtain wall runs up past the roof), `frame` (an open cage), `wedge` (one sloping roof) |
+| `crown` | `louvred` plant room, `stepped` blocks, `screen` (the curtain wall runs up past the roof), `frame` (an open cage), `wedge` (one sloping roof); `parapet`, a plain edge, only where the roof is too small for a plant room |
 | `ground` | `arcade` (free columns, `round` or `square`, the lobby about 3 m behind) or `piers` (stone, the lobby just behind them) |
 
 The front of the lobby is glass with revolving or swing doors under a canopy; its other `full`
 faces mix glass, stone panels and a service door, and a face that is not `full` is flat stone.
 Glass is opaque: nothing is built behind it. A tower of 20 floors or more has a louvred
 plant floor to every 20. A choice that does not fit the lot falls back (a notch to a slab, a cut corner
-to a square one, a wedge over a notch or slot to a screen) and the sidecar's `variants` say
-what was built. Corners are cut only between two `full` faces. The grid is on `full` faces;
+to a square one, a wedge over a notch or slot to a screen, a stepped top to one block or to its
+parapet, revolving doors to swing doors) and the sidecar's `variants` say what was built,
+`none` for a part no face has. The doors are in the middle of the front. Corners are cut only between two `full` faces. The grid is on `full` faces;
 above the lobby any other face is flat glass.
 
 ## Face levels and lots
@@ -190,6 +191,8 @@ builds into a new collection; Export GLB writes every City Gen object in the sce
 
 ```sh
 make test-pure T=tests/pure_buildings.py   # the plans and the seed sweep, without Blender
+make test-pure T=tests/pure_glass_towers.py   # the same for the glass tower
+python3 -m tests.pure_glass_towers 3000    # by hand: that many drawn tower specs, on every core
 make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
 ```
 
@@ -204,7 +207,8 @@ is not `full`, projection inside the allowance, no trim on such faces, no openin
 no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
 escape placement and open railings, modelled windows inside their openings, glass tower module fit, variety and shared modules (more
 storeys add fewer triangles than module cells, or than one quad a cell where corners are cut),
-glass tower parts that stand on something and keep to their wall (`_tower_problem`), a floor
+glass tower parts that stand on something and keep to their wall, usable doors, two materials
+never in one plane where they overlap and `variants` that match the parts (`tower_problem`), a floor
 line at every storey, swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
@@ -218,7 +222,8 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, doors, cornices, JSON summary
 - `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
 - `grid.py` bay grids and the setback footprints on them (deco and glass towers)
-- `tower.py` the glass tower: massing, tiers, curtain wall (`CURTAINS`), plant floors
+- `tower.py` the glass tower: massing, tiers, plant floors
+- `curtain.py` what its walls carry: mullions, fins, louvres (`CURTAINS`)
 - `lobby.py`, `tower_top.py` its ground floor and its top
 - `outline.py` a tower's plan as a ring of walls, and profiles swept along them with mitred corners
 - `windows.py` a frame with one pane, and the stone dressing around a window

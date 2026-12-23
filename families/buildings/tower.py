@@ -259,7 +259,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
 
     # say what was built: with no full face there is no grid and no column
     gridded = any(q.tag in ("mullion", "fin", "line") for q in quads)
-    v = replace(v, lobby_doors=hall.doors,
+    v = replace(v, lobby_doors=hall.doors, fin_step=v.fin_step if cur.fin and gridded else 0,
                 ground=v.ground if any(full) else "none", curtain=v.curtain if gridded else "none",
                 column="none" if not any(full) else "square" if v.ground == "piers" else v.column)
     return Tower(tuple(tiers), tuple(parts), tuple(quads), hall.openings, v,
