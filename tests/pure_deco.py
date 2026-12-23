@@ -74,7 +74,7 @@ def _grown(boxes, rib):
             yield replace(b, lo=(b.lo[0] - 0.2, b.lo[1] - 0.2, b.lo[2]), hi=(b.hi[0] + 0.2, b.hi[1] + 0.2, b.hi[2]))
 
 
-def _crossing_problem(plan, parts):
+def _crossing_problem(parts):
     """Masonry in front of a pane, or two piers that run into each other, or None."""
     groups = {}
     for b in parts.get("window", ()):
@@ -181,7 +181,7 @@ def deco_problem(plan):
     z = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
     bare = replace(plan, parts=tuple(b for b in plan.parts if b.tag != "window" or b.lo[2] < z))
     return (_sweep_problem(bare) or _quad_problem(bare) or _standing_problem(plan, parts)
-            or _crossing_problem(plan, parts) or _entrance_problem(plan)
+            or _crossing_problem(parts) or _entrance_problem(plan)
             or _variant_problem(plan, parts) or _plane_problem(bare))
 
 
@@ -301,7 +301,7 @@ class DecoTests(unittest.TestCase):
             parts = {}
             for b in broken.parts:
                 parts.setdefault(b.tag, []).append(b)
-            found = (_standing_problem(broken, parts) or _crossing_problem(broken, parts)
+            found = (_standing_problem(broken, parts) or _crossing_problem(parts)
                      or _entrance_problem(broken))
             self.assertIn(words, found or "", bad)
         self.assertIn("crown", _variant_problem(
