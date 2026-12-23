@@ -58,25 +58,25 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mes
     rr = radius * rim_ratio                 # radius of the rim's flange
     sw = radius - rr                        # sidewall height
     # half a tyre, bead to tread: a hollow by the rim, the bulge, the shoulder, the tread
-    half = [(rr - 0.004, hw - 0.03), (rr + 0.08 * sw, hw - 0.012), (rr + 0.2 * sw, hw - 0.003),
+    half = [(rr - 0.004, hw - 0.031), (rr + 0.08 * sw, hw - 0.012), (rr + 0.2 * sw, hw - 0.003),
             (rr + 0.45 * sw, hw), (rr + 0.7 * sw, hw - 0.004), (rr + 0.86 * sw, hw - 0.014),
             (radius - 0.006, hw - 0.027), (radius - 0.001, hw - 0.04), (radius, hw - 0.06)]
     lathe(mb, [(r, -x) for r, x in half] + half[::-1], TYRE_SEGMENTS, "tyre")
     face = hw - 0.016                       # x of the rim's outer face
-    m = RIM_SEGMENTS
+    m = 32 if style in ("steel", "hubcap") else RIM_SEGMENTS    # their vents take a segment
     flange = [(rr - 0.004, face - 0.014), (rr + 0.005, face - 0.006), (rr + 0.004, face + 0.002),
               (rr - 0.006, face + 0.003), (rr - 0.014, face - 0.008)]
     lathe(mb, [(rr - 0.004, -hw + 0.02), (rr - 0.004, face - 0.014)], m, "rim")     # barrel
     if style == "steel":
         lathe(mb, [*flange, (rr - 0.022, face - 0.05), (rr * 0.86, face - 0.052)], m, "rim")
-        _vents(mb, (rr * 0.86, face - 0.052), (rr * 0.66, face - 0.036), m, 4, 0.02)
-        lathe(mb, [(rr * 0.66, face - 0.036), (rr * 0.5, face - 0.03), (rr * 0.42, face - 0.05),
+        _vents(mb, (rr * 0.86, face - 0.052), (rr * 0.62, face - 0.034), m, 4, 0.02)
+        lathe(mb, [(rr * 0.62, face - 0.034), (rr * 0.5, face - 0.03), (rr * 0.42, face - 0.05),
                    (rr * 0.24, face - 0.05), (rr * 0.22, face - 0.022), (rr * 0.17, face - 0.016),
                    (0.0, face - 0.016)], m, "rim")
         return mb.mesh()
     if style == "hubcap":
         lathe(mb, [*flange[:4], (rr * 0.92, face - 0.004), (rr * 0.88, face)], m, "rim")
-        _vents(mb, (rr * 0.88, face), (rr * 0.7, face + 0.007), m, 5, 0.014)
+        _vents(mb, (rr * 0.88, face), (rr * 0.7, face + 0.007), m, 4, 0.014)
         lathe(mb, [(rr * 0.7, face + 0.007), (rr * 0.5, face + 0.01), (rr * 0.27, face + 0.002),
                    (rr * 0.24, face + 0.008), (0.0, face + 0.011)], m, "rim")
         return mb.mesh()
@@ -101,7 +101,8 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mes
 def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, float],
            segments: int, period: int, depth: float) -> None:
     """A band of a wheel's face, between two (radius, x) circles, with a pocket in it every
-    `period` segments. Its edges meet the lathes on either side vertex for vertex."""
+    `period` segments. Its edges meet the lathes on either side vertex for vertex, and
+    build.py welds them."""
     def at(p: tuple[float, float], s: float, back: float = 0.0) -> int:
         a = -math.pi / 2 + 2 * math.pi * s / segments
         return mb.vert((p[1] - back, p[0] * math.cos(a), p[0] * math.sin(a)))

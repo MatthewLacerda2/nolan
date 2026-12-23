@@ -270,6 +270,12 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     right = _mesh_object("WheelRight", mirror_x(plan.wheel_mesh), WHEEL_ROLES, collection,
                          recess)
     meshes = {"left": left.data, "right": right.data}
+    for me in meshes.values():      # weld the parts of the rim, so it shades as one piece
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+        bm.to_mesh(me)
+        bm.free()
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
