@@ -77,9 +77,12 @@ class Style:
     escape_rear_chance: float = 0.0  # fire escape on a non-blank rear
     loft_triple_chance: float = 0.0  # wide triple window in the centre of the upper floors
     setbacks_min: int = 99           # fewest setbacks the seed may use (99 = all of them)
-    curtain: bool = False            # glass curtain-wall tower
+    curtain: bool = False            # glass curtain-wall tower, laid out by tower.py
     curtains: tuple[str, ...] = ("glass",)   # tower facade variants
     curtain_colors: tuple[str, ...] = ()
+    base_colors: tuple[str, ...] = ()        # of the stone base (empty = the trim colours)
+    corners: tuple[str, ...] = ("square",)   # tower corners: square stepped chamfer
+    grounds: tuple[str, ...] = ("arcade",)   # columns round a tower's lobby: arcade piers
 
 
 ROW_LEVELS = ("full", "plain", "blank", "blank")   # street face, rear yard, party walls
@@ -186,10 +189,10 @@ STYLES = {
     ),
     "glass_tower": Style(
         label="Glass tower",
-        description="Modern office tower: flat glass curtain wall on a module grid, lobby, mechanical crown",
+        description="Modern office tower: curtain wall on a module grid, lobby behind columns, louvred plant floors",
         bay_width=1.5, bays=(3, 99), window_ratio=1.0,
         sill=0.0, ground_sill=None, head=0.0, taper=0.0, recess=0.0,
-        storey_height=3.9, ground_height=6.4,
+        storey_height=3.9, ground_height=7.8,
         base_height=0.0, base_storeys=0, stoop=False, door=True,
         entrance="lobby", entrance_pos="center", shopfront=False,
         setbacks=((0.68, 4.5), (0.86, 9.0)), setback_jitter=0.06,
@@ -199,17 +202,19 @@ STYLES = {
         doors=("double",),
         courses=(),
         rhythms=("uniform",),
-        crowns=("solid", "louvred"),
+        crowns=("louvred", "stepped", "screen", "frame", "wedge"),
+        corners=("square", "square", "stepped", "chamfer"), grounds=("arcade", "piers"),
         piers_chance=0.0, shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
         bulkhead_chance=0.0, rear_flat_chance=0.0, sign_band_chance=0.0,
-        facade_colors=("#6c7278", "#5b6168"),
-        trim_colors=("#2b2f33", "#3a3f45"),
+        facade_colors=("#6c7278", "#565c63", "#b9b4a8", "#8c8577", "#d0cdc4"),
+        trim_colors=("#2b2f33", "#3a3f45", "#4d3d2c", "#9da2a5", "#c9cac7"),
+        base_colors=("#8f8c86", "#55524f", "#b5ab98", "#726a61"),
         face_levels=FREE_LEVELS, allowance=1.5, max_width=90.0, max_floors=60,
         massing=("slab", "podium", "setbacks", "setbacks", "notch", "slot"),
         triangle_suggestion=390, triangle_ceiling=3700,
         setbacks_min=1,
         curtain=True,
         curtains=("glass", "spandrel", "ribbon", "fins"),
-        curtain_colors=("#4a7a96", "#3f6f8a", "#5a8c8f", "#2f5568"),
+        curtain_colors=("#4a7a96", "#3f6f8a", "#5a8c8f", "#2f5568", "#5d6d74", "#7fa3b3", "#54483a"),
     ),
 }
