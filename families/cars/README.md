@@ -71,12 +71,13 @@ faces -Y; the origin is on the ground midway between the axles. The car is symme
 about the YZ plane apart from the exhaust, the wipers and the fuel filler's flap.
 **Left and right are the driver's: facing -Y, left is +X.**
 
-Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim`
-(black plastic, cowl, grille and intake pockets, bed floor), `Chrome`, `HeadLights`,
-`TailLights`, `Indicators` (amber), `ReverseLights`, `Plates` (blank), `Underside` (floor and wheel wells). Then four wheels, `Wheel_FL`,
-`Wheel_FR`, `Wheel_RL`, `Wheel_RR`, each with its origin at the hub centre (spin about
-local X; the front pair steers about Z) and two material slots, tyre and rim. Glass is
-opaque: there is no interior.
+Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim` (black
+plastic, cowl, grille and intake pockets, bed floor), `Chrome`, `HeadLights`,
+`TailLights`, `Indicators` (amber), `ReverseLights`, `Plates` (blank), `Underside`
+(floor and wheel wells). Then four wheels, `Wheel_FL`, `Wheel_FR`, `Wheel_RL`,
+`Wheel_RR`, each with its origin at the hub centre (spin about local X; the front pair
+steers about Z) and two material slots, tyre and rim. Glass is opaque: there is no
+interior.
 
 Materials are shared per scene, `CarGen_<role>`, with the car's own colours in the
 corner colour attribute `COLOR_0`. UVs are box-projected in metres. The
@@ -87,16 +88,16 @@ Every object carries `car_gen`, `car_gen_kind` and `car_gen_seed` custom propert
 (wheels also `car_gen_steers`).
 
 The sidecar (`<out>.json`, `plan_to_dict` in `plan.py`) holds the spec, the variants the
-seed chose, the colours, dimensions (length, width without mirrors and door handles, height with roof
-rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width with
-mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines (side
-doors in (y, z) at their x; the rear opening in (x, z)), every light (role; main, fog or
-repeater; side, centre, size, shape), named points (fuel filler, exhaust, plate centres, mirror
-tips, pickup bed floor) and the glass: the screens and the sunroof by where they start
-and end (y) on the car's centreline, frame included, and in `side` each side window's
-ends at the beltline, with `side_lean`, how far each end leans forward at its top. A
-side door's outline follows the roof's edge and holds its window. The shut lines
-run along these outlines, so a texture has no seam to draw.
+seed chose, the colours, dimensions (length, width without mirrors and door handles,
+height with roof rails, wheelbase, track, clearance, overhangs, wheel radius, tyre
+width), width with mirrors, each wheel (object name, hub, radius, width, steers, side),
+door outlines (side doors in (y, z) at their x; the rear opening in (x, z)), every light
+(role; main, fog or repeater; side, centre, size, shape), named points (fuel filler,
+exhaust, plate centres, mirror tips, pickup bed floor) and the glass: the screens and
+the sunroof by where they start and end (y) on the car's centreline, frame included, and
+in `side` each side window's ends at the beltline, with `side_lean`, how far each end
+leans forward at its top. A side door's outline follows the roof's edge and holds its
+window. The shut lines run along these outlines, so a texture has no seam to draw.
 
 ## How it works
 

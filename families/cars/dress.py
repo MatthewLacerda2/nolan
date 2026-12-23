@@ -53,7 +53,7 @@ class Footprint:
 
 @dataclass
 class Dressing:
-    """What dressing the shell adds to the plan. """
+    """What dressing the shell adds to the plan."""
 
     cutters: list[tuple[str, Mesh]] = field(default_factory=list)
     parts: list[Part] = field(default_factory=list)
