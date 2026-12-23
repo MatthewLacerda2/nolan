@@ -325,8 +325,8 @@ def plan_shops(front: Wall, bays: list[Bay], h: float, st: Style, pier: str, sty
     lines = set()
     for bay in group(bays, rng):
         under = escape is not None and bay[0] < escape[1] - 1e-6 and escape[0] < bay[1] - 1e-6
-        shop = _pick((max(bay[0] + PIER / 2 + REVEAL, ends[0]), min(bay[1] - PIER / 2 - REVEAL, ends[1])),
-                     h, st, rng, under)
+        side = max(PIER / 2 + REVEAL, ends[0] - bay[0], bay[1] - ends[1])      # as much wall on either side
+        shop = _pick((bay[0] + side, bay[1] - side), h, st, rng, under)
         height, flip, scallops = rng.uniform(0.46, 0.72), rng.random() < 0.5, rng.random() < 0.5
         lines |= {round(u, 6) for u in bay}
         if shop.layout == "shutter":
