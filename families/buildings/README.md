@@ -69,18 +69,24 @@ stands on z = 0. Same spec and seed give identical geometry.
 
 ## Texturing
 
+Which texture goes on which material, and how to make it, is in the root `README.md`,
+*Texturing a Nolan asset*. This section is what is particular to buildings.
+
 Every mesh has one box-projected UV map in metres (1 UV unit = 1 m), so tiling
 textures keep the same scale across buildings. It is not a unique atlas: faces share
 UV space, so it cannot be used for baking or lightmaps.
 
 Materials are shared: one `CityGen_<role>` material per scene, used by every
 building, so a city batches by material. Each building's colours are in a corner
-colour attribute `Col`, exported as `COLOR_0`, which the material multiplies in.
+colour attribute `Col`, exported as `COLOR_0`, which the engine multiplies into the base
+colour: a texture is neutral, never in the building's colour. The roof comes out white
+there for now (#30); its colour is the sidecar's `colors.roof`.
 
 Glazing bars, railing bars and curtain-wall mullions are not modelled: a window is a
-recessed hole, a frame ring and one pane, and a fire escape rail is one open quad. The
-`FireEscape` material (`CityGen_metal`) is double-sided; previews draw it partly
-transparent so the escape reads as a frame (the GLB keeps it opaque).
+recessed hole, a frame ring and one pane, and a fire escape rail is one open quad. Every
+material is exported double-sided, but only the `FireEscape` one (`CityGen_metal`), whose
+rails are seen from both sides, needs it; previews draw it partly transparent so the
+escape reads as a frame (the GLB keeps it opaque).
 
 The plan sidecar (`<name>.json`, `version` 2) has `family` (`buildings`), `kind` (the
 archetype), the spec, the glazing pattern the seed chose
