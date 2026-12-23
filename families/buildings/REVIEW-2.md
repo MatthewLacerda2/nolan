@@ -137,7 +137,7 @@ adds is two guarantees, enforced by tests:
   canopies and fire escapes. Nothing else crosses the plane. This applies to every
   `full` face, so a corner building's street-side cornice is allowed.
 
-The allowance is per style because the brownstone stoop runs about 2.5 m out, while
+The allowance is per style because the brownstone stoop runs 3.0 to 3.2 m out, while
 the other styles need about 1.5 m. Real brownstones sit back from the lot line by
 that much; the layout reads the allowance from the style data (and from the sidecar)
 and places the building accordingly.

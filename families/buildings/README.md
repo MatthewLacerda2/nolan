@@ -23,7 +23,7 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 
 | Seeded choice | Options |
 |---|---|
-| `shops` | per shop, left to right: `splayed` (a middle door 1 m back between slanted display windows), `centre` (the same, square), `side` (the recess at one end), `flush` (the door in the front), `window` (none), `shutter` (a roll-down shutter, closed) |
+| `shops` | per shop, left to right: `splayed` (a middle door 1 m back between slanted display windows), `centre` (the same, square), `side` (the recess at one end), `flush` (the door in the front), `shutter` (a roll-down shutter, closed) |
 | `signs` | per shop, a band with no text: a framed `board`, a `box`, or a board under `lamps` |
 | `awnings` | per shop: `open` cloth on a frame, `closed` with ends, a `shallow` one, `none` |
 | `door`, `door_style`, `transom` | one leaf or two; `six_panel`, `four_panel`, `half_glass`, `full_glass`; over them a `light`, one with `bars`, `none` |
@@ -34,7 +34,11 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 
 Each shop also draws its stall riser and transom lights (in the sidecar's `shops`). What a lot has no room
 for falls back to a simpler choice (a splayed front to one without the splay, a side flight to a straight
-one), no awning or lamp hangs under a fire escape, and every field of `variants` says what was built, as on
+one). A shop always has a door of its own: a tenement too narrow for shops beside a door in its middle has a
+plain door at one side and one wide shop, and a bay with no room for a shop has a window. Where a fire escape
+hangs over shops their cornice is shallower and lies whole under its brackets, and a platform stands clear of
+a string course. No window is under 0.5 m wide (0.4 m in an attic): a pair becomes one, then the bay is
+blank. No awning or lamp hangs under a fire escape, and every field of `variants` says what was built, as on
 the towers. The recess at a shop door has a floor, sides and a ceiling of its own; nothing is behind the glass.
 Options and odds are in `styles.py`, sizes in the module that draws the part.
 
@@ -255,7 +259,8 @@ storeys add fewer triangles than module cells, or than one quad a cell where cor
 glass tower parts that stand on something and keep to their wall, usable doors, two materials
 never in one plane where they overlap and `variants` that match the parts (`tower_problem`), a floor
 line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), the street side of the row
-styles (`street_problem`: held up, nothing run through, doors usable, steps climbable, awnings over head height, no open
+styles (`street_problem`: held up, no two kinds of part through each other, a door in every shop, no slit windows, the stoop's
+footprint as the sidecar gives it, doors usable, steps climbable, awnings over head height, no open
 end, `variants` that match), openings that do not meet behind a corner, swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
