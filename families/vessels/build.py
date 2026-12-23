@@ -12,6 +12,8 @@ Materials are shared per role (`Vessel_<material>`): ceramic, glass, metal, plas
 Glass is an opaque surface, as everywhere in Nolan. The vessel's own colours are in the
 corner colour attribute `COLOR_0`, which the GLB exports.
 """
+import math
+
 import bmesh
 import bpy
 
@@ -27,6 +29,7 @@ TAG: str = "vessel_gen"         # custom property set on every generated object
 PART: str = "nolan_part"        # face attribute telling body from handle through the boolean
 SEAM_FILLET: float = 0.35       # the seam's bevel width, as a share of the handle's thickness
 SEAM_SEGMENTS: int = 2
+UV_MERGE: float = 1e-3          # metres: a vertex's corner UVs closer than this are one point
 
 
 def material(name: str) -> bpy.types.Material:
@@ -72,6 +75,39 @@ def _mark(mesh: bpy.types.Mesh, part: int) -> None:
     attr.data.foreach_set("value", [part] * len(mesh.polygons))
 
 
+def _bevel_seam(bm: bmesh.types.BMesh, seam: list[bmesh.types.BMEdge], fillet: float) -> None:
+    """Bevel the `seam` edges by `fillet` metres, with UVs that repeat from run to run.
+
+    Blender's bevel ends by averaging the UVs of the corners that meet at each vertex it
+    made, adding them in the order of their memory addresses, so the last bit of the
+    average changes between runs. A plain vector layer is interpolated the same way and
+    left out of that averaging: the UVs ride through in one, and are averaged here by a sum
+    that does not depend on the order."""
+    carried = bm.loops.layers.float_vector.new("nolan_uv")
+    uv = bm.loops.layers.uv.active
+    for face in bm.faces:
+        for loop in face.loops:
+            loop[carried] = (*loop[uv].uv, 0.0)
+    made = bmesh.ops.bevel(bm, geom=seam, offset=fillet, offset_type="OFFSET",
+                           segments=SEAM_SEGMENTS, profile=0.5, affect="EDGES",
+                           clamp_overlap=True, harden_normals=False)
+    for vert in made["verts"]:
+        groups = []         # corners at one place in UV space; a UV seam's sides stay apart
+        for loop in vert.link_loops:
+            at = loop[carried]
+            for group in groups:
+                if (group[0][carried] - at).length < UV_MERGE:
+                    group.append(loop)
+                    break
+            else:
+                groups.append([loop])
+        for group in groups:
+            mean = [math.fsum(loop[carried][i] for loop in group) / len(group) for i in (0, 1)]
+            for loop in group:
+                loop[uv].uv = mean
+    bm.loops.layers.float_vector.remove(carried)
+
+
 def join_handle(body: bpy.types.Object, handle: bpy.types.Object, fillet: float) -> None:
     """Union `handle` into `body` (one closed mesh), bevel the seam by `fillet` metres,
     and delete the handle object."""
@@ -98,9 +134,7 @@ def join_handle(body: bpy.types.Object, handle: bpy.types.Object, fillet: float)
     seam = [e for e in bm.edges if len(e.link_faces) == 2
             and e.link_faces[0][layer] != e.link_faces[1][layer]]
     if seam and fillet > 0:
-        bmesh.ops.bevel(bm, geom=seam, offset=fillet, offset_type="OFFSET",
-                        segments=SEAM_SEGMENTS, profile=0.5, affect="EDGES",
-                        clamp_overlap=True, harden_normals=False)
+        _bevel_seam(bm, seam, fillet)
     bm.to_mesh(joined)
     bm.free()
     joined.attributes.remove(joined.attributes[PART])
