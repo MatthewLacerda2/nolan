@@ -178,6 +178,19 @@ def _casement(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
     w.box(mid - 0.004, mid + 0.004, z0, z1, near + 0.012, near + SET_BACK, OUT_ONLY)
 
 
+def _transom(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
+    """A low light that tilts, over a pair of leaves of one light each."""
+    near, half = w.front + SET_BACK, 0.03
+    bar = z0 + 0.72 * (z1 - z0)
+    w.box(u0, u1, bar - half, bar + half, near - 0.01, near + SET_BACK, ("out", "z-", "z+"))
+    stile, mid = 0.045 * w.scale, (u0 + u1) / 2
+    for p, q, r, s in ((u0, u1, bar + half, z1), (u0, mid - 0.004, z0, bar - half),
+                       (mid + 0.004, u1, z0, bar - half)):
+        a, b, c, d = w.ring(p, q, r, s, near, near + SET_BACK, stile, stile, stile)
+        w.pane(a, b, c, d, near + SET_BACK)
+    w.box(mid - 0.004, mid + 0.004, z0, bar - half, near + 0.012, near + SET_BACK, OUT_ONLY)
+
+
 def _loft(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
     """A steel factory window: a grid of small lights with a pivoted vent standing proud."""
     near, glass = w.front + SET_BACK, w.front + 2 * SET_BACK + 0.01
@@ -204,7 +217,7 @@ def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
     """The casing, sashes, bars and panes of one window opening.
 
     `sash` one light over one; `two_over_two` an upright bar in each sash; `casement` a
-    pair of leaves; `loft` a steel grid; `triple` a wide fixed light between two sashes
+    pair of leaves; `transom` a pair of leaves under a low light; `loft` a steel grid; `triple` a wide fixed light between two sashes
     (a plain sash where the opening is too narrow for three)."""
     w = _Window(lo, hi, o)
     casing = CASING * w.scale
@@ -221,6 +234,8 @@ def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
             _casement(w, a, b, z0, z1)
         elif pattern == "loft":
             _loft(w, a, b, z0, z1)
+        elif pattern == "transom":
+            _transom(w, a, b, z0, z1)
         elif triple and i == 1:
             _fixed(w, a, b, z0, z1)
         else:

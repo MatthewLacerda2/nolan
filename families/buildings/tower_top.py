@@ -32,6 +32,7 @@ UNIT_PITCH: float = 3.6
 UNIT_LEGS: float = 0.3
 MAST_FLOORS: int = 30
 NARROW_FRAME: float = 1.4
+RIB: float = 0.06                # half the width of a standing rib on a wedge
 ROOM_MIN: float = 2.4            # narrowest plant room
 
 
@@ -138,11 +139,12 @@ def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: Curt
     count = max(2, round((across[1] - across[0]) / 3.0))
     for k in range(count):
         s = across[0] + (k + 0.5) * (across[1] - across[0]) / count
-        e0, e1 = _chord(outline, 1 - axis, s)
-        e0, e1 = e0 + 0.05, e1 - 0.05
+        # both of the rib's sides stay on the roof, where a stepped corner falls between them
+        ends = [_chord(outline, 1 - axis, s + side * RIB) for side in (-1, 1)]
+        e0, e1 = max(a for a, _ in ends) + 0.05, min(b for _, b in ends) - 0.05
         corners = []
         for t, side in ((e0, -1), (e1, -1), (e1, 1), (e0, 1)):
-            q = s + side * 0.06
+            q = s + side * RIB
             p = (t, q) if axis == 0 else (q, t)
             corners.append((p, height(p)))
         lo = [(*p, z) for p, z in corners]
@@ -204,7 +206,7 @@ def settle(v: "Variants", outline: Outline, fp: Footprint, slot: Slot | None, mx
     return replace(v, crown=crown, mast=mast)
 
 
-def _mast(x: float, y: float, z: float, height: float) -> list[Box]:
+def mast_boxes(x: float, y: float, z: float, height: float) -> list[Box]:
     out = []
     at = z
     for size, share in ((0.7, 0.4), (0.4, 0.35), (0.16, 0.25)):
@@ -223,7 +225,7 @@ def _plant(fp: Footprint, z: float, rng: random.Random, mast: float) -> tuple[li
     quads: list[Quad] = []
     cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
     if mast > 0:
-        boxes += _mast(cx, cy, z, mast)
+        boxes += mast_boxes(cx, cy, z, mast)
     cols, rows = (int((s - 1.2) / UNIT_PITCH) for s in (x1 - x0, y1 - y0))
     keep = rng.uniform(0.35, 0.8)
     for i in range(min(cols, 6)):
