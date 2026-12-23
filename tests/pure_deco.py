@@ -12,11 +12,14 @@ import multiprocessing
 import sys
 import time
 import unittest
-from dataclasses import replace
+from dataclasses import fields, replace
 from unittest import mock
 
 from families.buildings.deco import RHYTHMS, STEP_STOREYS, UPPER_MIN
 from families.buildings.deco_crown import CROWN_FLOORS
+from families.buildings.deco_wall import PARAPET, RIB_OUT
+from families.buildings.face import FACES
+from families.buildings.glazing import glaze
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -30,6 +33,13 @@ DRAWN_SPECS = 220           # over every size and face level the tower accepts
 WINDOW_MIN = 0.6            # narrowest and lowest window
 STANDING = ("pier", "corner", "finial", "cap", "mast", "bulkhead", "plinth")
 MASONRY = ("pier", "corner", "slim", "spandrel", "parapet", "coping", "finial")
+
+
+def _by_tag(plan):
+    parts = {}
+    for b in plan.parts:
+        parts.setdefault(b.tag, []).append(b)
+    return parts
 
 
 def _shared(a, b):
@@ -58,7 +68,7 @@ def _standing_problem(plan, parts):
             under = max((_shared(b, s) for s in at[z]), default=0.0)
             if tag == "pier" and under < 0.3 * area:      # a rib hangs on the pier behind it
                 under = max((_shared(b, s) for s in _grown(parts["pier"] + parts["corner"], b)), default=0.0)
-            if under < 0.3 * area:
+            if under < (0.999 if tag == "mast" else 0.3) * area:        # a mast is open underneath
                 return f"the {tag} {b.lo} {b.hi} stands on nothing"
     for q in plan.quads:
         if q.tag == "spire" and any(p[2] < plan.tiers[-1].hi[2] - EPS or (
@@ -151,53 +161,144 @@ def _entrance_problem(plan):
     return None
 
 
-def _variant_problem(plan, parts):
-    """A name in `variants` that is not what the parts show, or None."""
-    v, n = plan.variants, plan.spec.floors
-    storeys = plan.storeys[-1][0] + plan.storeys[-1][1]
-    shaft = [t for t in plan.tiers if t.lo[2] < storeys - EPS]
+def _normal(b):
+    """The axis a box laid on a wall faces along: the one it shows a single end of. Or None."""
+    return next((i for i in (0, 1) if ("-" + "xy"[i] in b.faces) != ("+" + "xy"[i] in b.faces)), None)
+
+
+def _out(b):
+    return b.hi[_normal(b)] - b.lo[_normal(b)]
+
+
+def _within(boxes, o):
+    """(role, u0, u1, z0, z1) of the boxes in an opening, by its face."""
+    axis = 0 if o.face in ("front", "back") else 1
+    out = {"front": "-y", "back": "+y", "left": "-x", "right": "+x"}[o.face]
+    back = {"-": "+", "+": "-"}[out[0]] + out[1]
+    return {(b.role, *(round(x, 4) for x in (b.lo[axis], b.hi[axis], b.lo[2], b.hi[2]))) for b in boxes
+            if out in b.faces and back not in b.faces and b.lo[axis] > o.u0 - EPS and b.hi[axis] < o.u1 + EPS
+            and b.lo[2] > o.z0 - EPS and b.hi[2] < o.z1 + EPS}
+
+
+def _shown(plan, parts):
+    """What the parts, tiers and openings show of each field of `Variants` a deco tower has."""
+    v, n, w, d = plan.variants, plan.spec.floors, plan.spec.width, plan.spec.depth
+    roof = plan.storeys[-1][0] + plan.storeys[-1][1]
+    shaft = [t for t in plan.tiers if t.lo[2] < roof - EPS]
     blocks = len(plan.tiers) - len(shaft)
     tags = {q.tag for q in plan.quads} | set(parts)
-    crown = ("pyramid" if "spire" in tags else "lantern" if "cap" in tags else "parapet" if not blocks
-             else "ziggurat" if any(b.tag == "slot" and b.role == "trim" and b.lo[2] < shaft[-1].hi[2] + 3
-                                    for b in plan.parts) else "fins")
-    if v.crown != crown:
-        return f"variants say the crown is {v.crown}, the parts say {crown}"
-    if n < CROWN_FLOORS and crown != "parapet":
-        return f"a {crown} on {n} floors"
-    tower = [t for t in shaft if len(t.outline) > 4]
-    if (v.corner == "stepped") != bool(tower):
-        return f"variants say the corners are {v.corner}, {len(tower)} tiers have them cut"
-    shapes = [t.outline for t in shaft]
-    changes = sum(a != b for a, b in zip(shapes, shapes[1:]))
-    if v.massing == "slab" and v.setback_count or v.massing != "slab" and not v.setback_count:
-        return f"variants say {v.massing} with {v.setback_count} setbacks"
-    if changes - v.setback_count not in ((0, 1) if v.corner == "stepped" else (0,)):
-        return f"variants say {v.setback_count} setbacks, the tiers change {changes} times"
     full = "full" in plan.levels.values()
-    relief = any("relief" == tag for tag in tags)
-    if (v.spandrel == "none") == full or relief and v.spandrel in ("none", "plain"):
-        return f"variants say the spandrels are {v.spandrel}"
-    if (v.pier == "none") != (not full or n == 1):
-        return f"variants say the piers are {v.pier}"
-    if (v.portal == "none") == bool(plan.entrance):
-        return f"variants say the portal is {v.portal}"
-    windows = RHYTHMS[v.rhythm][0]
-    bays = {(i, f): row for i, f, row in plan.bays}
-    for face in ("front", "back", "left", "right"):
-        first = [o for o in plan.openings if o.kind == "window" and o.face == face
-                 and o.z0 > plan.storeys[-1][0] and n > 1]
-        row = bays[len(shaft) - 1, face]
-        if plan.levels[face] != "blank" and n > 1 and len(first) != windows * len(row):
-            return f"{len(first)} windows in {len(row)} bays of {v.rhythm} on the {face}"
+    windows, shops, doors = ([o for o in plan.openings if o.kind == kind]
+                             for kind in ("window", "shopfront", "door"))
+    rows = {(i, face): row for i, face, row in plan.bays}
+    seen = {"ground_height": plan.storeys[0][1], "storey_height": plan.storeys[1][1] if n > 1 else 0.0,
+            "bay_width": min(b - a for face in FACES for a, b in rows[0, face]),
+            "ground_shops": bool(shops)}
+
+    # the massing: where the tiers' plans change, not counting the foot of stepped corners
+    top = shaft[-1].outline
+    steps = [t for s, t in zip(shaft, shaft[1:]) if s.outline != t.outline]
+    whole = [(t.lo[:2], t.hi[:2]) for t in shaft]
+    shoulders = len(top) > 4 and len(steps) > 0 and v.massing == "shoulders" and len(set(whole)) == 1
+    if len(top) > 4 and not shoulders:
+        steps = [t for t in steps if t is not shaft[1]]
+    seen["setback_count"] = len(steps)
+    seen["massing"] = ("slab" if not steps else "shoulders" if shoulders
+                       else v.massing if v.massing in ("setbacks", "shaft") else "setbacks or shaft")
+    ys = [(t.lo[1], t.hi[1]) for t in shaft]
+    seen["rear_flat"] = ys[-1][0] > ys[0][0] + EPS and ys[-1][1] > ys[0][1] - EPS
+    base = sum(z < shaft[0].hi[2] - EPS for z, _ in plan.storeys)
+    shares = (0.27, 0.8) if v.massing == "shaft" else [share for share, _ in STYLES[STYLE].setbacks]
+    heights = [max(round((share + v.setback_shift) * n), base + STEP_STOREYS) for share in shares]
+    fits = all(any(abs(plan.storeys[at][0] - t.lo[2]) < EPS for at in heights if at < n) for t in steps)
+    seen["setback_shift"] = v.setback_shift if steps and fits else 0.0
+    seen["corner"] = "stepped" if len(top) > 4 else "square"
+    k = 0 if w <= d else 1
+    ends = [min(p[k] for p in top), max(p[k] for p in top)]
+    cuts = [min(abs(p[k] - end) for p in top if abs(p[1 - k] - side) < EPS)
+            for end in ends for side in (min(p[1 - k] for p in top), max(p[1 - k] for p in top))]
+    seen["corner_size"] = max(cuts) / min(w, d)
+
+    # the top
+    seen["crown"] = ("pyramid" if "spire" in tags else "lantern" if "cap" in tags else "parapet" if not blocks
+                     else "ziggurat" if any(b.tag == "slot" and b.role == "trim" and b.lo[2] < roof + 3
+                                            for b in plan.parts) else "fins")
+    mast, bulkhead = parts.get("mast", ()), parts.get("bulkhead", ())
+    if mast:
+        seen["mast"] = (max(b.hi[2] for b in mast) - min(b.lo[2] for b in mast)) / roof
+    seen["bulkhead"] = bool(bulkhead)
+    if bulkhead:
+        middles = [(b.lo[i] + b.hi[i]) / 2 - (row[0][0] + row[-1][1]) / 2 for b in bulkhead
+                   for i, row in enumerate((rows[len(shaft) - 1, "front"], rows[len(shaft) - 1, "left"]))]
+        seen["bulkhead_pos"] = (0.5, 0.5) if max(map(abs, middles)) < 0.01 else "off the middle"
+    seen["raised_parapet"] = any(b.lo[2] <= roof + EPS and b.hi[2] > roof + PARAPET + EPS
+                                 for b in parts.get("parapet", ()))
+
+    # windows
+    if windows:
+        z, h = plan.storeys[-1]
+        high = [o for o in windows if o.z0 > z]
+        a_bay = {sum(o.face == face for o in high) / len(rows[len(shaft) - 1, face]) for face in FACES
+                 if plan.levels[face] != "blank" and (n > 1 or plan.levels[face] == "plain")}
+        seen["rhythm"] = next((name for name, r in RHYTHMS.items() if {r[0]} == a_bay), f"{a_bay} a bay")
+        seen["window_width"] = min(o.u1 - o.u0 for o in windows)
+        seen["sill"] = min(o.z0 for o in high) - z
+        seen["head"] = z + h - max(o.z1 for o in high)
+        framed = [o for o in windows if plan.levels[o.face] == "full"]
+        if framed:
+            o, half = framed[0], (w / 2, d / 2)
+            want = _within(glaze((-half[0], -half[1], 0.0), (*half, roof), o, v.window), o)
+            drawn = _within(parts["window"], o)
+            seen["window"] = v.window if drawn == want and v.window in STYLES[STYLE].windows else "another"
+    if shops:
+        # a shop window has one piece of transom to each pane
+        seen["shopfront_panes"] = min(sum(role == "frame" and z0 > o.z0 + 0.5 and z1 < o.z1 - 0.1
+                                          for role, _, _, z0, z1 in _within(parts["window"], o)) for o in shops)
+
+    # stone and metal
+    ribs = sorted((_normal(b), round(b.lo[_normal(b)], 4), b.lo[2], b.lo[1 - _normal(b)], b.hi[1 - _normal(b)])
+                  for b in parts.get("pier", ()) if _normal(b) is not None and abs(_out(b) - RIB_OUT) < EPS)
+    close = any(a[:3] == b[:3] and b[3] - a[4] < a[4] - a[3] for a, b in zip(ribs, ribs[1:]))
+    seen["pier"] = ("prow" if any(q.tag == "pier" for q in plan.quads) else "fluted" if close
+                    else "ribbed" if ribs else "flat" if full or blocks else "none")
+    relief = {round(_out(b), 3) for b in parts.get("relief", ())}
+    seen["spandrel"] = ("chevron" if any(q.tag == "relief" for q in plan.quads) else "panel" if len(relief) > 1
+                        else "ribbed" if relief else "plain" if full else "none")
+    if doors:
+        jambs = sum(b.lo[2] == 0.0 for b in parts["portal"])
+        flutes = sum(b.lo[2] == 0.5 for b in parts["portal"])
+        seen["portal"] = "stepped" if jambs == 6 else "fluted" if flutes else "corbelled"
+        pulls = [q for q in plan.quads if q.tag == "door" and {round(p[2], 2) for p in q.pts} == {0.85, 1.55}
+                 and max(p[0] for p in q.pts) - min(p[0] for p in q.pts) > 0.03]
+        seen["door"] = "double" if len(pulls) > 1 else "single"
+        seen["lobby_doors"] = "swing" if pulls else "revolving"
+    return seen
+
+
+def _nothing(value):
+    """What a field reads where the tower has no such part."""
+    return tuple(map(_nothing, value)) if isinstance(value, tuple) else (
+        "none" if isinstance(value, str) else type(value)(0))
+
+
+def _variant_problem(plan, parts):
+    """A field of `variants` that is not what was built, or None. A field no part here shows
+    must be empty: a new one that a deco tower has is added to `_shown`."""
+    if plan.variants.crown != "parapet" and plan.spec.floors < CROWN_FLOORS:
+        return f"a {plan.variants.crown} on {plan.spec.floors} floors"
+    seen = _shown(plan, parts)
+    for f in fields(plan.variants):
+        said = getattr(plan.variants, f.name)
+        built = seen.get(f.name, _nothing(said))
+        near = isinstance(said, float) and isinstance(built, (int, float)) and abs(said - built) < 1.1e-3
+        if said != built and not near:
+            return f"variants say {f.name} is {said}, the parts say {built}"
     return None
 
 
 def deco_problem(plan):
     """The first rule a deco tower's plan breaks, or None."""
-    parts = {}
-    for b in plan.parts:
-        parts.setdefault(b.tag, []).append(b)
+    parts = _by_tag(plan)
     if "" in parts or any(not q.tag for q in plan.quads):
         return "a part has no tag"
     for t in plan.tiers:
@@ -211,8 +312,8 @@ def deco_problem(plan):
     z = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
     bare = replace(plan, parts=tuple(b for b in plan.parts if b.tag != "window" or b.lo[2] < z))
     return (_sweep_problem(bare) or _quad_problem(bare) or _standing_problem(plan, parts)
-            or _open_problem(parts) or _gap_problem(plan, parts) or _crossing_problem(parts) or _entrance_problem(plan)
-            or _variant_problem(plan, parts) or _plane_problem(bare))
+            or _open_problem(parts) or _gap_problem(plan, parts) or _crossing_problem(parts)
+            or _entrance_problem(plan) or _variant_problem(plan, parts) or _plane_problem(bare))
 
 
 def check(spec):
@@ -329,14 +430,27 @@ class DecoTests(unittest.TestCase):
         for bad, words in ((hollow, "open at an end"), (up, "stands on nothing"), (wide, "in front of a window"),
                            (door, "in the way of the doors")):
             broken = replace(plan, parts=(*plan.parts, bad))
-            parts = {}
-            for b in broken.parts:
-                parts.setdefault(b.tag, []).append(b)
+            parts = _by_tag(broken)
             found = (_standing_problem(broken, parts) or _open_problem(parts) or _crossing_problem(parts)
                      or _entrance_problem(broken))
             self.assertIn(words, found or "", bad)
-        self.assertIn("crown", _variant_problem(
-            replace(plan, variants=replace(plan.variants, crown="none")), parts))
+        parts = _by_tag(plan)
+        for f in fields(plan.variants):
+            said = getattr(plan.variants, f.name)
+            wrong = "wrong" if isinstance(said, str) else not said if isinstance(said, bool) else (
+                (7, 7) if isinstance(said, tuple) else said + 3)
+            self.assertIsNotNone(_variant_problem(
+                replace(plan, variants=replace(plan.variants, **{f.name: wrong})), parts), f.name)
+
+    def test_a_mast_fits_what_it_stands_on(self):
+        """A narrow lantern: its cap is under 0.7 m wide."""
+        plan = plan_building(BuildingSpec(STYLE, 24, 28, 16, 0))
+        self.assertIn("mast", _by_tag(plan))
+        self.assertIsNone(_standing_problem(plan, _by_tag(plan)))
+        wide = tuple(replace(b, lo=(b.lo[0] - 0.2, *b.lo[1:]), hi=(b.hi[0] + 0.2, *b.hi[1:]))
+                     if b.tag == "mast" else b for b in plan.parts)
+        broken = replace(plan, parts=wide)
+        self.assertIn("the mast", _standing_problem(broken, _by_tag(broken)) or "")
 
 
 def wide_run(count, seed):

@@ -66,14 +66,15 @@ ENTRANCES: dict[str, tuple[float, float, float]] = {
 
 @dataclass(frozen=True)
 class Variants:
-    """Component, massing and dimension choices for one building, all picked by the seed."""
+    """Component, massing and dimension choices for one building, all picked by the seed. A
+    deco tower's say what was built, and are none, false or 0 where it has no such part."""
 
     window: str          # glazing pattern, modelled on full faces
     lintel: str
     cornice: str
-    door: str
+    door: str            # a deco tower has double | single leaves
     courses: str
-    shopfront_panes: int
+    shopfront_panes: int     # deco tower: the fewest in a shop window
     sign_band: bool
     pier: str            # flat | ribbed | fluted | prow (deco tower)
     rhythm: str          # deco tower: single | pair | triple, the windows between two piers
@@ -87,7 +88,7 @@ class Variants:
     crown: str
     rear_flat: bool
     setback_shift: float
-    bay_width: float
+    bay_width: float     # deco tower: its narrowest bay
     window_ratio: float
     sill: float
     head: float
@@ -111,11 +112,11 @@ class Variants:
     lobby_doors: str     # revolving | swing
     lobby_stone: float   # odds that a side bay of the lobby is stone, not glass
     mechanical_shift: float   # moves the mechanical floors up or down
-    mast: float          # height of the mast, as a share of the tower's
+    mast: float          # height of the mast, as a share of the roof's
     lean: int            # side a wedge top rises to: 0 left, 1 right, 2 front, 3 back
     spandrel: str        # plain | ribbed | panel | chevron (deco tower)
     portal: str          # stepped | fluted | corbelled (deco tower)
-    window_width: float  # deco tower: the width its bays are laid out for
+    window_width: float  # deco tower: its narrowest window
     loft_triple: bool    # storefront: wide triple window in the centre bays
     escape_front: bool
     escape_rear: bool

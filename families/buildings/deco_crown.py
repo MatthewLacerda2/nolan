@@ -15,11 +15,12 @@ from dataclasses import dataclass
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad
 from .face import OUT_ONLY, Box, Quad, Tier
 from .grid import Footprint
-from .tower_top import mast_boxes
+from .tower_top import MAST_FOOT, mast_boxes
 
 WALK: float = 1.8                # from the roof's edge to the crown
 ROOM_MIN: float = 4.2            # narrowest crown
 BLOCK_MIN: float = 2.6           # and narrowest block on it
+MAST_SHARE: float = 0.8          # widest foot of a mast, of the block it stands on
 CROWN_FLOORS: int = 6            # lower buildings have a parapet
 FULL = dict.fromkeys(("front", "back", "left", "right"), "full")
 
@@ -57,6 +58,12 @@ def _middle(fp: Footprint, wide: float, deep: float) -> Footprint:
     cx, cy = (fp[0] + fp[1]) / 2, (fp[2] + fp[3]) / 2
     wide, deep = min(wide, fp[1] - fp[0]), min(deep, fp[3] - fp[2])
     return cx - wide / 2, cx + wide / 2, cy - deep / 2, cy + deep / 2
+
+
+def _mast(fp: Footprint, z: float, height: float) -> list[Box]:
+    """A mast in the middle of the block `fp`, slimmer where the block is narrow."""
+    return mast_boxes((fp[0] + fp[1]) / 2, (fp[2] + fp[3]) / 2, z, height,
+                      min(MAST_FOOT, MAST_SHARE * _least(fp)))
 
 
 def _shrunk(fp: Footprint, by: float) -> Footprint:
@@ -108,14 +115,13 @@ class _Builder:
 
     def cap(self, fp: Footprint, z: float, stages: int, height: float, mast: float) -> None:
         """Plain blocks, each smaller than the last, and a mast on the top one."""
-        side = 0.16 * _least(fp)
+        side, stage = 0.16 * _least(fp), fp
         for k in range(stages):
-            x0, x1, y0, y1 = _shrunk(fp, (k + 0.6) * side)
+            x0, x1, y0, y1 = stage = _shrunk(fp, (k + 0.6) * side)
             self.boxes.append(Box("base", (x0, y0, z), (x1, y1, z + height), ("+x", "+y", "+z", "-x", "-y"),
                                   "cap"))
             z += height
-        if mast > 0:
-            self.boxes += mast_boxes((fp[0] + fp[1]) / 2, (fp[2] + fp[3]) / 2, z, mast)
+        self.boxes += _mast(stage, z, mast)
 
     def spire(self, fp: Footprint, z: float, rise: float) -> None:
         """Four steep sheets of metal to a small flat top, with standing ribs, and a finial."""
@@ -149,7 +155,7 @@ class _Builder:
                                                     lifted(r, top, mu), lifted(n, top, lu)), "spire"))
         peak = (high[0][0] - 0.2, high[1][0] + 0.2, high[0][1] - 0.2, high[2][1] + 0.2)
         self.boxes.append(Box("base", (peak[0], peak[2], top - 0.35), (peak[1], peak[3], top + 0.5), None, "peak"))
-        self.boxes += mast_boxes((x0 + x1) / 2, (y0 + y1) / 2, top + 0.5, 0.3 * rise)
+        self.boxes += _mast(peak, top + 0.5, 0.3 * rise)
 
 
 def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: Look,

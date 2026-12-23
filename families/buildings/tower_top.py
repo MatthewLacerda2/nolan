@@ -31,6 +31,7 @@ UNIT: tuple[float, float, float] = (2.6, 2.6, 2.1)   # a packaged cooling tower
 UNIT_PITCH: float = 3.6
 UNIT_LEGS: float = 0.3
 MAST_FLOORS: int = 30
+MAST_FOOT: float = 0.7
 NARROW_FRAME: float = 1.4
 RIB: float = 0.06                # half the width of a standing rib on a wedge
 ROOM_MIN: float = 2.4            # narrowest plant room
@@ -206,10 +207,14 @@ def settle(v: "Variants", outline: Outline, fp: Footprint, slot: Slot | None, mx
     return replace(v, crown=crown, mast=mast)
 
 
-def mast_boxes(x: float, y: float, z: float, height: float) -> list[Box]:
+def mast_boxes(x: float, y: float, z: float, height: float, foot: float = MAST_FOOT) -> list[Box]:
+    """Three stages of metal, the lowest `foot` wide, which must fit what it stands on: they
+    have no underside."""
     out = []
     at = z
-    for size, share in ((0.7, 0.4), (0.4, 0.35), (0.16, 0.25)):
+    scale = foot / MAST_FOOT
+    for wide, share in ((MAST_FOOT, 0.4), (0.4, 0.35), (0.16, 0.25)):
+        size = wide * scale
         out.append(Box("trim", (x - size / 2, y - size / 2, at),
                        (x + size / 2, y + size / 2, at + share * height),
                        ("-x", "+x", "-y", "+y", "+z"), "mast"))

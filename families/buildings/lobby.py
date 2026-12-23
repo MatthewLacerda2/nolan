@@ -29,6 +29,7 @@ SERVICE_MIN: float = 2.4         # narrowest bay with a service door, and with g
 GLASS_MIN: float = 1.2
 DOOR_HEAD: float = 2.75          # beam over the doors and round the hall
 DOOR_HEIGHT: float = 2.4
+PAIR_MIN: float = 1.3            # a narrower door is one leaf
 PAIR: float = 1.9                # two swing leaves
 SINGLE: float = 1.0
 DOOR_GAP: float = 0.3
@@ -198,7 +199,7 @@ def door_units(room: float, style: str) -> list[tuple[str, float]]:
 def swing(art: WallArt, u0: float, u1: float) -> None:
     """One leaf, or two that meet: metal stiles and rails round the hall's glass, a kick
     plate and an upright pull."""
-    leaves = [(u0, u1)] if u1 - u0 < 1.3 else [(u0, (u0 + u1) / 2), ((u0 + u1) / 2, u1)]
+    leaves = [(u0, u1)] if u1 - u0 < PAIR_MIN else [(u0, (u0 + u1) / 2), ((u0 + u1) / 2, u1)]
     for u in (u0 - FRAME / 2, u1 + FRAME / 2):
         art.post(u, 0.0, DOOR_HEAD, tag="door")
     art.strip(u0, u1, band(0.12, DOOR_HEIGHT, DOOR_HEIGHT + 0.06), "frame", "door")

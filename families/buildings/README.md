@@ -25,7 +25,7 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 |---|---|
 | `massing` | `setbacks`: every side steps in, by turns where bays are wide. `shaft`: a tall tower on a low block. `shoulders`: the corners step in deeper as it rises. `slab`: none of them, where the lot has no room |
 | `corner` | `square`, `stepped` (one bay cut out from the base to the roof, or the shoulders) |
-| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast), `pyramid` of ribbed metal; `parapet` under 6 floors and on a roof too small |
+| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal; `parapet` under 6 floors and on a roof too small |
 | `rhythm` | windows between two main piers: `single`, `pair`, `triple`, slim piers between them |
 | `pier` | its front: `flat`, `ribbed`, `fluted`, `prow` |
 | `spandrel` | what is cast in the panel under a window: `plain`, `ribbed`, `panel`, `chevron` |
@@ -34,7 +34,8 @@ Buildings of 8 or more floors get a lobby entrance whatever the archetype.
 The front has an odd number of bays and the doors are in the middle one, or in the middle three where
 bays are narrow. The storey at the pavement has shop windows on every `full` face. A tier is a closed
 core with everything seen laid over it, so no window is cut by a Boolean; what a lot has no room for
-falls back and `variants` say what was built, `none` for a part no face has. Corners are cut only
+falls back and every field of `variants` says what was built: `none`, false or 0 for a part this tower
+does not have, a choice of another kind's included. Corners are cut only
 between two `full` faces.
 
 ### Glass towers

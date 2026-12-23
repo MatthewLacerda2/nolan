@@ -10,7 +10,7 @@ front has an odd number of bays, and a step takes as many from its left as from 
 """
 import math
 import random
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import TYPE_CHECKING
 
 from .deco_crown import plan_crown, settle
@@ -18,6 +18,7 @@ from .deco_entrance import portal
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad, core, outline, sides
 from .face import FACES, Box, Opening, OUT_ONLY, Vec3
 from .glazing import glaze
+from .lobby import PAIR_MIN
 from .outline import ring
 from .spec import BuildingSpec
 from .styles import Style
@@ -174,6 +175,7 @@ class _Windows:
         self.rng = random.Random(f"{spec.archetype}:windows:{spec.seed}")
         self.blinds = self.rng.uniform(*st.blind_share)
         self.openings: list[Opening] = []
+        self.shop_panes: list[int] = []         # of each shop window
         self.known: dict[tuple, tuple[Vec3, list[Box]]] = {}
 
     def window(self, s: Side, u0: float, u1: float, z0: float, z1: float) -> None:
@@ -202,8 +204,31 @@ class _Windows:
         o = Opening("shopfront", s.face, u0, u1, z0, z1, 0.5, (u0 + u1) / 2)
         self.openings.append(o)
         n = max(self.panes, round((u1 - u0) / 1.6))
+        self.shop_panes.append(n)
         self.cl.boxes += [replace(b, tag="window") for b in framed(
             *s.corners, s.face, u0, u1, z0, z1, 0.6 * o.recess, tuple(k / n for k in range(1, n)), (0.76,))]
+
+
+# ---------- what was built ---------------------------------------------------
+
+def _corner_size(spec: BuildingSpec, g: Grid, shape: Shape) -> float:
+    """What the cut corners of a shape take of the lot's narrower side."""
+    if not shape.corners:
+        return 0.0
+    k = 0 if spec.width <= spec.depth else 1
+    lines, first = (g.xs, g.ys)[k], (shape.i0, shape.j0)[k]
+    return (lines[first + shape.cut[k]] - lines[first]) / min(spec.width, spec.depth)
+
+
+def _only(v: "Variants", **built: object) -> "Variants":
+    """The variants with the fields in `built` and nothing in any other, so that a choice this
+    tower has no use for never reads as something it has."""
+    def nothing(value: object) -> object:
+        if isinstance(value, tuple):
+            return tuple(nothing(x) for x in value)
+        return "none" if isinstance(value, str) else type(value)(0)
+
+    return replace(v, **{f.name: built.get(f.name, nothing(getattr(v, f.name))) for f in fields(v)})
 
 
 # ---------- the tower -------------------------------------------------------
@@ -289,10 +314,38 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
 
     crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, look, rng)
     roofs = {t.hi[2] for t in (*tiers, *crown.tiers)}
-    some = any(full)
-    v = replace(v, pier=v.pier if some and n > base else "none", spandrel=v.spandrel if some else "none",
-                portal=v.portal if door else "none")
-    return Tower((*tiers, *crown.tiers), (*cl.boxes, *crown.boxes), (*cl.quads, *crown.quads),
+    mast = [b for b in crown.boxes if b.tag == "mast"]
+    boxes, quads = [*cl.boxes, *crown.boxes], [*cl.quads, *crown.quads]
+    some, bulkhead = any(full), any(b.tag == "bulkhead" for b in boxes)
+    relief = any(p.tag == "relief" for p in (*boxes, *quads))
+    panes = [o for o in windows.openings if o.kind == "window"]
+    middle = any(s.level == "full" and len(s.lines) > 2 and len(s.lines) % 2 == 0
+                 for s in sides(top_shape, g, levels))        # a bay between others, to raise
+    # a crown has the piers of a full face whatever stands under it; a corner has no prow
+    dressed = some and n > base or crown.tiers
+    if v.pier == "prow":
+        dressed = any(q.tag == "pier" for q in quads)
+    front = v.pier if dressed else "flat" if some or crown.tiers else "none"
+    v = _only(
+        v, massing=v.massing, setback_count=v.setback_count, rear_flat=v.rear_flat,
+        setback_shift=v.setback_shift if v.setback_count else 0.0,
+        corner=v.corner, corner_size=round(_corner_size(spec, g, top_shape), 3),
+        crown=v.crown, mast=round((mast[-1].hi[2] - mast[0].lo[2]) / floors[n], 3) if mast else 0.0,
+        bulkhead=bulkhead, bulkhead_pos=(0.5, 0.5) if bulkhead else (0.0, 0.0),
+        raised_parapet=raised > 0.0 and middle,
+        storey_height=v.storey_height if n > 1 else 0.0, ground_height=v.ground_height,
+        bay_width=round(min(b - a for line in (g.xs, g.ys) for a, b in zip(line, line[1:])), 3),
+        rhythm=v.rhythm if panes else "none",
+        window=v.window if any(levels[o.face] == "full" for o in panes) else "none",
+        window_width=round(min((o.u1 - o.u0 for o in panes), default=0.0), 3),
+        sill=v.sill if panes else 0.0,
+        head=(v.head if n > base else max(v.head, SPANDREL_HEAD)) if panes else 0.0,
+        ground_shops=bool(windows.shop_panes), shopfront_panes=min(windows.shop_panes, default=0),
+        pier=front,
+        spandrel=v.spandrel if relief else "plain" if some else "none",
+        portal=v.portal if door else "none", lobby_doors="swing" if door else "none",
+        door="none" if not door else "double" if door.u1 - door.u0 >= PAIR_MIN else "single")
+    return Tower((*tiers, *crown.tiers), tuple(boxes), tuple(quads),
                  (*([door] if door else []), *windows.openings), v, tuple(zip(floors, heights)),
                  tuple(roofs), tuple(bay_rows), {}, ())
 
