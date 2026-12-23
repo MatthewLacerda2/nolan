@@ -21,6 +21,18 @@ command**. The quality floor is a **PS3 / Xbox 360 game**: rusty's shading, ligh
 and textures carry the rest. The first yardstick is **New York as films show it**,
 Midtown and the blocks around Central Park, with traffic in its streets.
 
+**Two families bound the quality to expect.** The easiest one to make shows the best
+Nolan can do, so it is mastered first: the fundamentals (edges, proportions, joins,
+variety) are learned there and carried to the rest. The hardest one shows the least to
+accept: every other family should look at least as good. It never lowers the quality
+floor above: a hardest family still under that floor is work to do, not the standard.
+Today the easiest is **vessels** (the cups) and the hardest is **buildings**. A new
+family is placed between them, or becomes the new bound, and is judged against both.
+
+**Quality first, optimisation later.** Make the asset look right, then make it cheaper.
+Generation time only has to be reasonable, and triangles and file size are reported,
+not designed to, until the look is right; the triangle ceiling still holds.
+
 Nolan gets there one family at a time, each built when a game needs it: we are not
 trying to one-shot an asset library. What rusty already does is never built here: it
 makes **colliders** from the meshes, **textures** with its own generator, and it
@@ -210,7 +222,7 @@ seed chose).
 - **Objects.** One object per material role, so a scene batches by material; a part the
   engine moves (a wheel) is its own object with its origin at its pivot. Materials are
   shared per role across assets; an asset's own colours are in the vertex colour
-  attribute `Col`.
+  attribute `COLOR_0`.
 - **Never built here:** textures, collision meshes, LODs, interiors, placement.
 - **Blender 5.2, headless, is the only runtime**, and only a family's `build.py` (and
   a Blender add-on, `addon.py`) imports `bpy`: every other family module imports

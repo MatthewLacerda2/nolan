@@ -18,7 +18,7 @@ Three families so far, each documented in its own folder:
   - `preview.py` low-cost Cycles preview renders, with the CPU/GPU choice
   - `views.py` the named preview views, one list for every tool
   - `sheet.py` contact sheets: many assets on a grid in one scene
-  - `materials.py` shared per-role materials and the `Col` colour attribute
+  - `materials.py` shared per-role materials and the `COLOR_0` colour attribute
   - `uv.py` box-projected UVs in metres
   - `shapes.py` axis-aligned boxes built into a BMesh
   - `revolve.py` a profile spun around Z into a closed, thick-walled solid (vessels)
@@ -29,7 +29,7 @@ Three families so far, each documented in its own folder:
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check
 - `tests/` one test file per family or `core/` technique and one for the command line,
-  run inside Blender
+  run inside Blender; `glb.py` reads an exported GLB back for them
 
 ## Generating an asset
 
@@ -92,9 +92,71 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 - One object per material role, so a scene batches by material. Parts the engine
   moves, such as wheels, are their own objects with the origin at their pivot.
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
-  the corner colour attribute `Col`, exported as COLOR_0 (`core/materials.py`).
-- One box-projected UV map in metres (1 UV unit = 1 m), for tiling textures.
+  the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
+- One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, or along the
+  profile on a revolved asset (vessels).
 - Output is deterministic: no clock, no unseeded randomness.
+
+## Texturing a Nolan asset
+
+A GLB carries no textures: only materials (`CityGen_facade`, `CarGen_body`, ...) with a
+roughness and a metallic value, a UV map and the asset's colours. The game brings the
+textures, under these rules.
+
+**Colour comes from `COLOR_0`, so a texture is neutral.** rusty multiplies the vertex
+colour into the base colour (*Vertex colours multiply the base colour* in its
+`docs/api/Material.md`), as glTF asks. So leave the material's colour white and make the
+base-colour map near-white and grey, holding variation only: a slightly darker brick, a
+stain, the joints. A red brick texture on a red wall is tinted twice. The multiply only
+darkens, so the map's average sets how much of the palette colour survives, and mortar
+can be darker than its brick, never paler.
+
+**One texture per surface, not per colour.** Every GLB holds its own copy of its
+materials; point them all at one shared material per surface (brick, stone, painted
+metal), and every red, brown or pale wall of that surface batches together. The material
+name gives the role and the sidecar's `kind` the surface: `CityGen_facade` is brick on a
+`tenement` and brown sandstone on a `brownstone`.
+
+**1 UV unit is 1 m**, so a texture that covers N metres is tiled 1/N times per unit (rusty:
+`Material.SetTiling(id, {1/N, 1/N})`). Make each tile a whole number of units wide and high:
+
+| Surface | Real unit | Tile |
+|---|---|---|
+| Brick | 0.20 m long, a course every 0.067 m, joint included | 2 m: 10 bricks by 30 courses |
+| Cut stone | blocks about 0.8 x 0.4 m | 2.4 m: 3 blocks by 6 courses |
+| Stucco, terracotta, smooth stone, roofing | none: fine grain only | 3 m or more |
+
+**A mark bigger than a brick stays out of the tiling texture.** A peeled patch or a rust
+blotch in a 2 m tile comes back every 2 m, a grid over the whole wall. Large wear goes in
+a second layer with a much larger tile (rusty's *Detail layer*; under UV0 its tiling is
+relative to the main one, so 0.1 makes it ten times larger) or in a decal (rusty's
+`docs/api/Decals.md`), both on the engine's side.
+
+**Thin parts want a plain surface**: smooth paint or metal, lightly worn, no chips or
+blotches. A window frame's members are 7 cm wide, so a chipped-metal texture made for a
+large panel reads there as noise.
+
+**Glass is an opaque, smooth surface with nothing behind it.** It needs something to
+reflect: a sky and reflection probes. Window and car glass is nearly black in `COLOR_0`,
+so without reflections it is a black panel. The glass materials are `CityGen_glass`,
+`CityGen_curtain` (a glass tower's curtain wall), `CarGen_glass` and `Vessel_glass`. Keep
+them opaque and keep their low roughness.
+
+A building, material by material (a building has only those its style uses):
+
+| Material | What it is | Texture |
+|---|---|---|
+| `CityGen_facade` | the walls | `tenement` brick, `brownstone` smooth sandstone, `storefront` pale stone or stucco, `deco_setback` terracotta, `glass_tower` plain metal panel |
+| `CityGen_base` | the raised base, or the clad lowest storeys | cut stone; on `storefront`, smooth paint |
+| `CityGen_trim` | sills, lintels, cornices, courses, the stoop | smooth stone; on `storefront` and `glass_tower`, painted metal |
+| `CityGen_frame`, `CityGen_door` | window and door frames, door leaves | plain paint |
+| `CityGen_metal` | the fire escape | plain dark metal |
+| `CityGen_roof` | flat roofs | roofing felt or gravel |
+| `CityGen_glass` | window panes, shop windows, a `ribbon` tower's window strips | none needed; reflections |
+| `CityGen_curtain` | a glass tower's curtain wall, one flat sheet | reflections, and a grid of mullions: one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
+
+What a family leaves for textures to draw (glazing bars, a curtain wall's panels, a car's
+door seams) is in its README, with the sidecar fields that place it.
 
 ## Adding a family
 

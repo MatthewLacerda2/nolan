@@ -10,7 +10,7 @@ object, `Cup`, with its origin on the axis at its underside. A saucer is its own
 
 Materials are shared per role (`Vessel_<material>`): ceramic, glass, metal, plastic.
 Glass is an opaque surface, as everywhere in Nolan. The vessel's own colours are in the
-corner colour attribute `Col` (exported as COLOR_0).
+corner colour attribute `COLOR_0`, which the GLB exports.
 """
 import bmesh
 import bpy

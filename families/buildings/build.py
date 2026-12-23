@@ -7,7 +7,7 @@ joined per role. Detail meshes only build the faces that can be seen.
 
 Materials are shared: one `CityGen_<role>` material per scene, reused by every
 building. The building's own colours live in a corner colour attribute
-("Col") that the material reads and the GLB exports as COLOR_0.
+(COLOR_0) that the material reads and the GLB exports.
 """
 from collections.abc import Sequence
 

@@ -20,6 +20,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
+from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.shapes import add_box  # noqa: E402
 from families import buildings  # noqa: E402
@@ -28,6 +29,7 @@ from families.buildings.build import build_building  # noqa: E402
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
+from tests.glb import colors_by_material  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -434,7 +436,7 @@ class GeometryTests(unittest.TestCase):
                 _fresh_scene()
                 for o in build_building(BuildingSpec(archetype=name, floors=4, seed=seed)):
                     self.assertEqual(len(o.data.uv_layers), 1, o.name)
-                    self.assertIn("Col", o.data.color_attributes, o.name)
+                    self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
                     if o.name not in ("Facade", "Base", "Curtain"):
                         continue
                     bm = bmesh.new()
@@ -566,6 +568,22 @@ class GeometryTests(unittest.TestCase):
             for prim in mesh["primitives"]:
                 self.assertIn("TEXCOORD_0", prim["attributes"])
                 self.assertIn("COLOR_0", prim["attributes"])
+
+    def test_glb_carries_every_role_colour(self):
+        """COLOR_0 of each primitive is the sidecar's colour for its role, the roof, a
+        second material slot, included."""
+        for name in STYLES:
+            _fresh_scene()
+            plan = plan_building(BuildingSpec(archetype=name, floors=6, seed=3))
+            path = os.path.join(tempfile.mkdtemp(prefix="citygen_"), "b.glb")
+            export_glb(path, build_building(plan.spec))
+            colors = plan_to_dict(plan)["colors"]
+            found = colors_by_material(path)
+            self.assertIn("CityGen_roof", {material for _, material in found}, name)
+            for (mesh, material), rgbs in found.items():
+                want = hex_to_linear(colors[material.removeprefix("CityGen_")])
+                self.assertEqual(rgbs, {tuple(round(c, 3) for c in want)},
+                                 (name, mesh, material))
 
     def test_plan_sidecar(self):
         plan = plan_building(BuildingSpec(archetype="storefront", floors=4, seed=3))

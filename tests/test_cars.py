@@ -24,6 +24,7 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
+from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from families import cars  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
@@ -32,6 +33,7 @@ from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, nor
                                 scale, signed_volume, sub, triangles)
 from families.cars.plan import ROLES, pick_variants, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
+from tests.glb import colors_by_material  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -346,7 +348,7 @@ class GeometryTests(unittest.TestCase):
                     self.assertTrue(o.get("car_gen"), o.name)
                     self.assertEqual(o.get("car_gen_kind"), kind)
                     self.assertEqual(len(o.data.uv_layers), 1, o.name)
-                    self.assertIn("Col", o.data.color_attributes, o.name)
+                    self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
                 for o in objs[:-4]:
                     self.assertEqual(len(o.data.materials), 1, o.name)
                     self.assertTrue(o.data.materials[0].name.startswith("CarGen_"), o.name)
@@ -492,6 +494,29 @@ class GeometryTests(unittest.TestCase):
                     self.assertIn(attr, prim["attributes"], mesh["name"])
         wheel_mesh = doc["meshes"][nodes["Wheel_FL"]["mesh"]]
         self.assertEqual(len(wheel_mesh["primitives"]), 2)   # tyre and rim
+
+    def test_glb_carries_every_role_colour(self):
+        """COLOR_0 of each primitive is the sidecar's colour for its role. The rim, a second
+        material slot, also holds the dark recess where the wheel style has one."""
+        recessed = set()
+        for i, style in enumerate(WHEEL_STYLES):
+            _fresh_scene()
+            plan = plan_car(CarSpec(list(KINDS)[i % len(KINDS)], 3, wheels=style))
+            path = os.path.join(tempfile.mkdtemp(prefix="cargen_"), "c.glb")
+            export_glb(path, build_car(plan.spec, plan=plan))
+            rgb = {role: tuple(round(c, 3) for c in hex_to_linear(h))
+                   for role, h in plan_to_dict(plan)["colors"].items()}
+            found = colors_by_material(path)
+            self.assertEqual({mesh for mesh, material in found if material == "CarGen_rim"},
+                             {"WheelLeft", "WheelRight"})
+            for (mesh, material), rgbs in found.items():
+                role = material.removeprefix("CarGen_")
+                want = {rgb[role]}
+                if role == "rim" and "rim_recess" in plan.wheel_mesh.roles:
+                    want.add(rgb["rim_recess"])
+                    recessed.add(style)
+                self.assertEqual(rgbs, want, (style, mesh, material))
+        self.assertTrue(recessed, "no wheel style has a recess: the test lost its case")
 
 
 class PreviewTests(unittest.TestCase):
