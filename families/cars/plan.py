@@ -26,6 +26,7 @@ PLAN_VERSION: int = 1
 ROLES: tuple[str, ...] = ("body", "glass", "trim", "chrome", "headlight", "taillight", "under")
 ROOF_EXTRA: dict[str, float] = {"roof_rails": 0.055, "roof_rack": 0.09}   # height they add
 RAKE_FADE: float = 0.8      # steepest change of a window's lean along the car, m per m
+END_SHORT: float = 0.05     # the most a car's built length falls short of the one drawn, m
 EDGE_GAP: float = 0.05      # least distance between two window edges along the car, m
 WINDOW_MIN: float = 0.09    # side glass starts where it is this tall, m
 WELL_CLEAR: float = 0.14    # room between a tyre and the inner wall of its wheel well, m
@@ -193,7 +194,9 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
     # length and width are overall: a bull bar, spare wheel or flares take their share
     ahead = 0.14 if "bull_bar" in v.options else 0.0
     behind = 0.19 if "spare_wheel" in v.options else 0.0
-    length = _draw(rng, (kind.length[0] + 0.045, kind.length[1] - 0.02), size) - ahead - behind
+    # the rounded ends stop short of the length drawn, by up to END_SHORT
+    length = max(_draw(rng, (kind.length[0] + 0.045, kind.length[1] - 0.02), size),
+                 kind.length[0] + END_SHORT) - ahead - behind
     wb_t = min(1.0, max(0.0, size + rng.uniform(-0.25, 0.25)))
     wheelbase = _draw(rng, (kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
     width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005, kind.width[1] - 0.005))

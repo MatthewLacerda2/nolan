@@ -28,11 +28,10 @@ from families.cars.spec import WHEEL_STYLES, CarSpec
 
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
-# the sweep's seeds per kind at the default spec: what about a minute of planning buys;
-# raise it when the planner gets faster
-SWEEP_SEEDS = 120
+SWEEP_SEEDS = 120           # per kind at the default spec, in the sweep
 # seeds that once broke a rule the range above does not reach
-NAMED_SEEDS = {"van": (171,)}       # its rear glass lay past the tail's tip
+NAMED_SEEDS = {"van": (171,),       # its rear glass lay past the tail's tip
+               "sedan": (2848,)}    # shorter than its kind allows
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_LAMP_FACE = 1e-6        # square metres
