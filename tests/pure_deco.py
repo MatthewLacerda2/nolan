@@ -203,11 +203,14 @@ def _shown(plan, parts):
     if len(top) > 4 and not shoulders:
         steps = [t for t in steps if t is not shaft[1]]
     seen["setback_count"] = len(steps)
-    seen["massing"] = ("slab" if not steps else "shoulders" if shoulders
+    base = sum(z < shaft[0].hi[2] - EPS for z, _ in plan.storeys)
+    # a shaft rises from a low block: one whose first step is higher up is a tower with a setback
+    low = max(round((0.27 + v.setback_shift) * n), base + STEP_STOREYS)
+    high = steps and v.massing == "shaft" and abs(plan.storeys[min(low, n - 1)][0] - steps[0].lo[2]) > EPS
+    seen["massing"] = ("slab" if not steps else "shoulders" if shoulders else "setbacks" if high
                        else v.massing if v.massing in ("setbacks", "shaft") else "setbacks or shaft")
     ys = [(t.lo[1], t.hi[1]) for t in shaft]
     seen["rear_flat"] = ys[-1][0] > ys[0][0] + EPS and ys[-1][1] > ys[0][1] - EPS
-    base = sum(z < shaft[0].hi[2] - EPS for z, _ in plan.storeys)
     shares = (0.27, 0.8) if v.massing == "shaft" else [share for share, _ in STYLES[STYLE].setbacks]
     heights = [max(round((share + v.setback_shift) * n), base + STEP_STOREYS) for share in shares]
     fits = all(any(abs(plan.storeys[at][0] - t.lo[2]) < EPS for at in heights if at < n) for t in steps)
@@ -375,6 +378,14 @@ class DecoTests(unittest.TestCase):
                     for seed in range(3):
                         v = plan_building(BuildingSpec(STYLE, 34, 34, 26, seed)).variants
                         self.assertEqual(getattr(v, field), option, (field, seed))
+
+    def test_a_shaft_without_its_low_block_is_a_setback(self):
+        """A lot where only the high step of a shaft fits, and the rule on a plan that hides it."""
+        plan = plan_building(BuildingSpec(STYLE, 9.46, 14.39, 29, 5919901))
+        self.assertIsNone(deco_problem(plan))
+        self.assertEqual((plan.variants.massing, plan.variants.setback_count), ("setbacks", 1))
+        said = replace(plan.variants, massing="shaft", setback_shift=round(plan.variants.setback_shift + 0.02, 3))
+        self.assertIn("massing", _variant_problem(replace(plan, variants=said), _by_tag(plan)) or "")
 
     def test_setbacks_come_at_more_than_one_height(self):
         counts = [plan_building(BuildingSpec(STYLE, 32, 28, 24, s)).variants.setback_count for s in range(40)]

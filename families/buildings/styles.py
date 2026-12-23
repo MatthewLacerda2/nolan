@@ -35,9 +35,9 @@ class Style:
     storey_height: float        # m
     ground_height: float        # storey 0 (parlor floor / shopfront / lobby), m
     # ground and entrance
-    base_height: float          # raised stone base under storey 0, 0 = none
+    base_heights: tuple[float, ...]   # how far storey 0's floor is over the pavement, 0 = level
     base_storeys: int           # storeys at the bottom clad in the base colour
-    stoop: bool                 # tall front stoop up to the raised base
+    basement: bool              # that height is a storey of its own, in stone, with windows if high
     door: bool                  # one entrance on the front
     entrance: str               # "stoop" | "surround" | "shop_side" (tall buildings get "lobby")
     entrance_pos: str           # "center" | "side"
@@ -58,7 +58,6 @@ class Style:
     parapet_chance: float       # raised parapet block over the centre of the front
     bulkhead_chance: float      # stair bulkhead on the roof
     rear_flat_chance: float     # setbacks leave the rear wall flush
-    sign_band_chance: float
     facade_colors: tuple[str, ...]
     trim_colors: tuple[str, ...]
     # lot rules
@@ -84,9 +83,20 @@ class Style:
     base_colors: tuple[str, ...] = ()        # of the stone base (empty = the trim colours)
     corners: tuple[str, ...] = ("square",)   # tower corners: square stepped chamfer
     grounds: tuple[str, ...] = ("arcade",)   # columns round a tower's lobby: arcade piers
-    piers: tuple[str, ...] = ("none",)       # deco pier fronts: flat ribbed fluted prow
+    piers: tuple[str, ...] = ("none",)       # deco pier fronts: flat ribbed fluted prow; a storefront's: flat panelled fluted
     spandrels: tuple[str, ...] = ("none",)   # and what is cast between windows: plain ribbed panel chevron
     portals: tuple[str, ...] = ("none",)     # and the entrance: stepped fluted corbelled
+    # what a pedestrian walks past, on the row styles
+    door_styles: tuple[str, ...] = ("none",)     # leaves: six_panel four_panel half_glass full_glass
+    transoms: tuple[str, ...] = ("none",)        # light over a street door: none light bars
+    surrounds: tuple[str, ...] = ("none",)       # none architrave hood pilasters pediment
+    stoops: tuple[str, ...] = ("none",)          # steps: straight side
+    railings: tuple[str, ...] = ("none",)        # iron balustrade solid
+    shop_layouts: tuple[str, ...] = ("none",)    # splayed centre side flush window (shopfront.LAYOUTS)
+    awnings: tuple[str, ...] = ("none",)         # none open closed shallow
+    shutter_chance: float = 0.0                  # a shop is closed behind its shutter
+    awning_colors: tuple[str, ...] = ()
+    door_colors: tuple[str, ...] = ()
 
 
 ROW_LEVELS = ("full", "plain", "blank", "blank")   # street face, rear yard, party walls
@@ -100,22 +110,26 @@ STYLES = {
         bay_width=2.1, bays=(2, 3), window_ratio=0.5,
         sill=0.85, ground_sill=0.35, head=0.5, taper=0.3, recess=0.3,
         storey_height=3.1, ground_height=3.8,
-        base_height=1.8, base_storeys=0, stoop=True, door=True,
+        base_heights=(1.75, 1.85, 1.9, 1.7, 0.74), base_storeys=0, basement=True, door=True,
         entrance="stoop", entrance_pos="side", shopfront=False,
         setbacks=(), setback_jitter=0.0,
         windows=("sash", "two_over_two", "sash"),
         lintels=("hood", "keystone", "surround", "flat"),
-        cornices=("bracketed", "bracketed", "dentil", "stepped"),
-        doors=("single", "double", "transom", "hood"),
+        cornices=("bracketed", "bracketed", "dentil", "modillion"),
+        doors=("single", "double", "double"),
         courses=("every", "ground", "none", "alternate"),
         rhythms=("uniform",),
         crowns=("none",),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.5, rear_flat_chance=0.0, sign_band_chance=0.0,
+        bulkhead_chance=0.5, rear_flat_chance=0.0,
         facade_colors=("#6e4b35", "#7f5c40", "#5e4331"),
         trim_colors=("#9c8b76", "#b3a48e"),
-        face_levels=ROW_LEVELS, allowance=2.6, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=2400, triangle_ceiling=490000,
+        door_styles=("six_panel", "four_panel", "half_glass", "full_glass"),
+        transoms=("light", "bars", "none"), surrounds=("hood", "pilasters", "pediment", "architrave"),
+        stoops=("straight", "straight", "straight", "side"), railings=("iron", "iron", "balustrade", "solid"),
+        door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
+        face_levels=ROW_LEVELS, allowance=3.3, max_width=40.0, max_floors=30, massing=("slab",),
+        triangle_suggestion=3000, triangle_ceiling=490000,
         glazing=True, blind_share=(0.2, 0.6),
     ),
     "tenement": Style(
@@ -124,48 +138,60 @@ STYLES = {
         bay_width=2.3, bays=(3, 99), window_ratio=0.48,
         sill=0.8, ground_sill=None, head=0.4, taper=0.2, recess=0.25,
         storey_height=3.0, ground_height=3.1,
-        base_height=0.0, base_storeys=0, stoop=False, door=True,
+        base_heights=(0.0, 0.37, 0.55, 0.74), base_storeys=0, basement=False, door=True,
         entrance="surround", entrance_pos="center", shopfront=False,
         setbacks=(), setback_jitter=0.0,
         windows=("sash", "two_over_two", "casement", "sash"),
         lintels=("flat", "hood", "keystone", "sill_only", "surround"),
-        cornices=("bracketed", "bracketed", "dentil", "slab", "parapet"),
-        doors=("single", "double", "transom"),
+        cornices=("bracketed", "bracketed", "dentil", "corbelled", "parapet"),
+        doors=("single", "double"),
         courses=("every", "alternate", "none", "ground"),
         rhythms=("uniform", "wide_center", "paired_outer"),
         crowns=("none",),
         shops_chance=0.4, attic_chance=0.3, parapet_chance=0.4,
-        bulkhead_chance=0.8, rear_flat_chance=0.0, sign_band_chance=0.0,
+        bulkhead_chance=0.8, rear_flat_chance=0.0,
         facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
         trim_colors=("#c8bfb0", "#d6cdbd"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=3500, triangle_ceiling=1100000,
+        triangle_suggestion=4000, triangle_ceiling=1100000,
         escape_chance=0.8, escape_rear_chance=0.4,
+        door_styles=("six_panel", "half_glass", "full_glass"), transoms=("light", "bars", "light"),
+        surrounds=("pilasters", "hood", "architrave", "pediment"), stoops=("straight",), railings=("iron", "solid"),
+        shop_layouts=("splayed", "centre", "side", "flush"), awnings=("none", "none", "open", "closed", "shallow"),
+        shutter_chance=0.12,
+        awning_colors=("#2f4a38", "#6e2420", "#22324d", "#9a8f78", "#3a3a3c", "#8a4a26"),
+        door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
         glazing=True, blind_share=(0.25, 0.7), ac_share=(0.03, 0.2),
     ),
     "storefront": Style(
         label="Storefront loft",
-        description="Mixed-use block: shops between piers, fascia, loft windows above",
+        description="Mixed-use block: shops between iron piers, sign boards, loft windows above",
         bay_width=3.0, bays=(2, 99), window_ratio=0.78,
         sill=0.55, ground_sill=None, head=0.4, taper=0.1, recess=0.3,
         storey_height=3.4, ground_height=4.4,
-        base_height=0.0, base_storeys=1, stoop=False, door=True,
+        base_heights=(0.0,), base_storeys=1, basement=False, door=True,
         entrance="shop_side", entrance_pos="side", shopfront=True,
         setbacks=(), setback_jitter=0.0,
         windows=("two_over_two", "loft", "triple"),
         lintels=("flat", "hood", "sill_only", "surround"),
-        cornices=("slab", "stepped", "dentil", "parapet"),
+        cornices=("modillion", "corbelled", "dentil", "bracketed", "parapet"),
         doors=("single",),
-        courses=(),
+        courses=("ground",),
         rhythms=("uniform", "uniform", "wide_center"),
         crowns=("none",),
         shops_chance=0.0, attic_chance=0.25, parapet_chance=0.5,
-        bulkhead_chance=0.7, rear_flat_chance=0.0, sign_band_chance=0.8,
+        bulkhead_chance=0.7, rear_flat_chance=0.0,
         facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
         trim_colors=("#4b4f57", "#5a5e66"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=2500, triangle_ceiling=1000000,
+        triangle_suggestion=3500, triangle_ceiling=1000000,
         escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
+        door_styles=("four_panel", "half_glass", "full_glass"), transoms=("light", "bars"),
+        piers=("flat", "panelled", "fluted"),
+        shop_layouts=("splayed", "splayed", "centre", "side", "flush"),
+        awnings=("none", "none", "open", "closed", "shallow"), shutter_chance=0.1,
+        awning_colors=("#2f4a38", "#6e2420", "#22324d", "#9a8f78", "#3a3a3c", "#8a4a26"),
+        door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
         glazing=True, blind_share=(0.1, 0.5),
     ),
     "deco_setback": Style(
@@ -175,7 +201,7 @@ STYLES = {
         bay_width=2.6, bays=(1, 99), window_ratio=0.55,
         sill=0.85, ground_sill=None, head=0.4, taper=0.0, recess=0.5,
         storey_height=3.6, ground_height=5.0,
-        base_height=0.0, base_storeys=2, stoop=False, door=True,
+        base_heights=(0.0,), base_storeys=2, basement=False, door=True,
         entrance="lobby", entrance_pos="center", shopfront=False,
         setbacks=((0.48, 3.0), (0.66, 6.0), (0.82, 9.0)), setback_jitter=0.07,
         windows=("casement", "transom", "sash"),
@@ -187,7 +213,7 @@ STYLES = {
         crowns=("ziggurat", "fins", "lantern", "pyramid"),
         corners=("square", "stepped"),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.0, rear_flat_chance=0.3, sign_band_chance=0.0,
+        bulkhead_chance=0.0, rear_flat_chance=0.3,
         # limestone, pale grey stone, buff brick; terracotta one in nine
         facade_colors=("#bfb6a2", "#b5ad9d", "#c8c0b0", "#aeaaa1", "#a3a19b", "#ab9674", "#a08867",
                        "#94806a", "#a88268"),
@@ -208,7 +234,7 @@ STYLES = {
         bay_width=1.5, bays=(3, 99), window_ratio=1.0,
         sill=0.0, ground_sill=None, head=0.0, taper=0.0, recess=0.0,
         storey_height=3.9, ground_height=7.8,
-        base_height=0.0, base_storeys=0, stoop=False, door=True,
+        base_heights=(0.0,), base_storeys=0, basement=False, door=True,
         entrance="lobby", entrance_pos="center", shopfront=False,
         setbacks=((0.68, 4.5), (0.86, 9.0)), setback_jitter=0.06,
         windows=("curtain",),
@@ -220,7 +246,7 @@ STYLES = {
         crowns=("louvred", "stepped", "screen", "frame", "wedge"),
         corners=("square", "square", "stepped", "chamfer"), grounds=("arcade", "piers"),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.0, rear_flat_chance=0.0, sign_band_chance=0.0,
+        bulkhead_chance=0.0, rear_flat_chance=0.0,
         facade_colors=("#6c7278", "#565c63", "#b9b4a8", "#8c8577", "#d0cdc4"),
         trim_colors=("#2b2f33", "#3a3f45", "#6a5540", "#9da2a5", "#c9cac7"),
         base_colors=("#8f8c86", "#55524f", "#b5ab98", "#726a61"),

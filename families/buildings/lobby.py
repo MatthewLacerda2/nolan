@@ -144,8 +144,9 @@ def glass_bay(art: WallArt, a: float, b: float, foot: float, head: float, module
     """Glass from `foot` to `head` with an upright on each module; none stands in `clear`,
     the stretch of the doors, below the door head."""
     art.strip(a, b, ((0.04, foot), (0.04, head)), "glass", "hall")
-    lines = [foot + 0.04, head - 0.04] + [z for z in (DOOR_HEAD, 0.5 * (DOOR_HEAD + head))
-                                           if z < head - 0.8]
+    # a low hall has the beam over its doors, and no other upright line
+    lines = [foot + 0.04, head - 0.04] + [z for z, room in ((DOOR_HEAD, 0.2), (0.5 * (DOOR_HEAD + head), 0.8))
+                                           if z < head - room]
     for z in lines:
         art.strip(a, b, band(0.11, z - 0.04, z + 0.04), "frame", "hall")
     for u in post_lines(a, b, module):
