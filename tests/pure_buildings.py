@@ -149,8 +149,8 @@ def _extents(plan):
     out = [("tier", t.lo, t.hi) for t in plan.tiers]
     out += [(b.role, b.lo, b.hi) for b in plan.parts]
     for q in plan.quads:
-        out.append((q.role, tuple(min(p[i] for p in q.pts) for i in range(3)),
-                    tuple(max(p[i] for p in q.pts) for i in range(3))))
+        a, b, c, d = q.pts
+        out.append((q.role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
     return out
 
 
@@ -210,7 +210,7 @@ def _sweep_problem(plan):
         if not any(t.lo[ua] - EPS <= o.u0 < o.u1 <= t.hi[ua] + EPS
                    and t.lo[2] - EPS <= o.z0 < o.z1 <= t.hi[2] + EPS for t in plan.tiers):
             return f"{o} is not inside the wall of any tier"
-    return _escape_problem(plan, extents) or _glazing_problem(plan) or _tower_problem(plan)
+    return _escape_problem(plan, extents) or _glazing_problem(plan) or _tower_problem(plan, extents)
 
 
 def _escape_problem(plan, extents):
@@ -343,7 +343,7 @@ def _bound(boxes):
 WALL_REACH = 0.8        # a corner fin's mitred edge is this far from the wall at most
 
 
-def _tower_problem(plan):
+def _tower_problem(plan, extents):
     """The first way a glass tower's parts come apart, or None: a tier that does not stand
     on the one below, a column that misses the ground or the slab or is in the way of the
     entrance, a line of the grid off its wall or past its tier, a parapet or a piece of
@@ -369,10 +369,8 @@ def _tower_problem(plan):
         if round(t.lo[2], 6) not in plant_floors:       # plant floors are set in from the shaft
             below = t
     parts = {}
-    for b in plan.parts:
-        parts.setdefault(b.tag, []).append((b.lo, b.hi))
-    for q in plan.quads:
-        parts.setdefault(q.tag, []).append((tuple(map(min, zip(*q.pts))), tuple(map(max, zip(*q.pts)))))
+    for piece, (_, lo, hi) in zip(plan.parts + plan.quads, extents[len(plan.tiers):]):
+        parts.setdefault(piece.tag, []).append((lo, hi))
     if "" in parts:
         return f"{len(parts[''])} parts have no tag"
 
@@ -405,10 +403,10 @@ def _tower_problem(plan):
 
     roof = plan.storeys[-1][0] + plan.storeys[-1][1]
     seen = {}
-    for q in plan.quads:
+    for q, (_, lo, hi) in zip(plan.quads, extents[len(plan.tiers) + len(plan.parts):]):
         if q.tag not in ("mullion", "fin", "line", "pane", "louvre"):
             continue
-        z0, z1 = min(p[2] for p in q.pts), max(p[2] for p in q.pts)
+        z0, z1 = lo[2], hi[2]
         if z0 >= roof - EPS and q.tag != "louvre":
             continue             # up a parapet, a screen or a wedge's side
         # a mullion's top cap lies on the plane between two tiers: either may be its own

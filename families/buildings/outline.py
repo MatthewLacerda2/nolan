@@ -8,6 +8,7 @@ it ends square and closed. Every quad's winding faces out.
 """
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 from .face import BoxRole, Quad
 from .grid import Footprint
@@ -23,16 +24,16 @@ class Wall:
     full: bool          # carries trim, and may project past its plane
     module: float       # width of one curtain-wall module, m
 
-    @property
+    @cached_property
     def length(self) -> float:
         return ((self.p1[0] - self.p0[0]) ** 2 + (self.p1[1] - self.p0[1]) ** 2) ** 0.5
 
-    @property
+    @cached_property
     def along(self) -> XY:
         n = self.length
         return (self.p1[0] - self.p0[0]) / n, (self.p1[1] - self.p0[1]) / n
 
-    @property
+    @cached_property
     def out(self) -> XY:
         x, y = self.along
         return y, -x
