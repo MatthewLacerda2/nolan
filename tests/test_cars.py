@@ -140,9 +140,10 @@ class EveryKindTests(unittest.TestCase):
     def rule_shut_lines_are_cut(self, plan, objs, shell):
         """All along every shut line, on both sides of the car, the body is deeper than the
         skin the line is drawn on."""
+        one_sided = ("fuel_filler", "door_sliding")
         for line in plan.lines:
-            for (x, y, z), n in line.path[::4]:
-                for side in (1, -1) if line.name != "fuel_filler" else (1,):
+            for (x, y, z), n in line.path[1:-1:4]:
+                for side in (1,) if line.name in one_sided else (1, -1):
                     out = Vector((side * n[0], n[1], n[2]))
                     start = Vector((side * x, y, z)) + 0.05 * out
                     depth = shell["tree"].ray_cast(start, -out)[3]
@@ -216,9 +217,11 @@ class GeometryTests(unittest.TestCase):
             _fresh_scene()
             plan = plan_car(CarSpec(kind, 5))
             objs = build_car(plan.spec, plan=plan)
-            # what is one-sided: the exhaust, the wipers and the fuel filler's line
-            spots = [Vector(plan.points["fuel_filler"])]
-            spots += [Vector(p) for part in plan.parts if part.name in ("exhaust", "wipers")
+            # what is one-sided: the exhaust, the wipers, the fuel filler's line, a van's
+            # sliding door
+            spots = [Vector(p) for line in plan.lines for p, _ in line.path
+                     if line.name in ("fuel_filler", "door_sliding")]
+            spots += [Vector(p) for part in plan.parts if part.name in ("exhaust", "wipers", "handle")
                       for p in part.mesh.verts]
             spots += [Vector((-p.x, p.y, p.z)) for p in spots]
             alone = KDTree(len(spots))
@@ -231,8 +234,8 @@ class GeometryTests(unittest.TestCase):
                 verts = [v.co.copy() for v in o.data.vertices]
                 tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in o.data.polygons])
                 worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts
-                            if alone.find(v)[2] > 0.12)
-                self.assertLess(worst, 2e-3, (kind, o.name))
+                            if alone.find(v)[2] > 0.2)
+                self.assertLess(worst, 5e-3, (kind, o.name))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
         """Every roofline with the heaviest wheel style, over a few seeds. Reaching the

@@ -1,13 +1,12 @@
 """Turns a car Plan into Blender objects. The only module that needs bpy for geometry.
 
 The body shell is built as one closed mesh, the cutters (wheel arches, shut lines,
-lamps, grille, intakes, pickup bed) are subtracted one by one, and the result plus
-the parts is split into one object per material role: Body, Glass, Trim,
-Chrome, HeadLights, TailLights, Indicators, ReverseLights, Plates, Underside (only the
-roles the car uses). The four
-wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
-(front/rear, the driver's left/right; left is +X), with the origin at the hub
-centre and two material slots, tyre and rim.
+lamps, grille, intakes, pickup bed) are subtracted one by one, and the result plus the
+parts is split into one object per material role: Body, Glass, Trim, Chrome, HeadLights,
+TailLights, Indicators, ReverseLights, Plates, Underside (only the roles the car uses).
+The four wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
+(front/rear, the driver's left/right; left is +X), with the origin at the hub centre and
+two material slots, tyre and rim.
 
 Materials are shared: one `CarGen_<role>` material per scene, reused by every
 car. The car's own colours live in the corner colour attribute COLOR_0 that the
@@ -57,6 +56,7 @@ FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
+SLIVER: float = 5e-4          # m: what is thinner after the cuts is dissolved
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -118,9 +118,9 @@ def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
 def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
          collection: bpy.types.Collection) -> list[str]:
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
-    The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open. Each
-    step is checked all the same: the body must stay closed, get other faces and lose no more volume
-    than the cutter's own. A cut that fails, on two faces all but touching, is tried again
+    The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
+    Each step is checked all the same: the body must stay closed, get other faces and lose
+    no more volume than the cutter's own. A cut that fails, on two faces all but touching, is tried again
     CUT_NUDGES higher or lower, then skipped and reported. Returns the names of the skipped
     cutters."""
     volume = _closed_volume(body.data)
@@ -146,7 +146,8 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         bpy.data.meshes.remove(tool_mesh)
     bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
     bm.from_mesh(body.data)
-    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
+    bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
     bm.to_mesh(body.data)
     bm.free()
     return skipped
