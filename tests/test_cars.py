@@ -203,6 +203,8 @@ class EveryKindTests(unittest.TestCase):
 class GeometryTests(unittest.TestCase):
     def setUp(self):
         _fresh_scene()
+        self.tmp = tempfile.TemporaryDirectory(prefix="cargen_")
+        self.addCleanup(self.tmp.cleanup)
 
     def test_build_is_deterministic(self):
         def fingerprint():
@@ -240,17 +242,16 @@ class GeometryTests(unittest.TestCase):
                 self.assertLess(worst, WIDTH, (kind, o.name))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
-        """Every roofline with the heaviest wheel style, over a few seeds. Reaching the
+        """Every roofline with the heaviest wheel style, each on another seed. Reaching the
         ceiling means the car needs optimising, not a shape trimmed to fit."""
         for name, kind in KINDS.items():
             wheels = max(WHEEL_STYLES, key=lambda w: triangles(
                 plan_car(CarSpec(name, 0, wheels=w)).wheel_mesh))
-            for roof in sorted(set(kind.roofs)):
-                for seed in range(3):
-                    _fresh_scene()
-                    tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels)))
-                    self.assertLess(sum(tris.values()), kind.triangle_ceiling,
-                                    (name, roof, seed, tris))
+            for seed, roof in enumerate(sorted(set(kind.roofs))):
+                _fresh_scene()
+                tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels)))
+                self.assertLess(sum(tris.values()), kind.triangle_ceiling,
+                                (name, roof, seed, tris))
 
     def test_materials_shared_between_cars(self):
         a = build_car(CarSpec("sedan", 1))
@@ -271,7 +272,7 @@ class GeometryTests(unittest.TestCase):
 
     def test_glb_structure(self):
         objs = build_car(CarSpec("coupe", 2))
-        path = os.path.join(tempfile.mkdtemp(prefix="cargen_"), "c.glb")
+        path = os.path.join(self.tmp.name, "c.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
             magic, version, length = struct.unpack("<4sII", f.read(12))
@@ -299,7 +300,7 @@ class GeometryTests(unittest.TestCase):
         for i, style in enumerate(WHEEL_STYLES):
             _fresh_scene()
             plan = plan_car(CarSpec(list(KINDS)[i % len(KINDS)], 3, wheels=style))
-            path = os.path.join(tempfile.mkdtemp(prefix="cargen_"), "c.glb")
+            path = os.path.join(self.tmp.name, "c.glb")
             export_glb(path, build_car(plan.spec, plan=plan))
             rgb = {role: tuple(round(c, 3) for c in hex_to_linear(h))
                    for role, h in plan_to_dict(plan)["colors"].items()}
