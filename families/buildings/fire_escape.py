@@ -26,6 +26,7 @@ STAIR_BAND: tuple[float, float] = (0.13, 0.67)   # the stair's strings, out from
 STAIR_SLOPE: float = math.tan(math.radians(60))
 STAIR_LANDING: float = 0.25            # from the platform's end to a flight's foot
 STAIR_HATCH: float = 1.1               # longest hole a flight comes up through
+BRACKET_ROOM: float = 0.05             # from a hatch to the middle of a bracket
 RISER: float = 0.23
 TREAD: float = 0.15
 STRING: float = 0.11                   # half the height of a stair string
@@ -203,13 +204,18 @@ def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[fl
     zs = storey_z[1:]
     ladder = zs[0] - ESC_LADDER_STOP > 0.3
     # brackets stand by the bay boundaries, between the windows
-    bearers = [u0 + 0.1, *(b.u0 - IRON / 2 for b in run[1:]), u1 - 0.1 - IRON]
+    middle = [b.u0 for b in run[1:]]
+    bearers = [u0 + 0.08, *(u - IRON / 2 for u in middle), u1 - 0.08 - IRON]
 
     hatches: list[list[Hatch]] = [[] for _ in zs]
     for j, (z0, z1) in enumerate(zip(zs, zs[1:])):
         rising = (j + direction) % 2 == 0
         going = min((z1 - z0) / STAIR_SLOPE, max(length - 1.0, 0.6 * length))
         foot = u0 + STAIR_LANDING if rising else u1 - STAIR_LANDING
+        # a flight whose hatch would lie over the middle bracket stops short of it, steeper
+        for reach in (abs(u - foot) for u in middle):
+            if going - STAIR_HATCH - BRACKET_ROOM < reach < going + BRACKET_ROOM:
+                going = reach - BRACKET_ROOM
         top = foot + going if rising else foot - going
         _flight(iron, foot, top, z0, z1)
         hole = min(going - 0.1, STAIR_HATCH)

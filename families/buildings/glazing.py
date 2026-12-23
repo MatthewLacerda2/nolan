@@ -7,12 +7,6 @@ the same plane where the glass would be, never a surface inside.
 
 Depths run inward from the casing's front, which stands 0.6 of the recess behind the
 wall: casing, upper sash, lower sash, each set back from the one before.
-
-A window that starts more than FLAT_ABOVE up is never seen from closer than that from the
-street, where the thickness of a member is under a pixel: it keeps its
-members (all but a loft's vent) and panes, but only their fronts, in one plane, joined
-where they touch. Row buildings of a real
-height have none.
 """
 import math
 
@@ -30,8 +24,6 @@ SASH_THICK: float = 0.04    # the upper sash stands this far proud of the lower
 SASH_MAX: float = 1.45      # widest sash; a wider opening is split by mullions
 LOFT_MAX: float = 2.6       # widest steel window
 TRIPLE_MIN: float = 1.9     # a narrower opening has no room for a triple
-FLAT_ABOVE: float = 20.0    # sill height past which a window is flat, m
-FLAT_GLASS: float = 0.012   # the glass behind the members of a flat window
 BLIND_SLIVER: float = 0.03  # a strip of glass or blind thinner than this is not made
 AC_WIDTH: float = 0.5       # a small window unit: about 20 x 14 in, 10 in past the wall
 AC_HEIGHT: float = 0.35
@@ -105,16 +97,19 @@ class _Window:
             self.box(u0, u1, hem, z1, depth, depth + 0.01, OUT_ONLY, "blind")
 
     def ring(self, u0: float, u1: float, z0: float, z1: float, near: float, far: float,
-             side: float, bottom: float, top: float) -> tuple[float, float, float, float]:
+             side: float, bottom: float, top: float,
+             proud: bool = False) -> tuple[float, float, float, float]:
         """Members inside a rectangle, faces out and towards the glass only; a width of 0
-        leaves that member out. Returns the rectangle left inside."""
+        leaves that member out. A `proud` ring stands clear of what is round it, so its
+        outer edges are built too. Returns the rectangle left inside."""
         a, b, c, d = u0 + side, u1 - side, z0 + bottom, z1 - top
-        self.box(u0, a, z0, z1, near, far, ("out", "u+"))
-        self.box(b, u1, z0, z1, near, far, ("out", "u-"))
+        self.box(u0, a, z0, z1, near, far, NO_BACK if proud else ("out", "u+"))
+        self.box(b, u1, z0, z1, near, far, NO_BACK if proud else ("out", "u-"))
+        level = ("z-", "z+") if proud else ()
         if bottom:
-            self.box(a, b, z0, c, near, far, ("out", "z+"))
+            self.box(a, b, z0, c, near, far, ("out", *(level or ("z+",))))
         if top:
-            self.box(a, b, d, z1, near, far, ("out", "z-"))
+            self.box(a, b, d, z1, near, far, ("out", *(level or ("z-",))))
         return a, b, c, d
 
     def bars(self, u0: float, u1: float, z0: float, z1: float, columns: int, rows: int,
@@ -150,6 +145,7 @@ def _sash(w: _Window, u0: float, u1: float, z0: float, z1: float, columns: int,
         _air_conditioner(w, (u0 + u1) / 2, w.sill + 0.005, lower)
         for p, q in ((u0, (u0 + u1 - AC_WIDTH) / 2), ((u0 + u1 + AC_WIDTH) / 2, u1)):
             w.box(p, q, z0, sill, lower + 0.01, lower + SET_BACK, OUT_ONLY)
+            w.box(p, q, sill, sill + bottom, lower, lower + 0.01, ("z-",))   # the rail's underside
     a, b, c, d = w.ring(u0, u1, sill, rail0, lower, lower + SET_BACK, stile, bottom, 0.0)
     w.bars(a, b, c, d, columns, 1, MUNTIN, lower + 0.005, lower + SET_BACK)
     w.pane(a, b, c, d, lower + SET_BACK)
@@ -192,7 +188,8 @@ def _loft(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
         cw, rh = (u1 - u0) / columns, (z1 - z0) / rows
         half, row = STEEL_BAR * 0.75, (rows - 1) // 2
         w.ring(u0 + cw - half, u1 - cw + half, z0 + (row - 1) * rh - half,
-               z0 + (row + 1) * rh + half, near - 0.018, near + 0.01, 2 * half, 2 * half, 2 * half)
+               z0 + (row + 1) * rh + half, near - 0.018, near + 0.004, 2 * half, 2 * half, 2 * half,
+               proud=True)
 
 
 def _fixed(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
@@ -203,53 +200,6 @@ def _fixed(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
     w.pane(a, b, c, d, near + SET_BACK)
 
 
-def _flat(w: _Window, o: Opening, pattern: str) -> None:
-    """The window as seen from far below: the fronts of its members and one pane behind.
-    Members that touch (casing and stile, stile and mullion) are one strip."""
-    casing, near = CASING * w.scale, w.front
-    stile = 0.0 if pattern == "loft" else STILE * w.scale
-    foot = 0.0 if pattern == "loft" else BOTTOM_RAIL * w.scale
-    spans = _spans(o.u0 + casing, o.u1 - casing, pattern)
-    z0, z1 = o.z0 + casing + foot, o.z1 - casing - stile
-
-    def upright(u0: float, u1: float) -> None:
-        w.box(u0, u1, z0, z1, near + 0.002, near + 0.01, OUT_ONLY)
-
-    def level(u0: float, u1: float, z: float, width: float) -> None:
-        w.box(u0, u1, z - width / 2, z + width / 2, near + 0.004, near + 0.01, OUT_ONLY)
-
-    a, b, side = o.u0, o.u1, casing + stile
-    for part in ((a, a + side, o.z0, o.z1), (b - side, b, o.z0, o.z1),
-                 (a + side, b - side, o.z0, z0), (a + side, b - side, z1, o.z1)):
-        w.box(*part, near, near + 0.01, OUT_ONLY)
-    for (_, p), (q, _) in zip(spans, spans[1:]):
-        upright(p - stile, q + stile)
-    a, b, mid = a + side, b - side, (o.z0 + o.z1) / 2
-    if pattern == "loft":
-        columns, rows = _loft_grid(spans[0], z0, z1)
-        for p, q in spans:
-            for i in range(1, columns):
-                u = p + (q - p) * i / columns
-                upright(u - STEEL_BAR / 2, u + STEEL_BAR / 2)
-        for i in range(1, rows):
-            level(a, b, z0 + (z1 - z0) * i / rows, STEEL_BAR)
-    elif pattern == "casement":
-        for p, q in spans:
-            upright((p + q) / 2 - 0.045 * w.scale, (p + q) / 2 + 0.045 * w.scale)
-        rows = _casement_rows(z1 - z0)
-        for i in range(1, rows):
-            level(a, b, z0 + (z1 - z0) * i / rows, STEEL_BAR * 0.8)
-    elif pattern == "triple" and len(spans) == 3:
-        level(a, spans[0][1], mid, MEETING_RAIL)        # none across the wide fixed light
-        level(spans[2][0], b, mid, MEETING_RAIL)
-    else:
-        level(a, b, mid, MEETING_RAIL)
-        if pattern == "two_over_two":
-            for p, q in spans:
-                upright((p + q) / 2 - MUNTIN / 2, (p + q) / 2 + MUNTIN / 2)
-    w.pane(a - 0.01, b + 0.01, z0 - 0.01, z1 + 0.01, near + FLAT_GLASS)
-
-
 def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
     """The casing, sashes, bars and panes of one window opening.
 
@@ -257,9 +207,6 @@ def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
     pair of leaves; `loft` a steel grid; `triple` a wide fixed light between two sashes
     (a plain sash where the opening is too narrow for three)."""
     w = _Window(lo, hi, o)
-    if o.z0 > FLAT_ABOVE and not o.air_conditioner:
-        _flat(w, o, pattern)
-        return w.boxes
     casing = CASING * w.scale
     back = w.front + 2 * SET_BACK + SASH_THICK
     u0, u1, z0, z1 = w.ring(o.u0, o.u1, o.z0, o.z1, w.front, back, casing, casing, casing)

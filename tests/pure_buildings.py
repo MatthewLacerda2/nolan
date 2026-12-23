@@ -14,8 +14,8 @@ from dataclasses import replace
 from unittest import mock
 
 from families import buildings
-from families.buildings.fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL
-from families.buildings.glazing import AC_OUT, FLAT_ABOVE, glaze
+from families.buildings.fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB
+from families.buildings.glazing import AC_OUT, glaze
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -225,6 +225,43 @@ def _escape_problem(plan, extents):
             if (lo[0] < escape.u0 - 1e-3 or hi[0] > escape.u1 + 1e-3 or lo[2] < foot - 1e-3
                     or hi[2] > escape.platforms[-1] + ESC_RAIL + 1e-3):
                 return f"metal {lo} {hi} leaves the {escape}"
+            problem = _bracket_problem(plan, escape, side)
+            if problem:
+                return problem
+    return None
+
+
+def _bracket_problem(plan, escape, side):
+    """A bracket under a hatch or through a flight, or None. A bracket carries the floor,
+    so every row of slats runs unbroken over its bearer; and no sloping bar (a stair's
+    string or handrail) passes it between the brace's foot and the floor."""
+    iron = [q.pts for q in plan.quads if q.pts[0][1] * side > 0]
+    level = [p for p in iron if len({c[2] for c in p}) == 1]
+    sloping = [p for p in iron if p[0][1] == p[1][1] and p[0][2] != p[1][2]]
+    wall = plan.spec.depth / 2
+    bearers = [b for b in plan.parts if b.role == "metal" and b.lo[1] * side > 0
+               and b.hi[2] - b.lo[2] < 0.031 and b.hi[1] - b.lo[1] > 0.8 * escape.depth
+               and min(abs(b.lo[1]), abs(b.hi[1])) < wall + EPS and b.lo[2] < escape.platforms[-1]
+               and any(abs(b.hi[2] + ESC_SLAB - z) < 1e-3 for z in escape.platforms)]
+    if len(bearers) < 2 * len(escape.platforms):
+        return f"{len(bearers)} brackets under the {len(escape.platforms)} platforms of {escape}"
+    for z in escape.platforms:
+        rows = {}
+        for p in level:
+            if abs(p[0][2] - (z - 0.01)) < 1e-3:
+                us = [c[0] for c in p]
+                rows.setdefault(round(p[0][1], 4), []).append((min(us), max(us)))
+        for b in (b for b in bearers if abs(b.hi[2] + ESC_SLAB - z) < 1e-3):
+            for strips in rows.values():
+                if not any(s0 <= b.lo[0] and b.hi[0] <= s1 for s0, s1 in strips):
+                    return f"the bracket {b} is under a hatch"
+            for a, c, d, e in sloping:
+                for u in (b.lo[0], b.hi[0]):
+                    if min(a[0], e[0]) <= u <= c[0] or c[0] <= u <= max(a[0], e[0]):
+                        low, high = (p[2] + (q[2] - p[2]) * (u - p[0]) / (q[0] - p[0])
+                                     for p, q in ((a, c), (e, d)))
+                        if low < z and high > z - BRACE_DROP:
+                            return f"a stair passes through the bracket {b}"
     return None
 
 
@@ -246,8 +283,7 @@ def _glazing_problem(plan):
                                      for e in plan.escapes):
             return f"{o} has an air conditioner inside a fire escape"
         # windows of one size and dressing are the same boxes moved along the wall
-        shape = (o.face, round(o.u1 - o.u0, 6), round(o.z1 - o.z0, 6), o.blind, o.air_conditioner,
-                 o.z0 > FLAT_ABOVE)
+        shape = (o.face, round(o.u1 - o.u0, 6), round(o.z1 - o.z0, 6), o.blind, o.air_conditioner)
         if shape in seen:
             continue
         seen.add(shape)
