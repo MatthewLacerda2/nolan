@@ -1,8 +1,8 @@
 # Cars
 
 Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos),
-at PS3/Xbox 360 level: about 6,000 to 7,000 triangles a car today (each kind's
-`triangle_suggestion` in `kinds.py`). This is the `cars` family of
+at PS3/Xbox 360 level: about 17,000 to 21,000 triangles a car today, a good third of
+them in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars` family of
 Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
 Commands below run from the repository root.
@@ -20,12 +20,12 @@ Commands below run from the repository root.
 
 Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
 its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
-printed beside the actual count), and `triangle_ceiling`, five times that, which the
+printed beside the actual count), and `triangle_ceiling`, well above it, which the
 tests hold for every roofline with the heaviest wheel style.
 Besides proportions, the seed picks: the roofline (rear glass, deck, cab length,
 doors, an optional quarter window), the shoulder crease along the side (`SHOULDERS`:
-`soft`, `full`, `rear`, `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`, `swept`, `oval`, `slim`,
-`round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`, `bar`),
+`soft`, `full`, `rear`, `front`, `wedge`; only the sedan has the creased ones), headlight
+shape (`rect`, `swept`, `oval`, `slim`, `round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`, `bar`),
 grille (`slot`, `wide`, `split`, `bars`, `none`), lower intake (`slot`, `wide`, `trio`,
 `none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`)
