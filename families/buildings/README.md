@@ -94,14 +94,13 @@ On a `full` face of a row style (`Style.glazing`) a window is modelled by its pa
 
 An opening too wide for one window is split by mullions. A seeded share of these windows
 has a blind drawn part-way (a pale stretch of the pane, not a surface behind it), and the
-odd tenement sash window an air conditioner. A window that starts more than 20 m up keeps
-its pattern in flat strips: from the street the depth of its members is under a pixel.
+odd tenement sash window an air conditioner. A window is built the same on every floor.
 `plain` faces and the deco tower have a frame ring and one pane; a glass tower's
 curtain-wall mullions are not modelled. Glazing bars of those are for a texture to draw.
 
 A fire escape is open ironwork: slatted platforms with a hatch where a flight comes up,
 railings of posts, rails and upright bars, stairs with strings, treads and handrails,
-brackets and a drop ladder with rungs. Its thin bars are single flat strips, so
+brackets that stay clear of the hatches and a drop ladder with rungs. Its thin bars are single flat strips, so
 `CityGen_metal` must stay double-sided (every material is exported so; only this one
 needs it).
 
