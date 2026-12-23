@@ -210,7 +210,7 @@ seed chose).
 - **Objects.** One object per material role, so a scene batches by material; a part the
   engine moves (a wheel) is its own object with its origin at its pivot. Materials are
   shared per role across assets; an asset's own colours are in the vertex colour
-  attribute `Col`.
+  attribute `COLOR_0`.
 - **Never built here:** textures, collision meshes, LODs, interiors, placement.
 - **Blender 5.2, headless, is the only runtime**, and only a family's `build.py` (and
   a Blender add-on, `addon.py`) imports `bpy`: every other family module imports

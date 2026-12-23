@@ -17,7 +17,7 @@ Three families so far, each documented in its own folder:
   - `export.py` GLB export, the JSON sidecar, triangle counts
   - `preview.py` low-cost Cycles preview renders, with the CPU/GPU choice
   - `sheet.py` contact sheets: many assets on a grid in one scene
-  - `materials.py` shared per-role materials and the `Col` colour attribute
+  - `materials.py` shared per-role materials and the `COLOR_0` colour attribute
   - `uv.py` box-projected UVs in metres
   - `shapes.py` axis-aligned boxes built into a BMesh
   - `revolve.py` a profile spun around Z into a closed, thick-walled solid (vessels)
@@ -84,7 +84,7 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 - One object per material role, so a scene batches by material. Parts the engine
   moves, such as wheels, are their own objects with the origin at their pivot.
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
-  the corner colour attribute `Col`, exported as COLOR_0 (`core/materials.py`).
+  the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, or along the
   profile on a revolved asset (vessels).
 - Output is deterministic: no clock, no unseeded randomness.
@@ -149,10 +149,6 @@ A building, material by material (a building has only those its style uses):
 
 What a family leaves for textures to draw (glazing bars, a curtain wall's panels, a car's
 door seams) is in its README, with the sidecar fields that place it.
-
-Two materials do not carry their colour yet: `CityGen_roof` and `CarGen_rim` have white in
-`COLOR_0` (#30). Until that is fixed, set the material's own colour from the sidecar's
-`colors.roof` and `colors.rim` (sRGB hex).
 
 ## Adding a family
 
