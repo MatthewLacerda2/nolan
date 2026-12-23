@@ -422,6 +422,7 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     rake = Curve(((k.y0, 0.0), (door_breaks[0], 0.0), (spans[-1][1], lean), (k.y_rg1, 0.0),
                   (k.y1, 0.0))) if lean else Curve(((k.y0, 0.0), (k.y1, 0.0)))
     edges = [y for s in spans for y in s]
+    s_ws = _apart(k.y_ws, edges)
     s_rw = _apart(roof_station(rake, k.y_rw), edges)
     sunroof = None
     if "sunroof" in v.options and k.y_rw - k.y_ws > 0.9:
@@ -442,13 +443,13 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     shelf = Curve(((k.y0, 0.06), (k.y_cowl, _draw(rng, kind.shelf[0])),
                    (k.y_rg1, _draw(rng, kind.shelf[1])), (k.y1, 0.07)), 0.2)
     zones = Zones(
-        windscreen=(k.y_cowl, k.y_ws), rear_glass=rear_glass, cowl=(k.y_cowl - 0.08, k.y_cowl),
+        windscreen=(k.y_cowl, s_ws), rear_glass=rear_glass, cowl=(k.y_cowl - 0.08, k.y_cowl),
         side_windows=tuple(spans),
         black_pillars=tuple(pillars) if "pillar_black" in v.options else (),
         sunroof=sunroof, bumper_front=k.yf - k.ra - 0.03,
         bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, *rear_glass]),
         bumper=v.bumper)
-    forced = [k.y_cowl - 0.08, k.y_cowl, k.y_ws, s_rw, k.y_rg1, zones.bumper_front,
+    forced = [k.y_cowl - 0.08, k.y_cowl, s_ws, s_rw, k.y_rg1, zones.bumper_front,
               zones.bumper_rear, *[y for s in spans for y in s], *(sunroof or ())]
     turns = [roof_station(rake, c + o) for c in (k.y_ws, k.y_rw) for o in (-0.07, 0.07)]
     lay = Layout(top=top, belt=belt, floor=floor, half_width=half_width, crown=crown,
@@ -658,17 +659,18 @@ def plan_car(spec: CarSpec) -> Plan:
                 tyre_width=round(tyre_w, 4), clearance=round(keys.clear, 4),
                 front_overhang=round(keys.yf - lo[1], 4), rear_overhang=round(hi[1] - keys.yr, 4))
     points |= dressing.points
+    tail = next(line for line in dressing.lines if line.name in ("rear", "tailgate"))
     return Plan(spec=spec, variants=v, colors=colors, dims=dims, layout=lay, shell=shell,
                 cutters=tuple(cutters), parts=worn, lines=tuple(dressing.lines),
                 footprints=tuple(dressing.footprints), wheel_mesh=wheel, wheels=tuple(wheels),
-                lights=tuple(dressing.lights), doors=doors, points=points, surface=on)
+                lights=tuple(dressing.lights), doors=(*doors, _rear_door(keys, roof, tail)), points=points, surface=on)
 
 
 def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],
            breaks: list[float], roof: Roof) -> tuple[Door, ...]:
-    """Door outlines for the texture program: side doors in (y, z), rear opening in (x, z).
-    A side door holds its window: its top follows the roof's edge and its rear edge leans as
-    the window's does."""
+    """Door outlines for the texture program: the side doors, in (y, z).
+    A side door holds its window: its top follows the roof's edge and its rear edge leans
+    as the window's does."""
     z_bot = k.clear + 0.07
 
     def at(row: int, stations: list[float]) -> list[tuple[float, float]]:
@@ -693,24 +695,18 @@ def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],
             x = on.side(0.5 * (a + b), k.belt - 0.15)
             out.append(Door(f"{name}_{side}", side, kind, round(sx * x, 4),
                             tuple((round(y, 4), round(z, 4)) for y, z in pts)))
-    # rear opening
-    w = lay.half_width.at(k.y1 - 0.3) - lay.rear.radius * 0.6
-    if k.pickup:
-        rear = Door("tailgate", "rear", "tailgate", round(k.y1, 4),
-                    ((-w, lay.z_bumper[1] + 0.05), (w, lay.z_bumper[1] + 0.05),
-                     (w, k.deck - 0.02), (-w, k.deck - 0.02)))
-    elif roof.deck[1] > 0:
-        rear = Door("boot", "rear", "boot", round(k.y1, 4),
-                    ((-w, lay.z_bumper[1] + 0.1), (w, lay.z_bumper[1] + 0.1),
-                     (w, k.deck), (-w, k.deck)))
-    else:
-        kind = "twin_rear" if roof.side_windows.startswith("van") else "tailgate"
-        rear = Door(kind, "rear", kind, round(k.y1, 4),
-                    ((-w, lay.z_bumper[1] + 0.05), (w, lay.z_bumper[1] + 0.05),
-                     (w * 0.8, k.height - 0.08), (-w * 0.8, k.height - 0.08)))
-    out.append(Door(rear.name, rear.side, rear.kind, rear.x,
-                    tuple((round(a, 4), round(b, 4)) for a, b in rear.outline)))
     return tuple(out)
+
+
+def _rear_door(k: _Keys, roof: Roof, line: Line) -> Door:
+    """The rear opening, in (x, z): the outline of its shut line seen from behind."""
+    half = [(x, z) for (x, _, z), _ in line.path]
+    if line.name == "tailgate":     # one side of a pickup's, cut on both
+        half += [(-x, z) for x, z in half[::-1]]
+    outline = tuple((round(x, 4), round(z, 4)) for x, z in half)
+    name = ("tailgate" if k.pickup else "boot" if roof.deck[1] > 0
+            else "twin_rear" if roof.side_windows.startswith("van") else "tailgate")
+    return Door(name, "rear", name, round(k.y1, 4), outline)
 
 
 # ---------- sidecar --------------------------------------------------------

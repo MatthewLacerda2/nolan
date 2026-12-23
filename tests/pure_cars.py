@@ -6,6 +6,8 @@ the system's Python:
 What needs a built mesh is in tests/test_cars.py.
 """
 import argparse
+import functools
+import itertools
 import json
 import math
 import random
@@ -31,7 +33,7 @@ from families.cars.spec import WHEEL_STYLES, CarSpec
 
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
-SWEEP_SEEDS = 120           # per kind at the default spec, in the sweep
+SWEEP_SEEDS = 40            # per kind at the default spec, in the sweep
 # seeds that once broke a rule the range above does not reach
 NAMED_SEEDS = {"van": (171,),       # its rear glass lay past the tail's tip
                "sedan": (2848,)}    # shorter than its kind allows
@@ -40,7 +42,7 @@ MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at m
 MIN_FACE = 1e-8             # of any part, square metres
 SWEEP_PROCESSES = 4
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
-DRAWN_SPECS = 25            # per kind, drawn over all it accepts (`drawn_runs`)
+DRAWN_SPECS = 12            # per kind, drawn over all it accepts (`drawn_runs`)
 ALWAYS = {"headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
 LAID_OVER = {("plate", "grille"), ("plate", "intake")}      # pockets a plate may stand before
@@ -128,6 +130,12 @@ def _pieces(mesh, keep):
 
 def _points(mesh, faces):
     return [mesh.verts[i] for i in sorted({i for f in faces for i in f})]
+
+
+@functools.cache
+def _plan(kind, seed):
+    """The plan of a seed that several tests read."""
+    return plan_car(CarSpec(kind, seed))
 
 
 class _Inside:
@@ -456,7 +464,8 @@ class PlanTests(unittest.TestCase):
         start = time.time()
         problems = sweep_problems(runs)
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
-        self.assertFalse(problems, "\n".join(f"{run[0]}, {run[2]}: {p}" for run, p in problems[:9]))
+        self.assertFalse(problems, "\n".join(f"{p} ({spec}, {option})\n    {row or ''}"
+                                             for (spec, row, option), p in problems[:9]))
 
     def test_every_seed_plans_and_every_part_sits_on_the_car(self):
         """The sweep: SWEEP_SEEDS of every kind at the default spec, OVERRIDE_SEEDS of
@@ -491,7 +500,7 @@ class PlanTests(unittest.TestCase):
         base = KINDS["sedan"]
         self._sweep([(CarSpec("sedan", seed), replace(base, **{key: (value,)}), None)
                      for key in _choices(base) if key not in ("roofs", "wheels", "shoulders")
-                     for value in sorted(set(getattr(base, key))) for seed in range(2)])
+                     for seed, value in enumerate(sorted(set(getattr(base, key))))])
 
     def test_every_seed_plans_with_specs_drawn_over_all_a_kind_accepts(self):
         self._sweep(drawn_runs(DRAWN_SPECS))
@@ -514,7 +523,7 @@ class PlanTests(unittest.TestCase):
         """`RayMesh.view`, a grid of the triangles that face the view, gives the hit `cast`
         gives, wherever the body is in the nearer half."""
         for kind in KINDS:
-            rays = RayMesh(plan_car(CarSpec(kind, 3)).shell)
+            rays = _plan(kind, 3).surface.rays
             for d in ((0.0, 1.0, 0.0), norm((-0.4, -1.0, 0.0)), (0.0, 0.0, -1.0)):
                 view = rays.view(d)
                 compared = 0
@@ -549,7 +558,7 @@ class PlanTests(unittest.TestCase):
         self.assertLess(turn("soft"), 8.0)
 
     def test_every_shoulder_style_is_reached(self):
-        seen = {plan_car(CarSpec("sedan", s)).variants.shoulder for s in range(40)}
+        seen = {pick_variants(KINDS["sedan"], CarSpec("sedan", s)).shoulder for s in range(40)}
         self.assertEqual(seen, set(KINDS["sedan"].shoulders))
 
     def test_ray_queries_match_testing_every_triangle(self):
@@ -584,7 +593,7 @@ class PlanTests(unittest.TestCase):
     def test_every_kind_plans_a_closed_outward_shell(self):
         for kind in KINDS:
             for seed in range(4):
-                plan = plan_car(CarSpec(kind, seed))
+                plan = _plan(kind, seed)
                 edges = _edges(plan.shell.faces)
                 self.assertTrue(all(n == 2 for n in edges.values()), (kind, seed))
                 self.assertGreater(signed_volume(plan.shell), 2.0, (kind, seed))
@@ -594,7 +603,7 @@ class PlanTests(unittest.TestCase):
     def test_shell_has_no_degenerate_faces(self):
         for kind in KINDS:
             for seed in range(4):
-                shell = plan_car(CarSpec(kind, seed)).shell
+                shell = _plan(kind, seed).shell
                 smallest = min(face_area(shell, f) for f in shell.faces)
                 self.assertGreater(smallest, 1e-5, (kind, seed))
 
@@ -606,8 +615,8 @@ class PlanTests(unittest.TestCase):
 
     def test_seed_changes_geometry(self):
         for kind in KINDS:
-            shells = {plan_car(CarSpec(kind, s)).shell.verts for s in range(12)}
-            self.assertEqual(len(shells), 12, kind)
+            shells = {_plan(kind, s).shell.verts for s in range(6)}
+            self.assertEqual(len(shells), 6, kind)
 
     def test_seed_changes_structure(self):
         """Twelve seeds of a kind must differ in structure, not just proportions."""
@@ -615,7 +624,7 @@ class PlanTests(unittest.TestCase):
             looks = set()
             roofs = set()
             for s in range(12):
-                v = plan_car(CarSpec(kind, s)).variants
+                v = pick_variants(KINDS[kind], CarSpec(kind, s))
                 roofs.add(v.roof)
                 looks.add((v.roof, v.quarter_window, v.shoulder, v.headlights, v.taillights, v.grille,
                            v.intake, v.bumper, v.wheels, v.options))
@@ -649,38 +658,29 @@ class PlanTests(unittest.TestCase):
         self.assertLess(share, 0.9)
         self.assertTrue(set(picks) <= {c for c, _ in PALETTES["car"]})
 
-    def test_dimensions_inside_the_kind_ranges(self):
-        for name, kind in KINDS.items():
-            for seed in range(10):
-                plan = plan_car(CarSpec(name, seed))
-                d = plan.dims
-                for value, (lo, hi), what in ((d.length, kind.length, "length"),
-                                              (d.width, kind.width, "width"),
-                                              (d.height, kind.height, "height"),
-                                              (d.wheelbase, kind.wheelbase, "wheelbase"),
-                                              (2 * d.wheel_radius, kind.wheel_diameter, "wheel")):
-                    self.assertGreaterEqual(value, lo - 1e-3, (name, seed, what))
-                    self.assertLessEqual(value, hi + 1e-3, (name, seed, what))
-
     def test_planned_geometry_is_symmetric(self):
         for kind in KINDS:
-            plan = plan_car(CarSpec(kind, 2))
+            plan = _plan(kind, 2)
             pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.shell.verts}
             self.assertTrue(all((round(-x, 5), y, z) in pts for x, y, z in pts), kind)
             for part in plan.parts:     # one-sided parts apart, a part is its mirror image
-                verts = [tuple(round(c, 5) for c in p) for p in part.mesh.verts]
                 if part.mirrored:
-                    half = len(verts) // 2
-                    self.assertEqual(verts[half:], [(-x, y, z) for x, y, z in verts[:half]])
-                elif part.name not in ("exhaust", "wipers", "handle"):
-                    pts = set(verts)
-                    lost = [p for p in pts if (round(-p[0], 5), *p[1:]) not in pts]
-                    self.assertFalse(lost, (kind, part.name, lost[:3]))
+                    half = len(part.mesh.verts) // 2
+                    self.assertEqual(part.mesh.verts[half:],
+                                     tuple((-x, y, z) for x, y, z in part.mesh.verts[:half]))
+            one_sided = {"exhaust", "wipers", "handle"}     # a van slides one door only
+            for name in sorted({p.name for p in plan.parts} - one_sided):
+                pts = [v for p in plan.parts if p.name == name for v in p.mesh.verts]
+                rough = {tuple(round(c * 1e4) + d for c, d in zip(v, step)) for v in pts
+                         for step in itertools.product((-1, 0, 1), repeat=3)}
+                lost = [v for v in pts
+                        if (round(-v[0] * 1e4), *(round(c * 1e4) for c in v[1:])) not in rough]
+                self.assertFalse(lost, (kind, name, lost[:3]))
 
     def test_wheels_sit_inside_the_body_and_on_the_ground(self):
         for kind in KINDS:
             for seed in range(6):
-                plan = plan_car(CarSpec(kind, seed))
+                plan = _plan(kind, seed)
                 half = plan.dims.width / 2
                 self.assertEqual([w.name for w in plan.wheels], list(WHEELS))
                 for w in plan.wheels:

@@ -1,6 +1,5 @@
 """What sits on the shell besides its lamps: grille and intakes, number plates, door handles,
 mouldings, mirrors, wipers and the exhaust. Pure Python, +X side where a part has two."""
-import math
 from collections.abc import Sequence
 
 from .laid import (Face, Outline, Path, across, bar, bead, ellipse, lens, pocket,
@@ -16,7 +15,6 @@ STRIP = (0.04, 0.009)           # a rub strip's height and how far it stands out
 
 # ---------- grille and intakes ---------------------------------------------
 
-GRILLES = ("slot", "wide", "split", "arch", "oval", "tall")
 FRAMES: dict[str, tuple[float, str]] = {        # width of the rim round the grille and its role
     "chrome": (0.017, "chrome"), "slim": (0.008, "chrome"), "black": (0.01, "trim"),
     "body": (0.02, "body")}

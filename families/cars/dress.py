@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from . import fittings, lamps, lines
 from .body import J_BUMPER_LO, J_ROCKER, LEDGE, Layout, Surface, station_line, wrap_lines
-from .laid import Face, Path, Point2, inset_ring, rounded, shifted, spread
+from .laid import Face, Point2, inset_ring, rounded, shifted, spread
 from .mesh import Mesh, Vec3, dot, lerp, sub
 from .parts import mirror_x, with_mirror
 

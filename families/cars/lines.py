@@ -5,7 +5,6 @@ Each is a closed or open path on the shell; its cutter is subtracted from the sh
 pocket. A line that ends does so inside another line, a wheel arch or a black panel, never
 in the middle of the paint.
 """
-import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
