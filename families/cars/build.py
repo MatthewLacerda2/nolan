@@ -146,7 +146,8 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         bpy.data.meshes.remove(tool_mesh)
     bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
     bm.from_mesh(body.data)
-    bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
+    for _ in range(2):    # what the first pass merges can leave a needle, which goes in the second
+        bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
     bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
     bm.to_mesh(body.data)
     bm.free()
