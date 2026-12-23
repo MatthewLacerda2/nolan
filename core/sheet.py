@@ -5,6 +5,8 @@ from collections.abc import Sequence
 import bpy
 from mathutils import Vector
 
+from .views import DEFAULT_VIEW, DIRECTIONS
+
 GAP_SHARE: float = 0.15     # the default gap between cells, as a share of the largest asset
 
 
@@ -61,7 +63,7 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
 
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], columns: int,
                  max_size: tuple[int, int] = (1280, 720), samples: int = 16,
-                 view: tuple[float, float, float] = (0.7, -1.0, 0.4),
+                 view: tuple[float, float, float] = DIRECTIONS[DEFAULT_VIEW],
                  device: str | None = None, see_through: Sequence[str] = ()) -> str:
     """Lay `assets` (each a list of objects built at the origin) out in rows of
     `columns` and render them in one orthographic picture, shaped like the grid as the

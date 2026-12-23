@@ -4,6 +4,7 @@ Preview device is chosen per call: whichever of CPU or GPU is less busy right
 now, judged by a short /proc/stat sample and nvidia-smi. Anything that fails
 falls back to CPU, so a missing driver never blocks a headless run.
 """
+import math
 import os
 import shutil
 import subprocess
@@ -12,7 +13,15 @@ import time
 from collections.abc import Sequence
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
+
+from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, EYE_LEVEL, VIEWS
+
+EYE_HEIGHT = 1.7            # metres, a standing person's eyes
+EYE_STAND = (1.2, 15.0)     # nearest and farthest a person stands from the asset, metres
+EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
+CLOSE_UP_SHARE = 0.35       # of the asset's largest dimension, what a close-up shows
+CLOSE_UP_MAX = 4.0          # metres: a storey, however large the building
 
 
 # ---------- load sampling -------------------------------------------------
@@ -104,19 +113,147 @@ def _clip_range(eye: Vector, lo: Vector, hi: Vector, half_ground: float) -> tupl
     return max(near * 0.5, 1e-4), far * 1.1 + 1.0
 
 
+def _box(points: Sequence[Vector]) -> tuple[Vector, Vector]:
+    return (Vector([min(p[i] for p in points) for i in range(3)]),
+            Vector([max(p[i] for p in points) for i in range(3)]))
+
+
+def _box_corners(lo: Vector, hi: Vector) -> list[Vector]:
+    return [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+
+
+def _look(direction: Vector) -> Matrix:
+    """The rotation of a camera looking along `direction`, its up axis upright."""
+    return direction.to_track_quat("-Z", "Y").to_matrix()
+
+
+def _place_fitted(cam: bpy.types.Object, corners: Sequence[Vector],
+                  view: tuple[float, float, float], eye_z: float | None, aspect: float) -> None:
+    """Fit the box around `corners` in the picture, seen from direction `view`."""
+    lo, hi = _box(corners)
+    center = (lo + hi) / 2
+    direction = Vector(view).normalized()
+    # fit the asset's bounding box in frame, with a small margin
+    coords = [x for corner in _box_corners(lo, hi) for x in corner]
+    for _ in range(4 if eye_z is not None else 1):
+        cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+        fitted, _scale = cam.camera_fit_coords(bpy.context.evaluated_depsgraph_get(), coords)
+        dist = (Vector(fitted) - center).length * 1.08
+        if cam.data.type == "ORTHO":   # frame the box's projection on the camera's right and up axes
+            rot = cam.rotation_euler.to_matrix()
+            right, up = rot.col[0], rot.col[1]
+            # `corners` are every object's own box: a rotated grid stays tight
+            ext_r = max(p.dot(right) for p in corners) - min(p.dot(right) for p in corners)
+            ext_u = max(p.dot(up) for p in corners) - min(p.dot(up) for p in corners)
+            cam.data.ortho_scale = 1.04 * (max(ext_r, ext_u * aspect) if aspect >= 1
+                                           else max(ext_u, ext_r / aspect))
+            dist = (hi - lo).length * 2 + 10
+        if eye_z is not None:   # aim at the asset from the wanted height
+            flat = Vector((view[0], view[1], 0.0)).normalized()
+            sin_e = max(-0.95, min(0.95, (eye_z - center.z) / dist))
+            direction = flat * (1 - sin_e * sin_e) ** 0.5 + Vector((0, 0, sin_e))
+    cam.location = center + direction * dist
+
+
+def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: float) -> None:
+    """Stand the camera EYE_HEIGHT up and about the asset's own size away from it, within
+    EYE_STAND, with the lens that frames the box. What does not fit the widest lens (a
+    building seen from across its street) runs out of the top, its foot in the picture."""
+    center = (lo + hi) / 2
+    flat = Vector((0.5, -1.0, 0.0)).normalized()
+    half = (hi - lo) / 2
+    edge = min(half[i] / abs(flat[i]) for i in (0, 1))      # from the centre to the box's side
+    stand = min(max(0.9 * max(hi - lo), EYE_STAND[0]), EYE_STAND[1])
+    eye = center + flat * (edge + stand)
+    eye.z = EYE_HEIGHT
+
+    def spans(rot: Matrix) -> tuple[list[float], list[float]]:   # tangents across and up
+        local = [rot.transposed() @ (c - eye) for c in _box_corners(lo, hi)]
+        return [p.x / -p.z for p in local], [p.y / -p.z for p in local]
+
+    wide = 18.0 / EYE_LENS_MIN          # tangent of half the picture's longer side
+    wide_up = wide / max(aspect, 1.0)
+    foot = math.atan2(lo.z - eye.z, edge + stand)
+    top = math.atan2(hi.z - eye.z, edge + stand)
+    pitch = min((foot + top) / 2, foot + 0.8 * math.atan(wide_up))
+    rot = _look(-flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch))))
+    across, up = spans(rot)
+    reach_x, reach_y = max(map(abs, across)), max(map(abs, up))
+    longer = max(reach_x, reach_y * aspect) if aspect >= 1 else max(reach_y, reach_x / aspect)
+    cam.data.lens = max(EYE_LENS_MIN, 18.0 / (longer * 1.08))
+    cam.rotation_euler = rot.to_euler()
+    cam.location = eye
+
+
+def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
+                    lo: Vector, hi: Vector, aspect: float) -> None:
+    """Fill the picture with a part of the asset: the surface nearest to a point of its
+    front, towards the camera's side and no higher than a storey."""
+    span = min(CLOSE_UP_SHARE * max(hi - lo), CLOSE_UP_MAX)
+    want = Vector((lo.x + 0.75 * (hi.x - lo.x), lo.y,
+                   min((lo.z + hi.z) / 2, lo.z + CLOSE_UP_MAX / 2)))
+    hits = []
+    for o in objects:
+        found, point, _normal, _face = o.closest_point_on_mesh(o.matrix_world.inverted() @ want)
+        if found:
+            hits.append(o.matrix_world @ point)
+    aim = min(hits, key=lambda p: (p - want).length)
+    direction = Vector((0.7, -1.0, 0.3)).normalized()
+    cam.rotation_euler = _look(-direction).to_euler()
+    # `span` metres across the picture's shorter side
+    cam.location = aim + direction * (span * max(aspect, 1 / aspect) * cam.data.lens / 36.0)
+
+
+def _sky(world: bpy.types.World) -> None:
+    """A gradient made of nodes for paint and glass to reflect: dark below the horizon,
+    a bright band on it, blue overhead. The hard step at the horizon is what draws a line
+    over a car's body."""
+    world.use_nodes = True
+    tree = world.node_tree
+    tree.nodes.clear()
+    coord = tree.nodes.new("ShaderNodeTexCoord")
+    axes = tree.nodes.new("ShaderNodeSeparateXYZ")
+    height = tree.nodes.new("ShaderNodeMapRange")       # the ray's z, -1..1, to 0..1
+    height.inputs["From Min"].default_value = -1.0
+    ramp = tree.nodes.new("ShaderNodeValToRGB")
+    background = tree.nodes.new("ShaderNodeBackground")
+    output = tree.nodes.new("ShaderNodeOutputWorld")
+    tree.links.new(coord.outputs["Generated"], axes.inputs["Vector"])
+    tree.links.new(axes.outputs["Z"], height.inputs["Value"])
+    tree.links.new(height.outputs["Result"], ramp.inputs["Fac"])
+    tree.links.new(ramp.outputs["Color"], background.inputs["Color"])
+    tree.links.new(background.outputs["Background"], output.inputs["Surface"])
+    stops = ramp.color_ramp.elements
+    stops[0].position, stops[0].color = 0.495, (0.05, 0.05, 0.055, 1)
+    stops[1].position, stops[1].color = 1.0, (0.12, 0.25, 0.6, 1)
+    for position, color in ((0.505, (1.0, 0.97, 0.9, 1)), (0.56, (0.75, 0.85, 1.0, 1)),
+                            (0.72, (0.3, 0.48, 0.85, 1))):
+        stops.new(position).color = color
+
+
 def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 640,
                    height: int = 480, samples: int = 24, device: str | None = None,
-                   view: tuple[float, float, float] = (0.7, -1.0, 0.4),
+                   view: str | tuple[float, float, float] = DEFAULT_VIEW,
                    eye_z: float | None = None, see_through: Sequence[str] = (),
                    lens: float = 70.0, ground_size: float = 120.0, ortho: bool = False) -> str:
-    """Render a quick 3/4 view of `objects` to a PNG. Returns the device used.
+    """Render `objects` quickly to a PNG. Returns the device used.
 
-    `view` points from the asset to the camera. With `eye_z` the camera is
-    kept at that height (street level, rooftop) and only the sideways direction
-    of `view` is used. Materials named in `see_through` are drawn at alpha 0.45
-    for this render only (thin parts such as railings then read as a frame).
+    `view` is a name from core/views.py, or a vector from the asset to the camera. With
+    `eye_z` the camera is kept at that height (street level, rooftop) and only the
+    sideways direction of `view` is used; neither it nor `ortho` goes with a view that
+    places its own camera (eye-level, close-up). Materials named in `see_through` are
+    drawn at alpha 0.45 for this render only (thin parts such as railings then read as a
+    frame).
     `lens` is the focal length in mm, `ground_size` the side of the square ground
     plane in metres; `ortho` uses an orthographic camera (contact sheets)."""
+    if isinstance(view, str) and view not in VIEWS:
+        raise ValueError(f"no view named {view!r}; the views are {', '.join(VIEWS)}")
+    placed = view if view in (EYE_LEVEL, CLOSE_UP) else None
+    if placed and (ortho or eye_z is not None):
+        raise ValueError(f"the {view} view places its own camera; drop ortho and eye_z")
+    if isinstance(view, str) and not placed:
+        view = DIRECTIONS[view]
+
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
 
@@ -139,9 +276,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
 
     # bounding box of the asset in world space
     corners = [o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
-    lo = Vector((min(c.x for c in corners), min(c.y for c in corners), min(c.z for c in corners)))
-    hi = Vector((max(c.x for c in corners), max(c.y for c in corners), max(c.z for c in corners)))
-    center = (lo + hi) / 2
+    lo, hi = _box(corners)
 
     # ground plane for context
     g = ground_size / 2
@@ -162,30 +297,14 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
         cam_data.type = "ORTHO"
     cam = bpy.data.objects.new("PreviewCam", cam_data)
     scene.collection.objects.link(cam)
-    direction = Vector(view).normalized()
     scene.camera = cam
-    # fit the asset's bounding box in frame, with a small margin
-    coords = [c for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)
-              for c in (x, y, z)]
-    for _ in range(4 if eye_z is not None else 1):
-        cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
-        fitted, _scale = cam.camera_fit_coords(bpy.context.evaluated_depsgraph_get(), coords)
-        dist = (Vector(fitted) - center).length * 1.08
-        if ortho:   # frame the box's projection on the camera's right and up axes
-            rot = cam.rotation_euler.to_matrix()
-            right, up = rot.col[0], rot.col[1]
-            pts = corners    # every object's own box: a rotated grid stays tight
-            ext_r = max(p.dot(right) for p in pts) - min(p.dot(right) for p in pts)
-            ext_u = max(p.dot(up) for p in pts) - min(p.dot(up) for p in pts)
-            aspect = width / height
-            cam_data.ortho_scale = 1.04 * (max(ext_r, ext_u * aspect) if aspect >= 1
-                                           else max(ext_u, ext_r / aspect))
-            dist = (hi - lo).length * 2 + 10
-        if eye_z is not None:   # aim at the asset from the wanted height
-            flat = Vector((view[0], view[1], 0.0)).normalized()
-            sin_e = max(-0.95, min(0.95, (eye_z - center.z) / dist))
-            direction = flat * (1 - sin_e * sin_e) ** 0.5 + Vector((0, 0, sin_e))
-    cam.location = center + direction * dist
+    if placed == EYE_LEVEL:
+        _place_eye_level(cam, lo, hi, width / height)
+    elif placed == CLOSE_UP:
+        _place_close_up(cam, objects, lo, hi, width / height)
+    else:
+        _place_fitted(cam, corners, view, eye_z, width / height)
+    bpy.context.view_layer.update()
     cam_data.clip_start, cam_data.clip_end = _clip_range(cam.location, lo, hi, g)
 
     # light and world
@@ -194,13 +313,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     sun = bpy.data.objects.new("PreviewSun", sun_data)
     sun.rotation_euler = (0.9, 0.2, 0.6)
     scene.collection.objects.link(sun)
-    if scene.world is None:
-        scene.world = bpy.data.worlds.new("PreviewWorld")
-    scene.world.use_nodes = True
-    bg = scene.world.node_tree.nodes.get("Background")
-    if bg is not None:
-        bg.inputs["Color"].default_value = (0.6, 0.7, 0.85, 1)
-        bg.inputs["Strength"].default_value = 0.8
+    own_world = scene.world
+    scene.world = bpy.data.worlds.new("PreviewSky")
+    _sky(scene.world)
 
     # previews only: draw the see-through materials partly transparent
     faded = []
@@ -217,6 +332,8 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
         bsdf.inputs["Alpha"].default_value = alpha
 
     # tidy up the helper objects
+    sky, scene.world = scene.world, own_world
+    bpy.data.worlds.remove(sky)
     for obj in (ground, cam, sun):
         data = obj.data
         bpy.data.objects.remove(obj, do_unlink=True)

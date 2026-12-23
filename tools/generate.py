@@ -14,6 +14,8 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --seed            the asset's seed (default 0); with --count, the first of the batch
     --out             GLB output path (optional); a sidecar <out>.json is written next to it
     --preview         PNG preview path (optional)
+    --view            what --preview shows: front (the default, a three-quarter), side, rear,
+                      above, eye-level or close-up (core/views.py)
     --preview-device  auto | CPU | GPU   (auto = whichever is less busy)
     --blend           .blend output path (optional), saved uncompressed
     --count N         a batch: N assets from consecutive seeds, into --out-dir
@@ -39,11 +41,12 @@ import bpy  # noqa: E402
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.sheet import render_sheet  # noqa: E402
+from core.views import DEFAULT_VIEW  # noqa: E402
 from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
 
 SHEET_COLUMNS, SHEET_ROWS = 6, 4
 SHEET_CELLS = SHEET_COLUMNS * SHEET_ROWS     # assets per sheet, at 1280 x 720
-SINGLE_ONLY = ("out", "preview", "blend")    # options a batch refuses
+SINGLE_ONLY = ("out", "preview", "view", "blend")    # options a batch refuses
 
 
 def _triangle_line(total: int, family, args) -> str:
@@ -103,6 +106,7 @@ def single(family, args) -> None:
     if args.preview:
         device = None if args.preview_device == "auto" else args.preview_device
         used = render_preview(args.preview, objs, device=device,
+                              view=args.view or DEFAULT_VIEW,
                               see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
         print(f"[nolan] wrote {args.preview} (rendered on {used})")
     if args.blend:
@@ -165,6 +169,8 @@ def main(argv: list[str]) -> None:
     if args.count is None:
         if args.out_dir or args.no_sheet:
             p.error("--out-dir and --no-sheet are for a batch: add --count N")
+        if args.view and not args.preview:
+            p.error("--view is for the preview: add --preview <png>")
         single(family, args)
         return
     refused = [f"--{o}" for o in SINGLE_ONLY if getattr(args, o)]
