@@ -194,7 +194,8 @@ above and the options. Shared helpers go in `core/` only
 once a second family needs them. Add a `tests/test_<name>.py` for what needs a built mesh
 and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each
-structural option forced over a shorter run, a few huge seeds) and
+structural option forced over a shorter run, a few huge seeds, and sizes drawn from the
+whole range a spec accepts, as faults hide between the ones picked by hand) and
 holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
 sweep in `tests/pure_vessels.py` is the model.
