@@ -22,7 +22,7 @@ from families.cars.kinds import KINDS, PALETTES, SHOULDERS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
                                 signed_volume, sub)
 from families.cars.parts import ARCH_SEGMENTS
-from families.cars.plan import pick_variants, plan_car, plan_to_dict
+from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 
 
@@ -447,7 +447,9 @@ class PlanTests(unittest.TestCase):
     def test_paint_odds_are_realistic(self):
         neutral = {"#f2f2ef", "#e8e6df", "#d9dadb", "#0d0e10", "#1b1c1f", "#5d6166", "#44484d",
                    "#7b7f83", "#b6b9bc", "#a3a7aa"}
-        picks = [plan_car(CarSpec("sedan", 0, color_seed=c)).colors["body"] for c in range(300)]
+        kind = KINDS["sedan"]
+        specs = [CarSpec("sedan", 0, color_seed=c) for c in range(300)]
+        picks = [pick_colors(kind, s, pick_variants(kind, s))["body"] for s in specs]
         share = sum(p in neutral for p in picks) / len(picks)
         self.assertGreater(share, 0.62)
         self.assertLess(share, 0.9)
