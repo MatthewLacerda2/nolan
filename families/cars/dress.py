@@ -455,15 +455,18 @@ def _twin_doors(out: Dressing, k, lay: Layout, on: Surface, middle: Face, z_low:
 
     def on_view(y: float) -> float:
         return dot(sub((0.0, y, on.top(0.0, y)), over.centre), over.ub)
+
+    def upright(path):      # in the car's middle plane, whatever facet the ray met
+        return [((0.0, y, z), norm((0.0, b, c))) for (_, y, z), (_, b, c) in path]
     glass = [z for _, _, z in row_line(lay, ROWS - 1, glass_ends(lay, (y0, y1)))]
     foot = min(glass) - 0.02
     n = max(2, round((foot - z_low) / 0.08))
-    out.lines.append(lines.level_line("doors_rear", middle.path(
-        [(0.0, foot + (z_low - foot) * i / n) for i in range(n + 1)])))
+    out.lines.append(lines.level_line("doors_rear", upright(middle.path(
+        [(0.0, foot + (z_low - foot) * i / n) for i in range(n + 1)]))))
     b0 = dot(sub((0.0, on.tail(0.0, foot - 0.01), foot - 0.01), over.centre), over.ub)
     b1 = on_view(y0 - 0.045)
     m = max(3, round(abs(b1 - b0) / 0.06))
-    path = over.path([(0.0, b0 + (b1 - b0) * i / m) for i in range(m + 1)])
+    path = upright(over.path([(0.0, b0 + (b1 - b0) * i / m) for i in range(m + 1)]))
     out.add("door_post", [fittings.moulding(path, POST, 0.006, "trim")])
 
 

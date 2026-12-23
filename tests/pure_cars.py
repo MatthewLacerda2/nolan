@@ -358,7 +358,15 @@ def _halves(plan, name):
 
 
 def _line_problem(plan):
-    """The filler's line across a door's, or None."""
+    """The filler's line across a door's, or twin rear doors with no line between them from
+    the bumper to the glass, or None."""
+    if any(d.kind == "twin_rear" for d in plan.doors):
+        between = [p for line in plan.lines if line.name == "doors_rear" for p, _ in line.path]
+        if not between or any(abs(p[0]) > 1e-6 for p in between):
+            return "no line down the middle of the twin rear doors"
+        low, high = min(p[2] for p in between), max(p[2] for p in between)
+        if low > plan.layout.z_bumper[1] + 0.02 or high < plan.layout.belt.at(2):
+            return "the twin rear doors' line stops short"
     doors = [p for line in plan.lines if line.name.startswith("door") for p, _ in line.path]
     filler = next(line.path for line in plan.lines if line.name == "fuel_filler")
     for (_, y, z), _ in filler:
@@ -759,6 +767,10 @@ class PlanTests(unittest.TestCase):
             found = _footprint_problem(replace(plan, footprints=(
                 *(f for f in plan.footprints if f is not prints[bad.name]), bad)))
             self.assertIn(words, found or "")
+        van = _plan("van", 0)
+        self.assertIsNone(_line_problem(van))
+        self.assertIn("twin rear doors", _line_problem(replace(van, lines=tuple(
+            line for line in van.lines if line.name != "doors_rear"))) or "")
         bar = _plan("sedan", 1).parts
         lens = next(p for p in bar if p.name == "taillight")
         joint = next(n for n in plan.lines if n.name == "rear").path
