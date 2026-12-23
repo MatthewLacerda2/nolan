@@ -61,9 +61,10 @@ are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
 Output is one object per material: `Facade`, `Base` (stone base or clad ground floor,
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
-`FireEscape` (tenement and storefront, some seeds). `Facade` and `Curtain` have a
+`FireEscape` (tenement and storefront, some seeds), `Blind` (row styles) and
+`AirConditioner` (tenement), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. Every object carries the custom property
-`city_gen = True`. Detail meshes (Trim, Frame, Glass, Door, FireEscape) only build faces
+`city_gen = True`. Detail meshes (every other object) only build faces
 that can be seen; Facade, Base and Curtain are closed solids. Dimensions are metres, Z up, the street faces -Y, and the building
 stands on z = 0. Same spec and seed give identical geometry.
 
@@ -81,16 +82,33 @@ building, so a city batches by material. Each building's colours are in a corner
 colour attribute `COLOR_0`, which the engine multiplies into the base
 colour: a texture is neutral, never in the building's colour.
 
-Glazing bars, railing bars and curtain-wall mullions are not modelled: a window is a
-recessed hole, a frame ring and one pane, and a fire escape rail is one open quad. Every
-material is exported double-sided, but only the `FireEscape` one (`CityGen_metal`), whose
-rails are seen from both sides, needs it; previews draw it partly transparent so the
-escape reads as a frame (the GLB keeps it opaque).
+On a `full` face of a row style (`Style.glazing`) a window is modelled by its pattern:
+
+| `variants.window` | What is built |
+|---|---|
+| `sash` | two sashes, the upper one standing proud of the lower, a meeting rail between them |
+| `two_over_two` | the same with an upright bar in each sash |
+| `casement` | a pair of leaves, each a column of lights |
+| `loft` | a steel grid of small lights with a pivoted vent |
+| `triple` | a wide fixed light between two sashes (plain sashes where three do not fit) |
+
+An opening too wide for one window is split by mullions. A seeded share of these windows
+has a blind drawn part-way (a pale stretch of the pane, not a surface behind it), and the
+odd tenement sash window an air conditioner. A window is built the same on every floor.
+`plain` faces and the deco tower have a frame ring and one pane; a glass tower's
+curtain-wall mullions are not modelled. Glazing bars of those are for a texture to draw.
+
+A fire escape is open ironwork: slatted platforms with a hatch where a flight comes up,
+railings of posts, rails and upright bars, stairs with strings, treads and handrails,
+brackets that stay clear of the hatches and a drop ladder with rungs. Its thin bars are single flat strips, so
+`CityGen_metal` must stay double-sided (every material is exported so; only this one
+needs it).
 
 The plan sidecar (`<name>.json`, `version` 2) has `family` (`buildings`), `kind` (the
 archetype), the spec, the glazing pattern the seed chose
 (`variants.window`), every opening's face, position, size and kind (`window`,
-`shopfront`, `shopdoor`, `door`), the storey heights, the palette, the `levels` of the
+`shopfront`, `shopdoor`, `door`), how much of it a `blind` covers from the top (0 to 1) and
+whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder) and, for glass towers, a
 `curtain` block with the module width per face and the storey heights, so the texture
@@ -101,7 +119,7 @@ program can tile one panel per module. See `plan_to_dict` in `plan.py`.
 The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
 setback heights, flush rear, deco crown, bay rhythm, tower podium/notch/slot), components
 (lintel, cornice, door, string courses, piers, shopfront divisions, fascia, glazing
-pattern, fire escape, tower facade), colours, and small changes to bay width, window size and storey heights.
+pattern, blinds, air conditioners, fire escape, tower facade), colours, and small changes to bay width, window size and storey heights.
 `color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
 can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
 `plan.py` draws them from separate random streams per archetype and concern, so the
@@ -154,13 +172,13 @@ make test T=tests/test_buildings.py        # the built meshes, the GLB, previews
 Covers plan determinism, spec validation, door placement, silhouette variety of the
 towers and trim variety of the row styles, per-archetype seed streams, the brownstone
 stoop, lobby entrances, box normals, footprint, closed solids (Facade, Base, Curtain),
-frames and glass staying a minority of the triangles, shared materials, build determinism, a time budget, GLB
+shared materials, build determinism, a time budget, GLB
 structure (UVs, vertex colours, double-sided metal), the plan sidecar, and previews on
 both devices. The lot rules each have a test: no geometry past the plane of a face that
 is not `full`, projection inside the allowance, no trim on such faces, no openings on
 `blank` faces, openings on the bay grid with each tier's grid nested in the one below,
 no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
-escape placement, glass tower module fit, variety and shared modules (twenty more
+escape placement and open railings, modelled windows inside their openings, glass tower module fit, variety and shared modules (twenty more
 storeys add fewer triangles than module cells), each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
@@ -171,7 +189,11 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 
 - `styles.py` archetype rules as data (add an archetype by adding an entry)
 - `spec.py` user parameters (including face levels and colour seed) and validation
-- `plan.py` pure-Python geometry plan: bay grids, tiers, openings, parts, quads, fire escapes, JSON summary
+- `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, doors, cornices, JSON summary
+- `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
+- `windows.py` a frame with one pane, and the stone dressing around a window
+- `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
+- `fire_escape.py` platforms, railings, stairs and the drop ladder
 - `build.py` the only module that builds geometry with bpy (boxes and UVs come from `core/`)
 - `__init__.py` the family's CLI options and `generate` for `tools/generate.py`
 - `addon.py` add-on registration, panel and operators

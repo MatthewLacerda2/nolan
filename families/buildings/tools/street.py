@@ -20,7 +20,6 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.preview import render_preview  # noqa: E402
-from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 
@@ -68,9 +67,9 @@ def main():
             x += width
         bpy.context.view_layer.update()
         render_preview(f"{base}_pavement{ext}", objs, width=1600, height=700, samples=24,
-                       view=(0.45, -1.0, 0.0), eye_z=1.7, see_through=PREVIEW_SEE_THROUGH)
+                       view=(0.45, -1.0, 0.0), eye_z=1.7)
         render_preview(f"{base}_roof{ext}", objs, width=1600, height=700, samples=24,
-                       view=(0.45, -1.0, 0.0), eye_z=28.0, see_through=PREVIEW_SEE_THROUGH)
+                       view=(0.45, -1.0, 0.0), eye_z=28.0)
         print(f"[nolan] wrote {base}_pavement{ext} and {base}_roof{ext}")
     else:
         for name, width, depth, floors, seed, x, y in SKYLINE:
@@ -78,8 +77,7 @@ def main():
                 o.location = (x, y, 0.0)
                 objs.append(o)
         bpy.context.view_layer.update()
-        render_preview(args.out, objs, width=1600, height=800, samples=24, view=(0.2, -1.0, 0.15),
-                       see_through=PREVIEW_SEE_THROUGH)
+        render_preview(args.out, objs, width=1600, height=800, samples=24, view=(0.2, -1.0, 0.15))
         print(f"[nolan] wrote {args.out}")
 
 
