@@ -79,9 +79,9 @@ def group(bays: list[Bay], rng: random.Random) -> list[tuple[float, float]]:
     return out
 
 
-def _pick(bay: tuple[float, float], h: float, st: Style, rng: random.Random, under: bool) -> Shop:
+def _pick(hole: tuple[float, float], h: float, st: Style, rng: random.Random, under: bool) -> Shop:
     """What the seed asks for, less what this hole has no room for."""
-    u0, u1 = bay[0] + PIER / 2 + REVEAL, bay[1] - PIER / 2 - REVEAL
+    u0, u1 = hole
     head = h - (SIGN_UNDER_ESCAPE if under else SIGN_ZONE)
     width = u1 - u0
     layout, riser = rng.choice(st.shop_layouts), rng.choice(("panelled", "panelled", "stone", "stone", "low"))
@@ -315,17 +315,18 @@ def _pier(art: Art, a: float, b: float, top: float, kind: str) -> None:
 
 
 def plan_shops(front: Wall, bays: list[Bay], h: float, st: Style, pier: str, style: str,
-               rng: random.Random, escape: tuple[float, float] | None, lot: tuple[float, float]
-               ) -> tuple[list[Quad], list[Opening], list[Shop]]:
+               rng: random.Random, escape: tuple[float, float] | None, lot: tuple[float, float],
+               ends: tuple[float, float]) -> tuple[list[Quad], list[Opening], list[Shop]]:
     """The shops along a front whose ground storey is `h` high, in the bays the entrance leaves.
     `pier` is the kind on the bays' boundaries, `none` where the wall itself stands between the
-    shops; `escape` the stretch a fire escape hangs over."""
+    shops; `escape` the stretch a fire escape hangs over; `ends` what a hole stays between."""
     art = Art(front, "shop")
     openings, shops = [], []
     lines = set()
     for bay in group(bays, rng):
         under = escape is not None and bay[0] < escape[1] - 1e-6 and escape[0] < bay[1] - 1e-6
-        shop = _pick(bay, h, st, rng, under)
+        shop = _pick((max(bay[0] + PIER / 2 + REVEAL, ends[0]), min(bay[1] - PIER / 2 - REVEAL, ends[1])),
+                     h, st, rng, under)
         height, flip, scallops = rng.uniform(0.46, 0.72), rng.random() < 0.5, rng.random() < 0.5
         lines |= {round(u, 6) for u in bay}
         if shop.layout == "shutter":

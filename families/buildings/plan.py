@@ -252,11 +252,13 @@ def _layout(st: Style, v: Variants, u0: float, u1: float, rhythm: str,
     return bays
 
 
-def _window_spans(bay: Bay, v: Variants, ratio: float) -> list[tuple[float, float]]:
+def _window_spans(bay: Bay, v: Variants, ratio: float, ends: tuple[float, float]) -> list[tuple[float, float]]:
     """The windows of one bay, each kept DRESS_REACH inside the bay so its sill and
-    head stay inside the bay too (and so off a party wall at the end of a facade)."""
+    head stay inside the bay too (and so off a party wall at the end of a facade), and
+    between `ends`."""
     uc, bw = (bay.u0 + bay.u1) / 2, bay.u1 - bay.u0
-    room = bw / 2 - DRESS_REACH      # how far from the centre a window may reach
+    # how far from the centre a window may reach
+    room = min(bw / 2 - DRESS_REACH, uc - ends[0], ends[1] - uc)
     if bay.windows == 1:
         ww = min(min(bw, 1.3 * v.bay_width) * ratio, 2 * room)
         return [(uc - ww / 2, uc + ww / 2)]
@@ -346,6 +348,10 @@ def plan_building(spec: BuildingSpec) -> Plan:
         """Bays of every face of a tier: the whole bays of the grid between its edges."""
         return {f: bays_between(grids[f], lo[U_AXIS[f]], hi[U_AXIS[f]]) for f in FACES}
 
+    # where the openings of the front and the back end: off the reveals of the windows round a corner
+    corner = st.recess + 0.05
+    ends = (-w2 + corner * (levels["left"] != "blank"), w2 - corner * (levels["right"] != "blank"))
+
     # which bays the fire escapes hang over (front on a full face, rear unless blank)
     runs: dict[str, list[Bay]] = {}
     for face, wanted in (("front", v.escape_front), ("back", v.escape_rear)):
@@ -379,7 +385,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         under = runs.get("front")
         drawn, found_openings, shops = plan_shops(
             street, grid_x, heights[0], st, v.pier if st.shopfront else "none", v.door_style,
-            _stream(spec, "shops"), (under[0].u0, under[-1].u1) if under else None, (-w2, w2))
+            _stream(spec, "shops"), (under[0].u0, under[-1].u1) if under else None, (-w2, w2), ends)
         quads += drawn
         ground += found_openings
 
@@ -426,7 +432,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     out.append(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
                                        st.recess, m, dress))
             elif not (storey == 0 and face == "front" and (has_shops or b.entrance and entrance)):
-                for a, c in _window_spans(b, v, ratio):
+                for a, c in _window_spans(b, v, ratio, ends if face in ("front", "back") else (-d2, d2)):
                     out.append(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress))
         return out
 
@@ -443,8 +449,9 @@ def plan_building(spec: BuildingSpec) -> Plan:
                 if b.entrance or face == "front" and steps and steps.u0 < b.u1 and b.u0 < steps.u1:
                     continue
                 uc = (b.u0 + b.u1) / 2
-                ww = (b.u1 - b.u0) * v.window_ratio
-                add_opening(lo, hi, Opening("window", face, uc - ww / 2, uc + ww / 2, 0.3,
+                (a, c), *_ = _window_spans(replace(b, windows=1), v, v.window_ratio,
+                                           ends if face in ("front", "back") else (-d2, d2))
+                add_opening(lo, hi, Opening("window", face, a, c, 0.3,
                                             base - 0.3, st.recess, uc,
                                             "plain" if levels[face] == "plain" else "sill_only"),
                             cutters)

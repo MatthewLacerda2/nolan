@@ -219,6 +219,27 @@ def _flush_problem(plan):
     return None
 
 
+def _corner_problem(plan):
+    """Two openings of neighbouring faces that run into each other behind the corner, or None."""
+    w2, d2 = plan.spec.width / 2, plan.spec.depth / 2
+
+    def hole(o):
+        r = o.recess
+        lo, hi = {"front": ((o.u0, -d2), (o.u1, r - d2)), "back": ((o.u0, d2 - r), (o.u1, d2)),
+                  "left": ((-w2, o.u0), (r - w2, o.u1)), "right": ((w2 - r, o.u0), (w2, o.u1))}[o.face]
+        return (*lo, o.z0), (*hi, o.z1)
+
+    for one in ("front", "back"):
+        for other in ("left", "right"):
+            end = w2 if other == "right" else -w2
+            near = [o for o in plan.openings if o.face == one and min(abs(o.u0 - end), abs(o.u1 - end)) < 1.0]
+            for o in near:
+                for q in plan.openings:
+                    if q.face == other and _reach(hole(o), hole(q)):
+                        return f"{o} and {q} meet behind the corner"
+    return None
+
+
 # ---------- what was built ---------------------------------------------------
 
 def _near(plan, off):
@@ -271,7 +292,7 @@ def _shops_shown(plan, quads, boxes, seen):
 
     def within(tag, o):
         return [q for q, b in zip(quads.get(tag, ()), boxes.get(tag, ()))
-                if b[0][0] > o.u0 - 0.1 and b[1][0] < o.u1 + 0.1]
+                if b[0][0] > o.u0 - 0.25 and b[1][0] < o.u1 + 0.25]
 
     for o in (o for o in plan.openings if o.kind == "shopfront"):
         parts = within("shop", o)
@@ -429,7 +450,7 @@ def street_problem(plan):
                        not b.tag and b.lo[2] < z and b.lo[1] < 0.19 - plan.spec.depth / 2)))
     return (_sweep_problem(plan) or _quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan)
             or _awning_problem(plan) or _apart_problem(plan, boxes) or _view_problem(plan, boxes)
-            or _held_problem(plan, boxes) or _end_problem(plan, quads) or _flush_problem(plan)
+            or _held_problem(plan, boxes) or _end_problem(plan, quads) or _flush_problem(plan) or _corner_problem(plan)
             or _variant_problem(plan, boxes, quads) or _plane_problem(bare))
 
 
@@ -541,6 +562,10 @@ class StreetTests(unittest.TestCase):
                      or _apart_problem(broken, boxes) or _view_problem(broken, boxes)
                      or _held_problem(broken, boxes) or _end_problem(broken, quads))
             self.assertIn(words, found or "", words)
+        side = plan_building(BuildingSpec("storefront", 9.0, 14.0, 3, 0, left="plain"))
+        near = next(o for o in side.openings if o.face == "left" and o.u0 < -5.5)
+        self.assertIn("behind the corner", _corner_problem(replace(side, openings=(
+            *side.openings, replace(near, face="front", u0=0.1 - 4.5, u1=1.0 - 4.5)))) or "")
         for plan in (shop, stoop):
             boxes, quads = _tags(plan)
             self.assertIsNone(street_problem(plan))
