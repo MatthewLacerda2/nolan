@@ -5,6 +5,8 @@ from collections.abc import Sequence
 import bpy
 from mathutils import Vector
 
+from .views import DEFAULT_VIEW, DIRECTIONS
+
 GAP_SHARE: float = 0.15     # the default gap between cells, as a share of the largest asset
 
 
@@ -61,7 +63,7 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
 
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], columns: int,
                  max_size: tuple[int, int] = (1280, 720), samples: int = 16,
-                 view: tuple[float, float, float] = (0.7, -1.0, 0.4),
+                 view: tuple[float, float, float] = DIRECTIONS[DEFAULT_VIEW],
                  device: str | None = None, see_through: Sequence[str] = ()) -> str:
     """Lay `assets` (each a list of objects built at the origin) out in rows of
     `columns` and render them in one orthographic picture, shaped like the grid as the
@@ -78,9 +80,5 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], column
               / max(1e-6, max(p.dot(up) for p in pts) - min(p.dot(up) for p in pts)))
     width = min(max_size[0], round(max_size[1] * aspect))
     height = min(max_size[1], round(width / aspect))
-    lo, hi = _bounds(objs)
-    # the grid is centred; the ground reaches past the picture's edges behind tall assets
-    ground = 10 * (max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + hi.z) + 100.0
     return render_preview(path, objs, width=width, height=height, samples=samples,
-                          device=device, view=view, see_through=see_through, ortho=True,
-                          ground_size=ground)
+                          device=device, view=view, see_through=see_through, ortho=True)

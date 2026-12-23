@@ -14,6 +14,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -83,11 +84,21 @@ class BatchTests(unittest.TestCase):
         out = os.path.join(self.tmp, "x")
         for argv in (["--count", "2", "--out-dir", out, "--out", out + ".glb"],
                      ["--count", "2", "--out-dir", out, "--preview", out + ".png"],
+                     ["--count", "2", "--out-dir", out, "--view", "side"],
+                     ["--view", "side"], ["--preview", out + ".png", "--view", "top"],
                      ["--count", "2"], ["--count", "0", "--out-dir", out],
                      ["--out-dir", out]):
             with self.assertRaises(SystemExit, msg=argv):
                 self.run_tool(*CARS, *argv)
         self.assertFalse(os.path.exists(out))
+
+    def test_view_reaches_the_preview(self):
+        asked = []
+        with mock.patch.object(generate, "render_preview",
+                               lambda *_, **kw: asked.append(kw["view"]) or "CPU"):
+            for argv in ([], ["--view", "close-up"]):
+                self.run_tool(*VESSELS, "--preview", os.path.join(self.tmp, "p.png"), *argv)
+        self.assertEqual(asked, ["front", "close-up"])
 
     def test_abbreviated_options_are_refused(self):
         """`--out-d` must not pass for `--out-dir` and leak its path into the manifest."""
@@ -183,7 +194,7 @@ class ContractTests(unittest.TestCase):
 
     def test_tool_owns_its_options(self):
         self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",
-                              "--blend"}, contract.tool_options())
+                              "--view", "--blend"}, contract.tool_options())
 
 
 if __name__ == "__main__":

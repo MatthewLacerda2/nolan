@@ -24,6 +24,9 @@ REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triang
 SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 SWEEP_PREFIX = "test_every_seed_"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from core.views import DEFAULT_VIEW, VIEWS  # noqa: E402
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -32,6 +35,9 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
                         help="the asset's seed; with --count, the first of consecutive seeds")
     parser.add_argument("--out", help="GLB path; the sidecar <out>.json goes next to it")
     parser.add_argument("--preview", help="PNG preview path")
+    parser.add_argument("--view", default=None, choices=VIEWS,
+                        help=f"where --preview looks from (default: {DEFAULT_VIEW}, a "
+                             f"three-quarter)")
     parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"])
     parser.add_argument("--blend", help=".blend path, saved uncompressed")
     parser.add_argument("--count", type=int, default=None,
@@ -96,7 +102,6 @@ def families() -> dict:
 
 
 def main() -> int:
-    sys.path.insert(0, ROOT)
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
