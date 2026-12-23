@@ -252,8 +252,9 @@ def _shown(plan, parts):
             seen["window"] = v.window if drawn == want and v.window in STYLES[STYLE].windows else "another"
     if shops:
         # a shop window has one piece of transom to each pane
+        low = [b for b in parts["window"] if b.hi[2] < shops[0].z1 + EPS]
         seen["shopfront_panes"] = min(sum(role == "frame" and z0 > o.z0 + 0.5 and z1 < o.z1 - 0.1
-                                          for role, _, _, z0, z1 in _within(parts["window"], o)) for o in shops)
+                                          for role, _, _, z0, z1 in _within(low, o)) for o in shops)
 
     # stone and metal
     ribs = sorted((_normal(b), round(b.lo[_normal(b)], 4), b.lo[2], b.lo[1 - _normal(b)], b.hi[1 - _normal(b)])
