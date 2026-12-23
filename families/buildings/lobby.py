@@ -184,7 +184,7 @@ def _swing(art: _WallArt, u0: float, u1: float) -> None:
     for k, (a, b) in enumerate(leaves):
         a, b = a + 0.01, b - 0.01
         for u in (a + 0.04, b - 0.04):
-            art.post(u, 0.02, DOOR_HEIGHT - 0.01, 0.09, 0.08, "door", "door")
+            art.post(u, 0.0, DOOR_HEIGHT - 0.01, 0.09, 0.08, "door", "door")
         for z0, z1 in ((0.02, 0.28), (DOOR_HEIGHT - 0.12, DOOR_HEIGHT - 0.01)):
             art.strip(a + 0.08, b - 0.08, band(0.085, z0, z1), "door", "door")
         pull = a + 0.13 if k else b - 0.13
@@ -308,7 +308,7 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
                 if k == middle:
                     door, clear = _entrance(art, a, b, ways[k], c, v.lobby_doors)
                     openings.append(door)
-                _glass_bay(art, a, b, 0.02, head, w.module, clear)
+                _glass_bay(art, a, b, 0.0, head, w.module, clear)
             elif k == service and len(bays) > 1:
                 _service_bay(art, a, b, head)
             elif fill < v.lobby_stone:

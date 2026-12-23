@@ -152,18 +152,18 @@ A building, material by material (a building has only those its style uses):
 
 | Material | What it is | Texture |
 |---|---|---|
-| `CityGen_facade` | the walls | `tenement` brick, `brownstone` smooth sandstone, `storefront` pale stone or stucco, `deco_setback` terracotta, `glass_tower` plain metal panel |
-| `CityGen_base` | the raised base, or the clad lowest storeys | cut stone; on `storefront`, smooth paint |
-| `CityGen_trim` | sills, lintels, cornices, courses, the stoop | smooth stone; on `storefront` and `glass_tower`, painted metal |
+| `CityGen_facade` | the walls | `tenement` brick, `brownstone` smooth sandstone, `storefront` pale stone or stucco, `deco_setback` terracotta, `glass_tower` plain metal panel or precast concrete (its bands, parapets and plant rooms) |
+| `CityGen_base` | the raised base, the clad lowest storeys, or a glass tower's lobby walls and columns | cut stone; on `storefront`, smooth paint |
+| `CityGen_trim` | sills, lintels, cornices, courses, the stoop; a glass tower's mullions, floor lines, louvres and canopy | smooth stone; on `storefront` and `glass_tower`, painted metal |
 | `CityGen_frame`, `CityGen_door` | window and door frames, door leaves | plain paint |
 | `CityGen_metal` | the fire escape, in single strips: keep it double-sided | plain dark metal |
 | `CityGen_blind` | a drawn blind, in the plane of the pane | none needed; keep the glass's low roughness |
-| `CityGen_ac` | window air conditioners | plain painted metal |
+| `CityGen_ac` | window air conditioners, a glass tower's rooftop cooling units | plain painted metal |
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
-| `CityGen_glass` | window panes, shop windows, a `ribbon` tower's window strips | none needed; reflections |
-| `CityGen_curtain` | a glass tower's curtain wall, one flat sheet | reflections, and a grid of mullions: one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
+| `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
+| `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-What a family leaves for textures to draw (a curtain wall's panels, a car's
+What a family leaves for textures to draw (a deco window's glazing bars, a car's
 door seams) is in its README, with the sidecar fields that place it.
 
 ## Adding a family

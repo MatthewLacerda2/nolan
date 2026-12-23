@@ -13,11 +13,29 @@ from the repository root.
 | `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
 | `storefront`   | Mixed-use loft: shops between piers on whole bays, a narrow upper-floor door bay, 0.6 m fascia, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
 | `deco_setback` | Free-standing tower: two-storey stone base, piers and spandrels, setbacks snapped to the bay grid (rear optionally flush), lobby, crown |
-| `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: flat curtain wall on a module grid (about 1.5 m, whole number per face), double-height lobby with canopy, mechanical crown. Facade variants: all glass, spandrel bands, ribbon windows, vertical fins. Massing: slab, podium, setbacks, corner notch, vertical slot |
+| `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: curtain wall on a modelled module grid (about 1.5 m, whole number per face), double-height lobby set back behind columns, louvred plant floors, one of five tops. See *Glass towers* |
 
 Row styles (all but the towers) keep every part inside their side planes, so they can
 stand wall to wall; only the massing of the tower styles varies the silhouette.
 Buildings of 8 or more floors get a lobby entrance whatever the archetype.
+
+### Glass towers
+
+| Seeded choice | Options |
+|---|---|
+| `curtain` | `glass`: thin mullions, a floor line, dark glass over each ceiling. `spandrel`: a panel band at every floor behind deep mullions. `ribbon`: heavy bands standing out over strips of glass. `fins`: deep uprights on every one or two modules |
+| `massing` | `slab`, `podium`, `setbacks`, `notch` (one corner), `slot` (up one face) |
+| `corner` | `square`, `stepped`, `chamfer`, from the shaft's foot to the roof |
+| `crown` | `louvred` plant room, `stepped` blocks, `screen` (the curtain wall runs up past the roof), `frame` (an open cage), `wedge` (one sloping roof) |
+| `ground` | `arcade` (free columns, `round` or `square`, the lobby about 3 m behind) or `piers` (stone, the lobby just behind them) |
+
+The front of the lobby is glass with revolving or swing doors under a canopy; its other `full`
+faces mix glass, stone panels and a service door, and a face that is not `full` is flat stone.
+Glass is opaque: nothing is built behind it. A tower of 20 floors or more has a louvred
+plant floor to every 20. A choice that does not fit the lot falls back (a notch to a slab, a cut corner
+to a square one, a wedge over a notch or slot to a screen) and the sidecar's `variants` say
+what was built. Corners are cut only between two `full` faces. The grid is on `full` faces;
+above the lobby any other face is flat glass.
 
 ## Face levels and lots
 
@@ -32,7 +50,7 @@ Each face (front, back, left, right) has a level, set in the spec:
 Defaults: row styles front `full`, rear `plain`, sides `blank`; towers all `full`. A
 corner building is two adjacent `full` faces (the entrance stays on the front). Cornices,
 string courses and copings run along `full` faces and stop flush at any other face;
-roofs are always built. No face is left open, because Facade and Base stay closed solids.
+roofs are always built. No face is left open, because the walls are closed solids.
 
 Lot guarantees: nothing crosses the plane of a face that is not `full` (a fire escape may
 hang off a `plain` rear), and a `full` face may project by at most its style's
@@ -63,9 +81,11 @@ Output is one object per material: `Facade`, `Base` (stone base or clad ground f
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
 `FireEscape` (tenement and storefront, some seeds), `Blind` (row styles) and
 `AirConditioner` (tenement), where the seed put any. `Facade` and `Curtain` have a
-second material slot for the roof. Every object carries the custom property
+second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
+the roof. Every object carries the custom property
 `city_gen = True`. Detail meshes (every other object) only build faces
-that can be seen; Facade, Base and Curtain are closed solids. Dimensions are metres, Z up, the street faces -Y, and the building
+that can be seen; Facade, Base and Curtain are closed solids, and on a glass tower also
+hold open strips on them (bands, parapets, stone panels). Dimensions are metres, Z up, the street faces -Y, and the building
 stands on z = 0. Same spec and seed give identical geometry.
 
 ## Texturing
@@ -95,8 +115,9 @@ On a `full` face of a row style (`Style.glazing`) a window is modelled by its pa
 An opening too wide for one window is split by mullions. A seeded share of these windows
 has a blind drawn part-way (a pale stretch of the pane, not a surface behind it), and the
 odd tenement sash window an air conditioner. A window is built the same on every floor.
-`plain` faces and the deco tower have a frame ring and one pane; a glass tower's
-curtain-wall mullions are not modelled. Glazing bars of those are for a texture to draw.
+`plain` faces and the deco tower have a frame ring and one pane; glazing bars of those are
+for a texture to draw. A glass tower's mullions, floor lines and louvres are modelled; on
+the cut faces of a `chamfer` corner the box projection stretches a texture by 1.4 sideways.
 
 A fire escape is open ironwork: slatted platforms with a hatch where a flight comes up,
 railings of posts, rails and upright bars, stairs with strings, treads and handrails,
@@ -111,15 +132,18 @@ archetype), the spec, the glazing pattern the seed chose
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder) and, for glass towers, a
-`curtain` block with the module width per face and the storey heights, so the texture
-program can tile one panel per module. See `plan_to_dict` in `plan.py`.
+`curtain` block with the module width per face, the storey heights and which storeys are
+plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
+A glass tower's only opening is its entrance. Its tiers carry their `outline` (corner points,
+counter-clockwise from above; `lo` and `hi` bound it) and, for a wedge top, `slope` [a, b, c]:
+the roof is z = a x + b y + c. See `plan_to_dict` in `plan.py`.
 
 ## Seed variation
 
 The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
-setback heights, flush rear, deco crown, bay rhythm, tower podium/notch/slot), components
+setback heights, flush rear, deco crown, bay rhythm, tower podium/notch/slot, tower corners and top), components
 (lintel, cornice, door, string courses, piers, shopfront divisions, fascia, glazing
-pattern, blinds, air conditioners, fire escape, tower facade), colours, and small changes to bay width, window size and storey heights.
+pattern, blinds, air conditioners, fire escape, tower facade, lobby columns and doors), colours, and small changes to bay width, window size and storey heights.
 `color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
 can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
 `plan.py` draws them from separate random streams per archetype and concern, so the
@@ -178,8 +202,10 @@ both devices. The lot rules each have a test: no geometry past the plane of a fa
 is not `full`, projection inside the allowance, no trim on such faces, no openings on
 `blank` faces, openings on the bay grid with each tier's grid nested in the one below,
 no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
-escape placement and open railings, modelled windows inside their openings, glass tower module fit, variety and shared modules (twenty more
-storeys add fewer triangles than module cells), each archetype's largest spec under its
+escape placement and open railings, modelled windows inside their openings, glass tower module fit, variety and shared modules (more
+storeys add fewer triangles than module cells, or than one quad a cell where corners are cut),
+glass tower parts that stand on something and keep to their wall (`_tower_problem`), a floor
+line at every storey, swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
 
@@ -191,6 +217,10 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `spec.py` user parameters (including face levels and colour seed) and validation
 - `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, doors, cornices, JSON summary
 - `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
+- `grid.py` bay grids and the setback footprints on them (deco and glass towers)
+- `tower.py` the glass tower: massing, tiers, curtain wall (`CURTAINS`), plant floors
+- `lobby.py`, `tower_top.py` its ground floor and its top
+- `outline.py` a tower's plan as a ring of walls, and profiles swept along them with mitred corners
 - `windows.py` a frame with one pane, and the stone dressing around a window
 - `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
