@@ -3,7 +3,8 @@
 The body shell is built as one closed mesh, the cutters (wheel arches, grille,
 intake, pickup bed) are subtracted with one EXACT boolean, and the result plus
 the parts is split into one object per material role: Body, Glass, Trim,
-Chrome, HeadLights, TailLights, Underside (only the roles the car uses). The four
+Chrome, HeadLights, TailLights, Indicators, ReverseLights, Plates, Underside (only the
+roles the car uses). The four
 wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
 (front/rear, the driver's left/right; left is +X), with the origin at the hub
 centre and two material slots, tyre and rim.
@@ -31,7 +32,9 @@ PREFIX: str = "CarGen_"
 TAG: str = "car_gen"   # custom property set on every generated object
 ROLE_NAMES: dict[str, str] = {"body": "Body", "glass": "Glass", "trim": "Trim",
                               "chrome": "Chrome", "headlight": "HeadLights",
-                              "taillight": "TailLights", "under": "Underside"}
+                              "taillight": "TailLights", "indicator": "Indicators",
+                              "reverse": "ReverseLights", "plate": "Plates",
+                              "under": "Underside"}
 ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     # role: (roughness, metallic)
     "body": (0.3, 0.0),
@@ -39,7 +42,10 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "trim": (0.65, 0.0),
     "chrome": (0.15, 1.0),
     "headlight": (0.1, 0.0),
-    "taillight": (0.2, 0.0),
+    "taillight": (0.12, 0.0),
+    "indicator": (0.12, 0.0),
+    "reverse": (0.12, 0.0),
+    "plate": (0.45, 0.0),
     "under": (0.9, 0.0),
     "tyre": (0.85, 0.0),
     "rim": (0.3, 0.8),
@@ -264,7 +270,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         bpy.context.scene.collection.children.link(collection)
 
     body = build_shell(plan, collection)
-    parts = _mesh_object("CarParts", plan.parts, ROLES, collection)
+    parts = _mesh_object("CarParts", plan.fittings, ROLES, collection)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     parts.select_set(True)

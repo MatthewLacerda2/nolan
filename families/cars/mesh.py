@@ -104,6 +104,13 @@ def signed_volume(mesh: Mesh) -> float:
     return vol
 
 
+def outward(mesh: Mesh) -> Mesh:
+    """Flip a closed mesh whose faces point inward."""
+    if signed_volume(mesh) >= 0:
+        return mesh
+    return Mesh(mesh.verts, tuple(f[::-1] for f in mesh.faces), mesh.roles)
+
+
 def bounds(meshes: Sequence[Mesh]) -> tuple[Vec3, Vec3]:
     xs, ys, zs = zip(*(p for m in meshes for p in m.verts))
     return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))

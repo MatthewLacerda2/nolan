@@ -1,15 +1,13 @@
-"""Car parts other than the body shell: wheels, lights, cutters, mirrors, extras.
+"""Wheels, the cutters of the wheel arches and the pickup bed, and the optional parts.
 
 Pure Python, no bpy. Every function returns or adds to a Mesh in car
 coordinates (wheels: in wheel coordinates, origin at the hub, axle along X,
-outer face towards +X). Parts that sit on the body are placed with the body's
-own section queries (body.py) or by casting rays at the shell (decals).
+outer face towards +X). What every car wears on its body is in dress.py.
 """
 import math
 from collections.abc import Sequence
 
-from .mesh import (Mesh, MeshBuilder, RayMesh, Vec3, add, box, cross, dot, lathe, loft,
-                   norm, scale, sub, tube)
+from .mesh import (Mesh, MeshBuilder, RayMesh, Vec3, add, box, lathe, loft, outward, tube)
 
 TYRE_SEGMENTS = 40
 RIM_SEGMENTS = 40
@@ -146,139 +144,7 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
     loft(mb, [ring[::-1] for ring in rings], "rim", cap_start=False, cap_end=False)
 
 
-# ---------- decals: lights and trim laid on the body -----------------------
-
-def _chaikin(pts: list[tuple[float, float]], rounds: int) -> list[tuple[float, float]]:
-    """Round a closed polygon's corners by corner cutting."""
-    for _ in range(rounds):
-        out = []
-        for (ax, ay), (bx, by) in zip(pts, pts[1:] + pts[:1]):
-            out += [(0.75 * ax + 0.25 * bx, 0.75 * ay + 0.25 * by),
-                    (0.25 * ax + 0.75 * bx, 0.25 * ay + 0.75 * by)]
-        pts = out
-    return pts
-
-
-# corner polygons of the outline shapes, in a unit box; a points outward, b up
-SHAPES: dict[str, tuple[tuple[float, float], ...]] = {
-    "rect": ((-1, -1), (1, -1), (1, 1), (-1, 1)),
-    "swept": ((-1, -0.6), (1, -1), (1, 1), (-1, 0.35)),       # taller at the outer end
-    "trapezoid": ((-1, -1), (1, -1), (0.8, 1), (-0.8, 1)),    # wider at the bottom
-    "wedge": ((-1, -1), (1, -0.3), (1, 1), (-1, 0.1)),        # tail lamp rising outward
-}
-
-
-LENS_RINGS = (1.0, 0.8, 0.55, 0.28)      # a decal's rings of points, as shares of its outline
-
-
-def outline(shape: str, hw: float, hh: float, n: int = 16) -> list[tuple[float, float]]:
-    """A closed outline (counter-clockwise, a outward, b up) about (0, 0)."""
-    if shape in ("oval", "round"):
-        return [(hw * math.cos(2 * math.pi * k / n), hh * math.sin(2 * math.pi * k / n))
-                for k in range(n)]
-    key = {"slim": "rect", "bar": "rect", "vertical": "rect", "split": "rect",
-           "wrap": "wedge"}.get(shape, shape)
-    corners = [(hw * a, hh * b) for a, b in SHAPES[key]]
-    # points close enough along the edges that the decal follows the curved body
-    pts = []
-    for p, q in zip(corners, corners[1:] + corners[:1]):
-        m = max(3, math.ceil(math.dist(p, q) / 0.06))
-        pts += [(p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m) for i in range(m)]
-    return _chaikin(pts, 1)
-
-
-def decal(rm: RayMesh, centre: Vec3, direction: Vec3, pts2d: Sequence[tuple[float, float]],
-          role: str, lift: float = 0.007, sink: float = 0.012,
-          max_depth: float = 0.35) -> Mesh | None:
-    """Lay a flat outline onto the body along `direction`: a raised lens patch with a
-    skirt that sinks into the body, so no gap shows. Returns None if it misses.
-
-    The outline's a axis is horizontal and square to `direction`, b is up (roughly)."""
-    d = norm(direction)
-    ua = norm(cross(d, (0.0, 0.0, 1.0)))
-    ub = cross(ua, d)
-    a0 = min(p[0] for p in pts2d) - 0.05
-    a1 = max(p[0] for p in pts2d) + 0.05
-    b0 = min(p[1] for p in pts2d) - 0.05
-    b1 = max(p[1] for p in pts2d) + 0.05
-    ca, cb = dot(centre, ua), dot(centre, ub)
-    near = rm.near(ua, ub, (ca + a0, ca + a1, cb + b0, cb + b1))
-    n = len(pts2d)
-    ma = sum(p[0] for p in pts2d) / n
-    mb_ = sum(p[1] for p in pts2d) / n
-
-    def hit(a: float, b: float) -> tuple[Vec3, Vec3] | None:
-        p = add(add(centre, scale(ua, ma + a)), scale(ub, mb_ + b))
-        h = near.cast(sub(p, scale(d, 4.0)), d)
-        # a ray that slides past the corner and lands far back is a miss
-        return h if h is not None and abs(dot(sub(h[0], p), d)) < max_depth else None
-
-    # Rings of points from the outline in to the centre. A point that misses is pulled in,
-    # and every ring inside it with it, so that no two of them land on the same spot.
-    hits: list[list[tuple[Vec3, Vec3]]] = [[] for _ in LENS_RINGS]
-    for a, b in pts2d:
-        reach = 1.0
-        for ring, share in zip(hits, LENS_RINGS):
-            for shrink in (1.0, 0.9, 0.8, 0.65, 0.5):
-                k = reach * shrink * share
-                h = hit((a - ma) * k, (b - mb_) * k)
-                if h is not None:
-                    break
-            else:
-                return None
-            reach *= shrink
-            ring.append(h)
-    centre_hit = hit(0.0, 0.0)
-    if centre_hit is None:
-        return None
-    # lift back along the ray (not the surface normal), so a decal centred on the
-    # car stays exactly symmetric
-    mb = MeshBuilder()
-    c = mb.vert(sub(centre_hit[0], scale(d, lift)))
-    rings = [[mb.vert(add(p, scale(d, sink))) for p, _ in hits[0]]]
-    rings += [[mb.vert(sub(p, scale(d, lift))) for p, _ in ring] for ring in hits]
-    faces = [[rings[-1][k], rings[-1][(k + 1) % n], c] for k in range(n)]
-    for outer, inner in zip(rings, rings[1:]):
-        faces += [[outer[k], outer[(k + 1) % n], inner[(k + 1) % n], inner[k]] for k in range(n)]
-    # wind so the lens faces back along the ray (outward)
-    p0, p1, p2 = (mb.verts[i] for i in faces[0])
-    flip = dot(cross(sub(p1, p0), sub(p2, p0)), centre_hit[1]) < 0
-    for f in faces:
-        mb.face(f[::-1] if flip else f, role)
-    return mb.mesh()
-
-
-def pocket_cutter(rm: RayMesh, centre: Vec3, direction: Vec3,
-                  pts2d: Sequence[tuple[float, float]], depth: float, role: str) -> Mesh | None:
-    """A closed prism that, subtracted from the body, leaves a pocket `depth` deep
-    (grilles, intakes). Its faces carry `role` into the pocket."""
-    d = norm(direction)
-    ua = norm(cross(d, (0.0, 0.0, 1.0)))
-    ub = cross(ua, d)
-    ca, cb = dot(centre, ua), dot(centre, ub)
-    a0, a1 = min(p[0] for p in pts2d), max(p[0] for p in pts2d)
-    b0, b1 = min(p[1] for p in pts2d), max(p[1] for p in pts2d)
-    near = rm.near(ua, ub, (ca + a0 - 0.05, ca + a1 + 0.05, cb + b0 - 0.05, cb + b1 + 0.05))
-    front, back = [], []
-    for a, b in pts2d:
-        p = add(add(centre, scale(ua, a)), scale(ub, b))
-        h = near.cast(sub(p, scale(d, 4.0)), d)
-        if h is None:
-            return None
-        front.append(sub(p, scale(d, 4.0)))
-        back.append(add(h[0], scale(d, depth)))
-    mb = MeshBuilder()
-    loft(mb, [front[::-1], back[::-1]], role)
-    return _outward(mb.mesh())
-
-
-def _outward(mesh: Mesh) -> Mesh:
-    """Flip a closed mesh whose faces point inward."""
-    from .mesh import signed_volume
-    if signed_volume(mesh) >= 0:
-        return mesh
-    return Mesh(mesh.verts, tuple(f[::-1] for f in mesh.faces), mesh.roles)
-
+# ---------- wheel arches and the bed ---------------------------------------
 
 def arch_cutter(y: float, z: float, radius: float, half_span: float) -> Mesh:
     """A cylinder along X through the whole car: subtracted, it makes both wheel arches
@@ -286,7 +152,7 @@ def arch_cutter(y: float, z: float, radius: float, half_span: float) -> Mesh:
     mb = MeshBuilder()
     lathe(mb, [(0.0, half_span), (radius, half_span), (radius, -half_span), (0.0, -half_span)],
           ARCH_SEGMENTS, "under", centre=(0.0, y, z))
-    return _outward(mb.mesh())
+    return outward(mb.mesh())
 
 
 def well_core(y: float, z: float, radius: float, half: float, z_low: float) -> Mesh:
@@ -300,7 +166,7 @@ def well_core(y: float, z: float, radius: float, half: float, z_low: float) -> M
             for a in angles]
     mb = MeshBuilder()
     loft(mb, [[(x, *p) for p in ring] for x in (-half, half)], "under")
-    return _outward(mb.mesh())
+    return outward(mb.mesh())
 
 
 def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Mesh:
@@ -328,7 +194,7 @@ def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Me
                        z + (radius + dr) * s) for dr, out, k in section])
     mb = MeshBuilder()
     loft(mb, rings, "body")
-    return _outward(mb.mesh())
+    return outward(mb.mesh())
 
 
 def bed_cutter(x: float, y0: float, y1: float, z_floor: float, z_top: float) -> Mesh:
@@ -343,27 +209,7 @@ def bed_cutter(x: float, y0: float, y1: float, z_floor: float, z_top: float) -> 
     return mb.mesh()
 
 
-# ---------- mirrors and extras ---------------------------------------------
-
-def mirror_housing(root: Vec3, reach: float, height: float, depth: float, role: str) -> Mesh:
-    """A door mirror on the +X side: a rounded box reaching out from `root` (on the
-    body side) to root + reach. Its flat glass face looks back (+Y)."""
-    mb = MeshBuilder()
-    rx, ry, rz = root
-    rings = []
-    for dx, k in ((0.0, 0.55), (0.06, 0.92), (0.3, 1.0), (0.8, 1.0), (0.96, 0.9), (1.0, 0.6)):
-        ring = []
-        for i in range(12):
-            t = 2 * math.pi * i / 12
-            c, s = math.cos(t), math.sin(t)
-            yy = math.copysign(abs(c) ** 0.5, c) * depth / 2 * k
-            yy = yy * (1.15 if yy < 0 else 0.6)        # rounder front, flatter back
-            zz = math.copysign(abs(s) ** 0.5, s) * height / 2 * k
-            ring.append((rx + dx * reach, ry + yy, rz + zz + 0.02 * dx))
-        rings.append(ring[::-1])
-    loft(mb, rings, role)
-    return mb.mesh()
-
+# ---------- extras ---------------------------------------------------------
 
 def rails(xs: float, path_y: Sequence[float], heights: Sequence[float], radius: float,
           role: str) -> Mesh:
@@ -386,7 +232,7 @@ def across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role
     mb = MeshBuilder()
     both = [(-x, ring) for x, ring in reversed(sections) if x > 0] + list(sections)
     loft(mb, [[(x, y, z) for y, z in ring] for x, ring in both], role)
-    return _outward(mb.mesh())
+    return outward(mb.mesh())
 
 
 def cylinder_y(centre: Vec3, radius: float, depth: float, role: str, segments: int = 16,
@@ -395,7 +241,7 @@ def cylinder_y(centre: Vec3, radius: float, depth: float, role: str, segments: i
     mb = MeshBuilder()
     lathe(mb, [(0.0, 0.0), (radius, 0.0), (radius, depth), (radius * 0.6, depth + dish),
                (0.0, depth + dish)], segments, role)
-    return moved(x_to_y(_outward(mb.mesh())), centre)
+    return moved(x_to_y(outward(mb.mesh())), centre)
 
 
 def box_mesh(lo: Vec3, hi: Vec3, role: str) -> Mesh:

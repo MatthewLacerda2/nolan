@@ -7,23 +7,26 @@ The car is symmetric about the YZ plane, apart from the exhaust and the fuel fil
 
 Order of work in plan_car:
   variants (seeded choices) -> dimensions and key stations -> side- and plan-view
-  curves -> zones -> body shell -> cutters (arches, grille, intake, bed) ->
-  lights, mirrors and extras laid on the shell -> wheels -> sidecar.
+  curves -> zones -> body shell -> its dressing (dress.py: lamps, grille, plates, shut
+  lines, fittings) and the optional parts, both laid on the shell -> wheels -> sidecar.
 """
 import math
 import random
 from dataclasses import asdict, dataclass, replace
 
-from . import parts
+from . import dress, parts
 from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout, Surface, Zones,
                    build_shell, glass_columns, glass_ends, roof_station, row_line)
+from .dress import Footprint, Light
 from .kinds import KINDS, PALETTES, ROOFS, SHOULDERS, Kind, Range, Roof
-from .mesh import Mesh, MeshBuilder, RayMesh, Vec3, bounds, loft
+from .lines import Line
+from .mesh import Mesh, MeshBuilder, Vec3, bounds, loft, outward
 from .spec import CarSpec
 
 PLAN_VERSION: int = 1
 
-ROLES: tuple[str, ...] = ("body", "glass", "trim", "chrome", "headlight", "taillight", "under")
+ROLES: tuple[str, ...] = ("body", "glass", "trim", "chrome", "headlight", "taillight",
+                          "indicator", "reverse", "plate", "under")
 ROOF_EXTRA: dict[str, float] = {"roof_rails": 0.055, "roof_rack": 0.09}   # height they add
 RAKE_FADE: float = 0.8      # steepest change of a window's lean along the car, m per m
 END_SHORT: float = 0.05     # the most a car's built length falls short of the one drawn, m
@@ -50,6 +53,17 @@ class Variants:
     options: tuple[str, ...]    # optional parts fitted (see Kind.options)
     exhaust_side: str           # left | right
     rim_finish: str             # silver | dark | black | steel (painted steel)
+    headlight_units: str        # what stands in a head lamp (lamps.UNITS)
+    headlight_housing: str      # trim (smoked) | chrome (bright)
+    taillight_cells: str        # how a tail lamp is divided (lamps.CELLS)
+    grille_fill: str            # fittings.FILLS
+    grille_frame: str           # fittings.FRAMES
+    intake_fill: str
+    rear_plate: str             # boot | bumper
+    handles: str                # fittings.HANDLES
+    handle_finish: str          # body | chrome | trim
+    repeater: str               # wing | none
+    exhaust: str                # fittings.TIPS
 
 
 @dataclass(frozen=True)
@@ -77,16 +91,6 @@ class Wheel:
 
 
 @dataclass(frozen=True)
-class Light:
-    role: str                   # headlight | taillight
-    kind: str                   # main | fog
-    side: str                   # left | right | centre
-    centre: Vec3                # on the lens
-    size: tuple[float, float]   # width and height of the outline, m
-    shape: str
-
-
-@dataclass(frozen=True)
 class Door:
     name: str
     side: str
@@ -104,12 +108,22 @@ class Plan:
     layout: Layout
     shell: Mesh                     # closed body shell, before the cutters
     cutters: tuple[Mesh, ...]       # subtracted from the shell (EXACT boolean)
-    parts: Mesh                     # every other body part, by role
+    parts: tuple[tuple[str, Mesh], ...]     # every other body part, by name
+    lines: tuple[Line, ...]         # the shut lines; their cutters are in `cutters` too
+    footprints: tuple[Footprint, ...]       # what pockets and lamps cover of the two ends
     wheel_mesh: Mesh                # left wheel in hub coordinates; right is its mirror
     wheels: tuple[Wheel, ...]
     lights: tuple[Light, ...]
     doors: tuple[Door, ...]
     points: dict[str, Vec3]         # fuel filler, exhaust, plates, mirrors...
+
+    @property
+    def fittings(self) -> Mesh:
+        """All the parts as one mesh."""
+        mb = MeshBuilder()
+        for _, m in self.parts:
+            mb.add(m)
+        return mb.mesh()
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -137,6 +151,8 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         options = tuple(o for o in options if o != "spoiler_lip")
     rim = "steel" if wheels == "steel" else style.choice(("silver", "silver", "silver", "dark",
                                                          "black"))
+    face = _stream(spec, "face")
+    units = face.choice(kind.headlight_units)
     return Variants(
         roof=roof_name, doors=roof.doors,
         quarter_window=shape.random() < roof.quarter,
@@ -149,6 +165,15 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         wheels=wheels, options=options,
         exhaust_side=extra.choice(("left", "right")),
         rim_finish=rim,
+        headlight_units=units,
+        headlight_housing={"fluted": "chrome", "bowls": face.choice(("chrome", "trim"))}.get(
+            units, "trim"),
+        taillight_cells=face.choice(kind.taillight_cells),
+        grille_fill=face.choice(kind.grille_fills), grille_frame=face.choice(kind.grille_frames),
+        intake_fill=face.choice(("slats", "blades", "mesh")),
+        rear_plate=face.choice(kind.rear_plates),
+        handles=face.choice(kind.handles), handle_finish=face.choice(kind.handle_finishes),
+        repeater=face.choice(kind.repeaters), exhaust=face.choice(kind.exhausts),
     )
 
 
@@ -166,7 +191,10 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
         "trim": "#1b1c1e",
         "chrome": "#c9cdd1",
         "headlight": "#d9e0e6",
-        "taillight": "#8e1114",
+        "taillight": "#a00d12",
+        "indicator": "#d9780f",
+        "reverse": "#dfe2e4",
+        "plate": "#ece9dc",
         "under": "#121212",
         "tyre": "#1a1a1a",
         "rim": rims[v.rim_finish],
@@ -234,7 +262,7 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
         deck = belt + _draw(rng, roof.deck_rise) if roof.deck[1] > 0 else belt + 0.06
         y_bed = 0.0
     extras = {"length": length, "wheelbase": wheelbase, "width": width, "tail_r": tail_r,
-              "fo": fo}
+              "fo": fo, "chin": _draw(rng, kind.chin), "heel": _draw(rng, kind.heel)}
     return _Keys(y0, y1, yf, yr, y_cowl, y_ws, y_rw, y_rg1, r, ra, clear, belt, bonnet,
                  height, deck, pickup, y_bed), extras
 
@@ -357,8 +385,8 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     top = Curve(tuple(top_pts), tuple(rounds))
     wedge = _draw(rng, kind.wedge)
     belt = Curve(((k.y0, k.bonnet - 0.03), (k.y_cowl, k.belt), (k.y1, k.belt + wedge)), (0.4,))
-    floor = Curve(((k.y0, k.clear + 0.1), (k.yf - k.ra, k.clear + 0.01), (k.yf, k.clear),
-                   (k.yr, k.clear), (k.yr + k.ra, k.clear + 0.01), (k.y1, k.clear + 0.12)),
+    floor = Curve(((k.y0, k.clear + ex["chin"]), (k.yf - k.ra, k.clear + 0.01), (k.yf, k.clear),
+                   (k.yr, k.clear), (k.yr + k.ra, k.clear + 0.01), (k.y1, k.clear + ex["heel"])),
                   (0.3, 0.2, 0.2, 0.2))
     taper_f, taper_r = _draw(rng, kind.front_taper), _draw(rng, kind.rear_taper)
     half_width = Curve(((k.y0, hw - taper_f), (k.yf, hw), (k.yr, hw), (k.y1, hw - taper_r)),
@@ -367,17 +395,17 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     crown = Curve(((k.y0, 0.025), (k.y_cowl, 0.03), (k.y_ws, crown_roof), (k.y_rw, crown_roof),
                    (k.y1, 0.025)), (0.2, 0.2, 0.2))
     z_wide = k.clear + 0.55 * (k.belt - k.clear)
-    z_bt = k.clear + 0.4 * (k.belt - k.clear)
+    z_bt = k.clear + kind.bumper_top * (k.belt - k.clear)
     z_bumper = (z_bt - 0.1, z_bt)
     bulge_f = rng.uniform(0.015, 0.035)
     front = End(y=k.y0 + bulge_f + BUMPER_OUT, radius=_draw(rng, kind.nose),
                 drop=_draw(rng, kind.nose_drop),
-                lift=0.1, lean=_draw(rng, kind.nose_lean), z_ref=z_bt, bulge=bulge_f,
+                lift=ex["chin"], lean=_draw(rng, kind.nose_lean), z_ref=z_bt, bulge=bulge_f,
                 bow=_draw(rng, kind.nose_bow))
     hatch = not k.pickup and roof.deck[1] == 0
     bulge_r = 0.0 if k.pickup else rng.uniform(0.02, 0.04)
     rear = End(y=k.y1 - bulge_r - BUMPER_OUT, radius=ex["tail_r"],
-               drop=0.01 if hatch else _draw(rng, kind.tail_drop), lift=0.08,
+               drop=0.01 if hatch else _draw(rng, kind.tail_drop), lift=ex["heel"] / 1.5,
                lean=0.0 if k.pickup else rng.uniform(0.05, 0.2), z_ref=z_bt, bulge=bulge_r,
                bow=_draw(rng, kind.tail_bow))
     rail = rng.uniform(0.045, 0.07)
@@ -429,158 +457,12 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
 
 # ---------- parts ----------------------------------------------------------
 
-def _lights(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh,
-            rng: random.Random) -> tuple[list[Mesh], list[Light], list[Mesh]]:
-    """Headlights, taillights and fog lights as decals; grille and intake as cutters."""
-    meshes: list[Mesh] = []
-    lights: list[Light] = []
-    cutters: list[Mesh] = []
-    w = lay.half_width.at(k.y0 + 0.3)
-    z_bt = lay.z_bumper[1]
-    top_front = k.bonnet - lay.front.drop       # bonnet edge height at the tip
-    band = max(0.08, top_front - z_bt)          # front face between bumper top and bonnet
-
-    def add_light(role: str, kind_: str, shape: str, centre: Vec3, d: Vec3, hwid: float,
-                  hhei: float, mirror: bool = True) -> None:
-        pts = parts.outline(shape, hwid, hhei)
-        m = parts.decal(rm, centre, d, pts, role)
-        if m is None:
-            return
-        meshes.append(parts.with_mirror(m) if mirror else m)
-        lo, hi = bounds([m])
-        c = ((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2)
-        sides = [("left", c)] + ([("right", (-c[0], c[1], c[2]))] if mirror else [])
-        for side, cc in sides:
-            lights.append(Light(role, kind_, side if mirror else "centre",
-                                tuple(round(q, 4) for q in cc), (round(2 * hwid, 3),
-                                                                 round(2 * hhei, 3)), shape))
-
-    # headlights
-    hl = v.headlights
-    hh = {"slim": 0.05, "round_pair": 0.075}.get(hl, rng.uniform(0.075, 0.1))
-    hh = min(hh, band * 0.4)
-    hwid = {"slim": 0.26, "oval": 0.19, "round_pair": 0.075}.get(hl, rng.uniform(0.19, 0.25))
-    hz = z_bt + band * rng.uniform(0.52, 0.6)
-    hx = w - 0.05 - hwid
-    dfront = (-0.12, 1.0, 0.0)
-    if hl == "round_pair":
-        for dx, s in ((0.0, 1.0), (-0.17, 0.85)):
-            add_light("headlight", "main", "round", (hx + dx, k.y0, hz), dfront, hh * s, hh * s)
-    else:
-        add_light("headlight", "main", hl, (hx, k.y0, hz), dfront, hwid, hh)
-    inner_edge = hx - hwid - 0.04 if hl != "round_pair" else hx - 0.17 - hh - 0.04
-
-    # grille: a pocket between the headlights
-    g = v.grille
-    if g != "none":
-        gh = {"slot": 0.35, "split": 0.3, "wide": 0.8, "bars": 0.85}[g] * band
-        gw = max(0.12, inner_edge - 0.02)
-        gz = hz + (0.0 if g in ("wide", "bars") else rng.uniform(-0.01, 0.02))
-        shape = "trapezoid" if g in ("wide", "bars") else "rect"
-        cut = parts.pocket_cutter(rm, (0.0, k.y0, gz), (0.0, 1.0, 0.0),
-                                  parts.outline(shape, gw, gh / 2, 16), 0.035, "trim")
-        if cut is not None:
-            cutters.append(cut)
-            if g == "bars":
-                n = 3
-                for i in range(n):
-                    bz = gz - gh / 2 + gh * (i + 0.5) / n
-                    h = parts.decal(rm, (0.0, k.y0, bz), (0.0, 1.0, 0.0),
-                                    parts.outline("rect", gw * 1.02, 0.018, 10), "chrome",
-                                    lift=0.004, sink=0.05)
-                    if h is not None:
-                        meshes.append(h)
-            if g == "split":    # a body-coloured bar across the middle
-                h = parts.decal(rm, (0.0, k.y0, gz), (0.0, 1.0, 0.0),
-                                parts.outline("rect", gw * 1.02, 0.02, 10), "body",
-                                lift=0.0, sink=0.05)
-                if h is not None:
-                    meshes.append(h)
-    # lower intake in the bumper
-    if v.intake != "none":
-        iz = (k.clear + 0.1 + lay.z_bumper[0]) / 2 + 0.01
-        ih = max(0.05, (lay.z_bumper[0] - k.clear - 0.1) * 0.55)
-        iw = {"slot": 0.45, "wide": 0.62, "trio": 0.28}[v.intake] * w
-        cut = parts.pocket_cutter(rm, (0.0, k.y0, iz), (0.0, 1.0, 0.0),
-                                  parts.outline("trapezoid", iw, ih / 2, 14), 0.04, "trim")
-        if cut is not None:
-            cutters.append(cut)
-        if v.intake == "trio":
-            side = parts.pocket_cutter(rm, (w * 0.62, k.y0, iz), (-0.3, 1.0, 0.0),
-                                       parts.outline("rect", w * 0.14, ih * 0.4, 12), 0.035,
-                                       "trim")
-            if side is not None:
-                cutters.append(side)
-                cutters.append(parts.mirror_x(side))
-    if "fog_lights" in v.options:
-        add_light("headlight", "fog", "round", (w * 0.66, k.y0, (k.clear + 0.1 +
-                  lay.z_bumper[0]) / 2 + 0.01), (-0.3, 1.0, 0.0), 0.04, 0.04)
-
-    # taillights, on the tail and its corners
-    t = v.taillights
-    rear_top = k.deck - lay.crown.at(k.y1) - lay.rear.drop
-    tz0 = z_bt + 0.03
-    tband = max(0.1, rear_top - tz0)
-    drear = (-0.15, -1.0, 0.0)
-    wr = lay.half_width.at(k.y1 - 0.3)
-    tx = wr - 0.04
-    if t == "vertical":
-        top = k.belt + 0.3 if kind.label in ("Van", "SUV") else k.deck - 0.02
-        if k.pickup:
-            top = k.deck - lay.rear.drop - 0.05
-        hh = (top - tz0) / 2
-        add_light("taillight", "main", "vertical", (tx - 0.07, k.y1, tz0 + hh),
-                  (-0.3, -1.0, 0.0), 0.07, hh)
-    elif t == "round":
-        for dx in (0.0, -0.17):
-            add_light("taillight", "main", "round", (tx - 0.08 + dx, k.y1, rear_top - 0.105),
-                      drear, 0.065, 0.065)
-    elif t == "bar":
-        bh = min(0.05, tband * 0.3)
-        add_light("taillight", "main", "rect", (0.0, k.y1, rear_top - 0.04 - bh),
-                  (0.0, -1.0, 0.0), wr * 0.9, bh, mirror=False)
-        add_light("taillight", "main", "rect", (tx - 0.12, k.y1, rear_top - 0.04 - bh), drear,
-                  0.12, min(0.065, tband * 0.38))
-    else:   # rect, wrap, split: just under the deck edge, like most saloons
-        th = min(tband * 0.42, rng.uniform(0.07, 0.11))
-        tw = rng.uniform(0.17, 0.24) if t != "wrap" else rng.uniform(0.2, 0.26)
-        dd = (-0.4, -1.0, 0.0) if t == "wrap" else drear
-        tzc = rear_top - 0.035 - th
-        add_light("taillight", "main", t, (tx - tw, k.y1, tzc), dd, tw, th)
-        if t == "split":
-            add_light("taillight", "main", "rect", (tx - tw * 2.5, k.y1, tzc),
-                      (0.0, -1.0, 0.0), tw * 0.5, th * 0.9)
-    return meshes, lights, cutters
-
-
-def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random,
-            spans: list[tuple[float, float]]) -> tuple[list[Mesh], list[Mesh], dict]:
-    """Mirrors, exhaust and the optional parts. Returns (meshes, cutters, points);
-    the first two meshes are the door mirrors and their arms."""
+def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
+            ) -> tuple[list[Mesh], list[Mesh], dict]:
+    """The optional parts, arch lips and the pickup bed. Returns (meshes, cutters, points)."""
     meshes: list[Mesh] = []
     cutters: list[Mesh] = []
     points: dict[str, Vec3] = {}
-    # door mirrors at the front corner of the front side window
-    my = spans[0][0] + 0.09
-    mz = k.belt + 0.1
-    mroot = on.side(my, k.belt + 0.03) - 0.03
-    reach = 0.17 + (0.04 if kind.label in ("Van", "Pickup", "SUV") else 0.0)
-    mh = 0.12 + (0.08 if kind.label in ("Van", "Pickup") else 0.0)
-    role = "trim" if "mirror_black" in v.options else "body"
-    mirror = parts.mirror_housing((mroot + 0.05, my, mz), reach, mh, 0.1, role)
-    arm = parts.box_mesh((mroot - 0.03, my - 0.035, k.belt - 0.01),
-                         (mroot + 0.08, my + 0.025, mz - mh * 0.25), role)
-    meshes.append(parts.with_mirror(mirror))
-    meshes.append(parts.with_mirror(arm))
-    points["mirror_left"] = (round(mroot + 0.05 + reach, 4), round(my, 4), round(mz, 4))
-    points["mirror_right"] = (round(-(mroot + 0.05 + reach), 4), round(my, 4), round(mz, 4))
-
-    # exhaust tip under the rear bumper
-    ex_x = (1 if v.exhaust_side == "left" else -1) * lay.half_width.at(k.y1) * 0.55
-    ex_z = k.clear + 0.09
-    meshes.append(parts.cylinder_y((ex_x, k.y1 - 0.28, ex_z), 0.035, 0.22, "chrome", 16))
-    points["exhaust"] = (round(ex_x, 4), round(k.y1 - 0.06, 4), round(ex_z, 4))
-
     opts = set(v.options)
     xr = on.side(0.5 * (k.y_ws + k.y_rw), k.height - 0.1)
     if opts & {"roof_rails", "roof_rack"}:
@@ -706,7 +588,7 @@ def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float) -> Mesh:
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
     loft(mb, rings, "trim")
-    return parts._outward(mb.mesh())
+    return outward(mb.mesh())
 
 
 # ---------- the plan -------------------------------------------------------
@@ -727,8 +609,12 @@ def plan_car(spec: CarSpec) -> Plan:
         lay, info = _layout(kind, roof, v, keys, ex, _stream(spec, "body"))
     shell = build_shell(lay)
     on = Surface(shell)
-    light_meshes, lights, light_cutters = _lights(kind, v, keys, lay, on.rays, part_rng)
-    extra_meshes, extra_cutters, points = _extras(kind, v, keys, lay, on, part_rng, info["spans"])
+    extra_meshes, extra_cutters, points = _extras(v, keys, lay, on, part_rng)
+    doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
+    dressing = dress.Dressing()
+    dress.front(dressing, v, keys, lay, on, _stream(spec, "front"))
+    dress.rear(dressing, kind, v, keys, lay, on, roof.deck[1] > 0, _stream(spec, "rear"))
+    dress.sides(dressing, v, keys, lay, on, doors, info["spans"], kind.label == "Van")
     tyre_w = _draw(part_rng, kind.tyre_width)
     rim_ratio = _draw(part_rng, kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)
@@ -738,11 +624,8 @@ def plan_car(spec: CarSpec) -> Plan:
                              lay.floor.at(y) + 0.01) for y in (keys.yf, keys.yr)]
     cutters = [parts.arch_cutter(keys.yf, keys.r, keys.ra, half + 0.4),
                parts.arch_cutter(keys.yr, keys.r, keys.ra, half + 0.4),
-               *light_cutters, *extra_cutters]
-    mb = MeshBuilder()
-    for m in (*light_meshes, *extra_meshes, *cores):
-        mb.add(m)
-    part_mesh = mb.mesh()
+               *extra_cutters, *(line.cutter for line in dressing.lines), *dressing.cutters]
+    named = (*dressing.parts, *(("extra", m) for m in extra_meshes), *(("core", m) for m in cores))
 
     wheels = []
     for axle, y, steers in (("F", keys.yf, True), ("R", keys.yr, False)):
@@ -754,19 +637,19 @@ def plan_car(spec: CarSpec) -> Plan:
                                 "left" if sx > 0 else "right"))
     colors = pick_colors(kind, spec, v)
 
-    lo, hi = bounds([shell, part_mesh])
-    no_mirrors = (shell, *light_meshes, *extra_meshes[2:])     # _extras puts mirrors first
-    body_w = 2 * max(abs(p[0]) for m in no_mirrors for p in m.verts)
+    lo, hi = bounds([shell, *(m for _, m in named)])
+    body_w = 2 * max(abs(p[0]) for m in (shell, *(m for name, m in named if name != "mirror"))
+                     for p in m.verts)
     dims = Dims(length=round(hi[1] - lo[1], 4), width=round(body_w, 4),
                 height=round(hi[2], 4), wheelbase=round(keys.yr - keys.yf, 4),
                 track=round(2 * wheels[0].hub[0], 4), wheel_radius=round(keys.r, 4),
                 tyre_width=round(tyre_w, 4), clearance=round(keys.clear, 4),
                 front_overhang=round(keys.yf - lo[1], 4), rear_overhang=round(hi[1] - keys.yr, 4))
-    doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
-    points.update(_points(keys, lay, on, v))
+    points |= dressing.points
     return Plan(spec=spec, variants=v, colors=colors, dims=dims, layout=lay, shell=shell,
-                cutters=tuple(cutters), parts=part_mesh, wheel_mesh=wheel, wheels=tuple(wheels),
-                lights=tuple(lights), doors=doors, points=points)
+                cutters=tuple(cutters), parts=named, lines=tuple(dressing.lines),
+                footprints=tuple(dressing.footprints), wheel_mesh=wheel, wheels=tuple(wheels),
+                lights=tuple(dressing.lights), doors=doors, points=points)
 
 
 def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],
@@ -816,19 +699,6 @@ def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],
     out.append(Door(rear.name, rear.side, rear.kind, rear.x,
                     tuple((round(a, 4), round(b, 4)) for a, b in rear.outline)))
     return tuple(out)
-
-
-def _points(k: _Keys, lay: Layout, on: Surface, v: Variants) -> dict[str, Vec3]:
-    """Named points a game needs: plates, fuel filler."""
-    fy = k.yr + k.ra * 0.2 if not k.pickup else k.y_bed + 0.3
-    fz = k.belt - 0.12
-    fx = on.side(fy, fz) * (-1 if v.exhaust_side == "left" else 1)
-    z_plate_f = (lay.z_bumper[0] + lay.z_bumper[1]) / 2 - 0.08
-    return {
-        "fuel_filler": (round(fx, 4), round(fy, 4), round(fz, 4)),
-        "plate_front": (0.0, round(k.y0, 4), round(z_plate_f, 4)),
-        "plate_rear": (0.0, round(k.y1, 4), round(lay.z_bumper[1] + 0.12, 4)),
-    }
 
 
 # ---------- sidecar --------------------------------------------------------
