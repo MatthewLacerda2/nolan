@@ -108,7 +108,8 @@ modelled: the texture program draws them from the outlines.
 ## Tests
 
 ```sh
-blender -b --factory-startup -P tests/test_cars.py
+make test-pure T=tests/pure_cars.py   # the plans and the seed sweep, without Blender
+make test T=tests/test_cars.py        # the built meshes, the GLB and previews
 ```
 
 Previews of every kind go to `tests/out/car_<kind>.png`.

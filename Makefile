@@ -1,24 +1,30 @@
 # Nolan's gates. `make gates` is what a ready pull request claims and what CI runs.
 #
 #   make gates                       everything, fastest-failing first
-#   make test T=tests/test_cars.py   one test file
+#   make test T=tests/test_cars.py        one Blender test file
+#   make test-pure T=tests/pure_cars.py   one test file that needs no Blender
 #   make gates BLENDER=/path/to/blender
 
 BLENDER ?= blender
-T ?= $(sort $(wildcard tests/test_*.py))
+# Test files run at once. Two Blenders, no more: the render tests share one GPU and the
+# time budgets must hold beside another coder's work.
+JOBS ?= 2
+PURE_JOBS ?= 4
+export BLENDER
 PY_DIRS := core families tools tests
 
-.PHONY: help gates syntax pure contract test clean
+.PHONY: help gates syntax pure contract test-pure test clean
 
 help:
-	@echo "make gates    syntax, pure, contract, test: what CI blocks on"
+	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
 	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep"
+	@echo "make test-pure every tests/pure_*.py with the system's Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
-gates: syntax pure contract test
+gates: syntax pure contract test-pure test
 	@echo "gates: all green"
 
 syntax:
@@ -40,26 +46,20 @@ pure:
 
 # The family contract (tools/contract.py): every family defines the names the tool
 # uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, and has a
-# seed sweep (a test_every_seed_* test in tests/test_<family>.py).
+# seed sweep (a test_every_seed_* test in tests/pure_<family>.py).
 contract:
 	@python3 tools/contract.py
 
-# Blender prints thousands of lines of its own around a run, so each file's output goes
-# to a log and only the result is printed. --python-exit-code makes a script that dies
-# (an import error, say) fail instead of exiting 0.
+# tools/run_test.sh runs one test file, its name choosing the interpreter (pure_* the
+# system's Python, test_* headless Blender), and fails when the file does. xargs starts
+# the next file as one ends, runs them all and fails if any did.
+test-pure: T ?= $(sort $(wildcard tests/pure_*.py))
+test-pure:
+	@printf '%s\n' $(T) | xargs -n 1 -P $(PURE_JOBS) sh tools/run_test.sh
+
+test: T ?= $(sort $(wildcard tests/test_*.py))
 test:
-	@mkdir -p .gates; fail=0; \
-	for t in $(T); do \
-		log=.gates/$$(basename $$t .py).log; \
-		if $(BLENDER) -b --factory-startup --python-exit-code 1 -P $$t > $$log 2>&1 && grep -q '^OK' $$log; then \
-			echo "test: $$t ok ($$(grep '^Ran ' $$log))"; \
-		else \
-			echo "test: $$t FAILED; read $$log"; \
-			grep -E '^(FAIL|ERROR): |^Ran |^FAILED|Error: |Traceback' $$log | head -40; \
-			fail=1; \
-		fi; \
-	done; \
-	exit $$fail
+	@printf '%s\n' $(T) | xargs -n 1 -P $(JOBS) sh tools/run_test.sh
 
 clean:
 	@rm -rf .gates tests/out; find . -name __pycache__ -type d -not -path './.claude/*' -prune -exec rm -rf {} +

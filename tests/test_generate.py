@@ -1,5 +1,5 @@
-"""Tests for the command line (tools/generate.py) and the family contract
-(tools/contract.py). Run inside Blender:
+"""Tests for the command line (tools/generate.py) and the sidecar keys it reads; the rest of
+the family contract is in tests/pure_contract.py. Run inside Blender:
 
     blender -b --factory-startup -P tests/test_generate.py
 
@@ -128,33 +128,7 @@ class BatchTests(unittest.TestCase):
         self.assertGreater(width, height)   # two cars side by side
 
 
-def _family(**names) -> types.ModuleType:
-    module = types.ModuleType("fake")
-    module.__dict__.update(names)
-    return module
-
-
 class ContractTests(unittest.TestCase):
-    def test_every_family_keeps_the_contract(self):
-        for name, family in contract.families().items():
-            self.assertEqual(contract.check_family(name, family), [], name)
-
-    def test_a_family_declaring_the_seed_is_flagged(self):
-        def add_arguments(parser):
-            parser.add_argument("--kind")
-            parser.add_argument("--seed", type=int)
-        fake = _family(DESCRIPTION="x", add_arguments=add_arguments, generate=print,
-                       triangle_targets=print)
-        problems = contract.check_family("fake", fake)
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("--seed", problems[0])
-
-    def test_a_family_missing_a_name_is_flagged(self):
-        fake = _family(DESCRIPTION="x", add_arguments=lambda p: None, generate=print)
-        problems = contract.check_family("fake", fake)
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("triangle_targets", problems[0])
-
     def test_every_family_sidecar_names_family_kind_and_variants(self):
         parser = generate._parser(contract.families())
         for name, family in contract.families().items():
@@ -167,35 +141,9 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("'kind'", problems[0])
         self.assertIn("families/fake", problems[0])
-        fake = _family(generate=lambda args: ([], {"family": "fake"}))
+        fake = types.SimpleNamespace(generate=lambda args: ([], {"family": "fake"}))
         with self.assertRaises(SystemExit):
             generate._build(fake, types.SimpleNamespace(family="fake"))
-
-    def test_every_family_has_a_seed_sweep(self):
-        for name in contract.families():
-            self.assertEqual(contract.check_sweep(name), [], name)
-
-    def test_a_family_without_a_seed_sweep_is_flagged(self):
-        tmp = tempfile.mkdtemp(prefix="nolan_contract_")
-        try:
-            path = os.path.join(tmp, "test_fake.py")
-            with open(path, "w") as f:
-                f.write("import bpy\nclass T:\n    def test_every_kind_plans(self): pass\n")
-            problems = contract.check_sweep("fake", path)
-            self.assertEqual(len(problems), 1, problems)
-            self.assertIn("test_every_seed_", problems[0])
-            self.assertIn("test_vessels.py", problems[0])
-            with open(path, "a") as f:
-                f.write("    def test_every_seed_plans(self): pass\n")
-            self.assertEqual(contract.check_sweep("fake", path), [])
-            self.assertEqual(len(contract.check_sweep("fake", os.path.join(tmp, "none.py"))), 1)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_tool_owns_its_options(self):
-        self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",
-                              "--view", "--blend"}, contract.tool_options())
-
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

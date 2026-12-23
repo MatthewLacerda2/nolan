@@ -147,7 +147,8 @@ builds into a new collection; Export GLB writes every City Gen object in the sce
 ## Tests
 
 ```sh
-blender -b --factory-startup -P tests/test_buildings.py
+make test-pure T=tests/pure_buildings.py   # the plans and the seed sweep, without Blender
+make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
 ```
 
 Covers plan determinism, spec validation, door placement, silhouette variety of the

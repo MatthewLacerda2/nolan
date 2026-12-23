@@ -135,8 +135,8 @@ the earlier round is in the record, and nothing else should carry over.
 
 Paste every list whose trigger the PR hits.
 
-- **What a generator makes**: the family's seed sweep (`test_every_seed_*` in its
-  test file) plans thousands of seeds with every option forced and holds the family's
+- **What a generator makes**: the family's seed sweep (`test_every_seed_*` in
+  `tests/pure_<family>.py`) plans thousands of seeds with every option forced and holds the family's
   placement rules, so read it rather than redo it: does it cover every option, range
   and part the PR adds, and does its rule hold the new part? Beyond it: a degenerate
   result only the built mesh shows (a zero-size part, a face with no area, parts that
