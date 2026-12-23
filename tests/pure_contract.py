@@ -1,16 +1,15 @@
 """Tests for the family contract (tools/contract.py), without Blender: what each check flags
-and passes. Run with the system's Python:
+and passes. Run with plain Python:
 
     make test-pure T=tests/pure_contract.py
 
 A sidecar's keys need a built asset: tests/test_generate.py.
 """
 import os
-import shutil
-import tempfile
 import types
 import unittest
 
+from tests.temp import temp_dir
 from tools import contract
 
 
@@ -46,21 +45,55 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(contract.check_sweep(name), [], name)
 
     def test_a_family_without_a_seed_sweep_is_flagged(self):
-        tmp = tempfile.mkdtemp(prefix="nolan_contract_")
-        try:
-            path = os.path.join(tmp, "pure_fake.py")
-            with open(path, "w") as f:
-                f.write("class T:\n    def test_every_kind_plans(self): pass\n")
-            problems = contract.check_sweep("fake", path)
-            self.assertEqual(len(problems), 1, problems)
-            self.assertIn("test_every_seed_", problems[0])
-            self.assertIn("pure_vessels.py", problems[0])
-            with open(path, "a") as f:
-                f.write("    def test_every_seed_plans(self): pass\n")
-            self.assertEqual(contract.check_sweep("fake", path), [])
-            self.assertEqual(len(contract.check_sweep("fake", os.path.join(tmp, "none.py"))), 1)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
+        tmp = temp_dir(self)
+        path = os.path.join(tmp, "pure_fake.py")
+        with open(path, "w") as f:
+            f.write("class T:\n    def test_every_kind_plans(self): pass\n")
+        problems = contract.check_sweep("fake", path)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("test_every_seed_", problems[0])
+        self.assertIn("pure_vessels.py", problems[0])
+        with open(path, "a") as f:
+            f.write("    def test_every_seed_plans(self): pass\n")
+        self.assertEqual(contract.check_sweep("fake", path), [])
+        self.assertEqual(len(contract.check_sweep("fake", os.path.join(tmp, "none.py"))), 1)
+
+    def test_a_temp_folder_left_behind_is_flagged(self):
+        for source in ("import tempfile\npath = tempfile.mkdtemp()",
+                       "import tempfile\npath = tempfile.mkstemp()[1]",
+                       "import tempfile as t\nmake = t.mkdtemp",
+                       "\nfrom tempfile import mkdtemp as new",
+                       "import tempfile\ntempfile.mkdtemp()    # temp-ok:"):     # no reason given
+            problems = contract.check_temp(source, "tests/test_fake.py")
+            self.assertEqual(len(problems), 1, source)
+            self.assertIn("tests/test_fake.py, line 2", problems[0])
+            self.assertIn("temp_dir(self) of tests/temp.py", problems[0])
+
+    def test_a_temp_folder_that_is_removed_passes(self):
+        for source in ("from tests.temp import temp_dir\npath = temp_dir(self)",
+                       "import tempfile\nwith tempfile.TemporaryDirectory() as tmp: pass",
+                       "'a string that says tempfile.mkdtemp()'",
+                       "import tempfile\ntempfile.mkdtemp()    # temp-ok: another process removes it"):
+            self.assertEqual(contract.check_temp(source, "tests/test_fake.py"), [], source)
+
+    def test_the_temp_folder_goes_when_its_test_ends(self):
+        made = []
+
+        class Inner(unittest.TestCase):
+            def test_passes(self):
+                made.append(temp_dir(self))
+                with open(os.path.join(made[-1], "f"), "w") as f:
+                    f.write("x")
+
+            def test_fails(self):
+                self.test_passes()
+                self.fail()
+
+        result = unittest.TestResult()
+        unittest.defaultTestLoader.loadTestsFromTestCase(Inner).run(result)
+        self.assertEqual((result.testsRun, len(result.failures), len(result.errors)), (2, 1, 0))
+        self.assertEqual([p for p in made if os.path.exists(p)], [])
+        self.assertEqual(len(set(made)), 2)
 
     def test_tool_owns_its_options(self):
         self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",

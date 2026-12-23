@@ -8,10 +8,8 @@ Exit code 0 means every test passed.
 import filecmp
 import json
 import os
-import shutil
 import struct
 import sys
-import tempfile
 import types
 import unittest
 from unittest import mock
@@ -19,6 +17,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 CARS = ["cars", "--kind", "hatchback"]
@@ -28,10 +27,7 @@ VESSELS = ["vessels", "--kind", "cup"]
 
 class BatchTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="nolan_generate_")
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
+        self.tmp = temp_dir(self)
 
     def run_tool(self, *argv: str) -> None:
         generate.main(list(argv))

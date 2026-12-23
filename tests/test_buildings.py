@@ -9,7 +9,6 @@ import json
 import os
 import struct
 import sys
-import tempfile
 import time
 import unittest
 from dataclasses import replace
@@ -30,6 +29,7 @@ from families.buildings.plan import plan_building, plan_to_dict  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402
+from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -141,7 +141,7 @@ class GeometryTests(unittest.TestCase):
                 break
         objs = build_building(spec)
         self.assertIn("Ironwork", [o.name for o in objs])
-        path = os.path.join(tempfile.mkdtemp(prefix="citygen_"), "e.glb")
+        path = os.path.join(temp_dir(self), "e.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
             f.read(12)
@@ -208,7 +208,7 @@ class GeometryTests(unittest.TestCase):
 
     def test_glb_export_roundtrip(self):
         objs = build_building(BuildingSpec(archetype="brownstone", floors=4, seed=1))
-        path = os.path.join(tempfile.mkdtemp(prefix="citygen_"), "b.glb")
+        path = os.path.join(temp_dir(self), "b.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
             magic, version, length = struct.unpack("<4sII", f.read(12))
@@ -231,7 +231,7 @@ class GeometryTests(unittest.TestCase):
         for name in STYLES:
             _fresh_scene()
             plan = plan_building(BuildingSpec(archetype=name, floors=6, seed=3))
-            path = os.path.join(tempfile.mkdtemp(prefix="citygen_"), "b.glb")
+            path = os.path.join(temp_dir(self), "b.glb")
             export_glb(path, build_building(plan.spec))
             colors = plan_to_dict(plan)["colors"]
             found = colors_by_material(path)

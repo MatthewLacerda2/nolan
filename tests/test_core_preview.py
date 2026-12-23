@@ -6,7 +6,6 @@ Exit code 0 means every test passed.
 """
 import os
 import sys
-import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -21,6 +20,7 @@ from core.preview import EYE_HEIGHT, close_up_aim, render_preview  # noqa: E402
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
 from families.vessels.build import build_vessel  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
+from tests.temp import temp_dir  # noqa: E402
 
 
 def _cube(size: float) -> bpy.types.Object:
@@ -40,8 +40,8 @@ def _block(width: float, depth: float, height: float) -> bpy.types.Object:
     return obj
 
 
-def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8,
-                      marks: tuple = (), **kwargs) -> dict:
+def _camera_at_render(test: unittest.TestCase, obj: bpy.types.Object, width: int = 8,
+                      height: int = 8, marks: tuple = (), **kwargs) -> dict:
     """The scene camera's clip planes and position while `render_preview` renders `obj`
     (the function removes its camera afterwards), where the corners of `obj` fall in the
     picture (0..1 across and up, then the distance) and whether its middle shows `obj`
@@ -62,9 +62,8 @@ def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8,
 
     bpy.app.handlers.render_pre.append(grab)
     try:
-        with tempfile.TemporaryDirectory() as tmp:
-            render_preview(os.path.join(tmp, "p.png"), [obj], width=width, height=height, samples=1,
-                           device="CPU", **kwargs)
+        render_preview(os.path.join(temp_dir(test), "p.png"), [obj], width=width, height=height,
+                       samples=1, device="CPU", **kwargs)
     finally:
         bpy.app.handlers.render_pre.remove(grab)
     return seen
@@ -73,7 +72,7 @@ def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8,
 class TestClipPlanes(unittest.TestCase):
     def assert_box_inside_clip(self, size: float, **kwargs):
         obj = _cube(size)
-        cam = _camera_at_render(obj, **kwargs)
+        cam = _camera_at_render(self, obj, **kwargs)
         corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
         dists = [(c - cam["eye"]).length for c in corners]
         self.assertLess(cam["start"], min(dists),
@@ -111,7 +110,7 @@ class TestViews(unittest.TestCase):
             for view in views:
                 for width, height in ((12, 9), (9, 12)) if size == self.CAR else ((12, 9),):
                     yield (size, view, width), _camera_at_render(
-                        _block(*size), width, height, view=view)
+                        self, _block(*size), width, height, view=view)
 
     def test_directions_frame_the_whole_asset(self):
         for where, cam in self.each((self.CUP, self.CAR, self.HOUSE, self.TOWER), DIRECTIONS):
@@ -148,7 +147,7 @@ class TestViews(unittest.TestCase):
         with bpy.context.temp_override(active_object=saucer, object=saucer,
                                        selected_editable_objects=[saucer, cup]):
             bpy.ops.object.join()
-        cam = _camera_at_render(saucer, 12, 9, view=CLOSE_UP, marks=((0.0, -0.04, 0.07),))
+        cam = _camera_at_render(self, saucer, 12, 9, view=CLOSE_UP, marks=((0.0, -0.04, 0.07),))
         self.assertGreater(cam["hit"].z, 0.03, "the middle of the picture is not the cup")
         rim = cam["marks"][0]
         self.assertTrue(0 < rim.x < 1 and 0 < rim.y < 1, rim)
@@ -168,7 +167,7 @@ class TestViews(unittest.TestCase):
     def test_eye_level_faces_the_front_of_a_deep_lot(self):
         for depth in (14.0, 50.0, 80.0):
             y = -depth / 2      # the facade's plane
-            cam = _camera_at_render(_block(6.0, depth, 16.0), 12, 9, view=EYE_LEVEL,
+            cam = _camera_at_render(self, _block(6.0, depth, 16.0), 12, 9, view=EYE_LEVEL,
                                     marks=((-3, y, 1.7), (3, y, 1.7), (3, -y, 1.7)))
             self.assertLess(cam["eye"].y, y - 5.0, depth)
             left, corner, back = (m.x for m in cam["marks"])
@@ -180,7 +179,7 @@ class TestViews(unittest.TestCase):
         for kwargs in ({"view": "top"}, {"view": EYE_LEVEL, "ortho": True},
                        {"view": CLOSE_UP, "eye_z": 1.7}):
             with self.assertRaises(ValueError, msg=kwargs):
-                _camera_at_render(obj, **kwargs)
+                _camera_at_render(self, obj, **kwargs)
         self.assertEqual(len(VIEWS), len(set(VIEWS)))
 
 
@@ -205,7 +204,7 @@ class TestSceneIsLeftAlone(unittest.TestCase):
             during.append(state()[0])
         bpy.app.handlers.render_pre.append(grab)
         try:
-            _camera_at_render(obj, see_through=("T_paint",))
+            _camera_at_render(self, obj, see_through=("T_paint",))
         finally:
             bpy.app.handlers.render_pre.remove(grab)
         self.assertNotEqual(during[0], before[0])       # coated and faded for the render

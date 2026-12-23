@@ -34,15 +34,20 @@ The steps and the traps. `CLAUDE.md` says why merging is serialized; this is how
 All green, fastest-failing first, run on the committed tree:
 
 - `make syntax`: every Python file compiles.
-- `make pure`: every family module except `build.py` and `addon.py` imports with the
-  system's Python, where there is no `bpy`.
+- `make pure`: every family module except `build.py` and `addon.py` imports in plain
+  Python, where there is no `bpy`.
 - `make contract`: every family defines what `tools/generate.py` uses, declares none
   of the tool's own options and has a seed sweep, a `test_every_seed_*` test in
-  `tests/pure_<family>.py` (`tools/contract.py`).
+  `tests/pure_<family>.py` (`tools/contract.py`). It also fails a test that makes a temp
+  folder with `mkdtemp`, which stays behind: `temp_dir(self)` of `tests/temp.py` is removed.
 - `make test-pure`: every `tests/pure_*.py`, the tests that need no Blender (the plans
-  and seed sweeps), with the system's Python.
+  and seed sweeps), in plain Python.
 - `make test`: every `tests/test_*.py` inside headless Blender, two files at once
   (`JOBS=<n>`).
+
+All but `make test` run on the Python version in `.python-version`, which CI reads too. The
+`python:` line names the version that ran: a machine without that one runs its `python3`,
+so CI may still fail what passed there.
 
 Both test verbs write `.gates/<name>.log` per file and print one line per file and the
 failing tests' names; `T=tests/test_cars.py` runs one file.

@@ -27,6 +27,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Python, the version the Makefile reads
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: .python-version
+
       - name: Cache Blender
         id: blender
         uses: actions/cache@v4

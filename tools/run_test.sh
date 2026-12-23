@@ -1,7 +1,7 @@
 #!/bin/sh
 # Runs one test file and prints its result; everything else it printed is in .gates/<name>.log.
 #
-#   sh tools/run_test.sh tests/pure_cars.py   # the system's Python, no Blender
+#   sh tools/run_test.sh tests/pure_cars.py   # plain Python ($PYTHON, which make sets, or python3)
 #   sh tools/run_test.sh tests/test_cars.py   # headless Blender ($BLENDER, or the one on PATH)
 #
 # Exit 1 when a test fails, the script dies or the log has no OK line. Each file's result is
@@ -12,7 +12,7 @@ log=.gates/$name.log
 mkdir -p .gates
 
 case $name in
-    pure_*) python3 -m unittest -v "$file" ;;
+    pure_*) ${PYTHON:-python3} -m unittest -v "$file" ;;
     # --python-exit-code: a script that dies (an import error, say) fails instead of exiting 0
     *) ${BLENDER:-blender} -b --factory-startup --python-exit-code 1 -P "$file" ;;
 esac > "$log" 2>&1
