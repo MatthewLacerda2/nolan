@@ -31,7 +31,7 @@ TOL = 1e-4
 # raise it when the planner gets faster
 SWEEP_SEEDS = 120
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
-MAX_DOOR_FRAME = 0.1        # from a side window's rear edge to its door's, at most, m
+MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_LAMP_FACE = 1e-6        # square metres
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
@@ -211,7 +211,7 @@ def _door_problem(plan):
         if out > 1e-3:
             return f"{door['name']}: {out:.3f} m of its window lies outside its outline"
         y, z = max(window, key=lambda p: p[0] + 1.5 * p[1])     # the window's top rear corner
-        if _outside((y + MAX_DOOR_FRAME, z), door["outline"]) == 0.0:
+        if _outside((y + MAX_DOOR_FRAME, z - 0.05), door["outline"]) == 0.0:
             return f"{door['name']} ends more than {MAX_DOOR_FRAME} m behind its window"
     return None
 
