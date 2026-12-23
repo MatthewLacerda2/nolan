@@ -41,10 +41,17 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
 ```
 
 Options common to every family: `--seed` (default 0), `--out` (GLB; the sidecar
-`<out>.json` is written next to it), `--preview` (PNG), `--preview-device auto|CPU|GPU`
-(`auto` picks whichever is less busy), `--blend` (.blend, saved uncompressed). It prints
+`<out>.json` is written next to it), `--preview` (PNG), `--view` (what the preview shows,
+below), `--preview-device auto|CPU|GPU` (`auto` picks whichever is less busy), `--blend`
+(.blend, saved uncompressed). It prints
 the triangle count per object, and the total beside the kind's suggestion and ceiling.
 `-- --help` lists the families and `-- buildings --help` the family's options.
+
+A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the default),
+`side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
+stand; a tall building runs out of the top) and `close-up` (a part by its front, filling
+the picture). A preview judges shape: it has no textures, its sky puts a horizon in paint
+and glass, and smooth materials wear a clear coat for the render alone.
 
 ## Generating a batch
 
@@ -65,7 +72,7 @@ process, into `--out-dir`:
   rows, so past 24 assets `sheet_01.png`, `sheet_02.png`, ... `--no-sheet` skips it.
 
 A batch is one kind; the family's other options apply to every asset. `--out`,
-`--preview` and `--blend` are for one asset and are refused with `--count`.
+`--preview`, `--view` and `--blend` are for one asset and are refused with `--count`.
 
 ## Tests and gates
 

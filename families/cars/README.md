@@ -55,7 +55,7 @@ blender -b --factory-startup -P families/cars/tools/sheet.py -- \
     --kinds sedan --seeds 12 --columns 4 --view front --out out/cars/sedan.png
 ```
 
-Views: `front` (three-quarter), `side`, `rear` (three-quarter), `top`.
+Views: `front` (three-quarter), `side`, `rear` (three-quarter), `above`.
 
 ## Output
 

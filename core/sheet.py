@@ -80,9 +80,5 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], column
               / max(1e-6, max(p.dot(up) for p in pts) - min(p.dot(up) for p in pts)))
     width = min(max_size[0], round(max_size[1] * aspect))
     height = min(max_size[1], round(width / aspect))
-    lo, hi = _bounds(objs)
-    # the grid is centred; the ground reaches past the picture's edges behind tall assets
-    ground = 10 * (max(abs(c) for c in (lo.x, lo.y, hi.x, hi.y)) + hi.z) + 100.0
     return render_preview(path, objs, width=width, height=height, samples=samples,
-                          device=device, view=view, see_through=see_through, ortho=True,
-                          ground_size=ground)
+                          device=device, view=view, see_through=see_through, ortho=True)

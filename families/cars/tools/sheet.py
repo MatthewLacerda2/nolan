@@ -59,7 +59,7 @@ def main():
     fit = min(1.0, MAX_SIZE[0] / width, MAX_SIZE[1] / height)    # previews stay cheap
     width, height = int(width * fit), int(height * fit)
     render_preview(args.out, objs, width=width, height=height, samples=args.samples,
-                   device=args.device, view=view, ortho=True, ground_size=400.0)
+                   device=args.device, view=view, ortho=True)
     print(f"[nolan] wrote {args.out}")
 
 

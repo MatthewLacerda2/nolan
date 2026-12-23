@@ -17,11 +17,15 @@ from mathutils import Matrix, Vector
 
 from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, EYE_LEVEL, VIEWS
 
+GROUND_MIN = 2000.0         # metres, the ground plane's side: its edge is the horizon
+GROUND_SHARE = 200.0        # of the asset's largest dimension, for one that needs more
+SKY_FILL = 0.45             # the sky's strength for all but reflections
+COAT_ROUGHNESS = 0.3        # a material this smooth is drawn under a clear coat
 EYE_HEIGHT = 1.7            # metres, a standing person's eyes
-EYE_STAND = (1.2, 15.0)     # nearest and farthest a person stands from the asset, metres
+EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
 EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
 CLOSE_UP_SHARE = 0.35       # of the asset's largest dimension, what a close-up shows
-CLOSE_UP_MAX = 4.0          # metres: a storey, however large the building
+CLOSE_UP_MAX = 6.0          # metres: a building's entrance, however tall it is
 
 
 # ---------- load sampling -------------------------------------------------
@@ -136,10 +140,10 @@ def _place_fitted(cam: bpy.types.Object, corners: Sequence[Vector],
     # fit the asset's bounding box in frame, with a small margin
     coords = [x for corner in _box_corners(lo, hi) for x in corner]
     for _ in range(4 if eye_z is not None else 1):
-        cam.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
+        cam.rotation_euler = _look(-direction).to_euler()
         fitted, _scale = cam.camera_fit_coords(bpy.context.evaluated_depsgraph_get(), coords)
         dist = (Vector(fitted) - center).length * 1.08
-        if cam.data.type == "ORTHO":   # frame the box's projection on the camera's right and up axes
+        if cam.data.type == "ORTHO":    # frame the projection on the camera's own axes
             rot = cam.rotation_euler.to_matrix()
             right, up = rot.col[0], rot.col[1]
             # `corners` are every object's own box: a rotated grid stays tight
@@ -152,7 +156,10 @@ def _place_fitted(cam: bpy.types.Object, corners: Sequence[Vector],
             flat = Vector((view[0], view[1], 0.0)).normalized()
             sin_e = max(-0.95, min(0.95, (eye_z - center.z) / dist))
             direction = flat * (1 - sin_e * sin_e) ** 0.5 + Vector((0, 0, sin_e))
-    cam.location = center + direction * dist
+    if eye_z is None and cam.data.type != "ORTHO":
+        cam.location = Vector(fitted) + direction * 0.08 * (Vector(fitted) - center).length
+    else:
+        cam.location = center + direction * dist
 
 
 def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: float) -> None:
@@ -188,10 +195,11 @@ def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: floa
 def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
                     lo: Vector, hi: Vector, aspect: float) -> None:
     """Fill the picture with a part of the asset: the surface nearest to a point of its
-    front, towards the camera's side and no higher than a storey."""
+    front, high enough to show a rim or a bonnet and no higher than an entrance."""
     span = min(CLOSE_UP_SHARE * max(hi - lo), CLOSE_UP_MAX)
-    want = Vector((lo.x + 0.75 * (hi.x - lo.x), lo.y,
-                   min((lo.z + hi.z) / 2, lo.z + CLOSE_UP_MAX / 2)))
+    size = hi - lo
+    want = Vector(((lo.x + hi.x) / 2 + min(size.x / 4, 0.5), lo.y,
+                   lo.z + min(0.9 * size.z, CLOSE_UP_MAX / 2)))
     hits = []
     for o in objects:
         found, point, _normal, _face = o.closest_point_on_mesh(o.matrix_world.inverted() @ want)
@@ -207,7 +215,8 @@ def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
 def _sky(world: bpy.types.World) -> None:
     """A gradient made of nodes for paint and glass to reflect: dark below the horizon,
     a bright band on it, blue overhead. The hard step at the horizon is what draws a line
-    over a car's body."""
+    over a car's body. Reflections see it at full strength and everything else at SKY_FILL,
+    or its light on a pale body would drown that line."""
     world.use_nodes = True
     tree = world.node_tree
     tree.nodes.clear()
@@ -218,24 +227,55 @@ def _sky(world: bpy.types.World) -> None:
     ramp = tree.nodes.new("ShaderNodeValToRGB")
     background = tree.nodes.new("ShaderNodeBackground")
     output = tree.nodes.new("ShaderNodeOutputWorld")
+    path = tree.nodes.new("ShaderNodeLightPath")
+    strength = tree.nodes.new("ShaderNodeMapRange")     # glossy ray 0 or 1, to the strength
+    strength.inputs["To Min"].default_value = SKY_FILL
+    tree.links.new(path.outputs["Is Glossy Ray"], strength.inputs["Value"])
+    tree.links.new(strength.outputs["Result"], background.inputs["Strength"])
     tree.links.new(coord.outputs["Generated"], axes.inputs["Vector"])
     tree.links.new(axes.outputs["Z"], height.inputs["Value"])
     tree.links.new(height.outputs["Result"], ramp.inputs["Fac"])
     tree.links.new(ramp.outputs["Color"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     stops = ramp.color_ramp.elements
-    stops[0].position, stops[0].color = 0.495, (0.05, 0.05, 0.055, 1)
-    stops[1].position, stops[1].color = 1.0, (0.12, 0.25, 0.6, 1)
-    for position, color in ((0.505, (1.0, 0.97, 0.9, 1)), (0.56, (0.75, 0.85, 1.0, 1)),
-                            (0.72, (0.3, 0.48, 0.85, 1))):
+    stops[0].position, stops[0].color = 0.499, (0.03, 0.03, 0.032, 1)
+    stops[1].position, stops[1].color = 1.0, (0.07, 0.15, 0.4, 1)
+    for position, color in ((0.501, (3.5, 3.3, 3.0, 1)), (0.56, (2.2, 2.4, 2.7, 1)),
+                            (0.66, (0.35, 0.55, 0.95, 1))):
         stops.new(position).color = color
+
+
+def _preview_materials(objects: Sequence[bpy.types.Object], see_through: Sequence[str],
+                       ) -> list[tuple[bpy.types.NodeSocket, float]]:
+    """Change the asset's materials for one render; returns (socket, value) to put back.
+
+    `see_through` ones are drawn partly transparent. Smooth non-metals get a mirror-like
+    clear coat, stronger than a real one: the horizon it reflects bends over a crease or a
+    dent, which light paint would otherwise hide."""
+    wanted = []
+    names = sorted({m.name for o in objects for m in o.data.materials if m})
+    for mat in (bpy.data.materials[n] for n in names):
+        bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
+        if bsdf is None:
+            continue
+        sockets = bsdf.inputs
+        if mat.name in see_through:
+            wanted.append((sockets["Alpha"], 0.45))
+        if (sockets["Roughness"].default_value <= COAT_ROUGHNESS + 1e-6
+                and sockets["Metallic"].default_value < 0.5):
+            wanted += [(sockets["Coat Weight"], 1.0), (sockets["Coat Roughness"], 0.03),
+                       (sockets["Coat IOR"], 2.0)]
+    before = [(socket, socket.default_value) for socket, _ in wanted]
+    for socket, value in wanted:
+        socket.default_value = value
+    return before
 
 
 def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 640,
                    height: int = 480, samples: int = 24, device: str | None = None,
                    view: str | tuple[float, float, float] = DEFAULT_VIEW,
                    eye_z: float | None = None, see_through: Sequence[str] = (),
-                   lens: float = 70.0, ground_size: float = 120.0, ortho: bool = False) -> str:
+                   lens: float = 70.0, ground_size: float | None = None, ortho: bool = False) -> str:
     """Render `objects` quickly to a PNG. Returns the device used.
 
     `view` is a name from core/views.py, or a vector from the asset to the camera. With
@@ -244,8 +284,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     places its own camera (eye-level, close-up). Materials named in `see_through` are
     drawn at alpha 0.45 for this render only (thin parts such as railings then read as a
     frame).
-    `lens` is the focal length in mm, `ground_size` the side of the square ground
-    plane in metres; `ortho` uses an orthographic camera (contact sheets)."""
+    `lens` is the focal length in mm, `ground_size` the side of the square ground plane in
+    metres (by default wide enough that its edge is the horizon); `ortho` uses an
+    orthographic camera (contact sheets)."""
     if isinstance(view, str) and view not in VIEWS:
         raise ValueError(f"no view named {view!r}; the views are {', '.join(VIEWS)}")
     placed = view if view in (EYE_LEVEL, CLOSE_UP) else None
@@ -279,7 +320,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     lo, hi = _box(corners)
 
     # ground plane for context
-    g = ground_size / 2
+    g = (ground_size or max(GROUND_MIN, GROUND_SHARE * max(hi - lo))) / 2
     ground_mesh = bpy.data.meshes.new("PreviewGround")
     ground_mesh.from_pydata(
         [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
@@ -287,7 +328,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     scene.collection.objects.link(ground)
     ground_mat = bpy.data.materials.new("PreviewGroundMat")
     ground_mat.use_nodes = True
-    ground_mat.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.35, 0.35, 0.37, 1)
+    ground_bsdf = ground_mat.node_tree.nodes["Principled BSDF"]
+    ground_bsdf.inputs["Base Color"].default_value = (0.12, 0.12, 0.125, 1)
+    ground_bsdf.inputs["Specular IOR Level"].default_value = 0.0
     ground_mesh.materials.append(ground_mat)
 
     # camera
@@ -317,19 +360,10 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     scene.world = bpy.data.worlds.new("PreviewSky")
     _sky(scene.world)
 
-    # previews only: draw the see-through materials partly transparent
-    faded = []
-    for name in see_through:
-        mat = bpy.data.materials.get(name)
-        bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat and mat.node_tree else None
-        if bsdf is not None:
-            faded.append((bsdf, bsdf.inputs["Alpha"].default_value))
-            bsdf.inputs["Alpha"].default_value = 0.45
-
+    changed = _preview_materials(objects, see_through)
     bpy.ops.render.render(write_still=True)
-
-    for bsdf, alpha in faded:
-        bsdf.inputs["Alpha"].default_value = alpha
+    for socket, value in changed:
+        socket.default_value = value
 
     # tidy up the helper objects
     sky, scene.world = scene.world, own_world

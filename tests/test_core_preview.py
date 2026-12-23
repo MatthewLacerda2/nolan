@@ -13,9 +13,12 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
+from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
-from core.preview import render_preview  # noqa: E402
+from core.materials import role_material  # noqa: E402
+from core.preview import EYE_HEIGHT, render_preview  # noqa: E402
+from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
 
 
 def _cube(size: float) -> bpy.types.Object:
@@ -25,20 +28,37 @@ def _cube(size: float) -> bpy.types.Object:
     return bpy.context.active_object
 
 
-def _camera_at_render(obj: bpy.types.Object, **kwargs) -> dict:
+def _block(width: float, depth: float, height: float) -> bpy.types.Object:
+    """A block standing on z = 0, its sizes in the mesh as a family builds them."""
+    obj = _cube(1.0)
+    for v in obj.data.vertices:
+        v.co = (v.co.x * width, v.co.y * depth, (v.co.z + 0.5) * height)
+    obj.location = (0, 0, 0)
+    bpy.context.view_layer.update()
+    return obj
+
+
+def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8, **kwargs) -> dict:
     """The scene camera's clip planes and position while `render_preview` renders `obj`
-    (the function removes its camera afterwards), at the cheapest settings it takes."""
+    (the function removes its camera afterwards), where the corners of `obj` fall in the
+    picture (0..1 across and up, then the distance) and whether its middle shows `obj`,
+    at the cheapest settings it takes."""
     seen = {}
 
     def grab(scene, *_):
         cam = scene.camera
         seen.update(start=cam.data.clip_start, end=cam.data.clip_end,
                     eye=cam.matrix_world.translation.copy())
+        seen["corners"] = [world_to_camera_view(scene, cam, obj.matrix_world @ Vector(c))
+                           for c in obj.bound_box]
+        ahead = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
+        hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), seen["eye"], ahead)
+        seen["middle"] = hit[0] and hit[4].name == obj.name
 
     bpy.app.handlers.render_pre.append(grab)
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            render_preview(os.path.join(tmp, "p.png"), [obj], width=8, height=8, samples=1,
+            render_preview(os.path.join(tmp, "p.png"), [obj], width=width, height=height, samples=1,
                            device="CPU", **kwargs)
     finally:
         bpy.app.handlers.render_pre.remove(grab)
@@ -67,6 +87,88 @@ class TestClipPlanes(unittest.TestCase):
 
     def test_large_subject_street_level(self):
         self.assert_box_inside_clip(50.0, eye_z=1.7)
+
+
+class TestViews(unittest.TestCase):
+    CUP, CAR = (0.08, 0.08, 0.11), (1.8, 4.6, 1.45)
+    HOUSE, TOWER = (6.5, 14.0, 14.0), (34.0, 30.0, 200.0)
+
+    def assert_framed(self, corners, where):
+        """Every corner in the picture, and the asset spanning over half of it one way."""
+        for c in corners:
+            self.assertTrue(0 <= c.x <= 1 and 0 <= c.y <= 1 and c.z > 0, (where, c))
+        spans = [max(c[i] for c in corners) - min(c[i] for c in corners) for i in (0, 1)]
+        self.assertGreater(max(spans), 0.5, where)
+
+    def each(self, sizes, views):
+        """(what was asked, the camera) per size and view; a car in an upright picture too."""
+        for size in sizes:
+            for view in views:
+                for width, height in ((12, 9), (9, 12)) if size == self.CAR else ((12, 9),):
+                    yield (size, view, width), _camera_at_render(
+                        _block(*size), width, height, view=view)
+
+    def test_directions_frame_the_whole_asset(self):
+        for where, cam in self.each((self.CUP, self.CAR, self.HOUSE, self.TOWER), DIRECTIONS):
+            self.assert_framed(cam["corners"], where)
+
+    def test_eye_level_frames_what_a_person_sees_whole(self):
+        for where, cam in self.each((self.CUP, self.CAR), (EYE_LEVEL,)):
+            self.assertAlmostEqual(cam["eye"].z, EYE_HEIGHT, places=4)
+            self.assertLess(cam["eye"].length, 8.0, where)      # near it
+            self.assert_framed(cam["corners"], where)
+
+    def test_eye_level_shows_the_foot_of_a_tower(self):
+        for where, cam in self.each((self.TOWER,), (EYE_LEVEL,)):
+            self.assertAlmostEqual(cam["eye"].z, EYE_HEIGHT, places=4)
+            self.assertTrue(cam["middle"], where)
+            near = min(cam["corners"], key=lambda c: c.z)       # the nearest foot corner
+            self.assertTrue(0 < near.y < 0.5, (where, near))
+            self.assertGreater(max(c.y for c in cam["corners"]), 1.0, where)
+
+    def test_close_up_fills_the_picture_with_a_part(self):
+        for where, cam in self.each((self.CUP, self.CAR, self.HOUSE, self.TOWER), (CLOSE_UP,)):
+            self.assertTrue(cam["middle"], where)
+            spans = [max(c[i] for c in cam["corners"]) - min(c[i] for c in cam["corners"])
+                     for i in (0, 1)]
+            self.assertGreater(max(spans), 1.2, where)
+
+    def test_a_wrong_view_is_refused(self):
+        obj = _cube(1.0)
+        for kwargs in ({"view": "top"}, {"view": EYE_LEVEL, "ortho": True},
+                       {"view": CLOSE_UP, "eye_z": 1.7}):
+            with self.assertRaises(ValueError, msg=kwargs):
+                _camera_at_render(obj, **kwargs)
+        self.assertEqual(len(VIEWS), len(set(VIEWS)))
+
+
+class TestSceneIsLeftAlone(unittest.TestCase):
+    def test_materials_and_world_are_put_back(self):
+        obj = _cube(1.0)
+        mat = role_material("T_paint", 0.3, 0.0)
+        obj.data.materials.append(mat)
+        world = bpy.context.scene.world = bpy.data.worlds.new("Mine")
+
+        def state():
+            sockets = mat.node_tree.nodes["Principled BSDF"].inputs
+            return ([sockets[n].default_value for n in
+                     ("Alpha", "Coat Weight", "Coat Roughness", "Coat IOR")],
+                    sorted(o.name for o in bpy.data.objects),
+                    sorted(m.name for m in bpy.data.materials),
+                    sorted(w.name for w in bpy.data.worlds))
+        before = state()
+        during = []
+
+        def grab(*_):
+            during.append(state()[0])
+        bpy.app.handlers.render_pre.append(grab)
+        try:
+            _camera_at_render(obj, see_through=("T_paint",))
+        finally:
+            bpy.app.handlers.render_pre.remove(grab)
+        self.assertNotEqual(during[0], before[0])       # coated and faded for the render
+        self.assertEqual(state(), before)
+        self.assertEqual(bpy.context.scene.world, world)
 
 
 if __name__ == "__main__":

@@ -44,9 +44,11 @@ the image with `Read`, write down what is wrong, fix, repeat.
 
 - **Render small and cheap, always.** Nothing above 1280x720; 16 samples or fewer
   while iterating and 32 at most for a final example; weak denoising is enough.
-- **Look close and look at many.** One asset up close from the front three-quarter, the
-  side, the rear three-quarter and above; then a sheet of many seeds of one kind, which
-  is where sameness shows.
+- **Look close and look at many.** One asset in each view of `core/views.py`
+  (`tools/generate.py --preview <png> --view <name>`): `front`, `side`, `rear`, `above`,
+  `eye-level`, `close-up`; then a sheet of many seeds of one kind, which is where
+  sameness shows. In smooth paint and glass, follow the horizon line: it bends where the
+  surface does, so a dent or a crease that shading hides shows there.
 - **Judge it against the real thing**: would someone name the kind from its silhouette?
   Is every part where it sits on a real one, at a believable size? In a sheet of twelve
   seeds, how many distinct assets do you see?
