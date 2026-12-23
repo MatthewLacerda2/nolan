@@ -385,15 +385,19 @@ class Cladding:
 
     def flat_parapet(self, s: Side, runs: list[tuple[float, float]], z1: float, role: BoxRole) -> None:
         """The parapet of a face that is not full: a wall in its plane under a flush coping,
-        which stops at the ribs of a corner that goes on up."""
+        which stops at the ribs of a corner that goes on up and at the coping round a flat corner."""
         top = z1 + PARAPET
+
+        def stop(u: float, end: float) -> float:
+            if abs(u - end) > self.g.pier:
+                return self.ribs
+            return COPING_IN if abs(abs(u - end) - PARAPET_THICK) < 1e-6 else 0.0
+
         for u0, u1 in runs:
             self.boxes.append(s.box(u0, u1, z1, top, 0.0, -PARAPET_THICK, role,
                                     ("out", "in", "u-", "u+", *_ends(z1)), "parapet"))
-            low = self.ribs if u0 > s.lines[0] + self.g.pier else 0.0
-            high = self.ribs if u1 < s.lines[-1] - self.g.pier else 0.0
-            self.boxes.append(s.box(u0 + low, u1 - high, top, top + COPING, 0.0, -PARAPET_THICK - COPING_IN, "base",
-                                    (*NO_BACK, "in"), "coping"))
+            self.boxes.append(s.box(u0 + stop(u0, s.lines[0]), u1 - stop(u1, s.lines[-1]), top, top + COPING,
+                                    0.0, -PARAPET_THICK - COPING_IN, "base", (*NO_BACK, "in"), "coping"))
 
 
 def clad(cl: Cladding, shape: Shape, z0: float, z1: float, rows: Callable[[Side], list[Row]],
@@ -444,7 +448,7 @@ def _open_runs(s: Side, key: list[bool], walls: list[Side], g: Grid) -> list[tup
     def end(other: str) -> float:
         if level[other] == "full":
             return g.edge + g.pier / 2 if s.level == "plain" else -RELIEFS["full"].core
-        return 0.0 if along_x else PARAPET_THICK + COPING_IN
+        return 0.0 if along_x else PARAPET_THICK
 
     low, high = ("left", "right") if along_x else ("front", "back")
     runs: list[tuple[float, float]] = []

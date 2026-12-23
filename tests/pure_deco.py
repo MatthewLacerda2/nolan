@@ -79,6 +79,23 @@ def _open_problem(parts):
     return None
 
 
+def _gap_problem(plan, parts):
+    """A parapet that stops short of what it should run into, or None."""
+    solids = [b for tag in ("pier", "corner", "parapet") for b in parts.get(tag, ())] + list(plan.tiers)
+    for b in parts.get("parapet", ()):
+        k = 0 if b.hi[0] - b.lo[0] > b.hi[1] - b.lo[1] else 1
+        z = b.lo[2] + 0.4
+        for end in (b.lo[k] - 0.02, b.hi[k] + 0.02):
+            p = [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, z]
+            p[k] = end
+            if any(all(s.lo[i] <= p[i] <= s.hi[i] for i in range(3)) for s in solids):
+                continue
+            if any(t.hi[2] >= b.lo[2] - EPS and _depth_inside(p, t.outline) > 0.0
+                   for t in plan.tiers if t.lo[2] < b.lo[2] - EPS):
+                return f"the parapet {b.lo} {b.hi} ends in the air at {end:.3f}"
+    return None
+
+
 def _grown(boxes, rib):
     """The boxes a rib is fixed to: as high as it is, a hair wider so that they touch."""
     for b in boxes:
@@ -194,7 +211,7 @@ def deco_problem(plan):
     z = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
     bare = replace(plan, parts=tuple(b for b in plan.parts if b.tag != "window" or b.lo[2] < z))
     return (_sweep_problem(bare) or _quad_problem(bare) or _standing_problem(plan, parts)
-            or _open_problem(parts) or _crossing_problem(parts) or _entrance_problem(plan)
+            or _open_problem(parts) or _gap_problem(plan, parts) or _crossing_problem(parts) or _entrance_problem(plan)
             or _variant_problem(plan, parts) or _plane_problem(bare))
 
 
