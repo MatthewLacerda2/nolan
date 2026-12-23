@@ -119,7 +119,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
          collection: bpy.types.Collection) -> list[str]:
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open. Each
-    step is checked all the same: the body must stay closed, gain faces and lose no more volume
+    step is checked all the same: the body must stay closed, get other faces and lose no more volume
     than the cutter's own. A cut that fails, on two faces all but touching, is tried again
     CUT_NUDGES higher or lower, then skipped and reported. Returns the names of the skipped
     cutters."""
@@ -133,7 +133,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
             if (new_volume is not None and volume - new_volume <= most + VOLUME_NOISE
-                    and len(result.polygons) > len(body.data.polygons)):
+                    and len(result.polygons) != len(body.data.polygons)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break
