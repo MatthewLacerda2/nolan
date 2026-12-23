@@ -9,7 +9,7 @@ import math
 from collections.abc import Sequence
 
 from .laid import (Face, Outline, across, bead, clip, ellipse, hull, inset, lens, pocket, relief,
-                   shifted, spread, tidy)
+                   rounded, shifted, spread, tidy)
 from .lamps import Lamp, unit_row
 from .mesh import Mesh
 
@@ -108,13 +108,17 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
     rooms = sorted((inset(r, 0.002) for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
     if hoop:
         for room in rooms:
-            meshes.append(bead(face, tidy(inset(room, 0.0125), 0.012), HOOP, "taillight"))
+            path = rounded(tidy(inset(room, 0.0125), 0.012), 0.022, step=0.05)
+            meshes.append(bead(face, tidy(path, 0.006), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
     if tall and len(rooms) == 1:
         flat = [(a / squeeze, b) for a, b in rooms[-1]]
-        _, _, b0, b1 = spread(flat)
-        for k, eye in enumerate(("reverse", "indicator", "taillight")):
-            b, slot = b0 + (b1 - b0) * (k + 0.5) / 3, (b1 - b0) / 3
+        a0, a1, b0, b1 = spread(flat)
+        eyes = ("reverse", "indicator", "taillight") if b1 - b0 > 2 * (a1 - a0) else (
+            "reverse", "indicator")
+        slot = (b1 - b0) / len(eyes)
+        for k, eye in enumerate(eyes):
+            b = b0 + (k + 0.5) * slot
             r = min(0.09, slot / 2 - 0.003)
             while (sides := [across(flat, 1, b + d * r) for d in (-0.7, 0.0, 0.7)]) and (
                     None in sides or min(q for _, q in sides) - max(p for p, _ in sides)

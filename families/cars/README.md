@@ -1,6 +1,7 @@
 # Cars
 
-Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos), at
+Procedural traffic cars of roughly 1995-2015, generic (no makes or logos: a plain
+oval stands where a badge would be), at
 PS3/Xbox 360 level: about 31,000 to 38,000 triangles a car today, a fifth of them
 in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
@@ -26,13 +27,14 @@ seed picks: the roofline (rear glass, deck, cab length, doors, an optional quart
 window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
 `swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
-(`headlight_units`: `lamps.UNITS`, and a bright or black housing), taillight shape
-(`rect`, `wrap`, `split`, `vertical`, `round`, `bar`) and its cells (`lamps.CELLS`),
+(`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
+the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
+`vertical`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
 grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fill
 (`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`,
 `none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
-`chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`),
-a repeater on the wing, exhaust tip, wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
+`chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
+and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
 `spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
@@ -98,7 +100,9 @@ exhaust, plate centres, mirror tips, pickup bed floor) and the glass: the screen
 the sunroof by where they start and end (y) on the car's centreline, frame included, and
 in `side` each side window's ends at the beltline, with `side_lean`, how far each end
 leans forward at its top. A side door's outline follows the roof's edge and holds its
-window. The shut lines run along these outlines, so a texture has no seam to draw.
+window. The shut lines run along these outlines, and a van's two rear doors part down the
+middle of theirs, so a texture has no seam to draw. `variants` names what was built: a part
+the car has no room for reads `none`.
 
 ## How it works
 
@@ -118,12 +122,16 @@ window. The shut lines run along these outlines, so a texture has no seam to dra
   outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
   From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
   grooves and mouldings.
-- `lamps.py`, `fittings.py`, `lines.py`: what is laid. Lamps (a pocket, a housing, the
-  units, the lens), the other parts (grille, intake, plate, handle, mirror, wiper,
-  exhaust), and the shut lines. Each returns its cutter and its meshes.
+- `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
+  housing round the front corner, its bowls, and a fluted pane where the body turns to the
+  side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
+  surround, or round units), the other parts (grille, intake, plate, badge, handle, sill,
+  mirror, wiper, exhaust), and the shut lines. Each returns its cutter and its meshes. A
+  lamp that spans the boot's line is parted there.
 - `dress.py`: where they go. It walks the front, the rear and the sides, sizes each part
   from the room the body leaves, and gives a `Dressing`: named cutters and parts, the
-  lights, the lines, and a `Footprint` per pocket, which the sweep holds apart.
+  lights, the lines, and a `Footprint` per part, which the sweep holds apart from each other
+  and from windows, lines and wheel arches.
 - `mesh.py`: the plain-data Mesh, a few primitives and the rays cast at a shell.
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the

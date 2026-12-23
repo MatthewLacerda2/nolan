@@ -56,7 +56,7 @@ FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
-SLIVER: float = 5e-4          # m: what is thinner after the cuts is dissolved
+SLIVER: float = 8e-4          # m: what is thinner after the cuts is dissolved
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 

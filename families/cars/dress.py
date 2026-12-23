@@ -485,7 +485,10 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
 
     for d, end in zip(right, ends):
         hw, hh = fittings.HANDLE
-        z = min(lay.creases.shoulder.at(end - 0.17) + 0.045, lay.belt.at(end - 0.17) - hh - 0.02)
+        aside = max(0.0, abs(end - 0.17 - k.yr) - hw)       # over the arch, near it
+        arch = k.r + math.sqrt(max(0.0, (k.ra + 0.03) ** 2 - aside ** 2)) + hh
+        z = min(max(lay.creases.shoulder.at(end - 0.17) + 0.045, arch),
+                lay.belt.at(end - 0.17) - hh - 0.02)
         # the door may end ahead of its widest place at this height
         edge = min(across(d.outline, 1, z + dz)[1] for dz in (-hh, hh))
         a, b = edge - hw - 0.05, z - k.belt
