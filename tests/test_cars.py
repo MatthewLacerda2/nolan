@@ -30,6 +30,7 @@ from core.preview import render_preview  # noqa: E402
 from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
+from families.cars.lines import WIDTH  # noqa: E402
 from families.cars.mesh import triangles  # noqa: E402
 from families.cars.plan import ROLES, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
@@ -230,12 +231,13 @@ class GeometryTests(unittest.TestCase):
             alone.balance()
             for o in objs[:-4]:
                 # the boolean may triangulate the two sides differently, so compare
-                # each vertex's mirror image with the surface, not with the vertices
+                # each vertex's mirror image with the surface, not with the vertices;
+                # at a groove that surface can be its other edge, WIDTH away
                 verts = [v.co.copy() for v in o.data.vertices]
                 tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in o.data.polygons])
                 worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts
                             if alone.find(v)[2] > 0.2)
-                self.assertLess(worst, 5e-3, (kind, o.name))
+                self.assertLess(worst, WIDTH, (kind, o.name))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
         """Every roofline with the heaviest wheel style, over a few seeds. Reaching the
