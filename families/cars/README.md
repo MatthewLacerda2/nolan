@@ -68,7 +68,8 @@ Views: `front` (three-quarter), `side`, `rear` (three-quarter), `above`.
 
 Coordinates: metres, Z up, the car stands on z = 0 (tyres touch the ground). The front
 faces -Y; the origin is on the ground midway between the axles. The car is symmetric
-about the YZ plane apart from the exhaust, the wipers and the fuel filler's flap.
+about the YZ plane apart from the exhaust, the wipers, the fuel filler's flap and a van's
+sliding door.
 **Left and right are the driver's: facing -Y, left is +X.**
 
 Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim` (black
