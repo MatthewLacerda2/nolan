@@ -3,10 +3,12 @@ sweep. Run with the system's Python:
 
     make test-pure T=tests/pure_buildings.py
 
-What needs a built mesh is in tests/test_buildings.py.
+A glass tower's own rules and its sweep are in tests/pure_glass_towers.py, so that the two run
+at once. What needs a built mesh is in tests/test_buildings.py.
 """
 import argparse
 import json
+import random
 import sys
 import time
 import unittest
@@ -42,8 +44,8 @@ class PlanTests(unittest.TestCase):
 
     def test_seed_changes_geometry(self):
         for name in STYLES:
-            shapes = {repr(plan_building(BuildingSpec(archetype=name, floors=5, seed=s)).parts)
-                      for s in range(20)}
+            plans = [plan_building(BuildingSpec(archetype=name, floors=5, seed=s)) for s in range(20)]
+            shapes = {repr((p.parts, p.quads)) for p in plans}
             self.assertEqual(len(shapes), 20, name)
 
     def test_shopfronts_only_on_front(self):
@@ -147,8 +149,8 @@ def _extents(plan):
     out = [("tier", t.lo, t.hi) for t in plan.tiers]
     out += [(b.role, b.lo, b.hi) for b in plan.parts]
     for q in plan.quads:
-        out.append((q.role, tuple(min(p[i] for p in q.pts) for i in range(3)),
-                    tuple(max(p[i] for p in q.pts) for i in range(3))))
+        a, b, c, d = q.pts
+        out.append((q.role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
     return out
 
 
@@ -175,11 +177,67 @@ LEVEL_CASES = (
     {"front": "full", "back": "full", "left": "full", "right": "full"},
 )
 
+DRAWN_SPECS = 400           # per style, specs drawn from the whole range it accepts
 SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
 OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
 FORCED_SEEDS = 4            # per forced glazing pattern, escape and size, in the sweep
 _U = {"front": 0, "back": 0, "left": 1, "right": 1}
 EPS = 1e-6
+
+
+def drawn_specs(name, count, seed=26):
+    """`count` specs drawn over everything a style accepts, the same ones every run: sizes
+    spread evenly by ratio, so small lots are as common as large ones, and any face levels."""
+    rng, st = random.Random(f"{name}:{seed}"), STYLES[name]
+
+    def size(lo, hi):
+        return lo * (hi / lo) ** rng.random()
+
+    for _ in range(count):
+        levels = {f: rng.choice((None, None, "full", "plain", "blank")) for f in FACES}
+        yield BuildingSpec(name, round(size(WIDTH_MIN, st.max_width), 2),
+                           round(size(*DEPTH_RANGE), 2), round(size(FLOORS_MIN, st.max_floors)),
+                           rng.randrange(10 ** 7), **levels)
+
+
+def sweep_specs(name, seeds):
+    """`seeds` specs of a style at the default size, two huge seeds, and OVERRIDE_SEEDS at each
+    level of each face and at the smallest and largest width, depth and floors."""
+    st = STYLES[name]
+    overrides = [{face: level} for face in FACES for level in ("full", "plain", "blank")]
+    overrides += [{"width": WIDTH_MIN}, {"width": st.max_width},
+                  {"depth": DEPTH_RANGE[0]}, {"depth": DEPTH_RANGE[1]},
+                  {"floors": FLOORS_MIN}, {"floors": st.max_floors}]
+    for seed in [*range(seeds), 10 ** 9, 2 ** 31 - 1]:
+        yield BuildingSpec(archetype=name, seed=seed)
+    for kwargs in overrides:
+        for seed in range(OVERRIDE_SEEDS):
+            yield BuildingSpec(archetype=name, seed=seed, **kwargs)
+
+
+def _cross(ax, ay, az, bx, by, bz):
+    return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+
+
+def _quad_problem(plan):
+    """The first box without a size or quad that is a line, folds over or crosses itself, or
+    None: seen from its normal, a sound quad turns the same way at all four corners."""
+    for b in plan.parts:
+        if not all(lo < hi - EPS for lo, hi in zip(b.lo, b.hi)):
+            return f"{b} has no size"
+    for q in plan.quads:
+        a, b, c, d = q.pts
+        n = _cross(c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2])
+        size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
+        sound = size > 1e-6
+        if sound and max(abs(a[0] + c[0] - b[0] - d[0]), abs(a[1] + c[1] - b[1] - d[1]),
+                         abs(a[2] + c[2] - b[2] - d[2])) > 1e-9:      # not a parallelogram
+            for p, o, r in ((d, a, b), (a, b, c), (b, c, d), (c, d, a)):
+                t = _cross(o[0] - p[0], o[1] - p[1], o[2] - p[2], r[0] - o[0], r[1] - o[1], r[2] - o[2])
+                sound &= t[0] * n[0] + t[1] * n[1] + t[2] * n[2] > -1e-6 * size
+        if not sound:
+            return f"{q} has no area or crosses itself"
+    return None
 
 
 def _sweep_problem(plan):
@@ -324,28 +382,21 @@ def _forced_styles():
 
 class LotTests(unittest.TestCase):
     def test_every_seed_plans_inside_its_lot(self):
-        """The sweep: SWEEP_SEEDS of every style at the default spec, OVERRIDE_SEEDS of
-        every style with each face at each level and with the smallest and largest width,
-        depth and floors it allows, a few huge seeds, and every glazing pattern and the fire
-        escapes forced on at the smallest and largest widths and floors. Each plans without raising and
-        keeps the lot's rules (`_sweep_problem`). A seed that cannot plan is a range to
-        fix, never one to skip."""
+        """The sweep: `sweep_specs` and DRAWN_SPECS `drawn_specs` of every style, and every
+        glazing pattern and the fire escapes forced on at the smallest and largest widths and
+        floors. Each plans without raising and keeps the lot's rules (`_sweep_problem`). A
+        seed that cannot plan is a range to fix, never one to skip."""
         start = time.time()
         count = 0
         for name, st in STYLES.items():
-            overrides = [{face: level} for face in FACES for level in ("full", "plain", "blank")]
-            overrides += [{"width": WIDTH_MIN}, {"width": st.max_width},
-                          {"depth": DEPTH_RANGE[0]}, {"depth": DEPTH_RANGE[1]},
-                          {"floors": FLOORS_MIN}, {"floors": st.max_floors}]
-            runs = [({}, seed) for seed in [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]]
-            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
-            for kwargs, seed in runs:
-                spec = BuildingSpec(archetype=name, seed=seed, **kwargs)
+            if st.curtain:
+                continue        # tests/pure_glass_towers.py
+            for spec in [*sweep_specs(name, SWEEP_SEEDS), *drawn_specs(name, DRAWN_SPECS)]:
                 try:
                     plan = plan_building(spec)
                 except Exception as e:  # noqa: BLE001 - any raise is a seed to report
                     self.fail(f"{spec} does not plan: {e!r}")
-                self.assertIsNone(_sweep_problem(plan), spec)
+                self.assertIsNone(_sweep_problem(plan) or _quad_problem(plan), spec)
                 count += 1
         sizes = [(w, f) for w in (WIDTH_MIN, None) for f in (FLOORS_MIN, 2, None)]
         for name, st in _forced_styles():
@@ -545,22 +596,3 @@ class LotTests(unittest.TestCase):
                 xmin_b = min(lo[0] for _, lo, _ in _extents(pb)) + 3.5 + 4.5  # lot B starts at 3.5
                 self.assertLessEqual(xmax_a, 3.5 + 1e-6, (a, seed))
                 self.assertGreaterEqual(xmin_b, 3.5 - 1e-6, (b, seed))
-
-    def test_tower_massing_and_facades_vary(self):
-        seen_m, seen_c = set(), set()
-        for seed in range(40):
-            p = plan_building(BuildingSpec("glass_tower", 30, 30, 30, seed))
-            seen_m.add(p.variants.massing)
-            seen_c.add(p.variants.curtain)
-            self.assertTrue(p.modules)
-        self.assertEqual(seen_m, {"slab", "podium", "setbacks", "notch", "slot"})
-        self.assertEqual(seen_c, {"glass", "spandrel", "ribbon", "fins"})
-
-    def test_tower_module_fits_whole_numbers(self):
-        for seed in range(10):
-            spec = BuildingSpec("glass_tower", 31.3, 22.7, 20, seed)
-            p = plan_building(spec)
-            for face, size in (("front", spec.width), ("left", spec.depth)):
-                self.assertAlmostEqual(size / p.modules[face], round(size / p.modules[face]),
-                                       delta=0.01)
-            self.assertAlmostEqual(p.modules["front"], 1.5, delta=0.45)

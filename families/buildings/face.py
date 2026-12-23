@@ -47,13 +47,28 @@ class Box:
     lo: Vec3
     hi: Vec3
     faces: tuple[str, ...] | None = None  # subset of "-x +x -y +y -z +z"; None = closed box
+    tag: str = ""         # what it is a part of, for the tests (towers)
 
 
 @dataclass(frozen=True)
 class Quad:
-    """A flat quad given by its four corners, seen from both sides (fire escape rails, stairs)."""
+    """A flat quad given by its four corners, counter-clockwise from the side it is seen
+    from. Only "metal" (fire escape rails, stairs) is seen from both."""
     role: BoxRole
     pts: tuple[Vec3, Vec3, Vec3, Vec3]
+    tag: str = ""
+
+
+@dataclass(frozen=True)
+class Tier:
+    """A closed solid: the box lo..hi less its cutters or, on a tower, `outline` pushed up
+    from lo to hi (lo and hi then bound it)."""
+    lo: Vec3
+    hi: Vec3
+    role: Literal["facade", "base", "curtain"]   # material of the solid
+    cutters: tuple[Box, ...] = ()     # role "cut", subtracted from this solid
+    outline: tuple[tuple[float, float], ...] = ()    # counter-clockwise from above
+    slope: Vec3 | None = None         # (a, b, c): the top is z = a x + b y + c, not flat
 
 
 @dataclass(frozen=True)

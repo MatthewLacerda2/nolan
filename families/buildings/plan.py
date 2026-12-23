@@ -5,8 +5,9 @@ its own. Conventions: Z is up, the footprint is centred on the origin, the
 street ("front") faces -Y, and the building stands on z = 0.
 
 Everything is an axis-aligned box given as (lo, hi) corner tuples, except the
-fire-escape bars, slats and stairs, which are quads given by four corners. A box may
-list only the faces that can be seen (`Box.faces`); hidden faces are not built.
+fire-escape bars, slats and stairs and most of a glass tower, which are quads given by
+four corners. A box may list only the faces that can be seen (`Box.faces`); hidden faces
+are not built. A glass tower is laid out in tower.py.
 
 Each face has a level (see spec.py): full, plain or blank. Cornices, courses
 and copings run along full faces only. Each face has one bay grid, shared by
@@ -15,7 +16,7 @@ every storey; a setback tier keeps whole bays of the grid below.
 Order of work in plan_building:
   storeys -> bay grids -> tiers (setbacks snapped to the grid, clad base
   storeys) -> openings and their parts per face level -> courses, piers,
-  spandrels, tower overlays -> cornice, raised parapet, bulkhead, crown ->
+  spandrels -> cornice, raised parapet, bulkhead, crown ->
   stoop -> fire escapes.
 """
 import random
@@ -23,12 +24,13 @@ from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
 from .face import (FACES, NO_BACK, OUT_ONLY, STEP_FACES, U_AXIS, Bay, Box, BoxRole, Opening,
-                   OpeningKind, Quad, Vec3, face_box,
-                   face_ring)
+                   OpeningKind, Quad, Tier, Vec3, face_box, face_ring)
 from .fire_escape import Escape, escape_run, fire_escape
 from .glazing import air_conditioner_fits, glaze
+from .grid import bays_between, bounds, footprint_at, setback_footprints, snap
 from .spec import BuildingSpec
 from .styles import STYLES, Style
+from .tower import plan_tower
 from .windows import (DRESS_REACH, FRAME, bar, frame_ring, framed, pane, window_dressing)
 
 PLAN_VERSION: int = 2
@@ -64,14 +66,6 @@ ENTRANCES: dict[str, tuple[float, float, float]] = {
 
 
 @dataclass(frozen=True)
-class Tier:
-    lo: Vec3
-    hi: Vec3
-    role: Literal["facade", "base", "curtain"]   # material of the solid
-    cutters: tuple[Box, ...]          # role "cut", subtracted from this solid
-
-
-@dataclass(frozen=True)
 class Variants:
     """Component, massing and dimension choices for one building, all picked by the seed."""
 
@@ -102,6 +96,8 @@ class Variants:
     ground_height: float
     # massing (tower styles use the whole list; row styles only "slab")
     massing: str         # slab | podium | setbacks | notch | slot
+    corner: str          # square | stepped | chamfer (glass tower)
+    corner_size: float   # share of the narrower side a corner cut takes
     setback_count: int
     podium: int          # storeys of podium
     notch: tuple[int, int]   # corner notch size in modules
@@ -111,6 +107,13 @@ class Variants:
     slot_depth: int      # modules
     curtain: str         # glass | spandrel | ribbon | fins (glass tower facade)
     fin_step: int        # a fin on every n-th bay boundary
+    ground: str          # arcade | piers: the columns round a glass tower's lobby
+    column: str          # round | square (arcade)
+    lobby_doors: str     # revolving | swing
+    lobby_stone: float   # odds that a side bay of the lobby is stone, not glass
+    mechanical_shift: float   # moves the mechanical floors up or down
+    mast: float          # height of the mast, as a share of the tower's
+    lean: int            # side a wedge top rises to: 0 left, 1 right, 2 front, 3 back
     loft_triple: bool    # storefront: wide triple window in the centre bays
     escape_front: bool
     escape_rear: bool
@@ -138,7 +141,8 @@ class Plan:
     allowance: float                  # how far full faces may project past their plane
     bays: tuple[BayRow, ...]          # bay grid of every tier and face
     escapes: tuple[Escape, ...]
-    modules: dict[str, float]         # curtain-wall module width per face (towers)
+    modules: dict[str, float]         # curtain-wall module width per face (glass towers)
+    mechanical: tuple[int, ...] = ()  # storeys that are louvred plant floors (glass towers)
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -150,7 +154,7 @@ def _stream(spec: BuildingSpec, concern: str) -> random.Random:
 
 def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
     trim, dims, mass = _stream(spec, "trim"), _stream(spec, "dims"), _stream(spec, "massing")
-    extra = _stream(spec, "extra")
+    extra, tower = _stream(spec, "extra"), _stream(spec, "tower_variants")
 
     def jitter(base: float, amount: float) -> float:
         return round(base + dims.uniform(-amount, amount), 3)
@@ -194,7 +198,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         notch=(extra.randint(2, 3), extra.randint(2, 3)),
         notch_corner=extra.randint(0, 3),
         slot_pick=round(extra.random(), 3),
-        slot_width=extra.randint(1, 3),
+        slot_width=extra.randint(2, 4),
         slot_depth=extra.randint(2, 3),
         curtain=extra.choice(st.curtains),
         fin_step=extra.randint(1, 2),
@@ -204,6 +208,15 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         escape_bays=extra.randint(1, 2),
         escape_pick=round(extra.random(), 3),
         escape_dir=extra.randint(0, 1),
+        corner=tower.choice(st.corners),
+        corner_size=round(tower.uniform(0.08, 0.2), 3),
+        ground=tower.choice(st.grounds),
+        column=tower.choice(("round", "square")),
+        lobby_doors=tower.choice(("revolving", "revolving", "swing")),
+        lobby_stone=round(tower.uniform(0.1, 0.5), 3),
+        mechanical_shift=round(tower.uniform(-1.0, 1.0), 3),
+        mast=round(tower.uniform(0.12, 0.25), 3) if tower.random() < 0.5 else 0.0,
+        lean=tower.randint(0, 3),
     )
 
 
@@ -214,7 +227,7 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     colors = {
         "facade": rng.choice(st.facade_colors),
         "trim": rng.choice(st.trim_colors),
-        "base": rng.choice(st.trim_colors),
+        "base": rng.choice(st.base_colors or st.trim_colors),
         "roof": "#3b3a38",
         "frame": rng.choice(("#e6e0d2", "#23262a", "#3e5247", "#6b2f28")),
         "glass": "#20282e",
@@ -226,6 +239,7 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     colors["ac"] = rng.choice(("#b8b3a4", "#a3a6a6", "#c6c1b4"))
     if st.curtain:
         colors["frame"] = "#2b2f33"
+        colors["door"] = rng.choice(("#8d9296", "#57452f", "#3a3f45"))
     return colors
 
 
@@ -367,31 +381,6 @@ def _layout(st: Style, v: Variants, u0: float, u1: float, rhythm: str,
     return bays
 
 
-def _module_layout(u0: float, u1: float, module: float, odd: bool, entrance: bool) -> list[Bay]:
-    """Curtain-wall modules: a whole number of equal bays near `module` wide.
-    `odd` makes the count odd, so the centre module can take the entrance."""
-    total = u1 - u0
-    nb = max(2, round(total / module))
-    if odd:
-        nb = max(3, nb)
-        nb += 1 - nb % 2
-    w = total / nb
-    return [Bay(u0 + i * w, u0 + (i + 1) * w, 1, entrance and i == nb // 2) for i in range(nb)]
-
-
-def _bounds(bays: list[Bay]) -> list[float]:
-    return [b.u0 for b in bays] + [bays[-1].u1]
-
-
-def _slice(bays: list[Bay], a: float, b: float) -> list[Bay]:
-    """The whole bays of a grid that lie between a and b."""
-    return [x for x in bays if x.u0 >= a - 1e-6 and x.u1 <= b + 1e-6]
-
-
-def _snap(value: float, bounds: list[float]) -> float:
-    return min(bounds, key=lambda x: abs(x - value))
-
-
 def _window_spans(bay: Bay, v: Variants, ratio: float) -> list[tuple[float, float]]:
     """The windows of one bay, each kept DRESS_REACH inside the bay so its sill and
     head stay inside the bay too (and so off a party wall at the end of a facade)."""
@@ -425,6 +414,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
     v = pick_variants(st, spec)
     colors = _pick_colors(st, spec)
     levels = spec.face_levels()
+    if st.curtain:
+        t = plan_tower(spec, st, v, levels)
+        return Plan(spec, t.tiers, t.parts, t.quads, t.openings, colors, t.variants, t.storeys,
+                    "lobby" if t.openings else "",
+                    tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
+                    t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical)
     full = tuple(f for f in FACES if levels[f] == "full")
 
     # storeys
@@ -456,100 +451,15 @@ def plan_building(spec: BuildingSpec) -> Plan:
     entrance_bay = door_w + 2 * margin if entrance else None
 
     # one bay grid per face, shared by every storey and tier
-    if st.curtain:
-        grid_x = _module_layout(-w2, w2, v.bay_width, True, bool(entrance))
-        grid_back = _module_layout(-w2, w2, v.bay_width, True, False)
-        grid_y = _module_layout(-d2, d2, v.bay_width, False, False)
-        if entrance:   # the lobby glazing fills the three centre modules, floor to ceiling
-            door_w = 3 * (grid_x[0].u1 - grid_x[0].u0) - 0.5
-            door_h = heights[0] - 0.8
-    else:
-        grid_x = _layout(st, v, -w2, w2, v.rhythm, entrance_bay, st.entrance_pos,
-                         entrance == "shop_side")
-        grid_back = [Bay(b.u0, b.u1, b.windows) for b in grid_x]
-        grid_y = _layout(st, v, -d2, d2, "uniform", None, st.entrance_pos)
+    grid_x = _layout(st, v, -w2, w2, v.rhythm, entrance_bay, st.entrance_pos,
+                     entrance == "shop_side")
+    grid_back = [Bay(b.u0, b.u1, b.windows) for b in grid_x]
+    grid_y = _layout(st, v, -d2, d2, "uniform", None, st.entrance_pos)
     grids = {"front": grid_x, "back": grid_back, "left": grid_y, "right": grid_y}
-    bx, by = _bounds(grid_x), _bounds(grid_y)
-    modules = ({"front": grid_x[0].u1 - grid_x[0].u0, "back": grid_back[0].u1 - grid_back[0].u0,
-                "left": grid_y[0].u1 - grid_y[0].u0, "right": grid_y[0].u1 - grid_y[0].u0}
-               if st.curtain else {})
-
-    # tower voids (corner notch or vertical slot), sized in whole modules
-    ov = CUTTER_OVERSHOOT
-    cut_rects: list[tuple[float, float, float, float]] = []
-    if st.curtain:
-        nbx, nby = len(bx) - 1, len(by) - 1
-        if v.massing == "notch" and n >= 3:
-            nx, ny = v.notch
-            if nbx >= 2 * nx + 1 and nby >= 2 * ny + 1:
-                xa, xb = (-w2 - ov, bx[nx]) if v.notch_corner % 2 == 0 else (bx[-1 - nx], w2 + ov)
-                ya, yb = (-d2 - ov, by[ny]) if v.notch_corner // 2 == 0 else (by[-1 - ny], d2 + ov)
-                cut_rects.append((xa, ya, xb, yb))
-        elif v.massing == "slot" and n >= 3 and full:
-            face = full[min(len(full) - 1, int(v.slot_pick * len(full)))]
-            m = v.slot_depth
-            along, across = (nbx, nby) if face in ("front", "back") else (nby, nbx)
-            k = v.slot_width
-            k += (along - k) % 2          # centred on the face
-            if k <= along - 2 and across >= 2 * m + 1:
-                i0 = (along - k) // 2
-                if face in ("front", "back"):
-                    ya, yb = (-d2 - ov, by[m]) if face == "front" else (by[-1 - m], d2 + ov)
-                    cut_rects.append((bx[i0], ya, bx[i0 + k], yb))
-                else:
-                    xa, xb = (-w2 - ov, bx[m]) if face == "left" else (bx[-1 - m], w2 + ov)
-                    cut_rects.append((xa, by[i0], xb, by[i0 + k]))
-        if v.massing in ("notch", "slot") and not cut_rects:
-            v = replace(v, massing="slab")
-        if v.massing == "podium" and n < v.podium + 3:
-            v = replace(v, massing="slab")
-        if cut_rects:
-            v = replace(v, curtain="glass")   # bands and fins would float across the void
-
-    def cut_boxes(z0: float, z1: float) -> list[Box]:
-        return [Box("cut", (xa, ya, z0 - ov), (xb, yb, z1 + ov)) for xa, ya, xb, yb in cut_rects]
-
     # tiers: setbacks (seed shifts them, snapped to the grid) and clad base storeys
     bs = min(st.base_storeys, n - 1) if n > 1 else st.base_storeys
-    steps: list[tuple[int, float]] = []
-    if v.massing == "setbacks":
-        for frac, inset in st.setbacks[:v.setback_count]:
-            idx = round((frac + v.setback_shift) * n)
-            if max(bs, 1) <= idx < n and (not steps or idx > steps[-1][0]):
-                steps.append((idx, inset))
-    elif v.massing == "podium":
-        steps.append((v.podium, max(3.0, 0.15 * min(spec.width, spec.depth))))
-    deepest = max((m for _, m in steps), default=0.0)
-    cap = 0.25 * min(spec.width, spec.depth)
-    scale = min(1.0, cap / deepest) if deepest > 0 else 1.0
-
-    Footprint = tuple[float, float, float, float]   # x0, x1, y0, y1
-    whole: Footprint = (-w2, w2, -d2, d2)
-
-    def footprint(ins: float) -> Footprint | None:
-        """The footprint inset by about `ins`, moved to the nearest bay boundaries."""
-        x0, x1 = _snap(-w2 + ins, bx), _snap(w2 - ins, bx)
-        y0 = _snap(-d2 + ins, by)
-        y1 = d2 if v.rear_flat else _snap(d2 - ins, by)
-        return (x0, x1, y0, y1) if x1 > x0 and y1 > y0 else None
-
-    kept: list[tuple[int, Footprint]] = []
-    prev = whole
-    for idx, ins in steps:
-        fp = footprint(ins * scale)
-        if fp is not None and fp != prev:
-            kept.append((idx, fp))
-            prev = fp
-
-    def footprint_at(s: int) -> Footprint:
-        fp = whole
-        for idx, f in kept:
-            if idx <= s:
-                fp = f
-        return fp
-
-    starts = sorted({0, *(i for i, _ in kept), *([bs] if 0 < bs < n else []),
-                     *([1] if st.curtain and n > 1 else [])})
+    footprints = setback_footprints(spec, st, v, max(bs, 1), bounds(grid_x), bounds(grid_y))
+    starts = sorted({*(i for i, _ in footprints), *([bs] if 0 < bs < n else [])})
 
     tiers: list[Tier] = []
     main_tiers: list[Tier] = []
@@ -568,12 +478,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
 
     def tier_bays(lo: Vec3, hi: Vec3) -> dict[str, list[Bay]]:
         """Bays of every face of a tier: the whole bays of the grid between its edges."""
-        return {f: _slice(grids[f], lo[U_AXIS[f]], hi[U_AXIS[f]]) for f in FACES}
+        return {f: bays_between(grids[f], lo[U_AXIS[f]], hi[U_AXIS[f]]) for f in FACES}
 
     # which bays the fire escapes hang over (front on a full face, rear unless blank)
     runs: dict[str, list[Bay]] = {}
     for face, wanted in (("front", v.escape_front), ("back", v.escape_rear)):
-        if wanted and levels[face] != "blank" and not st.curtain and n >= 2:
+        if wanted and levels[face] != "blank" and n >= 2:
             runs[face] = escape_run(grids[face], v.escape_bays, v.escape_pick)
 
     dress_rng = _stream(spec, "windows")
@@ -618,8 +528,6 @@ def plan_building(spec: BuildingSpec) -> Plan:
                 out.append(Opening("door", face, uc - door_w / 2, uc + door_w / 2,
                                    zb, zb + door_h, 0.5 if entrance == "lobby" else DOOR_RECESS,
                                    uc, entrance, b.u0, b.u1))
-            elif st.curtain:
-                continue
             elif i in triple:
                 if i == triple[0]:
                     a, c = bays[triple[0]].u0, bays[triple[-1]].u1
@@ -683,17 +591,13 @@ def plan_building(spec: BuildingSpec) -> Plan:
 
     for i, s in enumerate(starts):
         e = starts[i + 1] if i + 1 < len(starts) else n
-        x0, x1, y0, y1 = footprint_at(s)
+        x0, x1, y0, y1 = footprint_at(footprints, s)
         lo: Vec3 = (x0, y0, storey_z[s])
         hi: Vec3 = (x1, y1, storey_z[e - 1] + heights[e - 1])
         role: Literal["facade", "base", "curtain"] = "base" if s < bs else "facade"
-        if st.curtain:
-            role = "facade" if (s > 0 and v.curtain == "ribbon") else "curtain"
         tb = tier_bays(lo, hi)
         main_bays.append(tb)
         cutters = []
-        if cut_rects and s > 0:
-            cutters.extend(cut_boxes(lo[2], hi[2]))
         tier_windows: list[Opening] = []
         for storey in range(s, e):
             for face in FACES:
@@ -708,7 +612,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         if v.piers and role == "facade":
             for face in full:
                 ua = U_AXIS[face]
-                for u in _bounds(tb[face]):
+                for u in bounds(tb[face]):
                     u = min(max(u - PIER_WIDTH / 2, lo[ua]), hi[ua] - PIER_WIDTH)
                     parts.append(face_box(lo, hi, face, u, u + PIER_WIDTH,
                                            lo[2], hi[2], 0.1, 0.0, "trim", NO_BACK))
@@ -725,7 +629,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         if s == 0 and (st.shopfront or v.ground_shops) and levels["front"] == "full":
             zt = storey_z[0] + heights[0]
             if st.shopfront:   # piers between the shop bays, on bay boundaries
-                for u in _bounds(tb["front"]):
+                for u in bounds(tb["front"]):
                     u = min(max(u - GROUND_PIER / 2, lo[0]), hi[0] - GROUND_PIER)
                     parts.append(face_box(lo, hi, "front", u, u + GROUND_PIER, storey_z[0],
                                            zt - (FASCIA_HEIGHT if v.sign_band else 0.0), 0.1, 0.0,
@@ -735,47 +639,18 @@ def plan_building(spec: BuildingSpec) -> Plan:
                                        zt - FASCIA_HEIGHT - 0.05, zt - 0.05, FASCIA_OUT, 0.0,
                                        "trim", NO_BACK))
 
-        if st.curtain and s > 0:   # tower facade variants, on full faces only
-            for face in full:
-                ua = U_AXIS[face]
-                if v.curtain == "spandrel":
-                    for k in range(s, e):
-                        parts.append(face_box(lo, hi, face, lo[ua], hi[ua], storey_z[k] - 0.3,
-                                               storey_z[k] + 0.3, 0.05, 0.0, "trim",
-                                               ("out", "z-", "z+")))
-                elif v.curtain == "ribbon":
-                    for k in range(s, e):
-                        parts.append(face_box(lo, hi, face, lo[ua], hi[ua], storey_z[k] + 1.0,
-                                               storey_z[k] + heights[k] - 0.35, 0.03, 0.0,
-                                               "glass", OUT_ONLY))
-                elif v.curtain == "fins":
-                    for j, u in enumerate(_bounds(tb[face])):
-                        if j % v.fin_step:
-                            continue
-                        u = min(max(u, lo[ua] + 0.06), hi[ua] - 0.06)
-                        parts.append(face_box(lo, hi, face, u - 0.06, u + 0.06, lo[2], hi[2],
-                                               0.25, 0.0, "trim", ("out", "u-", "u+")))
-
         tier = Tier(lo=lo, hi=hi, role=role, cutters=tuple(cutters))
         record(len(tiers), tb)
         tiers.append(tier)
         main_tiers.append(tier)
 
-    # cornice on the top tier (a tower has a parapet and a mechanical storey instead)
+    # cornice on the top tier
     top_tier = main_tiers[-1]
     tlo, thi = top_tier.lo, top_tier.hi
     top_bays = main_bays[-1]
     cornice_top = top
-    if st.curtain:
-        if not cut_rects:
-            wall = face_ring(tlo, thi, top, top + PARAPET_HEIGHT, 0.0, PARAPET_THICK, "facade")
-            wall += face_ring(tlo, thi, top + PARAPET_HEIGHT, top + PARAPET_HEIGHT + 0.12, 0.08,
-                          PARAPET_THICK + 0.05, faces=full)
-            parts.extend(wall)
-            cornice_top = top + PARAPET_HEIGHT + 0.12
-    else:
-        cornice_parts, cornice_top = _cornice(tlo, thi, top, v.cornice, full)
-        parts.extend(cornice_parts)
+    cornice_parts, cornice_top = _cornice(tlo, thi, top, v.cornice, full)
+    parts.extend(cornice_parts)
 
     # setback ledges get a thin coping, on full faces where the tier above steps in
     for below, above in zip(main_tiers, main_tiers[1:]):
@@ -806,32 +681,15 @@ def plan_building(spec: BuildingSpec) -> Plan:
         parts.extend(face_ring(blo, bhi, bhi[2], bhi[2] + 0.18, 0.08, 0.1))
         roof_levels.append(bhi[2])
 
-    # tower crown: a mechanical storey one module in from the top tier, taller than the others
-    if st.curtain:
-        bxs, bys = _bounds(top_bays["front"]), _bounds(top_bays["left"])
-        mx0, mx1 = (bxs[1], bxs[-2]) if len(bxs) >= 4 else (bxs[0], bxs[-1])
-        my0, my1 = (bys[1], bys[-2]) if len(bys) >= 4 else (bys[0], bys[-1])
-        mlo: Vec3 = (mx0, my0, top)
-        mhi: Vec3 = (mx1, my1, top + 1.7 * v.storey_height)
-        mech = Tier(lo=mlo, hi=mhi, role="facade", cutters=tuple(cut_boxes(mlo[2], mhi[2])))
-        record(len(tiers), {f: _slice(grids[f], mlo[U_AXIS[f]], mhi[U_AXIS[f]]) for f in FACES})
-        tiers.append(mech)
-        if not cut_rects:
-            parts.extend(face_ring(mlo, mhi, mhi[2], mhi[2] + 0.35, 0.1, 0.15, faces=full))
-            if v.crown == "louvred":
-                z0 = mlo[2] + 0.25 * (mhi[2] - mlo[2])
-                parts.extend(face_ring(mlo, mhi, z0, mlo[2] + 0.75 * (mhi[2] - mlo[2]), 0.04, 0.0,
-                                   "frame", faces=full, keep=NO_BACK))
-
     # deco crown on the roof
-    elif v.crown != "none" and n >= 8:
+    if v.crown != "none" and n >= 8:
         cw, cd = thi[0] - tlo[0], thi[1] - tlo[1]
         if v.crown == "tower":
             # a tier of whole bays about a third of the way in from each side
-            xs, ys = _bounds(top_bays["front"]), _bounds(top_bays["left"])
+            xs, ys = bounds(top_bays["front"]), bounds(top_bays["left"])
 
             def middle(bounds: list[float], a: float, b: float) -> tuple[float, float]:
-                c0, c1 = _snap(a, bounds), _snap(b, bounds)
+                c0, c1 = snap(a, bounds), snap(b, bounds)
                 if c1 > c0:
                     return c0, c1
                 nb = len(bounds) - 1
@@ -843,7 +701,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
             clo: Vec3 = (cx0, cy0, top)
             chi: Vec3 = (cx1, cy1, top + 1.5 * v.storey_height)
             cutters = []
-            ctb = {f: _slice(top_bays[f], clo[U_AXIS[f]], chi[U_AXIS[f]]) for f in FACES}
+            ctb = {f: bays_between(top_bays[f], clo[U_AXIS[f]], chi[U_AXIS[f]]) for f in FACES}
             for face in FACES:
                 if levels[face] == "blank":
                     continue
@@ -907,7 +765,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         allowance=st.allowance,
         bays=tuple(bay_rows),
         escapes=tuple(escapes),
-        modules={f: round(m, 4) for f, m in modules.items()},
+        modules={},
     )
 
 
@@ -957,6 +815,15 @@ def _cornice(lo: Vec3, hi: Vec3, top: float, style: str, full: tuple[str, ...]
     return parts, top + height
 
 
+def _tier_to_dict(t: Tier) -> dict:
+    doc = {"role": t.role, "lo": [round(c, 4) for c in t.lo], "hi": [round(c, 4) for c in t.hi]}
+    if t.outline:
+        doc["outline"] = [[round(c, 4) for c in p] for p in t.outline]
+    if t.slope:
+        doc["slope"] = [round(c, 5) for c in t.slope]
+    return doc
+
+
 def plan_to_dict(plan: Plan) -> dict:
     """Plain-data summary of a plan for the texture program (written as JSON)."""
     doc = {
@@ -970,8 +837,7 @@ def plan_to_dict(plan: Plan) -> dict:
         "levels": dict(plan.levels),
         "allowance": plan.allowance,
         "storeys": [{"z": round(z, 4), "height": round(h, 4)} for z, h in plan.storeys],
-        "tiers": [{"role": t.role, "lo": [round(c, 4) for c in t.lo],
-                   "hi": [round(c, 4) for c in t.hi]} for t in plan.tiers],
+        "tiers": [_tier_to_dict(t) for t in plan.tiers],
         "bays": [{"tier": i, "face": f, "bays": [list(b) for b in bs]}
                  for i, f, bs in plan.bays],
         "openings": [{k: (round(x, 4) if isinstance(x, float) else x)
@@ -981,6 +847,7 @@ def plan_to_dict(plan: Plan) -> dict:
     }
     if plan.modules:   # curtain wall: one texture panel per module
         doc["curtain"] = {"module_width": dict(plan.modules),
+                          "mechanical_storeys": list(plan.mechanical),
                           "storey_height": round(plan.variants.storey_height, 4),
                           "ground_height": round(plan.variants.ground_height, 4),
                           "variant": plan.variants.curtain}
