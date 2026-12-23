@@ -3,6 +3,7 @@
 `louvred`  a parapet, and one module in from it a plant room walled in louvres
 `stepped`  the same with a smaller block on it
 `screen`   the curtain wall runs up past the roof and hides the plant behind it
+`parapet`  the parapet alone, on a roof too small for a plant room
 `frame`    an open cage of posts and beams over the roof
 `wedge`    the whole plan rises to one side under a sloping, ribbed roof
 
@@ -10,17 +11,17 @@ Cooling units, and a mast on some tall towers, stand on the highest flat roof.
 """
 import math
 import random
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
+from .curtain import Curtain, louvres, upright_lines
 from .face import Box, Quad, Tier, Vec3
 from .grid import Footprint
-from .spec import BuildingSpec
-from .outline import Outline, Wall, band, points, rectangle, ring, sweep, upright
+from .outline import (HAIR, Outline, Wall, band, points, prism, rectangle, ring, sweep,
+                      upright)
 
 if TYPE_CHECKING:
     from .plan import Variants
-    from .tower import Curtain
 
 PARAPET: float = 1.1
 PARAPET_THICK: float = 0.3
@@ -30,6 +31,8 @@ UNIT: tuple[float, float, float] = (2.6, 2.6, 2.1)   # a packaged cooling tower
 UNIT_PITCH: float = 3.6
 UNIT_LEGS: float = 0.3
 MAST_FLOORS: int = 30
+NARROW_FRAME: float = 1.4
+ROOM_MIN: float = 2.4            # narrowest plant room
 
 
 @dataclass(frozen=True)
@@ -37,6 +40,9 @@ class Top:
     tiers: tuple[tuple[Tier, Footprint], ...]
     parts: tuple[Box, ...]
     quads: tuple[Quad, ...]
+
+
+Slot = tuple[int, float, float, float]       # wall, start, end, depth
 
 
 def wall_height(v: "Variants") -> float:
@@ -48,9 +54,12 @@ def wall_height(v: "Variants") -> float:
 
 def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str) -> list[Quad]:
     """A wall standing on the roof's edge, with a metal cap a little wider than it."""
-    def wall(w: Wall):
+    def outer(w: Wall):
         o = out if w.full else 0.0
-        return (o, z0), (o, z1), (-PARAPET_THICK, z1), (-PARAPET_THICK, z0)
+        return (o, z0), (o, z1)
+
+    def inner(_: Wall):
+        return (-PARAPET_THICK, z1), (-PARAPET_THICK, z0)
 
     def cap(w: Wall):
         o = out if w.full else 0.0
@@ -58,7 +67,8 @@ def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str) ->
         return ((o, z1), (lip, z1), (lip, z1 + 0.12), (-PARAPET_THICK - 0.06, z1 + 0.12),
                 (-PARAPET_THICK - 0.06, z1), (-PARAPET_THICK, z1))
 
-    return ring(outline, wall, role, "parapet") + ring(outline, cap, "trim", "parapet")
+    return [q for profile, r in ((outer, role), (inner, role), (cap, "trim"))
+            for q in ring(outline, profile, r, "parapet")]
 
 
 def _frame(outline: Outline, z0: float, z1: float) -> list[Quad]:
@@ -101,7 +111,7 @@ def _chord(outline: Outline, axis: int, value: float) -> tuple[float, float]:
     return min(hits), max(hits)
 
 
-def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: "Curtain"
+def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: Curtain
            ) -> tuple[Tier, list[Quad]]:
     """The plan pushed up to a plane that rises to one side: `v.lean`, 0 to 3."""
     x0, x1, y0, y1 = fp
@@ -119,20 +129,17 @@ def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: "Cur
     pts = points(outline)
     tier = Tier((x0, y0, top), (x1, y1, top + low + rise), "facade", (), pts, slope)
     quads: list[Quad] = []
-    for i, w in enumerate(outline):
-        if not w.full:
-            continue
-        for k in range(w.modules + 1):       # the mullions run on up the wedge's sides
-            u = k * w.length / w.modules
-            width, d = cur.fin or cur.mullion
-            z = min(height(w.at(max(0.0, u - width))), height(w.at(min(w.length, u + width))))
-            quads += upright(outline, i, u, width, band(d, top, z - 0.02), "trim", "mullion")
+    for i, u, (width, d), tag in upright_lines(outline, cur, v.fin_step):
+        w = outline[i]                       # the uprights run on up the wedge's sides
+        z = min(height(w.at(max(0.0, u - width))), height(w.at(min(w.length, u + width))))
+        quads += upright(outline, i, u, width, band(d, top, z - 0.02), "trim", tag)
     # standing ribs up the slope, on the module lines across it
     across = ((y0, y1), (x0, x1))[axis]
     count = max(2, round((across[1] - across[0]) / 3.0))
     for k in range(count):
         s = across[0] + (k + 0.5) * (across[1] - across[0]) / count
         e0, e1 = _chord(outline, 1 - axis, s)
+        e0, e1 = e0 + 0.05, e1 - 0.05
         corners = []
         for t, side in ((e0, -1), (e1, -1), (e1, 1), (e0, 1)):
             q = s + side * 0.06
@@ -146,10 +153,10 @@ def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: "Cur
     return tier, quads
 
 
-def _clear(fp: Footprint, slot: tuple[int, float, float, float] | None, v: "Variants",
-           outline: Outline, mx: float, my: float) -> Footprint:
+def _clear(fp: Footprint, slot: Slot | None, v: "Variants", outline: Outline, mx: float,
+           my: float) -> Footprint | None:
     """The largest rectangle of the grid, one module in from the roof's edge, that keeps
-    out of every void and cut corner."""
+    out of every void and cut corner, or None if that is under ROOM_MIN across."""
     x0, x1, y0, y1 = fp
     if slot:
         i, _, _, depth = slot
@@ -167,9 +174,34 @@ def _clear(fp: Footprint, slot: tuple[int, float, float, float] | None, v: "Vari
         cut = max((abs(w.p1[0] - w.p0[0]) for w in outline
                    if abs(w.along[0]) > 1e-6 and abs(w.along[1]) > 1e-6), default=0.0)
         x0, x1 = max(x0, fp[0] + cut), min(x1, fp[1] - cut)
-    in_x = mx if x1 - x0 > 5 * mx else 0.0
-    in_y = my if y1 - y0 > 5 * my else 0.0
-    return x0 + in_x, x1 - in_x, y0 + in_y, y1 - in_y
+    x0, x1, y0, y1 = x0 + mx, x1 - mx, y0 + my, y1 - my
+    return (x0, x1, y0, y1) if min(x1 - x0, y1 - y0) >= ROOM_MIN else None
+
+
+def _blocks(room: Footprint | None, crown: str, mx: float, my: float) -> list[Footprint]:
+    """The plant room of a top, and the block on it if the top is stepped and has room."""
+    if room is None:
+        return []
+    x0, x1, y0, y1 = room
+    inx = max(mx, round(0.2 * (x1 - x0) / mx) * mx)
+    iny = max(my, round(0.2 * (y1 - y0) / my) * my)
+    if crown == "stepped" and x1 - x0 - 2 * inx >= ROOM_MIN and y1 - y0 - 2 * iny >= ROOM_MIN:
+        return [room, (x0 + inx, x1 - inx, y0 + iny, y1 - iny)]
+    return [room]
+
+
+def settle(v: "Variants", outline: Outline, fp: Footprint, slot: Slot | None, mx: float,
+           my: float, floors: int) -> "Variants":
+    """The variants with the top this roof has room for: a slope over a void would have no
+    edge to rest on, and a small roof holds one block, or none."""
+    crown = "screen" if v.crown == "wedge" and (slot or v.massing == "notch") else v.crown
+    if crown == "frame" and any(w.length < NARROW_FRAME for w in outline):
+        crown = "louvred"            # its two corner posts would run into each other
+    if crown in ("louvred", "stepped"):
+        count = len(_blocks(_clear(fp, slot, v, outline, mx, my), crown, mx, my))
+        crown = {0: "parapet", 1: "louvred", 2: "stepped"}[count]
+    mast = v.mast if crown in ("louvred", "stepped") and floors >= MAST_FLOORS else 0.0
+    return replace(v, crown=crown, mast=mast)
 
 
 def _mast(x: float, y: float, z: float, height: float) -> list[Box]:
@@ -234,22 +266,19 @@ def _unit(x: float, y: float, z: float) -> tuple[list[Box], list[Quad]]:
     return boxes, quads
 
 
-def plan_top(outline: Outline, fp: Footprint, slot: tuple[int, float, float, float] | None,
-             v: "Variants", spec: BuildingSpec, full: tuple[bool, ...], top: float, mx: float, my: float, cur: "Curtain",
-             rng: random.Random) -> Top:
-    from .tower import louvres, prism
-
+def plan_top(outline: Outline, fp: Footprint, slot: Slot | None, v: "Variants", top: float,
+             mx: float, my: float, cur: Curtain, rng: random.Random) -> Top:
+    """The top `settle` left in `v`, on the roof `outline` at height `top`."""
     if v.crown == "wedge":
         tier, quads = _wedge(outline, fp, v, top, cur)
         return Top(((tier, fp),), (), tuple(quads))
 
     storey = v.storey_height
-    high = top + wall_height(v)
     if v.crown == "screen":
-        quads = _wall_ring(outline, top, high, 0.0, "curtain")
+        quads = _wall_ring(outline, top, top + wall_height(v), 0.0, "curtain")
         for z in (top, top + storey):       # the floor lines go on up it
-            low, high_line = max(z - cur.line[0], top), z + cur.line[1]
-            quads += ring(outline, lambda w: band(cur.line[2], low, high_line) if w.full else None,
+            low, high = max(z - cur.line[0], top + HAIR), z + cur.line[1]
+            quads += ring(outline, lambda w: band(cur.line[2], low, high) if w.full else None,
                           cur.line_role, "line")
     else:
         out = max(0.05, cur.line[2] if cur.line_role == "facade" else 0.0)
@@ -258,26 +287,19 @@ def plan_top(outline: Outline, fp: Footprint, slot: tuple[int, float, float, flo
             quads += _frame(outline, top, top + SCREEN * storey)
 
     # the plant room, and what stands on it
-    room = _clear(fp, slot, v, outline, mx, my)
-    # a side of the room that stands on the roof's edge keeps the level of its face
-    levels = tuple(full[i] or abs(room[k] - fp[k]) > 1e-6 for i, k in enumerate((2, 1, 3, 0)))
-    tall = {"louvred": 1.5, "stepped": 1.3, "screen": 0.9, "frame": 1.0}[v.crown] * storey
     tiers: list[tuple[Tier, Footprint]] = []
+    boxes: list[Box] = []
     z = top
-    blocks = [(room, tall)]
-    if v.crown == "stepped":
-        x0, x1, y0, y1 = room
-        inx, iny = max(mx, round(0.2 * (x1 - x0) / mx) * mx), max(my, round(0.2 * (y1 - y0) / my) * my)
-        if x1 - x0 > 2 * inx + 2 * mx and y1 - y0 > 2 * iny + 2 * my:
-            blocks.append(((x0 + inx, x1 - inx, y0 + iny, y1 - iny), 1.1 * storey))
-    for block, h in blocks:
-        walls = rectangle(block, levels, mx, my)
+    blocks = _blocks(_clear(fp, slot, v, outline, mx, my), v.crown, mx, my)
+    tall = {"louvred": 1.5, "stepped": 1.3, "screen": 0.9, "frame": 1.0, "parapet": 0.0}[v.crown]
+    for block, h in zip(blocks, (tall * storey, 1.1 * storey)):
+        walls = rectangle(block, (True,) * 4, mx, my)
         tiers.append((prism(walls, z, z + h, "facade"), block))
         if v.crown != "screen":
             quads += louvres(walls, z + 0.4, z + h - 0.4, "louvre")
         quads += _wall_ring(walls, z + h, z + h + 0.25, 0.0, "facade")
         z += h
-    last = blocks[-1][0]
-    mast = v.mast * top if v.crown in ("louvred", "stepped") and spec.floors >= MAST_FLOORS else 0.0
-    boxes, more = _plant(last, z, rng, mast)
-    return Top(tuple(tiers), tuple(boxes), tuple(quads + more))
+    if blocks:
+        boxes, more = _plant(blocks[-1], z, rng, v.mast * top)
+        quads += more
+    return Top(tuple(tiers), tuple(boxes), tuple(quads))

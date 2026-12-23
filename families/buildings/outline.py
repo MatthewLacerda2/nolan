@@ -10,11 +10,14 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from functools import cached_property
 
-from .face import BoxRole, Quad
+from .face import BoxRole, Quad, Tier, Vec3
 from .grid import Footprint
 
 XY = tuple[float, float]
 Profile = tuple[tuple[float, float], ...]
+
+
+HAIR: float = 0.01     # keeps two materials out of one plane
 
 
 @dataclass(frozen=True)
@@ -90,6 +93,12 @@ def cut_corners(rect: Outline, cuts: dict[int, tuple[str, int, int]],
     return tuple(walls)
 
 
+def prism(outline: Outline, z0: float, z1: float, role: BoxRole,
+          slope: Vec3 | None = None) -> Tier:
+    xs, ys = zip(*points(outline))
+    return Tier((min(xs), min(ys), z0), (max(xs), max(ys), z1), role, (), points(outline), slope)
+
+
 def points(outline: Outline) -> tuple[XY, ...]:
     return tuple(w.p0 for w in outline)
 
@@ -129,7 +138,8 @@ def sweep(outline: Outline, i: int, profile: Profile, role: BoxRole, tag: str,
          for k, (off, z) in enumerate(profile)]
     b = [(*(_mitre(w, after, off, end[k][0]) if end else w.at(u1, off)), z)
          for k, (off, z) in enumerate(profile)]
-    quads = [Quad(role, (a[k], b[k], b[k + 1], a[k + 1]), tag) for k in range(len(profile) - 1)]
+    quads = [Quad(role, (a[k], b[k], b[k + 1], a[k + 1]), tag) for k in range(len(profile) - 1)
+             if profile[k] != profile[k + 1]]     # a lip a wall does not have
     if len(profile) == 4:
         if not start:
             quads.append(Quad(role, (a[0], a[1], a[2], a[3]), tag))
@@ -140,13 +150,16 @@ def sweep(outline: Outline, i: int, profile: Profile, role: BoxRole, tag: str,
 
 def ring(outline: Outline, profile: Callable[[Wall], Profile | None], role: BoxRole,
          tag: str) -> list[Quad]:
-    """A profile carried round every wall it is not None on."""
+    """A profile carried round every wall it is not None on. Metal ends a hair short of a
+    wall without it, whose plane the masonry ends in."""
+    gap = HAIR if role == "trim" else 0.0
     lines = [profile(w) for w in outline]
     out: list[Quad] = []
     for i, line in enumerate(lines):
         if line:
-            out += sweep(outline, i, line, role, tag, start=lines[i - 1],
-                         end=lines[(i + 1) % len(lines)])
+            before, after = lines[i - 1], lines[(i + 1) % len(lines)]
+            out += sweep(outline, i, line, role, tag, 0.0 if before else gap,
+                         outline[i].length - (0.0 if after else gap), before, after)
     return out
 
 
@@ -158,14 +171,16 @@ def band(depth: float, z0: float, z1: float) -> Profile:
 def upright(outline: Outline, i: int, u: float, width: float, profile: Profile, role: BoxRole,
             tag: str) -> list[Quad]:
     """A narrow piece of `profile` centred on `u`. At a corner of the outline it stops at
-    the corner, mitred with the same piece of the next wall if that one is full."""
+    the corner, mitred with the same piece of the next wall if that one is full, and a hair
+    short of a party wall, whose plane the spandrels and the parapet end in."""
     w = outline[i]
     if u < width / 2:
         joined = profile if outline[i - 1].full else None
-        return sweep(outline, i, profile, role, tag, 0.0, width, start=joined)
+        return sweep(outline, i, profile, role, tag, 0.0 if joined else HAIR, width, start=joined)
     if u > w.length - width / 2:
         joined = profile if outline[(i + 1) % len(outline)].full else None
-        return sweep(outline, i, profile, role, tag, w.length - width, w.length, end=joined)
+        return sweep(outline, i, profile, role, tag, w.length - width,
+                     w.length - (0.0 if joined else HAIR), end=joined)
     return sweep(outline, i, profile, role, tag, u - width / 2, u + width / 2)
 
 

@@ -3,10 +3,12 @@ sweep. Run with the system's Python:
 
     make test-pure T=tests/pure_buildings.py
 
-What needs a built mesh is in tests/test_buildings.py.
+A glass tower's own rules and its sweep are in tests/pure_glass_towers.py, so that the two run
+at once. What needs a built mesh is in tests/test_buildings.py.
 """
 import argparse
 import json
+import random
 import sys
 import time
 import unittest
@@ -16,11 +18,9 @@ from unittest import mock
 from families import buildings
 from families.buildings.fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB
 from families.buildings.glazing import AC_OUT, glaze
-from families.buildings.outline import cut_corners, inset, points, rectangle, ring
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
-from families.buildings.tower import CURTAINS, KERB
 
 
 class PlanTests(unittest.TestCase):
@@ -177,11 +177,62 @@ LEVEL_CASES = (
     {"front": "full", "back": "full", "left": "full", "right": "full"},
 )
 
+DRAWN_SPECS = 400           # per style, specs drawn from the whole range it accepts
 SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
 OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
 FORCED_SEEDS = 4            # per forced glazing pattern, escape and size, in the sweep
 _U = {"front": 0, "back": 0, "left": 1, "right": 1}
 EPS = 1e-6
+
+
+def drawn_specs(name, count, seed=26):
+    """`count` specs drawn over everything a style accepts, the same ones every run: sizes
+    spread evenly by ratio, so small lots are as common as large ones, and any face levels."""
+    rng, st = random.Random(f"{name}:{seed}"), STYLES[name]
+
+    def size(lo, hi):
+        return lo * (hi / lo) ** rng.random()
+
+    for _ in range(count):
+        levels = {f: rng.choice((None, None, "full", "plain", "blank")) for f in FACES}
+        yield BuildingSpec(name, round(size(WIDTH_MIN, st.max_width), 2),
+                           round(size(*DEPTH_RANGE), 2), round(size(FLOORS_MIN, st.max_floors)),
+                           rng.randrange(10 ** 7), **levels)
+
+
+def sweep_specs(name, seeds):
+    """`seeds` specs of a style at the default size, two huge seeds, and OVERRIDE_SEEDS at each
+    level of each face and at the smallest and largest width, depth and floors."""
+    st = STYLES[name]
+    overrides = [{face: level} for face in FACES for level in ("full", "plain", "blank")]
+    overrides += [{"width": WIDTH_MIN}, {"width": st.max_width},
+                  {"depth": DEPTH_RANGE[0]}, {"depth": DEPTH_RANGE[1]},
+                  {"floors": FLOORS_MIN}, {"floors": st.max_floors}]
+    for seed in [*range(seeds), 10 ** 9, 2 ** 31 - 1]:
+        yield BuildingSpec(archetype=name, seed=seed)
+    for kwargs in overrides:
+        for seed in range(OVERRIDE_SEEDS):
+            yield BuildingSpec(archetype=name, seed=seed, **kwargs)
+
+
+def _quad_problem(plan):
+    """The first box without a size or quad that is a line, folds over or crosses itself, or
+    None: seen from its normal, a sound quad turns the same way at all four corners."""
+    for b in plan.parts:
+        if not all(lo < hi - EPS for lo, hi in zip(b.lo, b.hi)):
+            return f"{b} has no size"
+    for q in plan.quads:
+        a, b, c, d = q.pts
+        turns = []
+        for p, o, r in ((a, d, b), (b, a, c), (c, b, d), (d, c, a)):
+            ux, uy, uz = o[0] - p[0], o[1] - p[1], o[2] - p[2]
+            vx, vy, vz = r[0] - p[0], r[1] - p[1], r[2] - p[2]
+            turns.append((vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux))
+        n = [sum(t[i] for t in turns) for i in range(3)]
+        size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
+        if size < 1e-6 or any(t[0] * n[0] + t[1] * n[1] + t[2] * n[2] < -1e-6 * size for t in turns):
+            return f"{q} has no area or crosses itself"
+    return None
 
 
 def _sweep_problem(plan):
@@ -210,7 +261,7 @@ def _sweep_problem(plan):
         if not any(t.lo[ua] - EPS <= o.u0 < o.u1 <= t.hi[ua] + EPS
                    and t.lo[2] - EPS <= o.z0 < o.z1 <= t.hi[2] + EPS for t in plan.tiers):
             return f"{o} is not inside the wall of any tier"
-    return _escape_problem(plan, extents) or _glazing_problem(plan) or _tower_problem(plan, extents)
+    return _escape_problem(plan, extents) or _glazing_problem(plan)
 
 
 def _escape_problem(plan, extents):
@@ -312,162 +363,6 @@ def _glazing_problem(plan):
     return None
 
 
-def _edges(outline):
-    return list(zip(outline, outline[1:] + outline[:1]))
-
-
-def _depth_inside(p, outline):
-    """Metres from `p` to the nearest edge of an outline, negative outside it."""
-    inside, nearest = False, 1e9
-    for (ax, ay), (bx, by) in _edges(outline):
-        dx, dy = bx - ax, by - ay
-        t = min(1.0, max(0.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / (dx * dx + dy * dy)))
-        nearest = min(nearest, ((ax + t * dx - p[0]) ** 2 + (ay + t * dy - p[1]) ** 2) ** 0.5)
-        if (ay > p[1]) != (by > p[1]) and p[0] < ax + (p[1] - ay) / dy * dx:
-            inside = not inside
-    return nearest if inside else -nearest
-
-
-def _area(outline):
-    return sum(a[0] * b[1] - a[1] * b[0] for a, b in _edges(outline)) / 2
-
-
-def _overlap(a, b):
-    return all(a[0][k] < b[1][k] - EPS and b[0][k] < a[1][k] - EPS for k in range(3))
-
-
-def _bound(boxes):
-    return tuple(map(min, zip(*(lo for lo, _ in boxes)))), tuple(map(max, zip(*(hi for _, hi in boxes))))
-
-
-WALL_REACH = 0.8        # a corner fin's mitred edge is this far from the wall at most
-
-
-def _tower_problem(plan, extents):
-    """The first way a glass tower's parts come apart, or None: a tier that does not stand
-    on the one below, a column that misses the ground or the slab or is in the way of the
-    entrance, a line of the grid off its wall or past its tier, a parapet or a piece of
-    plant that stands on no roof, or plant that overlaps."""
-    if not STYLES[plan.spec.archetype].curtain:
-        return None
-    lobby, slab = plan.tiers[:2]
-    n = plan.spec.floors
-    if not all(2 <= m <= n - 3 for m in plan.mechanical) or bool(plan.mechanical) != (n >= 20):
-        return f"mechanical floors {plan.mechanical} in {n} storeys"
-    below, shaft = slab, [slab]
-    plant_floors = {round(plan.storeys[m][0], 6) for m in plan.mechanical}
-    for t in plan.tiers:
-        if t is not lobby and _area(t.outline) <= 0 or any(
-                abs(a[0] - b[0]) + abs(a[1] - b[1]) < 0.2 for a, b in _edges(t.outline)):
-            return f"the outline {t.outline} is turned inside out or has a sliver of a wall"
-    for t in plan.tiers[2:]:
-        if all(abs(t.lo[2] - s.hi[2]) > EPS for s in shaft[-2:]):
-            return f"the tier at {t.lo[2]} stands on nothing"
-        if any(_depth_inside(p, below.outline) < -EPS for p in t.outline):
-            return f"the tier at {t.lo[2]} overhangs the one under it"
-        shaft.append(t)
-        if round(t.lo[2], 6) not in plant_floors:       # plant floors are set in from the shaft
-            below = t
-    parts = {}
-    for piece, (_, lo, hi) in zip(plan.parts + plan.quads, extents[len(plan.tiers):]):
-        parts.setdefault(piece.tag, []).append((lo, hi))
-    if "" in parts:
-        return f"{len(parts[''])} parts have no tag"
-
-    soffit = lobby.hi[2]
-    columns = parts.get("column", [])
-    if columns:
-        for lo, hi in columns:
-            shoe = lo[2] == 0 and hi[2] < 0.5
-            if not (shoe or hi[2] == soffit) or lo[2] > 0.5:
-                return f"the column {lo} {hi} does not reach from the ground to {soffit}"
-            if any(_depth_inside(p, slab.outline) < -EPS for p in (lo[:2], hi[:2])):
-                return f"the column {lo} {hi} is not under the slab"
-    if any(level == "full" for level in plan.levels.values()) != bool(columns):
-        return f"{len(columns)} columns for the levels {plan.levels}"
-    if bool(plan.entrance) != (plan.levels["front"] == "full"):
-        return "a full front without an entrance"
-    if plan.entrance:
-        canopy, doors = _bound(parts["canopy"]), _bound(parts["door"])
-        if doors[1][2] > canopy[0][2] or canopy[1][2] > soffit:
-            return f"the canopy {canopy} is not between the doors {doors} and the slab"
-        for c in columns:
-            if _overlap(c, canopy) or _overlap(c, doors):
-                return f"the column {c} is in the entrance"
-        o = plan.openings[0]
-        if o.u0 < canopy[0][0] - EPS or o.u1 > canopy[1][0] + EPS:
-            return f"the doors {o} are wider than the canopy {canopy}"
-    for lo, hi in parts.get("hall", []):
-        if lo[2] < -EPS or hi[2] > soffit + EPS:
-            return f"{lo} {hi} leaves the lobby's height"
-
-    roof = plan.storeys[-1][0] + plan.storeys[-1][1]
-    seen = {}
-    for q, (_, lo, hi) in zip(plan.quads, extents[len(plan.tiers) + len(plan.parts):]):
-        if q.tag not in ("mullion", "fin", "line", "pane", "louvre"):
-            continue
-        z0, z1 = lo[2], hi[2]
-        if z0 >= roof - EPS and q.tag != "louvre":
-            continue             # up a parapet, a screen or a wedge's side
-        # a mullion's top cap lies on the plane between two tiers: either may be its own
-        own = [i for i, t in enumerate(shaft) if t.lo[2] - EPS <= z0
-               and (z1 <= t.hi[2] + EPS or abs(t.hi[2] - roof) < EPS)]
-        off = 1e9
-        for i in own:
-            for p in q.pts:
-                key = (i, round(p[0], 4), round(p[1], 4))
-                if key not in seen:
-                    seen[key] = _depth_inside(p, shaft[i].outline)
-            depths = [seen[i, round(p[0], 4), round(p[1], 4)] for p in q.pts]
-            off = min(off, max(max(depths), -min(depths) - WALL_REACH))
-        if off > 1e-4:
-            return f"a {q.tag} {q.pts} is off the wall of every tier it could be on"
-    tops = {round(t.hi[2], 5) for t in plan.tiers}
-    for lo, hi in parts.get("kerb", []):
-        if round(lo[2], 5) not in tops and round(lo[2] - KERB, 5) not in tops:
-            return f"the kerb {lo} {hi} stands on no roof"
-    if any(lo[2] < roof - EPS for tag in ("parapet", "crown") for lo, _ in parts.get(tag, [])):
-        return "a parapet or a crown starts below the roof"
-    return _plant_problem(plan, parts, shaft[-1])
-
-
-def _plant_problem(plan, parts, top):
-    """Cooling units and the mast stand on the highest roof, inside it and clear of each other."""
-    units = [(b.lo, b.hi) for b in plan.parts if b.tag == "plant" and b.role == "ac"]
-    pieces = parts.get("plant", []) + parts.get("mast", [])
-    if not pieces:
-        return None
-    if top.slope or abs(_bound(pieces)[0][2] - top.hi[2]) > EPS:
-        return f"the plant stands at {_bound(pieces)[0][2]}, the roof is at {top.hi[2]}"
-    if any(_depth_inside(p[:2], top.outline) < 0.3 for piece in pieces for p in piece):
-        return "plant hangs over the edge of its roof"
-    solids = units + ([_bound(parts["mast"])] if "mast" in parts else [])
-    for i, a in enumerate(solids):
-        if any(_overlap(a, b) for b in solids[:i]):
-            return f"plant overlaps at {a}"
-    return None
-
-
-def _forced_towers():
-    """(overrides, spec) of glass towers: every massing with every corner and every top, the
-    facade, the columns and the size going round, and party walls on some."""
-    sizes = ((30.0, 28.0, 34), (WIDTH_MIN, DEPTH_RANGE[0], 9), (90.0, DEPTH_RANGE[1], 60),
-             (18.0, 40.0, 20), (WIDTH_MIN, DEPTH_RANGE[1], 23), (90.0, DEPTH_RANGE[0], 5),
-             (24.0, 24.0, 1))
-    st = STYLES["glass_tower"]
-    k = 0
-    for massing in dict.fromkeys(st.massing):
-        for corner in dict.fromkeys(st.corners):
-            for crown in st.crowns:
-                for curtain in st.curtains:
-                    w, d, floors = sizes[k % len(sizes)]
-                    levels = LEVEL_CASES[k % len(LEVEL_CASES)] if k % 3 == 0 else {}
-                    yield ({"massing": (massing,), "corners": (corner,), "crowns": (crown,),
-                            "curtains": (curtain,), "grounds": (st.grounds[k // 2 % 2],)},
-                           BuildingSpec("glass_tower", w, d, floors, k, **levels))
-                    k += 1
-
-
 def _forced_styles():
     """(style name, style) with each glazing pattern forced on, with and without an escape
     on both faces, every window blinded and an air conditioner wherever one fits."""
@@ -482,29 +377,21 @@ def _forced_styles():
 
 class LotTests(unittest.TestCase):
     def test_every_seed_plans_inside_its_lot(self):
-        """The sweep: SWEEP_SEEDS of every style at the default spec, OVERRIDE_SEEDS of
-        every style with each face at each level and with the smallest and largest width,
-        depth and floors it allows, a few huge seeds, every glazing pattern and the fire
-        escapes forced on at the smallest and largest widths and floors, and every glass
-        tower massing with every corner, top and facade. Each plans without raising and
-        keeps the lot's rules (`_sweep_problem`). A seed that cannot plan is a range to
-        fix, never one to skip."""
+        """The sweep: `sweep_specs` and DRAWN_SPECS `drawn_specs` of every style, and every
+        glazing pattern and the fire escapes forced on at the smallest and largest widths and
+        floors. Each plans without raising and keeps the lot's rules (`_sweep_problem`). A
+        seed that cannot plan is a range to fix, never one to skip."""
         start = time.time()
         count = 0
         for name, st in STYLES.items():
-            overrides = [{face: level} for face in FACES for level in ("full", "plain", "blank")]
-            overrides += [{"width": WIDTH_MIN}, {"width": st.max_width},
-                          {"depth": DEPTH_RANGE[0]}, {"depth": DEPTH_RANGE[1]},
-                          {"floors": FLOORS_MIN}, {"floors": st.max_floors}]
-            runs = [({}, seed) for seed in [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]]
-            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
-            for kwargs, seed in runs:
-                spec = BuildingSpec(archetype=name, seed=seed, **kwargs)
+            if st.curtain:
+                continue        # tests/pure_glass_towers.py
+            for spec in [*sweep_specs(name, SWEEP_SEEDS), *drawn_specs(name, DRAWN_SPECS)]:
                 try:
                     plan = plan_building(spec)
                 except Exception as e:  # noqa: BLE001 - any raise is a seed to report
                     self.fail(f"{spec} does not plan: {e!r}")
-                self.assertIsNone(_sweep_problem(plan), spec)
+                self.assertIsNone(_sweep_problem(plan) or _quad_problem(plan), spec)
                 count += 1
         sizes = [(w, f) for w in (WIDTH_MIN, None) for f in (FLOORS_MIN, 2, None)]
         for name, st in _forced_styles():
@@ -516,10 +403,6 @@ class LotTests(unittest.TestCase):
                         self.assertIsNone(_sweep_problem(plan_building(spec)),
                                           (spec, st.windows, st.escape_chance))
                         count += 1
-        for forced, spec in _forced_towers():
-            with mock.patch.dict(STYLES, {"glass_tower": replace(STYLES["glass_tower"], **forced)}):
-                self.assertIsNone(_sweep_problem(plan_building(spec)), (spec, forced))
-                count += 1
         print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
 
     def specs(self, seeds=range(6), floors=(3, 9)):
@@ -708,91 +591,3 @@ class LotTests(unittest.TestCase):
                 xmin_b = min(lo[0] for _, lo, _ in _extents(pb)) + 3.5 + 4.5  # lot B starts at 3.5
                 self.assertLessEqual(xmax_a, 3.5 + 1e-6, (a, seed))
                 self.assertGreaterEqual(xmin_b, 3.5 - 1e-6, (b, seed))
-
-    def test_tower_massing_and_facades_vary(self):
-        seen_m, seen_c, seen_t, seen_k = set(), set(), set(), set()
-        for seed in range(40):
-            p = plan_building(BuildingSpec("glass_tower", 30, 30, 30, seed))
-            seen_m.add(p.variants.massing)
-            seen_c.add(p.variants.curtain)
-            seen_t.add(p.variants.crown)
-            seen_k.add(p.variants.corner)
-            self.assertTrue(p.modules)
-        self.assertEqual(seen_m, {"slab", "podium", "setbacks", "notch", "slot"})
-        self.assertEqual(seen_t, set(STYLES["glass_tower"].crowns))
-        self.assertEqual(seen_k, {"square", "stepped", "chamfer"})
-        self.assertEqual(seen_c, {"glass", "spandrel", "ribbon", "fins"})
-
-    def test_forced_tower_options_are_built(self):
-        """On a lot with room for it, a massing, corner, top or facade the seed asks for is
-        the one it gets: nothing falls back in silence, but a wedge over a void."""
-        st = STYLES["glass_tower"]
-        for field, options in (("massing", st.massing), ("corner", st.corners),
-                               ("crown", st.crowns), ("curtain", st.curtains), ("ground", st.grounds)):
-            forced = {"massing": ("slab",), "corners": ("square",)}
-            for option in options:
-                name = {"massing": "massing"}.get(field, field + "s")
-                with mock.patch.dict(STYLES, {"glass_tower": replace(st, **{**forced, name: (option,)})}):
-                    for seed in range(6):
-                        v = plan_building(BuildingSpec("glass_tower", 40, 36, 40, seed)).variants
-                        self.assertEqual(getattr(v, field), option, (field, seed))
-
-    def test_storeys_can_be_counted_on_every_facade(self):
-        """Every facade has a line on the front at each floor of the shaft but the plant's."""
-        st = STYLES["glass_tower"]
-        for curtain in st.curtains:
-            forced = replace(st, curtains=(curtain,), massing=("slab",), corners=("square",))
-            with mock.patch.dict(STYLES, {"glass_tower": forced}):
-                plan = plan_building(BuildingSpec("glass_tower", 30, 28, 30, 4))
-            below, above, _ = CURTAINS[curtain].line
-            lines = [(min(p[2] for p in q.pts), max(p[2] for p in q.pts)) for q in plan.quads
-                     if q.tag == "line" and max(p[1] for p in q.pts) < -14]
-            for k, (z, _) in enumerate(plan.storeys):
-                if k > 0 and k not in plan.mechanical and k - 1 not in plan.mechanical:
-                    self.assertTrue(any(z - below - EPS <= a and z < b <= z + above + EPS
-                                        for a, b in lines), (curtain, k))
-
-    def test_a_ring_is_closed_and_faces_out(self):
-        """A closed profile swept round an outline holds exactly the volume between two
-        outlines: every mitre meets, at any corner, and every quad faces out."""
-        rect = rectangle((-15.0, 15.0, -12.0, 12.0), (True,) * 4, 1.5, 1.5)
-        step, cut = ("stepped", 2, 3), ("chamfer", 2, 3)
-        for shape in (rect, cut_corners(rect, {0: step, 2: cut}),
-                      cut_corners(rect, {i: cut for i in range(4)}, (1, 9.0, 13.5, 3.0)),
-                      cut_corners(rect, {i: step for i in range(4)}, (0, 12.0, 18.0, 4.5))):
-            profile = (-0.3, 1.0), (0.4, 1.0), (0.4, 3.0), (-0.3, 3.0), (-0.3, 1.0)
-            volume = 0.0
-            for q in ring(shape, lambda w: profile, "trim", "line"):
-                for a, b, c in ((q.pts[0], q.pts[1], q.pts[2]), (q.pts[0], q.pts[2], q.pts[3])):
-                    volume += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
-                               + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
-            outer, inner = (_area(points(inset(shape, lambda w: d))) for d in (-0.4, 0.3))
-            self.assertAlmostEqual(volume, 2.0 * (outer - inner), places=6)
-
-    def test_wedge_ribs_face_out(self):
-        """A wedge's ribs, five quads each, are convex: each quad faces away from the middle."""
-        forced = replace(STYLES["glass_tower"], crowns=("wedge",), massing=("slab",))
-        leans = set()
-        with mock.patch.dict(STYLES, {"glass_tower": forced}):
-            for seed in range(16):
-                plan = plan_building(BuildingSpec("glass_tower", 30, 28, 30, seed))
-                leans.add(plan.variants.lean)
-                ribs = [q.pts for q in plan.quads if q.tag == "crown"]
-                for k in range(0, len(ribs), 5):
-                    corners = [p for q in ribs[k:k + 5] for p in q]
-                    mid = [sum(p[i] for p in corners) / 20 for i in range(3)]
-                    for a, b, c, d in ribs[k:k + 5]:
-                        u, w = [b[i] - a[i] for i in range(3)], [d[i] - a[i] for i in range(3)]
-                        normal = (u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2],
-                                  u[0] * w[1] - u[1] * w[0])
-                        self.assertGreater(sum(normal[i] * (a[i] - mid[i]) for i in range(3)), 0, seed)
-        self.assertEqual(leans, {0, 1, 2, 3})
-
-    def test_tower_module_fits_whole_numbers(self):
-        for seed in range(10):
-            spec = BuildingSpec("glass_tower", 31.3, 22.7, 20, seed)
-            p = plan_building(spec)
-            for face, size in (("front", spec.width), ("left", spec.depth)):
-                self.assertAlmostEqual(size / p.modules[face], round(size / p.modules[face]),
-                                       delta=0.01)
-            self.assertAlmostEqual(p.modules["front"], 1.5, delta=0.45)

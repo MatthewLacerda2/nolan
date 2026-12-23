@@ -8,10 +8,11 @@ all glass and has the entrance in its middle bay. A face that is not full is fla
 import math
 import random
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import TYPE_CHECKING
 
 from .face import Box, BoxRole, Opening, Quad
-from .outline import Outline, Profile, Wall, band, inset, sweep
+from .outline import HAIR, Outline, Profile, Wall, band, inset, sweep
 from .spec import BuildingSpec
 
 if TYPE_CHECKING:
@@ -24,6 +25,8 @@ FRAME: float = 0.07
 PANEL_HEIGHT: float = 1.5        # stone panels
 PANEL_GAP: float = 0.03
 PLINTH: float = 0.45             # stone under the glass of a side bay
+SERVICE_MIN: float = 2.4         # narrowest bay with a service door, and with glass
+GLASS_MIN: float = 1.2
 DOOR_HEAD: float = 2.75          # beam over the doors and round the hall
 DOOR_HEIGHT: float = 2.4
 PAIR: float = 1.9                # two swing leaves
@@ -43,6 +46,7 @@ class Lobby:
     parts: tuple[Box, ...]
     quads: tuple[Quad, ...]
     openings: tuple[Opening, ...]
+    doors: str                   # revolving | swing | none: what was built
 
 
 @dataclass(frozen=True)
@@ -61,19 +65,30 @@ def _columns(spec: BuildingSpec, v: "Variants") -> _Columns:
     return _Columns(min(0.95, 0.4 * behind), min(0.3, 0.1 * behind), behind)
 
 
-def column_lines(wall: Wall) -> list[float]:
-    """Where columns stand along a wall: on module lines, about COLUMN_BAY apart, mirrored
-    about the centre, where there is a bay and never a column if the count is odd."""
-    nb = wall.modules
-    m = wall.length / nb
-    centre = min(nb, max(1, round(COLUMN_BAY / m)))
-    if (nb - centre) % 2:
-        centre += 1 if centre < nb else -1
+@lru_cache(maxsize=1024)
+def _column_modules(nb: int, module: float) -> tuple[int, ...]:
+    """The module lines 0..nb that carry a column. There is always a bay in the middle, and
+    the sides mirror each other. Of the ways to do that, the one whose bays are all
+    nearest COLUMN_BAY: a short wall is one bay, never a wide one beside two slivers."""
+    def miss(modules: float) -> float:
+        return abs(math.log(modules * module / COLUMN_BAY))
+
+    best = miss(nb), nb, 0
+    for centre in range(nb - 2, 0, -2):
+        side = (nb - centre) // 2
+        for groups in {max(1, int(side * module / COLUMN_BAY)), int(side * module / COLUMN_BAY) + 1}:
+            if groups <= side:
+                best = min(best, (max(miss(centre), miss(side / groups)), centre, groups))
+    _, centre, groups = best
     side = (nb - centre) // 2
-    groups = max(1, round(side * m / COLUMN_BAY)) if side else 0
-    left = [round(side * k / groups) for k in range(groups)] if groups else []
-    lines = left + [side, side + centre] + [nb - k for k in reversed(left)]
-    return [k * m for k in dict.fromkeys(lines)]
+    left = [round(side * k / groups) for k in range(groups)]
+    return tuple(dict.fromkeys([*left, side, side + centre, *(nb - k for k in reversed(left))]))
+
+
+def column_lines(wall: Wall) -> list[float]:
+    """Where columns stand along a wall, on its module lines."""
+    m = wall.length / wall.modules
+    return [k * m for k in _column_modules(wall.modules, round(m, 6))]
 
 
 def _column(wall: Wall, along: float, c: _Columns, top: float, shape: str,
@@ -115,6 +130,13 @@ class _WallArt:
         self.strip(u - width / 2, u + width / 2, band(depth, z0, z1), role, tag)
 
 
+def _post_lines(a: float, b: float, module: float) -> list[float]:
+    """Where the uprights of a glass bay stand: one a module, the ends inside the bay."""
+    count = max(1, round((b - a) / module))
+    return [min(max(a + (b - a) * k / count, a + FRAME / 2), b - FRAME / 2)
+            for k in range(count + 1)]
+
+
 def _glass_bay(art: _WallArt, a: float, b: float, foot: float, head: float, module: float,
                clear: tuple[float, float] | None = None) -> None:
     """Glass from `foot` to `head` with an upright on each module; none stands in `clear`,
@@ -124,9 +146,7 @@ def _glass_bay(art: _WallArt, a: float, b: float, foot: float, head: float, modu
                                            if z < head - 0.8]
     for z in lines:
         art.strip(a, b, band(0.11, z - 0.04, z + 0.04), "frame", "hall")
-    count = max(1, round((b - a) / module))
-    for k in range(count + 1):
-        u = min(max(a + (b - a) * k / count, a + FRAME / 2), b - FRAME / 2)
+    for u in _post_lines(a, b, module):
         doors = clear is not None and clear[0] - FRAME < u < clear[1] + FRAME
         art.post(u, DOOR_HEAD if doors else foot, head)
 
@@ -232,10 +252,10 @@ def _drum(art: _WallArt, centre: float) -> None:
 
 
 def _entrance(art: _WallArt, a: float, b: float, way: tuple[float, float], c: _Columns,
-              style: str) -> tuple[Opening, tuple[float, float]]:
+              style: str) -> tuple[Opening, tuple[float, float], str]:
     """The doors in the middle bay a..b of the front and the canopy over them, both inside
     `way`, the open stretch between the columns in front. Returns the opening for the
-    sidecar and the stretch the doors take."""
+    sidecar, the stretch the doors take and their kind."""
     mid = (way[0] + way[1]) / 2
     clear = way[1] - way[0] - 0.2
     room = min(clear - 0.1, 2 * min(mid - a, b - mid) - 0.2)
@@ -249,6 +269,9 @@ def _entrance(art: _WallArt, a: float, b: float, way: tuple[float, float], c: _C
             _swing(art, u, u + w)
         u += w + DOOR_GAP
     over = min(width + 1.6, clear)
+    if any(abs(abs(u - mid - s * over / 2) - FRAME / 2) < HAIR
+           for u in _post_lines(a, b, art.outline[art.i].module) for s in (-1, 1)):
+        over -= 4 * HAIR             # its side would lie in the plane of an upright's
     reach = c.behind + CANOPY_OUT
     art.strip(mid - over / 2, mid + over / 2, band(reach, *CANOPY), "trim", "canopy")
     lip = CANOPY[1]
@@ -257,7 +280,8 @@ def _entrance(art: _WallArt, a: float, b: float, way: tuple[float, float], c: _C
     centre = art.outline[art.i].at(mid)[0]
     door = Opening("door", "front", centre - width / 2, centre + width / 2, 0.0, DOOR_HEIGHT,
                    c.behind, centre, "lobby", centre - clear / 2, centre + clear / 2)
-    return door, (mid - width / 2, mid + width / 2)
+    kind = "revolving" if any(k == "drum" for k, _ in units) else "swing"
+    return door, (mid - width / 2, mid + width / 2), kind
 
 
 # ---------- the lobby ------------------------------------------------------
@@ -270,8 +294,9 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
     boxes: list[Box] = []
     quads: list[Quad] = []
     openings: list[Opening] = []
+    doors = "none"
     head = top - 0.35
-    placed = set()
+    placed: list[tuple[float, float]] = []
     for i, w in enumerate(lot):
         if not w.full:
             continue
@@ -280,10 +305,10 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
         stand = [min(max(u, near), w.length - near) for u in lines]
         for k, u in enumerate(stand):
             corner = k in (0, len(lines) - 1)
-            spot = tuple(round(x, 3) + 0.0 for x in w.at(u, -near))
-            if spot in placed:       # the wall before has this corner's column
+            spot = w.at(u, -near)
+            if any(math.dist(spot, p) < c.size for p in placed):       # another wall's column
                 continue
-            placed.add(spot)
+            placed.append(spot)
             depth = c.size if corner or v.ground != "piers" else c.behind + 0.02
             b, q = _column(w, u, c, top, v.column if v.ground != "piers" else "square", depth)
             boxes += b
@@ -299,22 +324,24 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
         ways = [(a - shift + c.size / 2, b - shift - c.size / 2) for a, b in zip(stand, stand[1:])]
         ways = [y for y, x in zip(ways, bays) if x[1] - x[0] > 0.6]
         bays = [x for x in bays if x[1] - x[0] > 0.6]
-        middle = len(bays) // 2
-        service = rng.randrange(len(bays)) if bays and not front else -1
+        centre = w.length / 2 - shift
+        middle = next((k for k, (a, b) in enumerate(ways) if a < centre < b), 0)
+        wide = [k for k, (a, b) in enumerate(bays) if b - a >= SERVICE_MIN]
+        service = rng.choice(wide) if wide and len(bays) > 1 and not front else -1
         for k, (a, b) in enumerate(bays):
             fill = rng.random()
             if front:
                 clear = None
                 if k == middle:
-                    door, clear = _entrance(art, a, b, ways[k], c, v.lobby_doors)
+                    door, clear, doors = _entrance(art, a, b, ways[k], c, v.lobby_doors)
                     openings.append(door)
                 _glass_bay(art, a, b, 0.0, head, w.module, clear)
-            elif k == service and len(bays) > 1:
+            elif k == service:
                 _service_bay(art, a, b, head)
-            elif fill < v.lobby_stone:
+            elif fill < v.lobby_stone or b - a < GLASS_MIN:
                 _stone_bay(art, a, b, head)
             else:
                 art.strip(a, b, band(0.18, 0.0, PLINTH), "base", "hall")
                 _glass_bay(art, a, b, PLINTH, head, w.module)
         quads += art.quads
-    return Lobby(hall, tuple(boxes), tuple(quads), tuple(openings))
+    return Lobby(hall, tuple(boxes), tuple(quads), tuple(openings), doors)

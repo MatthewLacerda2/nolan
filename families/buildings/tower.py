@@ -3,7 +3,7 @@
 From the ground up: a lobby set back behind columns, under a slab the full size of the lot;
 the shaft, a stack of tiers on the module grid, each with mullions its full height and a line
 at every floor; louvred mechanical floors set into it; one of several tops. Which lines
-of the grid dominate is a row of CURTAINS.
+of the grid dominate is a row of CURTAINS (curtain.py).
 
 A shaft tier is an outline (outline.py) pushed upward, not a box with holes cut in it, so
 a stepped, cut or notched corner and a slot are walls like any other and carry the grid.
@@ -13,11 +13,12 @@ from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from . import lobby, tower_top
-from .face import FACES, Box, BoxRole, Opening, Quad, Tier, Vec3
+from .curtain import CURTAINS, Curtain, louvres, upright_lines
+from .face import FACES, Box, Opening, Quad, Tier
 from .grid import (Footprint, bays_between, bounds, footprint_at, module_layout,
                    setback_footprints)
-from .outline import (Outline, Wall, band, convex, cut_corners, inset, points, rectangle, ring,
-                      sweep, uncovered, upright)
+from .outline import (HAIR, Outline, Wall, band, cut_corners, inset, prism, rectangle, ring, sweep,
+                      uncovered, upright)
 from .spec import BuildingSpec
 from .styles import Style
 
@@ -29,28 +30,6 @@ KERB: float = 1.1                # parapet round a terrace: a guard is 42 in, 1.
 KERB_THICK: float = 0.25
 MECHANICAL_EVERY: int = 20       # storeys to one mechanical floor
 MECHANICAL_INSET: float = 0.35
-LOUVRE_PITCH: float = 0.3        # height of one blade
-LOUVRE_DEPTH: float = 0.2
-CLIP: float = 0.005              # a band stops this short of a roof, which is painted as one
-
-
-@dataclass(frozen=True)
-class Curtain:
-    """Which lines of a curtain wall dominate: sizes in metres, across and out of the wall."""
-    mullion: tuple[float, float]
-    line: tuple[float, float, float]      # below the floor level, above it, depth
-    line_role: BoxRole = "trim"
-    fin: tuple[float, float] | None = None      # on every `fin_step`-th module line
-    shadow: float = 0.0          # dark glass this far below each floor, over the ceiling
-
-
-CURTAINS: dict[str, Curtain] = {
-    "glass": Curtain(mullion=(0.065, 0.1), line=(0.07, 0.07, 0.07), shadow=0.9),
-    "spandrel": Curtain(mullion=(0.08, 0.16), line=(0.5, 0.75, 0.05), line_role="facade"),
-    "ribbon": Curtain(mullion=(0.065, 0.08), line=(0.55, 0.9, 0.3), line_role="facade"),
-    "fins": Curtain(mullion=(0.065, 0.06), line=(0.09, 0.09, 0.09), fin=(0.15, 0.45),
-                    shadow=0.6),
-}
 
 
 @dataclass(frozen=True)
@@ -66,24 +45,6 @@ class Tower:
     bays: tuple[tuple[int, str, tuple[tuple[float, float], ...]], ...]
     modules: dict[str, float]
     mechanical: tuple[int, ...]
-
-
-def prism(outline: Outline, z0: float, z1: float, role: BoxRole,
-          slope: Vec3 | None = None) -> Tier:
-    xs, ys = zip(*points(outline))
-    return Tier((min(xs), min(ys), z0), (max(xs), max(ys), z1), role, (), points(outline), slope)
-
-
-def louvres(outline: Outline, z0: float, z1: float, tag: str) -> list[Quad]:
-    """Rows of sloping blades on every full wall, each with a lip at its outer edge."""
-    count = max(1, round((z1 - z0) / LOUVRE_PITCH))
-    pitch = (z1 - z0) / count
-    out: list[Quad] = []
-    for k in range(count):
-        z = z0 + k * pitch
-        blade = (0.0, z), (LOUVRE_DEPTH, z), (LOUVRE_DEPTH, z + 0.04), (0.0, z + 0.85 * pitch)
-        out += ring(outline, lambda w: blade if w.full else None, "trim", tag)
-    return out
 
 
 # ---------- the shape of the shaft -----------------------------------------
@@ -121,6 +82,7 @@ def _voids(v: "Variants", levels: dict[str, str], tops: Footprint, nx: int, ny: 
         along, across, m, depth = ((nx, ny, mx, my), (ny, nx, my, mx))[i % 2]
         k = v.slot_width + (along - v.slot_width) % 2      # centred on the face
         if walls and k <= along - 2 and across >= 2 * v.slot_depth + 1:
+            v = replace(v, slot_width=k)
             slot = (i, (along - k) / 2 * m, (along + k) / 2 * m, v.slot_depth * depth)
             spare = [(along - k) // 2 + 1] * 2
             spare[1 - i % 2] = across - v.slot_depth
@@ -144,25 +106,30 @@ def _facade(outline: Outline, z0: float, z1: float, floors: list[float], up_to: 
     out: list[Quad] = []
     below, above, depth = cur.line
     for z in floors:
-        a, b = max(z - below, z0), min(z + above, z1 - CLIP)
+        a, b = max(z - below, z0 + HAIR), min(z + above, z1 - HAIR)
         if b - a > 0.03:
             out += ring(outline, lambda w: band(depth, a, b) if w.full else None,
                         cur.line_role, "line")
         if cur.shadow and z - cur.shadow > z0:
             pane = (0.03, z - cur.shadow), (0.03, z - below)
             out += ring(outline, lambda w: pane if w.full else None, "glass", "pane")
-    for i, w in enumerate(outline):
-        if not w.full:
-            continue
-        for k in range(w.modules + 1):
-            at_end = k in (0, w.modules)
-            if at_end and not convex(outline, i if k == 0 else (i + 1) % len(outline)):
-                continue             # glass meets glass in an inward corner
-            fin = cur.fin and min(k, w.modules - k) % fin_step == 0
-            width, d = cur.fin if fin else cur.mullion
-            out += upright(outline, i, k * w.length / w.modules, width, band(d, z0, up_to),
-                           "trim", "fin" if fin else "mullion")
-    return out
+    return out + _uprights(outline, z0, up_to, cur, fin_step)
+
+
+def _fins_carry_on(outlines: list[Outline], cur: Curtain, fin_step: int) -> bool:
+    """Whether no fin of a tier starts in mid-air, on a line where the tier below, flush with
+    it there, has only a mullion."""
+    def spots(outline: Outline, wanted: str) -> set[tuple[float, float]]:
+        return {tuple(round(x, 3) + 0.0 for x in outline[i].at(u, 0.0))
+                for i, u, _, tag in upright_lines(outline, cur, fin_step) if tag == wanted}
+
+    return all(spots(above, "fin").isdisjoint(spots(below, "mullion"))
+               for below, above in zip(outlines, outlines[1:]))
+
+
+def _uprights(outline: Outline, z0: float, z1: float, cur: Curtain, fin_step: int) -> list[Quad]:
+    return [q for i, u, (width, d), tag in upright_lines(outline, cur, fin_step)
+            for q in upright(outline, i, u, width, band(d, z0, z1), "trim", tag)]
 
 
 def _kerbs(below: Outline, above: Outline, z: float) -> list[Quad]:
@@ -170,7 +137,7 @@ def _kerbs(below: Outline, above: Outline, z: float) -> list[Quad]:
     spans = [uncovered(w, above) for w in below]
 
     def profile(w: Wall) -> tuple[tuple[float, float], ...]:
-        out = 0.08 if w.full else 0.0
+        out = 0.12 if w.full else 0.0
         return (out, z), (out, z + KERB), (-KERB_THICK, z + KERB), (-KERB_THICK, z)
 
     quads: list[Quad] = []
@@ -217,11 +184,14 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     if (v.massing == "podium" and n < v.podium + 3) or (v.massing in ("notch", "slot") and n < 3):
         v = replace(v, massing="slab")
     footprints = setback_footprints(spec, st, v, 1, bx, by)
+    v = replace(v, setback_count=len(footprints) - 1 if v.massing == "setbacks" else 0)
+    if v.massing in ("setbacks", "podium") and len(footprints) == 1:
+        v = replace(v, massing="slab")       # every step snapped back to the lot's edge
+    if n == 1:
+        v = replace(v, corner="square")      # there is no shaft to cut
     last = footprints[-1][1]
     voids, v = _voids(v, levels, last, round((last[1] - last[0]) / mx),
                       round((last[3] - last[2]) / my), mx, my)
-    if v.crown == "wedge" and (voids.slot or v.massing == "notch"):
-        v = replace(v, crown="screen")    # a slope over a void has no edge to rest on
 
     def shape(storey: int) -> Outline:
         """The outline of the shaft at a storey: the podium and the lobby keep the whole lot."""
@@ -244,6 +214,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
 
     # the lobby under its slab
     lot = shape(0)
+    v = tower_top.settle(v, shape(n - 1), last, voids.slot, mx, my, n)
     whole = footprints[0][1]
     soffit = floors[1] - SLAB
     hall = lobby.plan_lobby(lot, spec, v, soffit, rng)
@@ -251,7 +222,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     add(prism(lot, soffit, floors[1], "facade"), whole)
     parts += hall.parts
     quads += hall.quads
-    for z0, z1, out in ((soffit, soffit + 0.15, 0.1), (floors[1] - 0.25, floors[1] - CLIP, 0.18)):
+    for z0, z1, out in ((soffit, soffit + 0.15, 0.1), (floors[1] - 0.25, floors[1] - HAIR, 0.18)):
         quads += ring(lot, lambda w: band(out, z0, z1) if w.full else None, "trim", "fascia")
 
     # the shaft, cut into tiers where the footprint changes and at the mechanical floors
@@ -260,6 +231,8 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     starts = sorted({*([1] if n > 1 else []), *setbacks, *mechanical,
                      *(m + 1 for m in mechanical)})
     cur = CURTAINS[v.curtain]
+    if not _fins_carry_on([shape(s) for s in starts if s not in mechanical], cur, v.fin_step):
+        v = replace(v, fin_step=1)
     crown_z = top + tower_top.wall_height(v)
     under = lot
     for s, e in zip(starts, [*starts[1:], n]):
@@ -275,13 +248,20 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
             quads += _facade(outline, z0, z1, floors[s:e + 1], crown_z if e == n else z1, cur,
                              v.fin_step)
         under = outline
+    if n == 1 and v.crown == "screen":       # no shaft to carry its mullions up the screen
+        quads += _uprights(lot, top, crown_z, cur, v.fin_step)
 
-    cap = tower_top.plan_top(under, footprints[-1][1], voids.slot, v, spec, full, top, mx, my, cur, rng)
+    cap = tower_top.plan_top(under, footprints[-1][1], voids.slot, v, top, mx, my, cur, rng)
     for tier, fp in cap.tiers:
         add(tier, fp)
     parts += cap.parts
     quads += cap.quads
 
+    # say what was built: with no full face there is no grid and no column
+    gridded = any(q.tag in ("mullion", "fin", "line") for q in quads)
+    v = replace(v, lobby_doors=hall.doors,
+                ground=v.ground if any(full) else "none", curtain=v.curtain if gridded else "none",
+                column="none" if not any(full) else "square" if v.ground == "piers" else v.column)
     return Tower(tuple(tiers), tuple(parts), tuple(quads), hall.openings, v,
                  tuple(zip(floors, heights)),
                  tuple(t.hi[2] for t in tiers if t.slope is None), tuple(bay_rows),
