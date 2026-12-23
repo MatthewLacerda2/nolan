@@ -28,14 +28,15 @@ class Roof:
     quarter: float = 0.0        # chance of a quarter window behind the last door window
     cab: Range = (0.0, 0.0)     # pickups: roof length from windscreen top to cab back
     side_windows: str = "doors"     # doors | van_windowed | van_panel
+    window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
     size: Range = (0.0, 1.0)    # part of the kind's length and wheelbase ranges it uses
 
 
 ROOFS: dict[str, Roof] = {
-    "notchback": Roof("Notchback saloon", 2, rear_run=(0.45, 0.56), deck=(0.45, 0.6),
-                      deck_rise=(0.07, 0.12), quarter=0.25),
-    "fastback": Roof("Fastback saloon", 2, rear_run=(0.82, 0.95), deck=(0.12, 0.2),
-                     deck_rise=(0.05, 0.09), quarter=0.5),
+    "notchback": Roof("Notchback saloon", 2, rear_run=(0.6, 0.74), deck=(0.38, 0.5),
+                      deck_rise=(0.09, 0.14), quarter=0.35, window_lean=(0.12, 0.22)),
+    "fastback": Roof("Fastback saloon", 2, rear_run=(0.85, 0.98), deck=(0.18, 0.28),
+                     deck_rise=(0.08, 0.12), quarter=0.6, window_lean=(0.18, 0.28)),
     "hatch_upright": Roof("Five-door hatch, upright tailgate", 2, rear_run=(0.14, 0.22),
                           quarter=0.45),
     "hatch_sloped": Roof("Five-door hatch, sloped tailgate", 2, rear_run=(0.36, 0.5),
@@ -53,6 +54,24 @@ ROOFS: dict[str, Roof] = {
     "crew_cab": Roof("Crew cab", 2, cab=(1.62, 1.78), size=(0.6, 1.0)),
     "van_windowed": Roof("Windowed van", 1, rear_run=(0.05, 0.08), side_windows="van_windowed"),
     "van_panel": Roof("Panel van", 1, rear_run=(0.05, 0.08), side_windows="van_panel"),
+}
+
+
+@dataclass(frozen=True)
+class Shoulder:
+    """A style of the crease along the body's side, under the windows."""
+
+    label: str
+    sharp: tuple[float, float, float]   # at the nose, the front door, the tail: 0 round, 1 crisp
+    rise: Range = (0.0, 0.0)            # how much higher it is at the tail than at the nose
+
+
+SHOULDERS: dict[str, Shoulder] = {
+    "soft": Shoulder("Round shoulder, no line", (0.0, 0.0, 0.0), rise=(0.04, 0.08)),
+    "full": Shoulder("Crisp from headlamp to tail lamp", (0.9, 1.0, 1.0), rise=(0.05, 0.1)),
+    "rear": Shoulder("Grows out of the front door", (0.0, 0.45, 1.0), rise=(0.06, 0.12)),
+    "front": Shoulder("Dies away over the rear door", (1.0, 0.9, 0.1), rise=(0.02, 0.06)),
+    "wedge": Shoulder("Climbs steeply to the tail", (0.5, 0.9, 1.0), rise=(0.14, 0.2)),
 }
 
 
@@ -99,6 +118,19 @@ class Kind:
     triangle_ceiling: int
     options: dict[str, float] = field(default_factory=dict)
     paints: str = "car"         # palette name in PALETTES
+    # surface: plan-view curvature and the lines pressed into the body
+    shoulders: tuple[str, ...] = ("soft",)
+    crease_turn: Range = (0.3, 0.45)    # lean of the body above the crease, m per m of height
+    undercut: Range = (0.006, 0.012)    # hollow below the crease
+    bonnet_lift: Range = (0.0, 0.0)     # height of the bonnet above the wings
+    front_taper: Range = (0.02, 0.05)   # half-width lost towards the nose
+    rear_taper: Range = (0.01, 0.04)
+    nose_bow: Range = (0.02, 0.04)      # how far the sides stand back from the nose's middle
+    tail_bow: Range = (0.0, 0.0)
+    screen_bow: Range = (0.0, 0.0)      # how far a screen's middle stands ahead of its edges
+    shelf: tuple[Range, Range] = ((0.06, 0.06), (0.06, 0.06))   # ledge below the windows:
+                                        # at the windscreen, at the rear glass
+    roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
 
 
 ALLOY = ("spoke5", "spoke6", "spoke7", "spoke10", "split5")
@@ -106,13 +138,13 @@ ALLOY = ("spoke5", "spoke6", "spoke7", "spoke10", "split5")
 KINDS: dict[str, Kind] = {
     "sedan": Kind(
         label="Sedan", description="Three-box saloon: bonnet, cabin, boot; notchback or fastback",
-        length=(4.4, 4.9), width=(1.75, 1.85), height=(1.40, 1.50), wheelbase=(2.6, 2.9),
-        wheel_diameter=(0.60, 0.68), front_share=(0.44, 0.5), clearance=(0.14, 0.17),
-        belt=(0.9, 0.97), bonnet=(0.8, 0.86), cowl_rise=(0.02, 0.05), cowl=(0.78, 0.92),
-        windscreen_run=(0.66, 0.8), wedge=(0.02, 0.08), tumblehome=(16, 22),
-        nose=(0.18, 0.26), nose_drop=(0.05, 0.08), tail=(0.14, 0.22), tail_drop=(0.03, 0.06),
-        nose_lean=(0.25, 0.45), wheel_gap=(0.03, 0.045), tyre_width=(0.2, 0.225),
-        rim_ratio=(0.6, 0.7),
+        length=(4.5, 4.88), width=(1.75, 1.85), height=(1.42, 1.48), wheelbase=(2.6, 2.8),
+        wheel_diameter=(0.63, 0.68), front_share=(0.43, 0.48), clearance=(0.16, 0.19),
+        belt=(0.9, 0.95), bonnet=(0.76, 0.82), cowl_rise=(0.02, 0.05), cowl=(0.6, 0.78),
+        windscreen_run=(0.74, 0.88), wedge=(0.03, 0.07), tumblehome=(18, 23),
+        nose=(0.18, 0.26), nose_drop=(0.04, 0.07), tail=(0.12, 0.18), tail_drop=(0.015, 0.04),
+        nose_lean=(0.1, 0.25), wheel_gap=(0.03, 0.045), tyre_width=(0.2, 0.225),
+        rim_ratio=(0.64, 0.73),
         roofs=("notchback", "notchback", "fastback"),
         wheels=(*ALLOY, *ALLOY, "steel", "hubcap", "hubcap"),
         headlights=("rect", "swept", "swept", "oval", "slim"),
@@ -120,9 +152,14 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "slot", "wide", "split", "none"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("painted", "painted", "painted", "strip", "strip_side"),
-        triangle_suggestion=6400, triangle_ceiling=32000,
+        triangle_suggestion=20500, triangle_ceiling=102500,
         options={"spoiler_lip": 0.2, "spoiler_wing": 0.06, "sunroof": 0.25,
-                 "pillar_black": 0.4, "mirror_black": 0.3, "fog_lights": 0.4},
+                 "pillar_black": 0.6, "mirror_black": 0.15, "fog_lights": 0.4,
+                 "window_chrome": 0.35, "door_crease": 0.5, "bonnet_ridge": 0.3},
+        shoulders=("soft", "full", "full", "rear", "front", "wedge"),
+        bonnet_lift=(0.01, 0.02), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
+        nose_bow=(0.08, 0.13), tail_bow=(0.05, 0.08), screen_bow=(0.09, 0.13),
+        shelf=((0.06, 0.075), (0.085, 0.115)), roof_drop=(0.045, 0.075),
     ),
     "hatchback": Kind(
         label="Hatchback", description="Short two-box car with a rear hatch; three or five doors",
@@ -140,7 +177,7 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "slot", "wide", "none", "split"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("painted", "painted", "strip", "strip_side", "black"),
-        triangle_suggestion=6200, triangle_ceiling=31000,
+        triangle_suggestion=19400, triangle_ceiling=97000,
         options={"spoiler_roof": 0.4, "sunroof": 0.15, "pillar_black": 0.4,
                  "mirror_black": 0.4, "fog_lights": 0.3, "roof_rails": 0.1},
     ),
@@ -160,7 +197,7 @@ KINDS: dict[str, Kind] = {
         grilles=("slot", "none", "none", "wide"),
         intakes=("wide", "trio", "trio", "slot"),
         bumpers=("painted",),
-        triangle_suggestion=6400, triangle_ceiling=32000,
+        triangle_suggestion=19900, triangle_ceiling=99500,
         options={"spoiler_lip": 0.35, "spoiler_wing": 0.2, "sunroof": 0.15,
                  "mirror_black": 0.2, "fog_lights": 0.3},
     ),
@@ -180,7 +217,7 @@ KINDS: dict[str, Kind] = {
         grilles=("wide", "wide", "bars", "slot"),
         intakes=("slot", "wide", "trio", "none"),
         bumpers=("black", "painted", "painted", "strip"),
-        triangle_suggestion=6600, triangle_ceiling=33000,
+        triangle_suggestion=20100, triangle_ceiling=100500,
         options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,
                  "running_boards": 0.3, "arch_flares": 0.4, "pillar_black": 0.5,
                  "mirror_black": 0.5, "fog_lights": 0.5, "sunroof": 0.15},
@@ -202,7 +239,7 @@ KINDS: dict[str, Kind] = {
         grilles=("bars", "bars", "wide", "wide"),
         intakes=("none", "slot", "wide"),
         bumpers=("chrome", "chrome", "black", "painted"),
-        triangle_suggestion=7000, triangle_ceiling=35000,
+        triangle_suggestion=21000, triangle_ceiling=105000,
         options={"bull_bar": 0.2, "bed_cover": 0.15, "running_boards": 0.45,
                  "arch_flares": 0.35, "mirror_black": 0.7, "fog_lights": 0.3},
     ),
@@ -222,7 +259,7 @@ KINDS: dict[str, Kind] = {
         grilles=("wide", "slot", "bars", "split"),
         intakes=("slot", "wide", "none"),
         bumpers=("black", "black", "painted", "strip"),
-        triangle_suggestion=6300, triangle_ceiling=32000,
+        triangle_suggestion=21000, triangle_ceiling=105000,
         options={"roof_rack": 0.25, "mirror_black": 0.8, "pillar_black": 0.3,
                  "fog_lights": 0.15},
         paints="van",

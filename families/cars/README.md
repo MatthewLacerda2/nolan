@@ -1,9 +1,9 @@
 # Cars
 
-Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos),
-at PS3/Xbox 360 level: about 6,000 to 7,000 triangles a car today (each kind's
-`triangle_suggestion` in `kinds.py`). This is the `cars` family of
-Nolan (see the top-level `README.md`); it follows the same rules as buildings
+Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos), at
+PS3/Xbox 360 level: about 18,000 to 23,000 triangles a car today, a good third of them
+in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars`
+family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
 Commands below run from the repository root.
 
@@ -11,7 +11,7 @@ Commands below run from the repository root.
 
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
-| `sedan`     | Three-box saloon, 4.4-4.9 m                                    | `notchback`, `fastback`                    |
+| `sedan`     | Three-box saloon, 4.5-4.9 m                                    | `notchback`, `fastback`                    |
 | `hatchback` | Short two-box car with a rear hatch, 3.8-4.3 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
 | `coupe`     | Low two-door, long bonnet, short deck, 1.27-1.38 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
@@ -21,17 +21,20 @@ Commands below run from the repository root.
 Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
 its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
-tests hold for every roofline with the heaviest wheel style.
-Besides proportions, the seed picks: the roofline (rear glass, deck, cab length,
-doors, an optional quarter window), headlight shape (`rect`, `swept`, `oval`, `slim`,
-`round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`, `bar`),
-grille (`slot`, `wide`, `split`, `bars`, `none`), lower intake (`slot`, `wide`, `trio`,
-`none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
-`chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`)
-and the optional parts per kind: roof rails, roof rack, lip spoiler, wing, roof
-spoiler, sunroof, bull bar, rear spare wheel, running boards, arch flares, black
-pillars, black mirrors, fog lights, pickup bed cover. Paint comes from a palette
-weighted like the real fleet (white, black, grey and silver are about three in four).
+tests hold for every roofline with the heaviest wheel style. Besides proportions, the
+seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
+window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`,
+`front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
+`swept`, `oval`, `slim`, `round_pair`), taillight shape (`rect`, `wrap`, `split`,
+`vertical`, `round`, `bar`), grille (`slot`, `wide`, `split`, `bars`, `none`), lower
+intake (`slot`, `wide`, `trio`, `none`), bumpers (`painted`, `strip`, `strip_side` with
+door mouldings, `black`, `chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
+`spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
+lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
+crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
+boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
+comes from a palette weighted like the real fleet (white, black, grey and silver are
+about three in four).
 
 ## Headless generation
 
@@ -79,31 +82,39 @@ has the rules.
 Every object carries `car_gen`, `car_gen_kind` and `car_gen_seed` custom properties
 (wheels also `car_gen_steers`).
 
-The sidecar (`<out>.json`, `plan_to_dict` in `plan.py`) holds the spec, the variants
-the seed chose, the colours, dimensions (length, width without mirrors, height with
-roof rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width
-with mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines
-(side doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main
-or fog, side, centre, size, shape), named points (fuel filler, exhaust, plate centres,
-mirror tips, pickup bed floor) and the glass stations. Door seams and handles are not
-modelled: the texture program draws them from the outlines.
+The sidecar (`<out>.json`, `plan_to_dict` in `plan.py`) holds the spec, the variants the
+seed chose, the colours, dimensions (length, width without mirrors, height with roof
+rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width with
+mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines (side
+doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main or fog,
+side, centre, size, shape), named points (fuel filler, exhaust, plate centres, mirror
+tips, pickup bed floor) and the glass: the screens and the sunroof by where they start
+and end (y) on the car's centreline, frame included, and in `side` each side window's
+ends at the beltline, with `side_lean`, how far each end leans forward at its top. A
+side door's outline follows the roof's edge and holds its window. Door seams and handles
+are not modelled: the texture program draws them from the outlines.
 
 ## How it works
 
 `spec.py` -> `plan.py` (pure Python, no bpy) -> `build.py` (the only bpy module).
 
-- `body.py`: the body is one closed shell lofted along the length. Every station has
-  the same 17-point half cross-section, driven by side-view curves (top centreline,
+- `body.py`: the body is one closed shell lofted along the length. Every station has the
+  same half cross-section (`ROWS` points), driven by side-view curves (top centreline,
   beltline, floor), a plan-view half-width curve and the side-glass lean. The ends are
-  rounded by shrinking the sections towards a reference height and closed with a
-  Coons patch. Material regions follow rows and stations (side glass is the band
-  between two rows, the windscreen the top rows between two stations).
-- `parts.py`: wheels (lathed tyre and rim, spokes), lights laid on the shell as
-  decals by casting rays, cutters (wheel arches, grille and intake pockets, the
-  pickup bed), mirrors and the optional parts.
+  rounded by shrinking the sections towards a reference height and closed with a Coons
+  patch. A crease (shoulder, low door, bonnet edge, ridge: `Creases`) is a pair of rows,
+  close together where the line is sharp and apart where it fades. Material regions
+  follow rows and stations (side glass is the band between two rows, the windscreen the
+  top rows between two stations).
+- `parts.py`: wheels (lathed tyre and rim, spokes), lights laid on the shell as decals
+  by casting rays, the lip round each wheel arch, cutters (wheel arches, grille and
+  intake pockets, the pickup bed), mirrors and the optional parts. They are placed by
+  casting rays at the shell (`body.Surface`), so they follow whatever shape it takes.
 - `mesh.py`: the plain-data Mesh and a few primitives.
-- `build.py`: builds the shell, subtracts the cutters with one EXACT boolean, adds the
-  parts, splits by role, builds the four wheels, paints and unwraps.
+- `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
+  area-weighted normals (what makes a crease read, and what keeps a cut from denting the
+  paint), subtracts the cutters one by one with the EXACT boolean, adds the parts,
+  splits by role, builds the four wheels, paints and unwraps.
 
 ## Tests
 
