@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from . import fittings, lamps, lines
 from .body import J_BUMPER_LO, J_ROCKER, LEDGE, Layout, Surface, station_line, wrap_lines
 from .laid import Face, Point2, inset_ring, rounded, shifted, spread
+from .lines import Line
 from .mesh import Mesh, Vec3, dot, lerp, sub
 from .parts import mirror_x, with_mirror
 
@@ -59,7 +60,7 @@ class Dressing:
     parts: list[Part] = field(default_factory=list)
     lights: list[Light] = field(default_factory=list)
     footprints: list[Footprint] = field(default_factory=list)
-    lines: list[lines.Line] = field(default_factory=list)
+    lines: list[Line] = field(default_factory=list)
     points: dict[str, Vec3] = field(default_factory=dict)
     ends: dict[bool, dict[int, list[Vec3]]] = field(default_factory=dict)   # body.wrap_lines
 
