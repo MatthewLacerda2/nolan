@@ -304,20 +304,27 @@ def roof_station(rake: Curve, y: float) -> float:
     return 0.5 * (lo + hi)
 
 
-def _rounded_section(lay: Layout, y: float) -> list[tuple[float, float, float]]:
+def _end_sizes(lay: Layout) -> list[tuple[float, float, float]]:
+    """Half-width, floor and top of the section at each end, which the rounding starts from."""
+    out = []
+    for end in (lay.front, lay.rear):
+        sec = half_section(lay, end.y)
+        out.append((max(x for x, _ in sec), sec[0][1], sec[-1][1]))
+    return out
+
+
+def _rounded_section(lay: Layout, y: float, sizes: Sequence[tuple[float, float, float]]
+                     ) -> list[tuple[float, float, float]]:
     """The half section at y in 3D, with the end rounding, lean and bow applied."""
     pts = half_section(lay, y)
     ends = []
-    for end, sign in ((lay.front, 1.0), (lay.rear, -1.0)):
+    for end, sign, (w0, zf0, zt0) in ((lay.front, 1.0, sizes[0]), (lay.rear, -1.0, sizes[1])):
         u = (y - end.y) * sign
         f = _end_factor(u, end.radius)
         lean = 1.0 - smoothstep(end.radius, end.radius + 0.6, u)
         bow = 1.0 - smoothstep(0.0, BOW_LENGTH, u)
         if f == 0.0 and lean == 0.0 and bow == 0.0:
             continue
-        sec = half_section(lay, end.y)
-        w0 = max(x for x, _ in sec)
-        zt0, zf0 = sec[-1][1], sec[0][1]
         ax = end.radius / w0
         at = end.drop / max(0.05, zt0 - end.z_ref)
         ab = end.lift / max(0.05, end.z_ref - zf0)
@@ -344,14 +351,15 @@ def _rounded_section(lay: Layout, y: float) -> list[tuple[float, float, float]]:
     return res
 
 
-def station_points(lay: Layout, s: float) -> list[tuple[float, float, float]]:
+def station_points(lay: Layout, s: float, sizes: Sequence[tuple[float, float, float]]
+                   ) -> list[tuple[float, float, float]]:
     """The half section of station `s` in 3D: at `s` up to the belt, further forward
     above it (`Layout.rake`)."""
-    low = _rounded_section(lay, s)
+    low = _rounded_section(lay, s, sizes)
     if lay.rake.at(s) == 0.0:
         return low
-    mid = _rounded_section(lay, _slide(lay, s, 0.5))
-    high = _rounded_section(lay, _slide(lay, s, 1.0))
+    mid = _rounded_section(lay, _slide(lay, s, 0.5), sizes)
+    high = _rounded_section(lay, _slide(lay, s, 1.0), sizes)
     return [*low[:J_BELT + 1], *mid[J_BELT + 1:J_GLASS_TOP], *high[J_GLASS_TOP:]]
 
 
@@ -490,8 +498,9 @@ def build_shell(lay: Layout) -> Mesh:
     ys = stations(lay)
     mb = MeshBuilder()
     rings: list[list[int]] = []
+    sizes = _end_sizes(lay)
     for y in ys:
-        half = station_points(lay, y)
+        half = station_points(lay, y, sizes)
         ring = [0] * RING
         for j, (x, yy, z) in enumerate(half):
             ring[_ring_index(j, 1)] = mb.vert((x, yy, z))

@@ -12,28 +12,33 @@ import sys
 import time
 import unittest
 from collections import Counter
+from dataclasses import fields, replace
+from unittest import mock
 
 from families import cars
-from families.cars.kinds import KINDS, PALETTES
+from families.cars.body import J_CREASE, half_section, roof_y, stations
+from families.cars.kinds import KINDS, PALETTES, SHOULDERS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
                                 signed_volume, sub)
+from families.cars.parts import ARCH_SEGMENTS
 from families.cars.plan import pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 
 
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
-# the sweep's seeds per kind at the default spec: what about 30 s of planning buys;
+# the sweep's seeds per kind at the default spec: what about a minute of planning buys;
 # raise it when the planner gets faster
-SWEEP_SEEDS = 200
+SWEEP_SEEDS = 120
+MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
 
 def _sweep_problem(plan):
     """The first way `plan` puts a part where it cannot be, or None: a dimension outside
     the kind's range, anything below z = 0, a wheel outside the body's width or its arch
-    (`plan.cutters[0]` and `[1]`, the front and rear arch cylinders), or a light off the
-    body or at the wrong end."""
+    (`plan.cutters[0]` and `[1]`, the front and rear arch cylinders), a light off the
+    body or at the wrong end, or a window edge whose frame has no room."""
     kind, d = KINDS[plan.spec.kind], plan.dims
     for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
                                   (d.height, kind.height, "height"),
@@ -42,6 +47,8 @@ def _sweep_problem(plan):
         if not lo - 1e-3 <= value <= hi + 1e-3:
             return f"{what} {value} is outside the kind's {lo}-{hi}"
     blo, bhi = bounds([plan.shell, plan.parts])
+    if problem := _frame_problem(plan.layout):
+        return problem
     if blo[2] < 0.0:
         return f"the body reaches {blo[2]:.4f} m below the ground"
     for w in plan.wheels:
@@ -51,7 +58,7 @@ def _sweep_problem(plan):
             return f"{w.name} does not stand on the ground"
         alo, ahi = bounds([plan.cutters[0 if w.steers else 1]])
         centre = ((alo[1] + ahi[1]) / 2, (alo[2] + ahi[2]) / 2)
-        inner = (ahi[1] - alo[1]) / 2 * math.cos(math.pi / 32)   # the 32-gon's apothem
+        inner = (ahi[1] - alo[1]) / 2 * math.cos(math.pi / ARCH_SEGMENTS)   # the apothem
         if math.dist(centre, w.hub[1:]) + w.radius > inner + 1e-6:
             return f"{w.name} does not fit inside its wheel arch"
     for light in plan.lights:
@@ -61,6 +68,27 @@ def _sweep_problem(plan):
             return f"{light} is off the body"
         if (y < 0) != (light.role == "headlight"):
             return f"{light} is at the wrong end of the car"
+    return None
+
+
+def _frame_problem(lay):
+    """The first window edge that leaves its frame no room (a column of faces beside it
+    narrower than the frame folds over), or a grid that slides back over itself, or None."""
+    ys = stations(lay)
+    roof = [roof_y(lay, y) for y in ys]
+    if any(b <= a for a, b in zip(roof, roof[1:])):
+        return "the leaning windows fold the roof's stations over"
+    zones = lay.zones
+    spans = [s for s in (zones.windscreen, zones.rear_glass, zones.sunroof, *zones.side_windows)
+             if s]
+    last = lay.rear.y - lay.rear.radius     # a hatch's glass runs into the rounded tail
+    for edge in (y for s in spans for y in s if y < last - 0.02):
+        k = min(range(len(ys)), key=lambda i: abs(ys[i] - edge))
+        if abs(ys[k] - edge) > 1e-9:
+            return f"no station at the window edge {edge:.3f}"
+        near = min(abs(y - edge) for i, y in enumerate(ys) if i != k and y < last)
+        if near < MIN_COLUMN:
+            return f"a column {near:.4f} m wide beside the window edge {edge:.3f}"
     return None
 
 
@@ -132,6 +160,43 @@ class PlanTests(unittest.TestCase):
                 count += 1
         print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
 
+    def test_every_seed_plans_with_each_crease_option_forced(self):
+        """The sweep's rules on the sedan with each shoulder style alone, every option
+        fitted, none fitted, and every range at its smallest and at its largest."""
+        base = KINDS["sedan"]
+        ranges = [f.name for f in fields(base) if isinstance(getattr(base, f.name), tuple)
+                  and len(getattr(base, f.name)) == 2
+                  and all(isinstance(x, (int, float)) for x in getattr(base, f.name))]
+        forced = [replace(base, shoulders=(s,)) for s in SHOULDERS]
+        forced += [replace(base, options={o: p for o in base.options}) for p in (0.0, 1.0)]
+        for end in (0, 1):
+            forced.append(replace(
+                base, shelf=tuple((r[end], r[end]) for r in base.shelf),
+                **{name: (getattr(base, name)[end],) * 2 for name in ranges
+                   if name not in ("length", "width", "height", "wheelbase")}))
+        for i, kind in enumerate(forced):
+            for roof in sorted(set(kind.roofs)):
+                for seed in range(3):
+                    spec = CarSpec("sedan", seed, roof=roof)
+                    with mock.patch.dict(KINDS, sedan=kind):
+                        plan = plan_car(spec)
+                    self.assertIsNone(_sweep_problem(plan), (i, spec))
+
+    def test_a_sharp_shoulder_turns_the_body_and_a_soft_one_does_not(self):
+        """The crease is in the section itself: the body's lean changes at its row pair."""
+        def turn(style):
+            with mock.patch.dict(KINDS, sedan=replace(KINDS["sedan"], shoulders=(style,))):
+                lay = plan_car(CarSpec("sedan", 3)).layout
+            sec = half_section(lay, 0.0)
+            (x0, z0), (x1, z1), (x2, z2), (x3, z3) = sec[J_CREASE - 1:J_CREASE + 3]
+            return math.degrees(math.atan2(x2 - x3, z3 - z2) + math.atan2(x1 - x0, z1 - z0))
+        self.assertGreater(turn("full"), 15.0)
+        self.assertLess(turn("soft"), 8.0)
+
+    def test_every_shoulder_style_is_reached(self):
+        seen = {plan_car(CarSpec("sedan", s)).variants.shoulder for s in range(40)}
+        self.assertEqual(seen, set(KINDS["sedan"].shoulders))
+
     def test_ray_queries_match_testing_every_triangle(self):
         """`RayMesh.near` and `cast` skip triangles for speed and must still give, float
         for float, what testing every triangle gives: the same subset in the same order,
@@ -197,7 +262,7 @@ class PlanTests(unittest.TestCase):
             for s in range(12):
                 v = plan_car(CarSpec(kind, s)).variants
                 roofs.add(v.roof)
-                looks.add((v.roof, v.quarter_window, v.headlights, v.taillights, v.grille,
+                looks.add((v.roof, v.quarter_window, v.shoulder, v.headlights, v.taillights, v.grille,
                            v.intake, v.bumper, v.wheels, v.options))
             self.assertGreaterEqual(len(looks), 11, kind)
             self.assertGreaterEqual(len(roofs), 2, kind)

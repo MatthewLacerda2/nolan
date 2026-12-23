@@ -301,21 +301,22 @@ def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Me
     reach = radius + 0.05
     near = rm.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (y - reach, y + reach, z - reach, z + reach))
     a0 = math.asin((z_low - z) / radius)
-    # (radius beyond the arch, x out of the body's surface there)
-    section = ((-0.004, -0.045), (-0.004, 0.6 * LIP_OUT), (0.004, LIP_OUT), (0.016, 0.8 * LIP_OUT),
-               (0.03, -0.004), (0.03, -0.045))
+    # radius beyond the arch, x out of the body's surface, and where between the two rays
+    # below that surface is taken
+    section = ((-0.004, -0.045, 0), (-0.004, 0.6 * LIP_OUT, 0), (0.004, LIP_OUT, 0),
+               (0.016, 0.8 * LIP_OUT, 0.5), (0.03, -0.004, 1), (0.03, -0.045, 1))
     n = 30
     rings = []
     for i in range(n + 1):
         t = a0 + (math.pi - 2 * a0) * i / n
-        ring = []
-        for dr, out in section:
-            yy, zz = ((radius + r) * f for r, f in ((dr, math.cos(t)), (dr, math.sin(t))))
-            hit = near.cast((4.0, y + yy, z + zz), d)
-            if hit is not None:
-                ring.append((hit[0][0] + out, y + yy, z + zz))
-        if len(ring) == len(section):       # the lip ends where the body does
-            rings.append(ring)
+        c, s = math.cos(t), math.sin(t)
+        hits = [near.cast((4.0, y + (radius + dr) * c, z + (radius + dr) * s), d)
+                for dr in (0.0, 0.03)]
+        if None in hits:        # the lip ends where the body does
+            continue
+        xs = [hit[0][0] for hit in hits]
+        rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (radius + dr) * c,
+                       z + (radius + dr) * s) for dr, out, k in section])
     mb = MeshBuilder()
     loft(mb, rings, "body")
     return _outward(mb.mesh())

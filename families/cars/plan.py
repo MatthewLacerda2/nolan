@@ -193,7 +193,7 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
     # length and width are overall: a bull bar, spare wheel or flares take their share
     ahead = 0.14 if "bull_bar" in v.options else 0.0
     behind = 0.19 if "spare_wheel" in v.options else 0.0
-    length = _draw(rng, (kind.length[0] + 0.03, kind.length[1] - 0.02), size) - ahead - behind
+    length = _draw(rng, (kind.length[0] + 0.045, kind.length[1] - 0.02), size) - ahead - behind
     wb_t = min(1.0, max(0.0, size + rng.uniform(-0.25, 0.25)))
     wheelbase = _draw(rng, (kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
     width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005, kind.width[1] - 0.005))
@@ -322,10 +322,11 @@ def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, rng: random.Random
 
 
 def _apart(s: float, edges: list[float]) -> float:
-    """`s` moved off the nearest of `edges`, so that no window frame folds over a column of
-    faces narrower than itself."""
-    near = min(edges, key=lambda e: abs(e - s))
-    return s if abs(s - near) >= EDGE_GAP else near + math.copysign(EDGE_GAP, s - near)
+    """The nearest place to `s` that is EDGE_GAP away from every one of `edges`, so that no
+    window frame folds over a column of faces narrower than itself."""
+    places = [s, *(e + side * EDGE_GAP for e in edges for side in (-1, 1))]
+    free = [p for p in places if all(abs(p - e) > EDGE_GAP - 1e-9 for e in edges)]
+    return min(free, key=lambda p: abs(p - s))
 
 
 def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
@@ -406,7 +407,8 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
         windscreen=(k.y_cowl, k.y_ws), rear_glass=rear_glass, cowl=(k.y_cowl - 0.08, k.y_cowl),
         side_windows=tuple(spans),
         black_pillars=tuple(pillars) if "pillar_black" in v.options else (),
-        sunroof=sunroof, bumper_front=k.yf - k.ra - 0.03, bumper_rear=k.yr + k.ra + 0.03,
+        sunroof=sunroof, bumper_front=k.yf - k.ra - 0.03,
+        bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, *rear_glass]),
         bumper=v.bumper)
     forced = [k.y_cowl - 0.08, k.y_cowl, k.y_ws, s_rw, k.y_rg1, zones.bumper_front,
               zones.bumper_rear, *[y for s in spans for y in s], *(sunroof or ())]
