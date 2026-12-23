@@ -23,6 +23,7 @@ from families import cars
 from families.cars.body import J_CREASE, half_section, roof_y, stations
 from families.cars.fittings import FILLS, FRAMES
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
+from families.cars.laid import across
 from families.cars.lamps import UNITS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
                                 signed_volume, sub)
@@ -385,7 +386,8 @@ def _built(plan):
         seen[key] = shape
     cups = [n for _, _, n, _, _ in spread["headlight"]]
     seen["headlight_housing"] = "chrome" if "chrome" in floors["headlight"] else "trim"
-    bowls, eyes = cups.count(7 * 28 + 1), cups.count(7 * 20 + 1)
+    bowls, eyes = cups.count(7 * 28 + 1), sum(
+        n == 7 * 20 + 1 and "headlight" in roles for _, roles, n, _, _ in spread["headlight"])
     pair = seen["headlights"] == "round_pair"
     if pair:
         seen["headlight_units"] = "projector" if eyes else "bowls"
@@ -395,24 +397,28 @@ def _built(plan):
         seen["headlight_units"] = "strip" if eyes else "quad"
     amber = [box for box, roles, _, _, _ in spread["headlight"] if roles == {"indicator"}]
     lamp = [box for box, _, _, _, _ in spread["headlight"]]
-    tall = max(hi[2] for _, hi in lamp) - min(lo[2] for lo, _ in lamp)
+    foot, top = min(lo[2] for lo, _ in lamp), max(hi[2] for _, hi in lamp)
     seen["headlight_corner"] = ("none" if pair else "clear" if not amber else
-                                "amber" if amber[0][1][2] - amber[0][0][2] < 0.5 * tall else "stripe")
+                                "amber" if sum(end[2] for end in amber[0]) / 2 < foot + 0.42 * (top - foot)
+                                else "stripe")
     seen["taillight_surround"] = "chrome" if "chrome" in floors["taillight"] else "trim"
     lenses = [(box, roles) for box, roles, _, _, _ in spread["taillight"]
               if min(x for x in (box[0][0], box[1][0])) > -1e-6]
     clear = [box for box, roles in lenses if roles == {"reverse"}]
     if len({r for _, roles in lenses for r in roles} & {"chrome"}):
-        beads = any(n % 7 == 0 and roles == {"taillight"}
-                    for _, roles, n, _, _ in spread["taillight"])
+        beads = any(n % 7 == 0 and roles == {"taillight"} and box[0][0] > 0.0
+                    for box, roles, n, _, _ in spread["taillight"])
         seen["taillight_cells"] = "hoop" if beads else "rounds"
     elif clear:
         low, high = min(b[0][2] for b, _ in lenses), max(b[1][2] for b, _ in lenses)
         z0, z1 = ((v - low) / (high - low) for v in (min(b[0][2] for b in clear),
                                                      max(b[1][2] for b in clear)))
+        x = (clear[0][0][0] + clear[0][1][0]) / 2
+        roofed = any(roles == {"taillight"} and b[0][0] < x < b[1][0] and b[1][2] > clear[0][1][2]
+                     for b, roles in lenses)
         signal = [((b[0][2] + b[1][2]) / 2 - low) / (high - low) for b, roles in lenses
                   if roles == {"indicator"}]
-        seen["taillight_cells"] = ("columns" if z1 - z0 > 0.7 or min(signal, default=0) > 0.8 else
+        seen["taillight_cells"] = ("columns" if not roofed and z0 < 0.2 or min(signal, default=0) > 0.8 else
                                    "band" if (z0 + z1) / 2 > 0.4 else "stacked")
 
     # grille and intakes
@@ -420,16 +426,16 @@ def _built(plan):
     if not outline:
         seen["grille"] = seen["grille_fill"] = seen["grille_frame"] = "none"
     else:
-        xs = {round(z, 4): max(x for x, _, zz in outline[0] if abs(zz - z) < 0.006)
-              for z in (min(p[2] for p in outline[0]), max(p[2] for p in outline[0]))}
-        low, high = xs[min(xs)], xs[max(xs)]
+        flat = [(x, z) for x, _, z in outline[0]]
+        foot, top = min(z for _, z in flat), max(z for _, z in flat)
+        end, low, high = (across(flat, 1, foot + t * (top - foot))[1] for t in (0.1, 0.4, 0.6))
         frame = max(spread["grille"], key=lambda p: (p[0][1][0] - p[0][0][0], p[2]))
         body = [p for p in spread["grille"] if p[1] == {"body"} and p[3:] != frame[3:]]
-        seen["grille"] = ("tall" if min(xs) < plan.layout.z_bumper[1] - 0.02 else
+        seen["grille"] = ("tall" if foot < plan.layout.z_bumper[1] - 0.02 else
                           "split" if body else
-                          "oval" if low < 0.6 * max(p[0] for p in outline[0]) else
-                          "arch" if low < 0.93 * high else
-                          "wide" if high < 0.985 * low else "slot")
+                          "oval" if end < 0.75 * low else
+                          "arch" if low < 0.98 * high else
+                          "wide" if high < 0.992 * low else "slot")
         width = max(p[2] for p in outline[0]) - max(
             v[2] for n, m in plan.cutters if n == "grille" for v in m.verts)
         role = next(iter(frame[1]))

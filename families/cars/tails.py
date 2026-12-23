@@ -8,7 +8,7 @@ their rings. The glass is opaque, so what shines through a real lens is relief h
 import math
 from collections.abc import Sequence
 
-from .laid import (Face, Outline, bead, clip, ellipse, hull, inset, lens, pocket, relief, shifted,
+from .laid import (Face, Outline, across, bead, clip, ellipse, hull, inset, lens, pocket, relief, shifted,
                    spread)
 from .lamps import Lamp, unit_row
 from .mesh import Mesh
@@ -110,18 +110,20 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         for room in rooms:
             meshes.append(bead(face, inset(room, 0.0125), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
-    if tall:
-        turned = [(b, a / squeeze) for a, b in rooms[-1]][::-1]
-        lo, hi, _, _ = spread(turned)
-        units = unit_row(turned, lo, hi, 3, False, 0.09)
-        spare = (spread(units[-1])[0] - lo) / (len(units) + 1)
-        units = [shifted(unit, -spare * (k + 1), 0.0) for k, unit in enumerate(units)]
-        for unit, eye in zip(units, ("taillight", "indicator", "reverse")):
-            size = 0.72 if eye == "indicator" else 1.0
-            ca, cb = _middle(unit)
-            unit = [(cb * squeeze + (b - cb) * squeeze * size, ca + (a - ca) * size)
-                    for a, b in unit][::-1]
-            meshes += _unit(face, unit, eye)
+    if tall and len(rooms) == 1:
+        flat = [(a / squeeze, b) for a, b in rooms[-1]]
+        _, _, b0, b1 = spread(flat)
+        for k, eye in enumerate(("reverse", "indicator", "taillight")):
+            b, slot = b0 + (b1 - b0) * (k + 0.5) / 3, (b1 - b0) / 3
+            r = min(0.09, slot / 2 - 0.003)
+            while (sides := [across(flat, 1, b + d * r) for d in (-0.7, 0.0, 0.7)]) and (
+                    None in sides or min(q for _, q in sides) - max(p for p, _ in sides)
+                    < 1.9 * r):
+                r -= 0.002
+            a = (max(p for p, _ in sides) + min(q for _, q in sides)) / 2
+            r *= 0.75 if eye == "indicator" else 1.0
+            meshes += _unit(face, [(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28), a, b)],
+                            eye)
         return meshes
     if ends[1]:         # the turn signal closes the outer end, where the body curves away
         a0, a1, _, _ = spread(rooms[-1])
@@ -139,7 +141,12 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         row = unit_row(flat, a0 / squeeze + 0.002, a1 / squeeze - 0.002,
                        max(least, min(3, round(fits))), False, 0.1)
         # what is left of the room goes evenly between them
-        spare = (spread(row[-1])[0] - a0 / squeeze - 0.002) / (len(row) + 1) if row else 0.0
+        spare = 0.0
+        if row:
+            c, r = _middle(row[-1]), spread(row[-1])[1] - _middle(row[-1])[0]
+            free = min(c[0] - r * share - across(flat, 1, c[1] + d * r)[0]
+                       for d, share in ((-0.7, 0.72), (0.0, 1.0), (0.7, 0.72)))
+            spare = max(0.0, free - 0.002) / (len(row) + 1)
         placed += [[((a - spare * (k + 1)) * squeeze, b) for a, b in unit]
                    for k, unit in enumerate(row)]
     placed.sort(key=lambda unit: spread(unit)[0])

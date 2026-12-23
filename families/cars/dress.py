@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from . import fittings, lamps, lines, tails
 from .body import (J_BUMPER_LO, J_ROCKER, LEDGE, ROWS, Layout, Surface, glass_ends, row_line,
                    station_line, wrap_lines)
-from .laid import Face, Path, Point2, clip, inset_ring, rounded, shifted, spread
+from .laid import Face, Path, Point2, across, clip, inset_ring, rounded, shifted, spread
 from .lines import Line
 from .mesh import Mesh, Vec3, add, dot, lerp, norm, scale, sub
 from .parts import mirror_x, with_mirror
@@ -64,6 +64,7 @@ class Dressing:
     lines: list[Line] = field(default_factory=list)
     points: dict[str, Vec3] = field(default_factory=dict)
     ends: dict[bool, dict[int, list[Vec3]]] = field(default_factory=dict)   # body.wrap_lines
+    door_end: float = 0.0       # the y at which the last side door ends
 
     def add(self, name: str, meshes: Sequence[Mesh], both: bool = False) -> None:
         self.parts += [Part(name, with_mirror(m) if both else m, both) for m in meshes]
@@ -117,7 +118,8 @@ def _round(p: Sequence[float]) -> Vec3:
 def dress(kind, v, k, lay: Layout, on: Surface, doors: Sequence, spans: Sequence[Point2],
           deck: bool, twin: bool, stream: Callable[[str], random.Random]) -> Dressing:
     """Everything the shell wears. `twin`: the tail opens as two doors. `stream` gives a random stream per concern."""
-    out = Dressing(ends={at_front: wrap_lines(lay, at_front) for at_front in (True, False)})
+    out = Dressing(door_end=max(y for d in doors for y, z in d.outline if z < lay.belt.at(y)),
+                   ends={at_front: wrap_lines(lay, at_front) for at_front in (True, False)})
     front(out, v, k, lay, on, stream("front"))
     rear(out, v, k, lay, on, deck, twin, stream("rear"))
     sides(out, v, k, lay, on, doors, spans, kind.label == "Van")
@@ -157,7 +159,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     inner = min(x for f in out.footprints for x, _, _ in f.outline if x > 0)
 
     middle = Face(on.rays, (0.0, k.y0, 0.0), FRONT)
-    plate = lay.z_bumper[1] - 0.018 - fittings.PLATE[1]
+    plate = lay.z_bumper[1] - 0.032 - fittings.PLATE[1]
     lip, ceiling = _lip(out, True) + 0.018, lay.z_bumper[1] - 0.065    # room for intakes
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
@@ -276,7 +278,10 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
             _tail(out, v, k, on, line, t)
     if v.taillights == "bar":           # the end lamps are joined by one across the lid
         low, high = min(p[2] for p in _tail_prints(out)[0]), max(p[2] for p in _tail_prints(out)[0])
-        z, hh = (low + high) / 2, 0.36 * (high - low)
+        low, high = low + 0.14 * (high - low), high - 0.14 * (high - low)
+        if v.rear_plate == "boot":      # over the plate
+            low = max(low, ledge + MARGIN + 2 * fittings.PLATE[1] + 0.056)
+        z, hh = (low + high) / 2, (high - low) / 2
         half = min(min(x for f in _tail_prints(out) for x, _, _ in f if x > 0),
                    _line_x(line, low, high)[0]) - 0.02
         face = Face(on.rays, (0.0, k.y1, z), REAR)
@@ -291,7 +296,7 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
         out.footprint("plate", middle, points)
         meshes, centre = fittings.plate(middle, b, proud=-0.012)
     else:
-        b = lay.z_bumper[1] - 0.018 - fittings.PLATE[1]
+        b = lay.z_bumper[1] - 0.032 - fittings.PLATE[1]
         out.footprint("plate", middle, fittings.plate_outline(b, 0.008))
         meshes, centre = fittings.plate(middle, b)
     out.add("plate_rear", meshes)
@@ -366,7 +371,8 @@ def _tail(out: Dressing, v, k, on: Surface, line: lines.Line, t: _Tail) -> None:
     if t.outer:
         q, angle = (t.outer, on.tail(t.outer, z), z), 8.0
     else:
-        y = p[1] - t.wrap
+        # the filler goes between it and the last door
+        y = min(p[1] - 0.03, max(p[1] - t.wrap, out.door_end + 0.085 + 2 * FILLER))
         q, angle = (on.side(y, z), y, z), 42.0
     face = Face(on.rays, tuple((a + b) / 2 for a, b in zip(p, q)), tails.turned(angle))
     half = dot(sub(q, p), face.ua) / 2
@@ -478,10 +484,13 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
         out.lines.append(lines.bumper_line(out.ends[at_front], at_front, y, 0.5 * k.ra))
 
     for d, end in zip(right, ends):
-        a = end - 0.17
-        b = lay.creases.shoulder.at(a) + 0.045 - k.belt
+        hw, hh = fittings.HANDLE
+        z = min(lay.creases.shoulder.at(end - 0.17) + 0.045, lay.belt.at(end - 0.17) - hh - 0.02)
+        # the door may end ahead of its widest place at this height
+        edge = min(across(d.outline, 1, z + dz)[1] for dz in (-hh, hh))
+        a, b = edge - hw - 0.05, z - k.belt
         cutter, meshes = fittings.handle(face, a, b, v.handles, v.handle_finish)
-        both, (hw, hh) = d.kind != "sliding", fittings.HANDLE
+        both = d.kind != "sliding"
         cover = [face.at(a + da, b + db) for da, db in ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh))]
         out.cover("handle", cover if both else [(-x, y, z) for x, y, z in cover[::-1]],
                   face.d if both else (1.0, 0.0, 0.0), both)
@@ -494,7 +503,7 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
     out.add("sill", [fittings.moulding(path, *fittings.SILL, v.sill)], both=True)
     _filler(out, v, k, lay, face, ends[-1])
     if v.bumper in ("strip", "strip_side"):
-        _strips(out, v, k, lay, right, ends, face)
+        _strips(out, v, k, lay, right, face)
     if v.repeater == "wing":
         a, b = k.yf + 0.55 * k.ra, k.r + k.ra + 0.035 - k.belt
         out.footprint("repeater", face, shifted(lamps.outline("round", 0.026, 0.012), a, b),
@@ -555,8 +564,7 @@ def _filler(out: Dressing, v, k, lay: Layout, face: Face, door_end: float) -> No
 STRIP_AT = 0.65         # height of the rub strips, between the two upper rows of a bumper
 
 
-def _strips(out: Dressing, v, k, lay: Layout, doors: Sequence, ends: Sequence[float],
-            face: Face) -> None:
+def _strips(out: Dressing, v, k, lay: Layout, doors: Sequence, face: Face) -> None:
     """The rub strip round each bumper and, with `strip_side`, along the doors."""
     height, thick = fittings.STRIP
     z = lay.z_bumper[0] + STRIP_AT * (lay.z_bumper[1] - lay.z_bumper[0])
@@ -576,9 +584,9 @@ def _strips(out: Dressing, v, k, lay: Layout, doors: Sequence, ends: Sequence[fl
         out.strip(path, height, thick)
     if v.bumper != "strip_side":
         return
-    starts = [doors[0].outline[0][0], *ends[:-1]]
-    for d, a, b in zip(doors, starts, ends):
-        a, b = max(a + 0.012, k.yf + clear), min(b - 0.012, k.yr - clear)
+    for d in doors:
+        low, high = zip(*(across(d.outline, 1, z + dz) for dz in (-height / 2, height / 2)))
+        a, b = max(*low, k.yf + clear - 0.012) + 0.012, min(*high, k.yr - clear + 0.012) - 0.012
         n = max(2, round((b - a) / 0.1))
         path = face.path([(a + (b - a) * i / n, z - face.centre[2]) for i in range(n + 1)])
         out.strip(path, height, thick)

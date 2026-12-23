@@ -94,14 +94,24 @@ def unit_row(points: Outline, a0: float, a1: float, count: int, square: bool, la
     as the lamp allows, the first at its outer end, where most lamps are tallest."""
     out: list[Outline] = []
     reach = 0.95 if square else 0.7     # where along a unit the lamp must be tall enough
+    middle = sum(spread(points)[2:]) / 2
+    levels = ((-reach, 0.95 if square else 0.72), (0.0, 1.0), (reach, 0.95 if square else 0.72))
+
+    def sides(level: float, r: float) -> tuple[float, float]:
+        """The least and the greatest a at which a unit is clear of slanted ends."""
+        ends = [(across(points, 1, level + d * r), share) for d, share in levels]
+        if any(at is None for at, _ in ends):
+            return 1.0, -1.0
+        return max(at[0] + r * w for at, w in ends), min(at[1] - r * w for at, w in ends)
     for k in range(count):
         r = min(largest, 0.5 * (a1 - a0) / (count - k))
         while r > 0.014:
-            a = a1 - r
+            a = min(a1 - r, sides(middle, r)[1])
             tops = [across(points, 0, a + d * r) for d in (-reach, 0.0, reach)]
             if None not in tops:
                 b0, b1 = max(t[0] for t in tops), min(t[1] for t in tops)
-                if b1 - b0 >= 2 * r + 0.004:
+                least, most = sides((b0 + b1) / 2, r)
+                if b1 - b0 >= 2 * r + 0.004 and least - 1e-6 <= a <= most + 0.002:
                     break
             r -= 0.002
         else:
@@ -149,7 +159,7 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str
         wing = inset(clip(wing, 0.0, -1.0, -cut), 0.001)
     elif corner == "stripe":
         low, high = spread(wing)[:2]
-        cut = low + min(0.03, 0.35 * (high - low))
+        cut = low + max(0.018, min(0.03, 0.35 * (high - low)))
         meshes += _cell(face, inset(clip(wing, 1.0, 0.0, cut), 0.001), "indicator", None)
         wing = inset(clip(wing, -1.0, 0.0, -cut), 0.001)
     meshes += _cell(face, wing, "chrome", 0)
