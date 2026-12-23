@@ -21,7 +21,7 @@ from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from families.buildings.tower import KERB
-from tests.pure_buildings import (EPS, LEVEL_CASES, _extents, _quad_problem, _sweep_problem,
+from tests.pure_buildings import (EPS, LEVEL_CASES, _cross, _extents, _quad_problem, _sweep_problem,
                                   drawn_specs, sweep_specs)
 
 SWEEP_SEEDS = 500           # at the default spec
@@ -185,7 +185,7 @@ def _upright_problem(plan, shaft, roof):
             facing = (q.pts[1][0] - q.pts[0][0]) * (q.pts[2][1] - q.pts[1][1]) - (
                 q.pts[1][1] - q.pts[0][1]) * (q.pts[2][0] - q.pts[1][0])
             if facing < 0:
-                feet.setdefault(round(q.pts[0][2], 5), []).append((q.tag, spot))
+                feet.setdefault(round(q.pts[0][2], 5), []).append(spot)
         elif q.tag == "crown":
             for p in q.pts:
                 if abs(p[2] - roof) < EPS and _depth_inside(p, walls[-1].outline) < -1e-4:
@@ -196,10 +196,14 @@ def _upright_problem(plan, shaft, roof):
         # a plant floor is set in: what stands over it hangs from its own floor
         under = [t for t in shaft if t.hi[2] < z + EPS and round(t.lo[2], 6) not in plant_floors]
         ground = max(under, key=lambda t: t.hi[2]).outline
-        for tag, spot in feet[z]:
-            if below and any(_depth_inside(p, ground) < -1e-4 for p in spot) and not any(
-                    b[0] in (tag, "fin") and _touch(b[1], spot) for b in below):
-                return f"the {tag} over {spot} starts in mid-air at {z}"
+        def out(spot):          # how far it stands out from the tier below
+            return -min(_depth_inside(p, ground) for p in spot)
+
+        for spot in feet[z]:
+            deep = out(spot)
+            if below and deep > 1e-4 and not any(
+                    _touch(b, spot) and out(b) > deep - 1e-3 for b in below):
+                return f"the upright over {spot} starts in mid-air at {z}"
         below = feet[z]
     return None
 
@@ -292,11 +296,11 @@ def _plane_problem(plan):
     would flicker. Or None."""
     planes = {}
     for role, pts in _faces(plan):
-        n = [0.0, 0.0, 0.0]
-        for a, b in zip(pts, pts[1:] + pts[:1]):
-            n[0] += (a[1] - b[1]) * (a[2] + b[2])
-            n[1] += (a[2] - b[2]) * (a[0] + b[0])
-            n[2] += (a[0] - b[0]) * (a[1] + b[1])
+        if len(pts) == 4:
+            a, b, c, d = pts
+            n = _cross(c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2])
+        else:               # a tier's flat top or bottom
+            n = (0.0, 0.0, _area([p[:2] for p in pts]))
         size = (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5
         if size < 1e-6:
             continue

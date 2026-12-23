@@ -215,6 +215,10 @@ def sweep_specs(name, seeds):
             yield BuildingSpec(archetype=name, seed=seed, **kwargs)
 
 
+def _cross(ax, ay, az, bx, by, bz):
+    return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+
+
 def _quad_problem(plan):
     """The first box without a size or quad that is a line, folds over or crosses itself, or
     None: seen from its normal, a sound quad turns the same way at all four corners."""
@@ -223,14 +227,15 @@ def _quad_problem(plan):
             return f"{b} has no size"
     for q in plan.quads:
         a, b, c, d = q.pts
-        turns = []
-        for p, o, r in ((a, d, b), (b, a, c), (c, b, d), (d, c, a)):
-            ux, uy, uz = o[0] - p[0], o[1] - p[1], o[2] - p[2]
-            vx, vy, vz = r[0] - p[0], r[1] - p[1], r[2] - p[2]
-            turns.append((vy * uz - vz * uy, vz * ux - vx * uz, vx * uy - vy * ux))
-        n = [sum(t[i] for t in turns) for i in range(3)]
+        n = _cross(c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2])
         size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
-        if size < 1e-6 or any(t[0] * n[0] + t[1] * n[1] + t[2] * n[2] < -1e-6 * size for t in turns):
+        sound = size > 1e-6
+        if sound and max(abs(a[0] + c[0] - b[0] - d[0]), abs(a[1] + c[1] - b[1] - d[1]),
+                         abs(a[2] + c[2] - b[2] - d[2])) > 1e-9:      # not a parallelogram
+            for p, o, r in ((d, a, b), (a, b, c), (b, c, d), (c, d, a)):
+                t = _cross(o[0] - p[0], o[1] - p[1], o[2] - p[2], r[0] - o[0], r[1] - o[1], r[2] - o[2])
+                sound &= t[0] * n[0] + t[1] * n[1] + t[2] * n[2] > -1e-6 * size
+        if not sound:
             return f"{q} has no area or crosses itself"
     return None
 
