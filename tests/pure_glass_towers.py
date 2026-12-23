@@ -188,8 +188,8 @@ def _upright_problem(plan, shaft, roof):
                 feet.setdefault(round(q.pts[0][2], 5), []).append(spot)
         elif q.tag == "crown":
             for p in q.pts:
-                if abs(p[2] - roof) < EPS and _depth_inside(p, walls[-1].outline) < -1e-4:
-                    return f"a post of the crown at {p} is off the roof"
+                if _depth_inside(p, walls[-1].outline) < -1e-4:
+                    return f"a post or a rib of the crown at {p} is out over the roof's edge"
     below = []
     plant_floors = {round(plan.storeys[m][0], 6) for m in plan.mechanical}
     for z in sorted(feet):

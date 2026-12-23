@@ -188,14 +188,14 @@ STYLES = {
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
         bulkhead_chance=0.0, rear_flat_chance=0.3, sign_band_chance=0.0,
         # limestone, pale grey stone, buff brick; terracotta one in nine
-        facade_colors=("#c9bfaa", "#bdb5a4", "#d1c9b8", "#b5b1a8", "#a9a7a1", "#b39c78", "#a88d69",
-                       "#9c8464", "#a5694c"),
+        facade_colors=("#bfb6a2", "#b5ad9d", "#c8c0b0", "#aeaaa1", "#a3a19b", "#ab9674", "#a08867",
+                       "#94806a", "#a88268"),
         # the spandrels: dark bronze, black iron, dull aluminium, green copper
         trim_colors=("#453d34", "#33363a", "#6f7274", "#4f5a52", "#574539"),
         base_colors=("#b8ae9b", "#c4bcab", "#9d9991", "#8a8279"),
         face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30,
-        massing=("setbacks", "setbacks", "shaft", "shoulders"), setbacks_min=1,
-        triangle_suggestion=2600, triangle_ceiling=330000,
+        massing=("setbacks", "setbacks", "shaft", "shoulders"), setbacks_min=2,
+        triangle_suggestion=8700, triangle_ceiling=1500000,
         layout="deco", glazing=True, blind_share=(0.1, 0.4),
         piers=("flat", "ribbed", "fluted", "prow"),
         spandrels=("plain", "ribbed", "panel", "chevron"),

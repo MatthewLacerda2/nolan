@@ -30,8 +30,13 @@ if TYPE_CHECKING:
 # windows in a bay: (their name, width of a main pier, of a slim one, edge past the last line)
 RHYTHMS: dict[str, tuple[int, float, float, float]] = {
     "single": (1, 0.9, 0.0, 0.3), "pair": (2, 1.0, 0.34, 0.35), "triple": (3, 1.15, 0.3, 0.4)}
+PORTAL_MIN: float = 2.1          # narrowest clear way between the piers of the entrance
+SLIT: float = 0.75               # narrowest window
 UPPER_MIN: float = 5.5           # narrowest tier left by a setback
+UPPER_SHARE: float = 0.4         # of the lot's width: a tower may cover a quarter of its lot
+SLENDER: float = 8.0             # tallest a tier rises, in times its width
 STEP_STOREYS: int = 2            # fewest between two setbacks
+WIDE_BAY: float = 3.6
 CUT_MAX: float = 5.2             # widest bay a corner is stepped by
 BELT: float = 0.6                # height of the course over the base
 SHOP_SILL: float = 0.55
@@ -39,6 +44,7 @@ SHOP_HEAD: float = 0.95
 SPANDREL_HEAD: float = 0.65      # least wall over the base's top windows: the belt covers it
 TALL_BASE: int = 14              # storeys from which the base may be three high
 PLINTH: float = 0.7
+PLINTH_OUT: float = 0.09
 BLINDS: tuple[float, ...] = (0.25, 0.35, 0.5, 0.65, 1.0)
 
 
@@ -52,25 +58,54 @@ def _bays(size: float, module: float, odd: bool) -> int:
 
 def _grid(spec: BuildingSpec, v: "Variants") -> tuple[Grid, "Variants"]:
     """The bay grid, and the variants with the rhythm used: a front with no room for three
-    bays of the one the seed asked for gets the next narrower."""
-    names = list(RHYTHMS)
-    for name in names[names.index(v.rhythm)::-1]:
+    bays of the one the seed asked for gets the next narrower, and a very narrow front is one
+    bay, of as many windows as suit it."""
+    small = min(1.0, 0.45 + spec.width / 18.0)      # a slim building has slimmer piers
+
+    def sizes(name: str) -> tuple[int, float, float, float]:
         windows, pier, slim, edge = RHYTHMS[name]
+        return windows, small * pier, slim, small * edge
+
+    def lines(size: float, count: int) -> tuple[float, ...]:
+        return tuple(size * (k / count - 0.5) for k in range(count + 1))
+
+    names = list(RHYTHMS)
+    xs: tuple[float, ...] = ()
+    for name in names[names.index(v.rhythm)::-1]:
+        windows, pier, slim, edge = sizes(name)
         module = pier + (windows - 1) * slim + windows * v.window_width
-        w, d = spec.width - 2 * edge, spec.depth - 2 * edge
-        nx, ny = _bays(w, module, True), _bays(d, module, False)
-        if nx >= 3:
+        w = spec.width - 2 * edge
+        nx = _bays(w, module, True)
+        middle = max(w / 3, pier + PORTAL_MIN)       # three bays: the entrance needs its width
+        if nx == 3 and (w - middle) / 2 - pier - (windows - 1) * slim >= windows * SLIT:
+            xs = -w / 2, -middle / 2, middle / 2, w / 2
+        elif nx > 3:
+            xs = lines(w, nx)
+        if xs:
             break
-    return Grid(tuple(w * (k / nx - 0.5) for k in range(nx + 1)),
-                tuple(d * (k / ny - 0.5) for k in range(ny + 1)),
-                windows, pier, slim, edge), replace(v, rhythm=name)
+    else:
+        def misfit(name: str) -> float:
+            windows, pier, slim, edge = sizes(name)
+            clear = spec.width - 2 * edge - pier - (windows - 1) * slim
+            return abs(math.log(clear / windows / v.window_width))
+
+        name = min(names, key=misfit)
+        windows, pier, slim, edge = sizes(name)
+        module = pier + (windows - 1) * slim + windows * v.window_width
+        xs = lines(spec.width - 2 * edge, 1)
+    d = spec.depth - 2 * edge
+    return (Grid(xs, lines(d, _bays(d, module, False)), windows, pier, slim, edge),
+            replace(v, rhythm=name))
 
 
-def _narrower(size: float, bays: int, bay: float, taken: int, want: float, sides_in: int) -> int:
+def _narrower(size: float, bays: int, bay: float, taken: int, want: float, sides_in: int,
+              height: float) -> int:
     """Bays to take from each stepped side of a tier: near `want` metres, more than `taken`
-    already are, or `taken` where the tier would get too narrow."""
+    already are, or `taken` where that leaves a tier too narrow, for the lot or for the
+    `height` it still has to rise."""
+    least = max(UPPER_MIN, UPPER_SHARE * size, height / SLENDER)
     for k in range(max(taken + 1, round(want / bay)), taken, -1):
-        if bays - sides_in * k >= 1 and size - sides_in * k * bay >= UPPER_MIN:
+        if bays - sides_in * k >= 1 and size - sides_in * k * bay >= least:
             return k
     return taken
 
@@ -94,9 +129,14 @@ def _massing(spec: BuildingSpec, st: Style, v: "Variants", g: Grid, base: int,
         at = max(round((frac + v.setback_shift) * n), base + STEP_STOREYS)
         if at > n - STEP_STOREYS or (len(steps) > 1 and at < steps[-1][0] + STEP_STOREYS):
             continue
-        nx, ny = _narrower(w, g.nx, bx, kx, inset, 2), _narrower(d, g.ny, by, ky, inset, rear)
+        rise = (n - at) * v.storey_height
+        nx, ny = (_narrower(w, g.nx, bx, kx, inset, 2, rise),
+                  _narrower(d, g.ny, by, ky, inset, rear, rise))
         if v.massing == "shoulders":     # both ways or not at all
             nx, ny = (nx, ny) if nx > kx and ny > ky and max(bx, by) <= CUT_MAX else (kx, ky)
+        elif v.massing == "setbacks" and max(bx, by) > WIDE_BAY and nx > kx and ny > ky:
+            # wide bays leave room for few steps: the ends and the long sides take turns
+            nx, ny = (nx, ky) if (w - 2 * kx * bx > d - rear * ky * by) else (kx, ny)
         if (nx, ny) == (kx, ky):
             continue
         kx, ky = nx, ny
@@ -115,8 +155,6 @@ def _massing(spec: BuildingSpec, st: Style, v: "Variants", g: Grid, base: int,
                 (top.i1 - top.i0, (top.i1 - top.i0 - 2) * bx), (top.j1 - top.j0, (top.j1 - top.j0 - 2) * by))))
     if v.corner == "stepped" and fits:
         steps = [(s, replace(shape, cut=(1, 1), corners=free) if s else shape) for s, shape in steps]
-        if steps[1:2] and steps[1][0] == base:
-            return steps, v
         steps.insert(1, (base, replace(lot, cut=(1, 1), corners=free)))
     elif v.corner == "stepped" and v.massing != "shoulders":
         v = replace(v, corner="square")
@@ -207,7 +245,7 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
 
     lot = steps[0][1]
     finial = rng.uniform(0.7, 1.5)
-    raised = rng.choice((0.0, 0.8, 1.2))
+    raised = 1.25 * finial * rng.choice((0.0, 0.75, 1.15))     # of the middle bay's parapet, at the roof
 
     # the entrance takes the middle bay, or three where one is too narrow for a portal
     skip = door = None
@@ -234,8 +272,9 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
     _plinth(cl, lot, g, levels, skip)
     if skip:
         front = sides(lot, g, levels)[0]
-        boxes, quads, door = portal(front, core(lot, g, levels), skip[0] + g.pier / 2, skip[1] - g.pier / 2,
+        boxes, quads, door, built = portal(front, core(lot, g, levels), skip[0] + g.pier / 2, skip[1] - g.pier / 2,
                                     floors[base] - (BELT if base < n else 0.0), v.portal, rng)
+        v = replace(v, portal=built)
         if base < n:        # behind the belt
             cl.boxes.append(front.box(skip[0] + g.pier / 2, skip[1] - g.pier / 2, floors[base] - BELT,
                                       floors[base], 0.05, front.relief.core, "base", OUT_ONLY, "portal"))
@@ -264,11 +303,11 @@ def _plinth(cl: Cladding, lot: Shape, g: Grid, levels: dict[str, str],
     walls, pts = sides(lot, g, levels), lot.points(g)
     for i, s in enumerate(walls):
         if "full" in (s.level, walls[i - 1].level):
-            cl.corner(walls[i - 1], s, pts[i], 0.0, PLINTH, "base", None, "flat", 0.07, "plinth")
+            cl.corner(walls[i - 1], s, pts[i], 0.0, PLINTH, "base", None, "flat", PLINTH_OUT, "plinth")
         if s.level != "full":
             continue
         for u in s.lines[1:-1]:
             if not (skip and s.face == "front" and skip[0] + 1e-6 < u < skip[1] - 1e-6):
-                half = g.pier / 2 + 0.07
-                cl.boxes.append(s.box(u - half, u + half, 0.0, PLINTH, s.relief.pier + 0.07, s.relief.spandrel,
+                half = g.pier / 2 + PLINTH_OUT
+                cl.boxes.append(s.box(u - half, u + half, 0.0, PLINTH, s.relief.pier + PLINTH_OUT, s.relief.core,
                                       "base", ("out", "u-", "u+", "z+"), "plinth"))

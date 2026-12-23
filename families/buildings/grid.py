@@ -1,4 +1,4 @@
-"""Bay grids and the footprints that step back on them. No bpy.
+"""Bay grids and the footprints of a glass tower that step back on them. No bpy.
 
 A face has one grid of bays, shared by every storey. A setback tier keeps whole bays of
 the grid below, so windows and mullions line up from the pavement to the roof.

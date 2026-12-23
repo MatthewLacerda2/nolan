@@ -20,7 +20,7 @@ PIER_OUT: float = 0.2
 RIB_OUT: float = 0.12            # ribs and prows, past the pier
 PARAPET: float = 0.95
 COPING: float = 0.16
-COPING_IN: float = 0.05          # past the back of the parapet
+COPING_IN: float = 0.07          # past the back of the parapet
 STEP_IN: float = 0.14            # each upper stage of a finial
 
 
@@ -183,6 +183,7 @@ class Cladding:
 
     def __init__(self, g: Grid, levels: dict[str, str], look: Look) -> None:
         self.g, self.levels, self.look = g, levels, look
+        self.ribs = RIB_OUT if look.pier in ("ribbed", "fluted") else 0.0
         self.boxes: list[Box] = []
         self.quads: list[Quad] = []
 
@@ -258,7 +259,7 @@ class Cladding:
                 lo[k], hi[k] = sorted((p[k] + d * m, p[k] + d * back))
             faces = ("-x" if out_x < 0 else "+x", "-y" if out_y < 0 else "+y")
             if finial is not None:
-                hi[2], faces = z1 + PARAPET + COPING, ("+x", "+y", "+z", "-x", "-y")
+                hi[2], faces = z1 + PARAPET + COPING + 0.04, ("+x", "+y", "+z", "-x", "-y")
             self.boxes.append(Box(role, tuple(lo), tuple(hi), faces, tag))
             return
         reach = (margin if x_side.level != "blank" else -y_side.relief.core,
@@ -318,7 +319,7 @@ class Cladding:
             d = front + 0.06
             for k in range(2):
                 z = a + k * (arm + 0.1)
-                for p, q, zp, zq in ((u0 + 0.1, mid, z + rise, z), (mid, u1 - 0.1, z, z + rise)):
+                for p, q, zp, zq in ((u0 - 0.02, mid, z + rise, z), (mid, u1 + 0.02, z, z + rise)):
                     self.quads += [
                         s.quad(((p, zp, d), (q, zq, d), (q, zq + arm, d), (p, zp + arm, d)), "trim", "relief"),
                         s.quad(((p, zp + arm, d), (q, zq + arm, d), (q, zq + arm, front),
@@ -334,11 +335,13 @@ class Cladding:
         u0, u1 = a + g.pier / 2, b - g.pier / 2
         between = r.spandrel_role or role
         spans = g.spans(a, b)
+        across = [(u0, u1)] if r.spandrel < r.slim else spans       # behind the slim piers, or flush
         z = z0
         for k, row in enumerate(rows):
             if row.z0 - z > 1e-6:
                 keep = ("out", "z+") if k == 0 else ("out", "z-", "z+")
-                self.boxes.append(s.box(u0, u1, z, row.z0, r.spandrel, r.core, between, keep, "spandrel"))
+                self.boxes += [s.box(p, q, z, row.z0, r.spandrel, r.core, between, keep, "spandrel")
+                               for p, q in across]
                 if k and between == "trim":
                     for p, q in spans:
                         self._relief(s, p, q, z, row.z0)
@@ -348,27 +351,35 @@ class Cladding:
         top = z1 if covered else z1 + PARAPET + raised
         if covered:
             if z1 - z > 1e-6:
-                self.boxes.append(s.box(u0, u1, z, z1, r.spandrel, r.core, between, ("out", "z-"), "spandrel"))
+                self.boxes += [s.box(p, q, z, z1, r.spandrel, r.core, between, ("out", "z-"), "spandrel")
+                               for p, q in across]
         else:
             back = min(r.core, r.parapet - PARAPET_THICK)
             sideways = [e for e, on in zip(("u-", "u+"), ends) if on or raised]
             self.boxes.append(s.box(u0, u1, z, top, r.parapet, back, role,
                                     ("out", "in", "z-", *sideways), "parapet"))
-            self.boxes.append(s.box(u0, u1, top, top + COPING, r.coping, back - COPING_IN, "base",
-                                    ("out", "in", "z-", "z+", *sideways), "coping"))
-        foot = next((row.z1 for row in rows[:1] if row.whole), z0)
+            # into the piers at its sides, or up to the ribs of a corner that goes on up
+            stop = g.edge + PIER_OUT + self.ribs
+            c0 = a + stop if ends[0] and self.ribs else u0 - 0.03
+            c1 = b - stop if ends[1] and self.ribs else u1 + 0.03
+            self.boxes.append(s.box(c0, c1, top, top + COPING, r.coping, back - COPING_IN, "base",
+                                    (*NO_BACK, "in"), "coping"))
+        foot = next((row.z1 + 0.05 for row in rows[:1] if row.whole), z0)
         for (_, p), (q, _) in zip(spans, spans[1:]):
             keep = OUT_ONLY + ("u-", "u+") + (("z-",) if foot > z0 else ())
             if top - foot > 1e-6 and rows and not all(row.whole for row in rows):
                 self.boxes.append(s.box(p, q, foot, top, r.slim, r.core, role, keep, "slim"))
 
     def flat_parapet(self, s: Side, runs: list[tuple[float, float]], z1: float, role: BoxRole) -> None:
-        """The parapet of a face that is not full: a wall in its plane under a flush coping."""
+        """The parapet of a face that is not full: a wall in its plane under a flush coping,
+        which stops at the ribs of a corner that goes on up."""
         top = z1 + PARAPET
         for u0, u1 in runs:
             self.boxes.append(s.box(u0, u1, z1, top, 0.0, -PARAPET_THICK, role,
                                     ("out", "in", "u-", "u+"), "parapet"))
-            self.boxes.append(s.box(u0, u1, top, top + COPING, 0.0, -PARAPET_THICK - COPING_IN, "base",
+            low = self.ribs if u0 > s.lines[0] + self.g.pier else 0.0
+            high = self.ribs if u1 < s.lines[-1] - self.g.pier else 0.0
+            self.boxes.append(s.box(u0 + low, u1 - high, top, top + COPING, 0.0, -PARAPET_THICK - COPING_IN, "base",
                                     (*NO_BACK, "in"), "coping"))
 
 
@@ -427,8 +438,10 @@ def _open_runs(s: Side, key: list[bool], walls: list[Side], g: Grid) -> list[tup
     for k, (a, b) in enumerate(zip(s.lines, s.lines[1:])):
         if key[k]:
             continue
-        a = s.lo + end(low) if k == 0 else a
-        b = s.hi - end(high) if k == len(key) - 1 else b
+        # beside a bay that goes on up, the run ends at the corner of the tier above
+        a = s.lo + end(low) if k == 0 else a + (g.edge + RELIEFS[level[high]].pier if key[k - 1] else 0.0)
+        b = (s.hi - end(high) if k == len(key) - 1
+             else b - (g.edge + RELIEFS[level[low]].pier if key[k + 1] else 0.0))
         if runs and abs(runs[-1][1] - a) < 1e-6:
             a = runs.pop()[0]
         runs.append((a, b))

@@ -74,7 +74,7 @@ class GeometryTests(unittest.TestCase):
             for seed in range(8):
                 _fresh_scene()
                 spec = BuildingSpec(archetype=name, floors=4, seed=seed)
-                if style.curtain:
+                if style.layout == "glass":
                     spec = replace(spec, width=30.0, depth=26.0, floors=24)
                     build_building(spec)
                     _fresh_scene()

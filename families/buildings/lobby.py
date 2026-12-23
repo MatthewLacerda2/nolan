@@ -131,7 +131,7 @@ class WallArt:
         self.strip(u - width / 2, u + width / 2, band(depth, z0, z1), role, tag)
 
 
-def _post_lines(a: float, b: float, module: float) -> list[float]:
+def post_lines(a: float, b: float, module: float) -> list[float]:
     """Where the uprights of a glass bay stand: one a module, the ends inside the bay."""
     count = max(1, round((b - a) / module))
     return [min(max(a + (b - a) * k / count, a + FRAME / 2), b - FRAME / 2)
@@ -147,7 +147,7 @@ def glass_bay(art: WallArt, a: float, b: float, foot: float, head: float, module
                                            if z < head - 0.8]
     for z in lines:
         art.strip(a, b, band(0.11, z - 0.04, z + 0.04), "frame", "hall")
-    for u in _post_lines(a, b, module):
+    for u in post_lines(a, b, module):
         doors = clear is not None and clear[0] - FRAME < u < clear[1] + FRAME
         art.post(u, DOOR_HEAD if doors else foot, head)
 
@@ -271,7 +271,7 @@ def _entrance(art: WallArt, a: float, b: float, way: tuple[float, float], c: _Co
         u += w + DOOR_GAP
     over = min(width + 1.6, clear)
     if any(abs(abs(u - mid - s * over / 2) - FRAME / 2) < HAIR
-           for u in _post_lines(a, b, art.outline[art.i].module) for s in (-1, 1)):
+           for u in post_lines(a, b, art.outline[art.i].module) for s in (-1, 1)):
         over -= 4 * HAIR             # its side would lie in the plane of an upright's
     reach = c.behind + CANOPY_OUT
     art.strip(mid - over / 2, mid + over / 2, band(reach, *CANOPY), "trim", "canopy")

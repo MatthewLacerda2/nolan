@@ -8,7 +8,8 @@ import random
 
 from .deco_wall import RELIEFS, Side
 from .face import NO_BACK, Box, Opening, Quad
-from .lobby import DOOR_GAP, DOOR_HEAD, DOOR_HEIGHT, WallArt, door_units, glass_bay, swing
+from .lobby import (DOOR_GAP, DOOR_HEAD, DOOR_HEIGHT, FRAME, WallArt, door_units, glass_bay,
+                    post_lines, swing)
 from .outline import Outline
 
 OUT: float = 0.5                 # the outer frame, past the lot line
@@ -18,18 +19,31 @@ STEP: float = 0.3                # width of a frame where there is room
 DOOR_ROOM: float = 1.75          # clear width the frames always leave
 CANOPY_OUT: float = 1.25
 GRILLE_PITCH: float = 0.42
+HEAD_MIN: float = 3.2            # lowest head of the opening
+CREST_MIN: float = 0.55          # least wall kept over the frames
+CORBEL: float = 0.3              # height of one step of a corbelled head
+POSTS: float = 1.2               # between two uprights of the glass
 
 
 def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
-           rng: random.Random) -> tuple[list[Box], list[Quad], Opening]:
+           rng: random.Random) -> tuple[list[Box], list[Quad], Opening, str]:
     """The portal between two piers, u0 to u1 of the front `s`, from the ground to `top`.
-    `hall` is the outline of the core behind it, the front its first wall."""
+    `hall` is the outline of the core behind it, the front its first wall. Returns the kind
+    built too: a low head has no room for corbels and is stepped."""
     boxes: list[Box] = []
     core = RELIEFS["full"].core
     width, mid = u1 - u0, (u0 + u1) / 2
-    shares = FRAMES[kind]
-    step = min(STEP, (width - DOOR_ROOM) / 2 / sum(shares))
-    head = min(max(0.62 * top, 3.2), top - step * sum(shares) - 0.6)
+
+    def layout(kind: str) -> tuple[tuple[float, ...], float, float]:
+        shares = FRAMES[kind]
+        step = min(STEP, (width - DOOR_ROOM) / 2 / sum(shares), (top - HEAD_MIN - CREST_MIN) / sum(shares))
+        return shares, step, min(max(0.62 * top, HEAD_MIN), top - step * sum(shares) - CREST_MIN)
+
+    shares, step, head = layout(kind)
+    corbels = min(3, int((head - DOOR_HEAD - 0.5) / CORBEL)) if kind == "corbelled" else 0
+    if kind == "corbelled" and not corbels:
+        kind = "stepped"
+        shares, step, head = layout(kind)
 
     # nested frames, the outer one furthest out
     a, z = u0, head + step * sum(shares)
@@ -51,19 +65,21 @@ def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
                            ("out", "z-", *(("z+",) if k == 0 else ())), "portal"))
         z -= w
     b = u1 - (a - u0)
-    if kind == "corbelled":
-        for j in range(3):
-            w = (3 - j) * 0.075 * (b - a)
-            for p, q, inner in ((a, a + w, "u+"), (b - w, b, "u-")):
-                boxes.append(s.box(p, q, head - (j + 1) * 0.3, head - j * 0.3, 0.0, core, "base",
-                                   ("out", inner, "z-"), "portal"))
+    posts = [u - a for u in post_lines(a, b, POSTS)]
+    for j in range(corbels):
+        w = (corbels - j) * 0.075 * (b - a)
+        if any(abs(abs(u - w) - FRAME / 2) < 0.01 for u in posts):
+            w += 0.025        # its side would lie in the plane of an upright's
+        for p, q, inner in ((a, a + w, "u+"), (b - w, b, "u-")):
+            boxes.append(s.box(p, q, head - (j + 1) * CORBEL, head - j * CORBEL, 0.0, core, "base",
+                               ("out", inner, "z-"), "portal"))
 
     # the wall over the frames, and a crest climbing it
     if top - crown > 0.05:
         boxes.append(s.box(u0, u1, crown, top, 0.05, core, "base", ("out",), "portal"))
         for k, (share, tall) in enumerate(((0.52, 0.45), (0.34, 0.68), (0.16, 0.9))):
             w = share * width / 2
-            boxes.append(s.box(mid - w, mid + w, crown, crown + tall * (top - crown), 0.17 + 0.1 * k,
+            boxes.append(s.box(mid - w, mid + w, crown, crown + tall * (top - crown), 0.2 + 0.14 * k,
                                0.05, "base", NO_BACK[:3] + ("z+",), "portal"))
 
     # glass, doors and grille
@@ -71,7 +87,7 @@ def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
     art = WallArt(hall, 0)
     units = door_units(b - a - 0.16, "swing")
     run = sum(w for _, w in units) + DOOR_GAP * (len(units) - 1)
-    glass_bay(art, a - shift, b - shift, 0.0, head, 1.2,
+    glass_bay(art, a - shift, b - shift, 0.0, head, POSTS,
               (mid - run / 2 - shift, mid + run / 2 - shift))
     u = mid - run / 2 - shift
     for _, w in units:
@@ -92,4 +108,4 @@ def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
             boxes.append(s.box(a, b, z - 0.03, z + 0.03, -0.205, -0.26, "door", ("out", "z-", "z+"), "grille"))
     door = Opening("door", "front", mid - run / 2, mid + run / 2, 0.0, DOOR_HEIGHT, -core, mid,
                    "lobby", u0, u1)
-    return boxes, art.quads, door
+    return boxes, art.quads, door, kind

@@ -148,7 +148,7 @@ class _Builder:
                     self.quads.append(Quad("trim", (lifted(l, z, lu), lifted(m, z, mu),
                                                     lifted(r, top, mu), lifted(n, top, lu)), "spire"))
         peak = (high[0][0] - 0.2, high[1][0] + 0.2, high[0][1] - 0.2, high[2][1] + 0.2)
-        self.boxes.append(Box("base", (peak[0], peak[2], top - 0.35), (peak[1], peak[3], top + 0.5), None, "cap"))
+        self.boxes.append(Box("base", (peak[0], peak[2], top - 0.35), (peak[1], peak[3], top + 0.5), None, "peak"))
         self.boxes += mast_boxes((x0 + x1) / 2, (y0 + y1) / 2, top + 0.5, 0.3 * rise)
 
 

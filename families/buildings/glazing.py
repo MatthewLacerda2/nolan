@@ -166,6 +166,11 @@ def _air_conditioner(w: _Window, uc: float, z0: float, back: float) -> None:
         w.box(a, b, z - 0.012, z + 0.012, end + 0.006, end + 0.03, ("out", "z-", "z+"), "ac")
 
 
+def _astragal(w: _Window, mid: float, z0: float, z1: float, near: float) -> None:
+    """The strip on one of two leaves that covers the gap where they meet."""
+    w.box(mid - 0.012, mid + 0.012, z0, z1, near - 0.006, near + 0.004, ("out", "u-", "u+"))
+
+
 def _casement(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
     """Two side-hung leaves, each a column of lights."""
     near = w.front + SET_BACK
@@ -175,7 +180,7 @@ def _casement(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
         w.bars(a, b, c, d, 1, _casement_rows(d - c), STEEL_BAR * 0.8, near + 0.004,
                near + SET_BACK)
         w.pane(a, b, c, d, near + SET_BACK)
-    w.box(mid - 0.004, mid + 0.004, z0, z1, near + 0.012, near + SET_BACK, OUT_ONLY)
+    _astragal(w, mid, z0, z1, near)
 
 
 def _transom(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
@@ -188,7 +193,7 @@ def _transom(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
                        (mid + 0.004, u1, z0, bar - half)):
         a, b, c, d = w.ring(p, q, r, s, near, near + SET_BACK, stile, stile, stile)
         w.pane(a, b, c, d, near + SET_BACK)
-    w.box(mid - 0.004, mid + 0.004, z0, bar - half, near + 0.012, near + SET_BACK, OUT_ONLY)
+    _astragal(w, mid, z0, bar - half, near)
 
 
 def _loft(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:

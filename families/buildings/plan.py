@@ -222,7 +222,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         lean=tower.randint(0, 3),
         spandrel=deco.choice(st.spandrels),
         portal=deco.choice(st.portals),
-        window_width=round(deco.uniform(1.3, 1.7), 3),
+        window_width=round(deco.uniform(1.15, 1.4), 3),
     )
 
 
@@ -248,7 +248,7 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
         colors["door"] = rng.choice(("#8d9296", "#57452f", "#3a3f45"))
     elif st.layout == "deco":      # painted steel windows; bronze or nickel at the door
         colors["frame"] = rng.choice(("#2e3130", "#3d4a42", "#4a4038", "#8f8f88"))
-        colors["door"] = rng.choice(("#6b5433", "#59482f", "#85888a"))
+        colors["door"] = rng.choice(("#4f4230", "#42382b", "#85888a"))
     return colors
 
 
@@ -426,7 +426,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
     if st.layout != "row":
         t = (plan_tower if st.layout == "glass" else plan_deco)(spec, st, v, levels)
         return Plan(spec, t.tiers, t.parts, t.quads, t.openings, colors, t.variants, t.storeys,
-                    "lobby" if t.openings else "",
+                    "lobby" if any(o.kind == "door" for o in t.openings) else "",
                     tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
                     t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical)
     full = tuple(f for f in FACES if levels[f] == "full")
