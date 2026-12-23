@@ -242,16 +242,17 @@ class GeometryTests(unittest.TestCase):
                 self.assertLess(worst, WIDTH, (kind, o.name))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
-        """Every roofline with the heaviest wheel style, each on another seed. Reaching the
+        """Every roofline with the heaviest wheel style, over a few seeds. Reaching the
         ceiling means the car needs optimising, not a shape trimmed to fit."""
         for name, kind in KINDS.items():
             wheels = max(WHEEL_STYLES, key=lambda w: triangles(
                 plan_car(CarSpec(name, 0, wheels=w)).wheel_mesh))
-            for seed, roof in enumerate(sorted(set(kind.roofs))):
-                _fresh_scene()
-                tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels)))
-                self.assertLess(sum(tris.values()), kind.triangle_ceiling,
-                                (name, roof, seed, tris))
+            for roof in sorted(set(kind.roofs)):
+                for seed in range(3):
+                    _fresh_scene()
+                    tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels)))
+                    self.assertLess(sum(tris.values()), kind.triangle_ceiling,
+                                    (name, roof, seed, tris))
 
     def test_materials_shared_between_cars(self):
         a = build_car(CarSpec("sedan", 1))

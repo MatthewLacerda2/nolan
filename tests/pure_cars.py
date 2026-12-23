@@ -42,11 +42,15 @@ NAMED_SEEDS = {"van": (171,),       # its rear glass lay past the tail's tip
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
+MIN_LAMP_FACE = 1e-6        # of a lamp
 SWEEP_PROCESSES = 4
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 DRAWN_SPECS = 12            # per kind, drawn over all it accepts (`drawn_runs`)
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
+OPTION_PARTS = {"roof_rails": "rails", "roof_rack": "rack", "bull_bar": "bull_bar",
+                "spare_wheel": "spare_wheel", "running_boards": "running_board",
+                "arch_flares": "arch_flare", "bed_cover": "bed_cover"}
 LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate may stand before
 # (line, footprint): a line that runs under or round the part
 LINE_UNDER = {("rear", "taillight_main"),       # `_bridge_problem` holds the panes apart
@@ -173,6 +177,7 @@ def _expected(v):
         names.add("intake_side")
     names |= {"strip"} if v.bumper.startswith("strip") else set()
     names |= {"repeater"} if v.repeater == "wing" else set()
+    names |= {part for option, part in OPTION_PARTS.items() if option in opts}
     names |= {"spoiler"} if any(o.startswith("spoiler") for o in opts) else set()
     lines = {"door_front", "bonnet", "bumper_front", "bumper_rear", "fuel_filler"}
     return names, lines
@@ -189,7 +194,7 @@ def _part_problem(plan):
     for part in plan.parts:
         mesh = part.mesh
         for f in mesh.faces[:len(mesh.faces) // (2 if part.mirrored else 1)]:
-            if face_area(mesh, f) < MIN_FACE:
+            if face_area(mesh, f) < (MIN_LAMP_FACE if "light" in part.name else MIN_FACE):
                 return f"a {part.name} face without area at {mesh.verts[f[0]]}"
         verts = mesh.verts[:len(mesh.verts) // 2] if part.mirrored else mesh.verts
         box = bounds([replace(mesh, verts=verts)])
@@ -372,7 +377,8 @@ def _built(plan):
     if roof and roof.doors == len(doors):
         seen["roof"] = plan.variants.roof
     seen["doors"] = len(doors)
-    seen["quarter_window"] = plan.variants.quarter_window if plan.layout.zones.side_windows else None
+    seen["quarter_window"] = ("van" not in str(roof and roof.side_windows)
+                              and len(plan.layout.zones.side_windows) > len(doors))
 
     # lamps
     for role, key in (("headlight", "headlights"), ("taillight", "taillights")):
@@ -723,6 +729,48 @@ class PlanTests(unittest.TestCase):
             runs += [CarSpec(name, seed) for seed in seeds]
             runs += [CarSpec(name, seed, **o) for o in overrides for seed in range(OVERRIDE_SEEDS)]
         self._sweep([(spec, None, None) for spec in runs])
+
+    def test_the_sweep_flags_parts_laid_across_others(self):
+        """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a
+        wheel arch or another part."""
+        plan = _plan("sedan", 1)        # with a boot plate, strips along the doors
+        prints = {f.name: f for f in plan.footprints if f.outline[0][0] > 0 or f.name == "plate"}
+
+        def moved(name, dy, dz):
+            f = prints[name]
+            return replace(f, outline=tuple(
+                (plan.surface.side(y + dy, z + dz) if name == "handle" else x, y + dy, z + dz)
+                for x, y, z in f.outline))
+        self.assertIsNone(_footprint_problem(plan))
+        for bad, words in ((moved("handle", -0.5, 0.25), "a window"),
+                           (moved("handle", 0.07, 0.0), "the line door"),
+                           (moved("handle", 0.35, -0.5), "wheel arch"),
+                           (moved("headlight_main", 0.0, -0.12), "headlight_main"),
+                           (moved("taillight_main", 0.0, -0.25), "taillight_main")):
+            found = _footprint_problem(replace(plan, footprints=(
+                *(f for f in plan.footprints if f is not prints[bad.name]), bad)))
+            self.assertIn(words, found or "")
+        bar = _plan("sedan", 1).parts
+        lens = next(p for p in bar if p.name == "taillight")
+        joint = next(n for n in plan.lines if n.name == "rear").path
+        x, y, z = min((p for p, _ in joint if p[0] > 0 and p[2] > 0.8), key=lambda p: p[2])
+        half = len(lens.mesh.verts) // 2
+        c = [sum(v[i] for v in lens.mesh.verts[:half]) / half for i in range(3)]
+        shift = (x - c[0], y - c[1], z - c[2])
+        verts = tuple(tuple(a + b for a, b in zip(v, shift)) for v in lens.mesh.verts[:half])
+        bridge = replace(lens, mesh=replace(lens.mesh, verts=(*verts, *lens.mesh.verts[half:])))
+        self.assertIn("bridges", _bridge_problem(replace(plan, parts=(*plan.parts, bridge))) or "")
+
+    def test_the_sweep_flags_a_variant_that_was_not_built(self):
+        plan = _plan("sedan", 1)
+        self.assertIsNone(_variant_problem(plan))
+        for f in fields(plan.variants):
+            if f.name not in UNSEEN:
+                said = getattr(plan.variants, f.name)
+                wrong = not said if isinstance(said, bool) else said + 1 if isinstance(said, int) \
+                    else "wrong"
+                self.assertIn(f"variants say {f.name}", _variant_problem(
+                    replace(plan, variants=replace(plan.variants, **{f.name: wrong}))) or "")
 
     def test_every_seed_plans_with_each_crease_option_forced(self):
         """The sweep's rules on the sedan with each shoulder style alone, every option
