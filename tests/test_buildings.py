@@ -178,8 +178,9 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(magic, b"glTF")
         self.assertEqual(version, 2)
         self.assertEqual(length, os.path.getsize(path))
-        self.assertEqual(len(doc["meshes"]), 6)
-        self.assertGreaterEqual(len(doc["materials"]), 7)
+        self.assertEqual({m["name"] for m in doc["meshes"]},
+                         {"Facade", "Base", "Trim", "Frame", "Glass", "Door", "Blind"})
+        self.assertEqual(len(doc["materials"]), 8)   # one a mesh, and the roof
         for mesh in doc["meshes"]:
             for prim in mesh["primitives"]:
                 self.assertIn("TEXCOORD_0", prim["attributes"])
