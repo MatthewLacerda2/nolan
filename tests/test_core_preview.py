@@ -17,8 +17,10 @@ from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
 from core.materials import role_material  # noqa: E402
-from core.preview import EYE_HEIGHT, render_preview  # noqa: E402
+from core.preview import EYE_HEIGHT, close_up_aim, render_preview  # noqa: E402
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
+from families.vessels.build import build_vessel  # noqa: E402
+from families.vessels.spec import VesselSpec  # noqa: E402
 
 
 def _cube(size: float) -> bpy.types.Object:
@@ -150,6 +152,18 @@ class TestViews(unittest.TestCase):
         self.assertGreater(cam["hit"].z, 0.03, "the middle of the picture is not the cup")
         rim = cam["marks"][0]
         self.assertTrue(0 < rim.x < 1 and 0 < rim.y < 1, rim)
+
+    def test_close_up_aims_at_the_rim_of_every_cup_on_a_saucer(self):
+        """The low, wide teacups are the hard ones: their saucer reaches 0.41 of the height."""
+        for form in ("teacup", "espresso"):
+            for seed in range(20):
+                bpy.ops.wm.read_factory_settings(use_empty=True)
+                objs = build_vessel(VesselSpec(seed=seed, form=form, saucer=True))
+                corners = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
+                lo, hi = (Vector([f(c[i] for c in corners) for i in range(3)])
+                          for f in (min, max))
+                aim, _span = close_up_aim(objs, lo, hi)
+                self.assertGreater(aim.z, 0.7 * hi.z, (form, seed))
 
     def test_eye_level_faces_the_front_of_a_deep_lot(self):
         for depth in (14.0, 50.0, 80.0):

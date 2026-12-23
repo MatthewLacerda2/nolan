@@ -25,7 +25,7 @@ EYE_HEIGHT = 1.7            # metres, a standing person's eyes
 EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
 EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
 CLOSE_UP_SHARE = 0.35       # of the asset's largest dimension, what a close-up shows
-CLOSE_UP_FOOT = 0.4         # of the height: a saucer, a plinth, is lower than this
+CLOSE_UP_FOOT = 0.5         # of the height: above any saucer, below a car's bonnet
 CLOSE_UP_MAX = 6.0          # metres: a building's entrance, however tall it is
 
 
@@ -192,11 +192,11 @@ def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: floa
     cam.location = eye
 
 
-def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
-                    lo: Vector, hi: Vector, aspect: float) -> None:
-    """Fill the picture with a part of the asset: the surface nearest to a point of its
-    front, high enough to show a rim or a bonnet and no higher than an entrance. The front
-    is that of what rises above CLOSE_UP_FOOT: a cup's, not its saucer's."""
+def close_up_aim(objects: Sequence[bpy.types.Object], lo: Vector,
+                 hi: Vector) -> tuple[Vector, float]:
+    """(point, metres across) a close-up shows: the surface nearest to a point of the
+    asset's front, high enough to show a rim or a bonnet and no higher than an entrance.
+    The front is that of what rises above CLOSE_UP_FOOT: a cup's, not its saucer's."""
     height = hi.z - lo.z
     foot = lo.z + min(CLOSE_UP_FOOT * height, CLOSE_UP_MAX / 4)
     raised = [p for o in objects for p in (o.matrix_world @ v.co for v in o.data.vertices)
@@ -211,7 +211,13 @@ def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
         found, point, _normal, _face = o.closest_point_on_mesh(o.matrix_world.inverted() @ want)
         if found:
             hits.append(o.matrix_world @ point)
-    aim = min(hits, key=lambda p: (p - want).length)
+    return min(hits, key=lambda p: (p - want).length), span
+
+
+def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
+                    lo: Vector, hi: Vector, aspect: float) -> None:
+    """Fill the picture with the part of the asset `close_up_aim` picks."""
+    aim, span = close_up_aim(objects, lo, hi)
     direction = Vector((0.7, -1.0, 0.3)).normalized()
     cam.rotation_euler = _look(-direction).to_euler()
     # `span` metres across the picture's shorter side
