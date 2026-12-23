@@ -414,9 +414,10 @@ class LotTests(unittest.TestCase):
         with multiprocessing.Pool(SWEEP_PROCESSES) as pool:
             problems = [(run, p) for run, p in zip(runs, pool.imap(_run_problem, runs, 16)) if p]
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
-        self.assertFalse(problems, "\n".join(
-            f"{spec}{f' with {st.windows}, escapes {st.escape_chance}' if st else ''}: {p}"
-            for (spec, st), p in problems[:9]))
+        if problems:
+            self.fail(f"{len(problems)} plans:\n" + "\n".join(
+                f"{spec}{f' with {st.windows}, escapes {st.escape_chance}' if st else ''}: {p}"
+                for (spec, st), p in problems[:9]))
 
     def specs(self, seeds=range(6), floors=(3, 9)):
         for name in STYLES:
