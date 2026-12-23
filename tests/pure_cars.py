@@ -25,7 +25,7 @@ from families.cars.fittings import FILLS, FRAMES
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
 from families.cars.laid import across
 from families.cars.lamps import UNITS
-from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
+from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, lerp, norm, scale,
                                 signed_volume, sub)
 from families.cars.parts import ARCH_SEGMENTS
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
@@ -241,15 +241,20 @@ def _flat(points, axes):
     return [(dot(p, axes[0]), dot(p, axes[1])) for p in points]
 
 
-def _near(one, two, slack=0.02):
-    """Whether two clouds of points have boxes that meet."""
-    return all(min(a) <= max(b) + slack and min(b) <= max(a) + slack
-               for a, b in zip(zip(*one), zip(*two)))
+def _box(points):
+    xs, ys, zs = zip(*points)
+    return min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)
+
+
+def _meet(a, b, slack=0.0):
+    """Whether two boxes meet."""
+    return (a[0] <= b[3] + slack and b[0] <= a[3] + slack and a[1] <= b[4] + slack
+            and b[1] <= a[4] + slack and a[2] <= b[5] + slack and b[2] <= a[5] + slack)
 
 
 def _overlap(one, two):
     """Whether two footprints cover the same place of the body: seen along both directions."""
-    return (dot(one.toward, two.toward) > 0.1 and _near(one.outline, two.outline)
+    return (dot(one.toward, two.toward) > 0.1
             and all(_crosses(_flat(one.outline, axes), _flat(two.outline, axes))
                     for axes in map(_seen_from, (one.toward, two.toward))))
 
@@ -258,34 +263,37 @@ def _footprint_problem(plan):
     """The first two parts that cover the same place, or a part across a window, a shut line
     or the bonnet's or a bumper's edge, or in a wheel arch; or a lens that bridges the line
     of the boot."""
-    prints = plan.footprints
-    for i, one in enumerate(prints):
-        for two in prints[i + 1:]:
-            if (one.name, two.name) not in LAID_OVER and _overlap(one, two):
+    prints = [(f, _box(f.outline)) for f in plan.footprints]
+    for i, (one, box) in enumerate(prints):
+        for two, other in prints[i + 1:]:
+            if (_meet(box, other, 0.02) and (one.name, two.name) not in LAID_OVER
+                    and _overlap(one, two)):
                 return f"{one.name} crosses {two.name}"
     glass = [tuple(plan.shell.verts[i] for i in f) for f, role in
              zip(plan.shell.faces, plan.shell.roles) if role in ("glass", "window", "window_pillar")]
+    glass = [(face, _box(face)) for face in glass]
+    drawn = []          # (line's name, a piece's ends and middle, its box)
+    for line in plan.lines:
+        path = [p for p, _ in line.path]
+        closed = math.dist(path[0], path[-1]) < 0.06
+        for p, q in zip(path, (*path[1:], path[0]) if closed else path[1:]):
+            for side in (1, -1) if line.name in BOTH_SIDES else (1,):
+                ends = [(side * x, y, z) for x, y, z in (p, lerp(p, q, 0.5), q)]
+                drawn.append((line.name, ends, _box(ends)))
     ledge = plan.layout.z_bumper[1]
     arches = [(w.hub[1], w.radius, max(v[2] for v in arch.verts) - w.radius)
               for w, (_, arch) in zip(plan.wheels[::2], plan.cutters)]
-    for f in prints:
+    for f, box in prints:
         axes = _seen_from(f.toward)
         outline = _flat(f.outline, axes)
-        for face in glass:
-            if (_near(f.outline, face, 0.0) and dot(_normal(face), f.toward) < -0.1
+        for face, other in glass:
+            if (_meet(box, other) and dot(_normal(face), f.toward) < -0.1
                     and _crosses(outline, _flat(face, axes))):
                 return f"{f.name} crosses a window"
-        for line in plan.lines:
-            if line.name == f.name or (line.name, f.name) in LINE_UNDER:
-                continue
-            path = [p for p, _ in line.path]
-            for p, q in zip(path, (*path[1:], path[0]) if math.dist(path[0], path[-1]) < 0.06
-                            else path[1:]):
-                for side in (1, -1) if line.name in BOTH_SIDES else (1,):
-                    ends = [(side * x, y, z) for x, y, z in (p, add(p, scale(sub(q, p), 0.5)), q)]
-                    if _near(f.outline, ends, 0.0) and any(
-                            _outside(e, outline) == 0.0 for e in _flat(ends, axes)):
-                        return f"{f.name} crosses the line {line.name}"
+        for name, ends, other in drawn:
+            if (_meet(box, other) and name != f.name and (name, f.name) not in LINE_UNDER
+                    and any(_outside(e, outline) == 0.0 for e in _flat(ends, axes))):
+                return f"{f.name} crosses the line {name}"
         low, high = min(p[2] for p in f.outline), max(p[2] for p in f.outline)
         if f.name.startswith(("headlight_main", "taillight")) and low < ledge < high:
             return f"{f.name} crosses the bumper's edge"
@@ -324,7 +332,8 @@ def _bridge_problem(plan):
     for mesh in _halves(plan, "taillight"):
         for faces in _pieces(mesh, lambda role: True):
             points = _points(mesh, faces)
-            near = [p for p in drawn if _near([p], points, 0.0)]
+            box = _box(points)
+            near = [p for p in drawn if _meet((*p, *p), box)]
             if not near:
                 continue
             # seen the way the lamp is laid, along which its lenses go into the body
