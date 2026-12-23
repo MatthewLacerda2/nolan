@@ -21,19 +21,20 @@ Commands below run from the repository root.
 Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
 its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
-tests hold for every roofline with the heaviest wheel style. Besides proportions, the seed
-picks: the roofline (rear glass, deck, cab length, doors, an optional quarter window),
-the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`, `front`,
-`wedge`; only the sedan has the creased ones), headlight shape (`rect`, `swept`, `oval`,
-`slim`, `round_pair`), taillight shape (`rect`, `wrap`, `split`, `vertical`, `round`,
-`bar`), grille (`slot`, `wide`, `split`, `bars`, `none`), lower intake (`slot`, `wide`,
-`trio`, `none`), bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
-`chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`)
-and the optional parts per kind: roof rails, roof rack, lip spoiler, wing, roof spoiler,
-sunroof, a bright frame round the side windows, a crease low on the doors, a ridge along
-the bonnet, bull bar, rear spare wheel, running boards, arch flares, black pillars,
-black mirrors, fog lights, pickup bed cover. Paint comes from a palette weighted like
-the real fleet (white, black, grey and silver are about three in four).
+tests hold for every roofline with the heaviest wheel style. Besides proportions, the
+seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
+window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`,
+`front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
+`swept`, `oval`, `slim`, `round_pair`), taillight shape (`rect`, `wrap`, `split`,
+`vertical`, `round`, `bar`), grille (`slot`, `wide`, `split`, `bars`, `none`), lower
+intake (`slot`, `wide`, `trio`, `none`), bumpers (`painted`, `strip`, `strip_side` with
+door mouldings, `black`, `chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
+`spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
+lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
+crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
+boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
+comes from a palette weighted like the real fleet (white, black, grey and silver are
+about three in four).
 
 ## Headless generation
 
@@ -87,10 +88,11 @@ rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width 
 mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines (side
 doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main or fog,
 side, centre, size, shape), named points (fuel filler, exhaust, plate centres, mirror
-tips, pickup bed floor) and the glass: the screens and the sunroof by
-where they start and end (y) on the car's centreline, frame included, and in `side` each
-side window's ends at the beltline, with `side_lean`, how far each end leans forward at its top. A side door's outline follows the roof's edge and holds its window. Door seams and
-handles are not modelled: the texture program draws them from the outlines.
+tips, pickup bed floor) and the glass: the screens and the sunroof by where they start
+and end (y) on the car's centreline, frame included, and in `side` each side window's
+ends at the beltline, with `side_lean`, how far each end leans forward at its top. A
+side door's outline follows the roof's edge and holds its window. Door seams and handles
+are not modelled: the texture program draws them from the outlines.
 
 ## How it works
 

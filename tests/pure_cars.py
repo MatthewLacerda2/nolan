@@ -31,6 +31,7 @@ TOL = 1e-4
 # raise it when the planner gets faster
 SWEEP_SEEDS = 120
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
+MAX_DOOR_FRAME = 0.1        # from a side window's rear edge to its door's, at most, m
 MIN_LAMP_FACE = 1e-6        # square metres
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
@@ -127,25 +128,30 @@ def _lamp_problem(plan):
 
 def _spoiler_problem(plan):
     """The first spoiler that floats or hangs past the tail. A spoiler's pieces are the
-    body-coloured ones high on the back half of the car, behind the mirrors; narrow ones are a wing's struts."""
+    body-coloured ones high on the back half of the car, behind the mirrors; narrow ones
+    are a wing's struts."""
     if not any(o.startswith("spoiler") for o in plan.variants.options):
         return None
     pieces = [p for p in (_points(plan.parts, f)
                           for f in _pieces(plan.parts, lambda role: role == "body"))
-              if min(y for _, y, _ in p) > 0.5 and min(z for _, _, z in p) > plan.dims.clearance + 0.5]
+              if min(y for _, y, _ in p) > 0.5
+              and min(z for _, _, z in p) > plan.dims.clearance + 0.5]
     if not pieces:
         return "a spoiler is fitted but none is there"
     rm = RayMesh(plan.shell)
 
     def struts(p):
         return max(x for x, _, _ in p) - min(x for x, _, _ in p) < 0.1
+    # the tail face just under a boot spoiler; a roof spoiler may overhang the rear glass
+    foot = min(z for p in pieces for _, _, z in p)
+    heights = [plan.dims.height * k / 20 for k in range(5, 20)] \
+        if "spoiler_roof" in plan.variants.options else [foot - 0.02 * k for k in range(1, 6)]
     wing = [p for p in pieces if not struts(p)] if any(map(struts, pieces)) else []
     for p in pieces:
         for x in {x for x, _, _ in p}:
             at_x = [(y, z) for xx, y, z in p if xx == x]
-            tail = max((hit[0][1] for hit in (rm.cast((x, 9.0, plan.dims.height * k / 20),
-                                                     (0.0, -1.0, 0.0)) for k in range(5, 20)) if hit),
-                       default=-9.0)
+            behind = [rm.cast((x, 9.0, z), (0.0, -1.0, 0.0)) for z in heights]
+            tail = max((hit[0][1] for hit in behind if hit), default=-9.0)
             if max(y for y, _ in at_x) > tail + 0.01:
                 return f"a spoiler hangs {max(y for y, _ in at_x) - tail:.3f} m past the tail"
             if p in wing:
@@ -177,7 +183,11 @@ def _outside(p, polygon):
 
 
 def _sidecar_problem(plan):
-    """The first glass or door in the sidecar that is not where the shell has it."""
+    return _screen_problem(plan) or _door_problem(plan)
+
+
+def _screen_problem(plan):
+    """The first screen or sunroof that is not where the sidecar says, on the centreline."""
     doc = plan_to_dict(plan)
     screens = sorted([y for x, y, _ in _points(plan.shell, faces) if abs(x) < 1e-9]
                      for faces in _pieces(plan.shell, lambda role: role == "glass"))
@@ -187,14 +197,22 @@ def _sidecar_problem(plan):
     for name, ys in zip(names, screens):
         if max(abs(a - b) for a, b in zip(doc["glass"][name], (min(ys), max(ys)))) > 1e-3:
             return f"the sidecar's {name} is not at {min(ys):.3f} to {max(ys):.3f}"
+    return None
+
+
+def _door_problem(plan):
+    """The first side door whose outline does not hold its window, or stands off it."""
     windows = sorted([(y, z) for x, y, z in _points(plan.shell, faces)]
                      for faces in _pieces(plan.shell, lambda role: role == "window")
                      if plan.shell.verts[faces[0][0]][0] < 0)
-    doors = [d for d in doc["doors"] if d["side"] == "right"]
+    doors = [d for d in plan_to_dict(plan)["doors"] if d["side"] == "right"]
     for window, door in zip(windows, doors):        # any more windows are fixed
         out = max(_outside(p, door["outline"]) for p in window)
         if out > 1e-3:
             return f"{door['name']}: {out:.3f} m of its window lies outside its outline"
+        y, z = max(window, key=lambda p: p[0] + 1.5 * p[1])     # the window's top rear corner
+        if _outside((y + MAX_DOOR_FRAME, z), door["outline"]) == 0.0:
+            return f"{door['name']} ends more than {MAX_DOOR_FRAME} m behind its window"
     return None
 
 
