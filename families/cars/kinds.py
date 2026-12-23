@@ -122,7 +122,7 @@ class Kind:
     shoulders: tuple[str, ...] = ("soft",)
     crease_turn: Range = (0.3, 0.45)    # lean of the body above the crease, m per m of height
     undercut: Range = (0.006, 0.012)    # hollow below the crease
-    bonnet_step: Range = (0.0, 0.0)     # bonnet above the wings
+    bonnet_lift: Range = (0.0, 0.0)     # height of the bonnet above the wings
     front_taper: Range = (0.02, 0.05)   # half-width lost towards the nose
     rear_taper: Range = (0.01, 0.04)
     nose_bow: Range = (0.02, 0.04)      # how far the sides stand back from the nose's middle
@@ -157,7 +157,7 @@ KINDS: dict[str, Kind] = {
                  "pillar_black": 0.6, "mirror_black": 0.15, "fog_lights": 0.4,
                  "window_chrome": 0.35, "door_crease": 0.5, "bonnet_ridge": 0.3},
         shoulders=("soft", "full", "full", "rear", "front", "wedge"),
-        bonnet_step=(0.006, 0.014), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
+        bonnet_lift=(0.01, 0.02), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
         nose_bow=(0.08, 0.13), tail_bow=(0.05, 0.08), screen_bow=(0.09, 0.13),
         shelf=((0.06, 0.075), (0.085, 0.115)), roof_drop=(0.045, 0.075),
     ),

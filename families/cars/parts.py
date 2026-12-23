@@ -270,14 +270,27 @@ def _outward(mesh: Mesh) -> Mesh:
     return Mesh(mesh.verts, tuple(f[::-1] for f in mesh.faces), mesh.roles)
 
 
-def arch_cutter(y: float, z: float, radius: float, inner: float, outer: float) -> Mesh:
-    """A cylinder along X on each side of the car, from |x| = inner to outer: subtracted,
-    they make both wheel arches of one axle. The body left between them closes the wells:
-    a cut right through the car shows daylight beside the wheels."""
+def arch_cutter(y: float, z: float, radius: float, half_span: float) -> Mesh:
+    """A cylinder along X through the whole car: subtracted, it makes both wheel arches
+    of one axle and the well between them (`well_core` closes its middle)."""
     mb = MeshBuilder()
-    lathe(mb, [(0.0, outer), (radius, outer), (radius, inner), (0.0, inner)],
+    lathe(mb, [(0.0, half_span), (radius, half_span), (radius, -half_span), (0.0, -half_span)],
           ARCH_SEGMENTS, "under", centre=(0.0, y, z))
-    return with_mirror(_outward(mb.mesh()))
+    return _outward(mb.mesh())
+
+
+def well_core(y: float, z: float, radius: float, half: float, z_low: float) -> Mesh:
+    """What stands between the two wheels of an axle, |x| <= half: without it a wheel well
+    is a tunnel, and daylight shows beside the tyres. The arch's own round, a little larger
+    so its rim hides in the body, flat at z_low."""
+    a0 = math.asin((z_low - z) / radius)
+    n = ARCH_SEGMENTS // 2
+    angles = [a0 + (math.pi - 2 * a0) * i / n for i in range(n + 1)]
+    ring = [(y + (radius + 0.004) * math.cos(a), z + (radius + 0.004) * math.sin(a))
+            for a in angles]
+    mb = MeshBuilder()
+    loft(mb, [[(x, *p) for p in ring] for x in (-half, half)], "under")
+    return _outward(mb.mesh())
 
 
 def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Mesh:

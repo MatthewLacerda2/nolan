@@ -48,6 +48,7 @@ SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
 SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # shell-only roles
 FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
+CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -86,38 +87,46 @@ def _closed_volume(mesh: bpy.types.Mesh) -> float | None:
     return vol
 
 
+def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
+    """The body's mesh with `tool` cut out of it."""
+    mod = body.modifiers.new("cut", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    mod.object = tool
+    mod.material_mode = "TRANSFER"
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    result = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
+    body.modifiers.clear()
+    return result
+
+
 def _cut(body: bpy.types.Object, cutters: Sequence[Mesh],
          collection: bpy.types.Collection) -> list[int]:
     """Subtract the cutters from the body one by one (EXACT solver); cut faces keep the
     cutter's material. One boolean with all cutters as a collection operand can fail
     outright on some seeds, so each step is checked: the body must stay closed and
-    lose some volume, else that cutter is skipped (and reported). Returns the
-    indices of skipped cutters."""
+    lose some volume. A cut that fails, two faces all but touching, is tried again
+    CUT_NUDGES higher or lower, then skipped and reported. Returns the indices of
+    skipped cutters."""
     volume = _closed_volume(body.data)
     skipped = []
     for i, m in enumerate(cutters):
         tool = _mesh_object(f"cut{i}", m, ROLES, collection)
-        mod = body.modifiers.new("cut", "BOOLEAN")
-        mod.operation = "DIFFERENCE"
-        mod.solver = "EXACT"
-        mod.object = tool
-        mod.material_mode = "TRANSFER"
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        result = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
-        body.modifiers.clear()
+        for dz in CUT_NUDGES:
+            tool.location.z = dz
+            result = _subtract(body, tool)
+            new_volume = _closed_volume(result)
+            if new_volume is not None and 0.0 < new_volume < volume:
+                old, body.data, volume = body.data, result, new_volume
+                bpy.data.meshes.remove(old)
+                break
+            bpy.data.meshes.remove(result)
+        else:
+            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
+            skipped.append(i)
         tool_mesh = tool.data
         bpy.data.objects.remove(tool, do_unlink=True)
         bpy.data.meshes.remove(tool_mesh)
-        new_volume = _closed_volume(result)
-        if new_volume is None or not 0.0 < new_volume < volume:
-            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
-            bpy.data.meshes.remove(result)
-            skipped.append(i)
-            continue
-        old = body.data
-        body.data = result
-        bpy.data.meshes.remove(old)
-        volume = new_volume
     bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
     bm.from_mesh(body.data)
     bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])

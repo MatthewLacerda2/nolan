@@ -50,6 +50,7 @@ END_STATIONS = 6    # stations in each rounded end zone
 BUMPER_OUT = 0.022  # bumper rows stand this far proud at the ends, m
 BUMPER_ROWS = (J_SILL + 1, J_BUMPER_LO, J_BUMPER_LO + 1)
 BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
+BONNET_RAMP = 0.1   # the bonnet rises off the wings over this width, m
 CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
 UNDERCUT = 0.07     # the hollow under the shoulder crease is deepest this far below it, m
 
@@ -145,7 +146,7 @@ class Creases:
     undercut: float     # depth of the hollow below it, m
     sill: Curve         # height of the low door crease
     sill_sharp: Curve   # its sharpness; 0 leaves the lower door plain
-    bonnet_lift: Curve  # step of the bonnet above the wings, m
+    bonnet_lift: Curve  # height of the bonnet above the wings, m
     ridge: Curve        # height of the ridge along the bonnet's middle, m
 
 
@@ -239,13 +240,15 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     x_glass = x_belt - (z_glass - zb) * lay.tumble
     curve = 0.03 * (z_glass - zb)              # side glass is slightly round
 
-    # the top surface: a flat arc, stepped at the bonnet's edge, with an optional ridge
+    # the top surface: a flat arc; the bonnet rises off the wings, with an optional ridge
     lift, ridge = cs.bonnet_lift.at(y), cs.ridge.at(y)
     x_line = xc - min(lay.line.at(y), 0.4 * xc)
     x_in = x_line - 0.022
+    x_up = x_in - BONNET_RAMP
 
     def top_z(x: float) -> float:
-        return ze + (zt - ze) * (1 - (x / xc) ** 2) + (lift if x <= x_in else 0.0)
+        return ze + (zt - ze) * (1 - (x / xc) ** 2) + \
+            lift * min(1.0, max(0.0, (x_line - x) / (x_line - x_up)))
 
     x_in_edge = xc - 0.05
     p_in = (x_in_edge, top_z(x_in_edge))
@@ -269,8 +272,8 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
         moulding, (w - 0.008, zbt), (x_wide, zw),                          # 11-13 lower side
         under, *crease, *upper, p_in,      # 14-16 crease; 17-22 belt, side glass, roof edge; 23
         (x_line, top_z(x_line)), (x_in, top_z(x_in)),                      # 24-25 bonnet edge
-        *((x_in * f, top_z(x_in * f)) for f in (0.68, 0.36)),              # 26-27 top surface
-        (0.05, top_z(0.05)), (0.0, zt + lift + ridge),                     # 28-29 ridge
+        (x_up, top_z(x_up)), (0.45 * x_up + 0.04, top_z(0.45 * x_up + 0.04)),  # 26-27 top
+        (0.08, top_z(0.08)), (0.0, zt + lift + ridge),                     # 28-29 ridge
     ]
 
 

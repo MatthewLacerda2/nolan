@@ -304,7 +304,7 @@ def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, rng: random.Random
     low = rng.uniform(0.75, 1.0) if "door_crease" in v.options else 0.0
     z_sill, climb = k.clear + rng.uniform(0.13, 0.17), rng.uniform(0.01, 0.06)
     a, b = k.yf + k.ra, k.yr - k.ra             # the door crease runs between the arches
-    step = _draw(rng, kind.bonnet_step)
+    lift = _draw(rng, kind.bonnet_lift)
     ridge = rng.uniform(0.01, 0.016) if "bonnet_ridge" in v.options else 0.0
 
     def on_bonnet(height: float) -> Curve:
@@ -318,7 +318,7 @@ def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, rng: random.Random
         sill=Curve(((k.y0, z_sill), (k.y1, z_sill + climb))),
         sill_sharp=Curve(((k.y0, 0.0), (a, 0.0), (a + 0.35, low), (b - 0.2, low), (b, 0.0),
                           (k.y1, 0.0)), 0.1),
-        bonnet_lift=on_bonnet(step), ridge=on_bonnet(ridge))
+        bonnet_lift=on_bonnet(lift), ridge=on_bonnet(ridge))
 
 
 def _apart(s: float, edges: list[float]) -> float:
@@ -512,7 +512,7 @@ def _lights(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh,
 
     # taillights, on the tail and its corners
     t = v.taillights
-    rear_top = k.deck - lay.rear.drop
+    rear_top = k.deck - lay.crown.at(k.y1) - lay.rear.drop
     tz0 = z_bt + 0.03
     tband = max(0.1, rear_top - tz0)
     drear = (-0.15, -1.0, 0.0)
@@ -690,12 +690,13 @@ def plan_car(spec: CarSpec) -> Plan:
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)
     inset = part_rng.uniform(0.015, 0.03)
     half = ex["width"] / 2
-    well = (half - inset - tyre_w - WELL_CLEAR, half + 0.4)
-    cutters = [parts.arch_cutter(keys.yf, keys.r, keys.ra, *well),
-               parts.arch_cutter(keys.yr, keys.r, keys.ra, *well),
+    cores = [parts.well_core(y, keys.r, keys.ra, half - inset - tyre_w - WELL_CLEAR,
+                             lay.floor.at(y) + 0.01) for y in (keys.yf, keys.yr)]
+    cutters = [parts.arch_cutter(keys.yf, keys.r, keys.ra, half + 0.4),
+               parts.arch_cutter(keys.yr, keys.r, keys.ra, half + 0.4),
                *light_cutters, *extra_cutters]
     mb = MeshBuilder()
-    for m in (*light_meshes, *extra_meshes):
+    for m in (*light_meshes, *extra_meshes, *cores):
         mb.add(m)
     part_mesh = mb.mesh()
 
