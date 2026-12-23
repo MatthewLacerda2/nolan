@@ -8,6 +8,7 @@ so a scene batches by material however many differently painted assets it holds.
 from collections.abc import Sequence
 
 import bpy
+import numpy as np
 
 # The exporter names the colours COLOR_0 for a mesh's first material and by the attribute's
 # own name for a later one, then writes white where the two differ: keep them the same.
@@ -52,8 +53,9 @@ def paint(mesh: bpy.types.Mesh, colors: Sequence[tuple[float, float, float]]) ->
     """Write the colour of each face's material slot into the corner colour attribute."""
     attr = mesh.color_attributes.new(COLOR_ATTR, "FLOAT_COLOR", "CORNER")
     mesh.color_attributes.active_color = attr
-    data = attr.data
-    for poly in mesh.polygons:
-        rgba = (*colors[poly.material_index], 1.0)
-        for li in poly.loop_indices:
-            data[li].color = rgba
+    slots = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("material_index", slots)
+    sizes = np.empty(len(mesh.polygons), dtype=np.int32)
+    mesh.polygons.foreach_get("loop_total", sizes)
+    rgba = np.array([(*c, 1.0) for c in colors], dtype=np.float32)
+    attr.data.foreach_set("color", rgba[np.repeat(slots, sizes)].ravel())

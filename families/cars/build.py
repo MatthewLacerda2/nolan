@@ -17,6 +17,7 @@ from collections.abc import Sequence
 
 import bmesh
 import bpy
+import numpy as np
 
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.uv import box_uvs
@@ -165,6 +166,13 @@ def _glaze(body: bpy.types.Object, plan: Plan) -> None:
     bm.free()
 
 
+def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
+    """The vector of every corner, a row each."""
+    values = np.empty(len(data) * 3, dtype=np.float32)
+    data.foreach_get("vector", values)
+    return values.reshape(-1, 3)
+
+
 def _weigh_normals(obj: bpy.types.Object) -> None:
     """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
     faces stay flat, and the narrow strip along a crease takes the whole turn."""
@@ -175,7 +183,7 @@ def _weigh_normals(obj: bpy.types.Object) -> None:
     mod.mode = "FACE_AREA_WITH_ANGLE"
     mod.keep_sharp = True
     shaded = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
-    normals = [tuple(n.vector) for n in shaded.data.corner_normals]
+    normals = _corner_vectors(shaded.data.corner_normals)
     obj.modifiers.clear()
     me.normals_split_custom_set(normals)
 
@@ -185,8 +193,9 @@ def _keep_normals(body: bpy.types.Object) -> None:
     normals would dent the paint; the boolean carries these through to every face it splits."""
     _weigh_normals(body)
     me = body.data
-    values = [c for n in me.corner_normals for c in n.vector]
-    me.attributes.new(SHELL_NORMAL, "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", values)
+    normals = _corner_vectors(me.corner_normals)
+    kept = me.attributes.new(SHELL_NORMAL, "FLOAT_VECTOR", "CORNER")
+    kept.data.foreach_set("vector", normals.ravel())
 
 
 def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
@@ -220,12 +229,13 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
 
 def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
     kept = obj.data.attributes.get(SHELL_NORMAL)
-    normals = [tuple(d.vector) for d in kept.data] if kept else None
+    normals = _corner_vectors(kept.data) if kept else None
     _weigh_normals(obj)
     me = obj.data
-    if normals:     # a face no shell normal reached (a cut, a part) has zeros there
-        me.normals_split_custom_set([n if any(n) else tuple(own.vector) for n, own in
-                                     zip(normals, me.corner_normals)])
+    if normals is not None:     # a face no shell normal reached (a cut, a part) has zeros there
+        bare = ~normals.any(axis=1)
+        normals[bare] = _corner_vectors(me.corner_normals)[bare]
+        me.normals_split_custom_set(normals)
         me.attributes.remove(me.attributes[SHELL_NORMAL])
     paint(me, [hex_to_linear(c) for c in colors])
     box_uvs(me)

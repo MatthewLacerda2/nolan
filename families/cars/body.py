@@ -29,7 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .mesh import Mesh, MeshBuilder, RayMesh
+from .mesh import Mesh, MeshBuilder, RayMesh, Vec3
 
 # half-section rows, bottom centre to top centre
 ROWS = 30
@@ -527,12 +527,23 @@ def row_line(lay: Layout, j: int, ys: Sequence[float]) -> list[tuple[float, floa
     return [station_points(lay, y, sizes)[j] for y in ys]
 
 
+def glass_columns(lay: Layout, span: tuple[float, float]) -> list[tuple[float, float]]:
+    """The columns of faces, each from station to station, that are glass for `span`."""
+    ys = stations(lay)
+    return [(a, b) for a, b in zip(ys, ys[1:]) if _inside(0.5 * (a + b), span)]
+
+
 def glass_ends(lay: Layout, span: tuple[float, float]) -> tuple[float, float]:
     """The stations where the shell's glass for `span` starts and ends: those of its faces,
     which in the rounded tail may miss the span's own end by a little."""
-    ys = stations(lay)
-    faces = [(a, b) for a, b in zip(ys, ys[1:]) if _inside(0.5 * (a + b), span)]
-    return faces[0][0], faces[-1][1]
+    columns = glass_columns(lay, span)
+    if not columns:
+        raise ValueError(f"the shell has no glass between stations {span}")
+    return columns[0][0], columns[-1][1]
+
+
+_X, _Y, _Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
+OTHER_AXES = ((_Y, _Z), (_X, _Z), (_X, _Y))     # the two axes across each
 
 
 class Surface:
@@ -542,18 +553,21 @@ class Surface:
     def __init__(self, shell: Mesh) -> None:
         self.rays = RayMesh(shell)
 
-    def _hit(self, axis: int, a: float, b: float) -> float:
+    def cast(self, axis: int, a: float, b: float) -> Vec3 | None:
         """Where the ray along `axis`, coming from its positive end, meets the shell; a and b
         are its place on the other two axes, in order."""
-        i, j = (k for k in range(3) if k != axis)
-        ua, ub = (tuple(float(k == n) for k in range(3)) for n in (i, j))
+        ua, ub = OTHER_AXES[axis]
         origin, direction = [a, b], [0.0, 0.0]
         origin.insert(axis, 9.0)
         direction.insert(axis, -1.0)
         hit = self.rays.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
-        if hit is None:
-            raise ValueError(f"no body at {origin} along axis {axis}")
-        return hit[0][axis]
+        return hit and hit[0]
+
+    def _hit(self, axis: int, a: float, b: float) -> float:
+        point = self.cast(axis, a, b)
+        if point is None:
+            raise ValueError(f"no body at {(a, b)}, looking along axis {axis}")
+        return point[axis]
 
     def top(self, x: float, y: float) -> float:
         """Height of the body at (x, y), seen from above."""

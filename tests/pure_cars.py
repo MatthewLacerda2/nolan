@@ -12,11 +12,12 @@ import sys
 import time
 import unittest
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import fields, replace
 from unittest import mock
 
 from families import cars
-from families.cars.body import J_CREASE, half_section, roof_y, stations
+from families.cars.body import J_CREASE, Surface, half_section, roof_y, stations
 from families.cars.kinds import KINDS, PALETTES, SHOULDERS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
                                 signed_volume, sub)
@@ -30,9 +31,12 @@ TOL = 1e-4
 # the sweep's seeds per kind at the default spec: what about a minute of planning buys;
 # raise it when the planner gets faster
 SWEEP_SEEDS = 120
+# seeds that once broke a rule the range above does not reach
+NAMED_SEEDS = {"van": (171,)}       # its rear glass lay past the tail's tip
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_LAMP_FACE = 1e-6        # square metres
+SWEEP_PROCESSES = 4
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
 
@@ -138,15 +142,7 @@ def _spoiler_problem(plan):
               and min(z for _, _, z in p) > plan.dims.clearance + 0.5]
     if not pieces:
         return "a spoiler is fitted but none is there"
-    rm = RayMesh(plan.shell)
-
-    def down(x, y):
-        return rm.near((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (x, x, y, y)).cast(
-            (x, y, 9.0), (0.0, 0.0, -1.0))
-
-    def forward(x, z):
-        return rm.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
-            (x, 9.0, z), (0.0, -1.0, 0.0))
+    shell = Surface(plan.shell)
 
     def struts(p):
         return max(x for x, _, _ in p) - min(x for x, _, _ in p) < 0.1
@@ -158,16 +154,15 @@ def _spoiler_problem(plan):
     for p in pieces:
         for x in {x for x, _, _ in p}:
             at_x = [(y, z) for xx, y, z in p if xx == x]
-            behind = [forward(x, z) for z in heights]
-            tail = max((hit[0][1] for hit in behind if hit), default=-9.0)
+            behind = [shell.cast(1, x, z) for z in heights]
+            tail = max((hit[1] for hit in behind if hit), default=-9.0)
             if max(y for y, _ in at_x) > tail + 0.01:
                 return f"a spoiler hangs {max(y for y, _ in at_x) - tail:.3f} m past the tail"
             if p in wing:
                 continue
             # a foot is the underside: at least its front edge is in the body, both on a strut
             feet = sorted((min(z for yy, z in at_x if yy == y), y) for y in {y for y, _ in at_x})
-            gaps = [z - hit[0][2] if (hit := down(x, y)) else 1.0
-                    for z, y in feet]
+            gaps = [z - hit[2] if (hit := shell.cast(2, x, y)) else 1.0 for z, y in feet]
             gap = max(gaps) if struts(p) else min(gaps)
             if gap > 0.0:
                 return f"a spoiler floats {gap:.3f} m above the body at x = {x:.2f}"
@@ -191,12 +186,25 @@ def _outside(p, polygon):
 
 
 def _sidecar_problem(plan):
-    return _screen_problem(plan) or _door_problem(plan)
+    doc = json.loads(json.dumps(plan_to_dict(plan)))
+    return _glass_problem(plan) or _screen_problem(plan, doc) or _door_problem(plan, doc)
 
 
-def _screen_problem(plan):
+def _glass_problem(plan):
+    """The first glass the plan announces that the shell does not have, or has besides."""
+    zones = plan.layout.zones
+    screens = len(_pieces(plan.shell, lambda role: role == "glass"))
+    want = [n for n in ("windscreen", "rear_glass", "sunroof") if getattr(zones, n)]
+    if screens != len(want):
+        return f"the plan has {want}, the shell {screens} of them"
+    sides = len(_pieces(plan.shell, lambda role: role == "window"))
+    if sides != 2 * len(zones.side_windows):
+        return f"the plan has {len(zones.side_windows)} windows a side, the shell {sides} in all"
+    return None
+
+
+def _screen_problem(plan, doc):
     """The first screen or sunroof that is not where the sidecar says, on the centreline."""
-    doc = plan_to_dict(plan)
     screens = sorted([y for x, y, _ in _points(plan.shell, faces) if abs(x) < 1e-9]
                      for faces in _pieces(plan.shell, lambda role: role == "glass"))
     names = [n for n in ("windscreen", "sunroof", "rear") if doc["glass"][n]]
@@ -208,12 +216,12 @@ def _screen_problem(plan):
     return None
 
 
-def _door_problem(plan):
+def _door_problem(plan, doc):
     """The first side door whose outline does not hold its window, or stands off it."""
     windows = sorted([(y, z) for x, y, z in _points(plan.shell, faces)]
                      for faces in _pieces(plan.shell, lambda role: role == "window")
                      if plan.shell.verts[faces[0][0]][0] < 0)
-    doors = [d for d in plan_to_dict(plan)["doors"] if d["side"] == "right"]
+    doors = [d for d in doc["doors"] if d["side"] == "right"]
     for window, door in zip(windows, doors):        # any more windows are fixed
         out = max(_outside(p, door["outline"]) for p in window)
         if out > 1e-3:
@@ -222,6 +230,26 @@ def _door_problem(plan):
         if _outside((y + MAX_DOOR_FRAME, z - 0.05), door["outline"]) == 0.0:
             return f"{door['name']} ends more than {MAX_DOOR_FRAME} m behind its window"
     return None
+
+
+def _run_problem(run):
+    """Plan one car and hold the sweep's rules on it. `run` is its spec, the row to plan it
+    from in place of its kind's (or None) and an option the seed must have picked (or None)."""
+    spec, kind, option = run
+    try:
+        with mock.patch.dict(KINDS, {spec.kind: kind or KINDS[spec.kind]}):
+            plan = plan_car(spec)
+        if option and option not in plan.variants.options:
+            return f"{option} was not fitted"
+        return _sweep_problem(plan)
+    except Exception as e:  # noqa: BLE001 - any raise is a seed to report
+        return f"does not plan: {e!r}"
+
+
+def sweep_problems(runs, processes=SWEEP_PROCESSES):
+    """(run, problem) of every run that has one; the runs are shared out over processes."""
+    with ProcessPoolExecutor(processes) as pool:
+        return [(run, p) for run, p in zip(runs, pool.map(_run_problem, runs, chunksize=8)) if p]
 
 
 def _near_every_triangle(tris, ua, ub, box2):
@@ -270,27 +298,25 @@ def _edges(faces):
 
 
 class PlanTests(unittest.TestCase):
+    def _sweep(self, runs):
+        start = time.time()
+        problems = sweep_problems(runs)
+        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
+        self.assertFalse(problems, "\n".join(f"{run[0]}, {run[2]}: {p}" for run, p in problems[:9]))
+
     def test_every_seed_plans_and_every_part_sits_on_the_car(self):
         """The sweep: SWEEP_SEEDS of every kind at the default spec, OVERRIDE_SEEDS of
-        every kind with each roof and wheel style it allows forced, and a few huge seeds.
-        Each plans without raising and puts every part where it can be
+        every kind with each roof and wheel style it allows forced, and a few more seeds,
+        huge ones among them. Each plans without raising and puts every part where it can be
         (`_sweep_problem`). A seed that cannot plan is a range to fix, never one to skip."""
-        start = time.time()
-        count = 0
+        runs = []
         for name, kind in KINDS.items():
             overrides = ([{"roof": r} for r in sorted(set(kind.roofs))]
                          + [{"wheels": w} for w in WHEEL_STYLES])
-            runs = [({}, seed) for seed in [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]]
-            runs += [(o, seed) for o in overrides for seed in range(OVERRIDE_SEEDS)]
-            for kwargs, seed in runs:
-                spec = CarSpec(kind=name, seed=seed, **kwargs)
-                try:
-                    plan = plan_car(spec)
-                except Exception as e:  # noqa: BLE001 - any raise is a seed to report
-                    self.fail(f"{spec} does not plan: {e!r}")
-                self.assertIsNone(_sweep_problem(plan), spec)
-                count += 1
-        print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+            seeds = [*range(SWEEP_SEEDS), *NAMED_SEEDS.get(name, ()), 10 ** 9, 2 ** 31 - 1]
+            runs += [CarSpec(name, seed) for seed in seeds]
+            runs += [CarSpec(name, seed, **o) for o in overrides for seed in range(OVERRIDE_SEEDS)]
+        self._sweep([(spec, None, None) for spec in runs])
 
     def test_every_seed_plans_with_each_crease_option_forced(self):
         """The sweep's rules on the sedan with each shoulder style alone, every option
@@ -306,28 +332,16 @@ class PlanTests(unittest.TestCase):
                 base, shelf=tuple((r[end], r[end]) for r in base.shelf),
                 **{name: (getattr(base, name)[end],) * 2 for name in ranges
                    if name not in ("length", "width", "height", "wheelbase")}))
-        for i, kind in enumerate(forced):
-            for roof in sorted(set(kind.roofs)):
-                for seed in range(3):
-                    spec = CarSpec("sedan", seed, roof=roof)
-                    with mock.patch.dict(KINDS, sedan=kind):
-                        plan = plan_car(spec)
-                    self.assertIsNone(_sweep_problem(plan), (i, spec))
+        self._sweep([(CarSpec("sedan", seed, roof=roof), kind, None) for kind in forced
+                     for roof in sorted(set(kind.roofs)) for seed in range(3)])
 
     def test_every_seed_plans_with_each_spoiler_and_the_sunroof_forced(self):
         """The sweep's rules on every kind and roof that can carry one, that option alone."""
-        for name, base in KINDS.items():
-            for option in base.options:
-                if not option.startswith("spoiler") and option != "sunroof":
-                    continue
-                kind = replace(base, options={o: float(o == option) for o in base.options})
-                for roof in sorted(set(kind.roofs)):
-                    for seed in range(8):
-                        spec = CarSpec(name, seed, roof=roof)
-                        with mock.patch.dict(KINDS, {name: kind}):
-                            plan = plan_car(spec)
-                        self.assertIn(option, plan.variants.options, spec)
-                        self.assertIsNone(_sweep_problem(plan), (option, spec))
+        self._sweep([(CarSpec(name, seed, roof=roof),
+                      replace(base, options={o: float(o == option) for o in base.options}), option)
+                     for name, base in KINDS.items() for option in base.options
+                     if option.startswith("spoiler") or option == "sunroof"
+                     for roof in sorted(set(base.roofs)) for seed in range(8)])
 
     def test_a_sharp_shoulder_turns_the_body_and_a_soft_one_does_not(self):
         """The crease is in the section itself: the body's lean changes at its row pair."""

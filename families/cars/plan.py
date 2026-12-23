@@ -12,11 +12,11 @@ Order of work in plan_car:
 """
 import math
 import random
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from . import parts
 from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout, Surface, Zones,
-                   build_shell, glass_ends, roof_station, row_line)
+                   build_shell, glass_columns, glass_ends, roof_station, row_line)
 from .kinds import KINDS, PALETTES, ROOFS, SHOULDERS, Kind, Range, Roof
 from .mesh import Mesh, MeshBuilder, RayMesh, Vec3, bounds, loft
 from .spec import CarSpec
@@ -716,6 +716,12 @@ def plan_car(spec: CarSpec) -> Plan:
                                      _stream(spec, "parts"))
     keys, ex = _keys(kind, roof, v, dims_rng)
     lay, info = _layout(kind, roof, v, keys, ex, shape_rng)
+    if not glass_columns(lay, lay.zones.rear_glass):
+        # a short, square tail: the roof comes down behind its tip, and the rear glass with
+        # it. Bring both in, to end at the tip
+        ahead = keys.y_rg1 - lay.rear.y
+        keys = replace(keys, y_rw=keys.y_rw - ahead, y_rg1=lay.rear.y)
+        lay, info = _layout(kind, roof, v, keys, ex, _stream(spec, "body"))
     shell = build_shell(lay)
     on = Surface(shell)
     light_meshes, lights, light_cutters = _lights(kind, v, keys, lay, on.rays, part_rng)
