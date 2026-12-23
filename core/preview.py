@@ -25,6 +25,7 @@ EYE_HEIGHT = 1.7            # metres, a standing person's eyes
 EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
 EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
 CLOSE_UP_SHARE = 0.35       # of the asset's largest dimension, what a close-up shows
+CLOSE_UP_FOOT = 0.4         # of the height: a saucer, a plinth, is lower than this
 CLOSE_UP_MAX = 6.0          # metres: a building's entrance, however tall it is
 
 
@@ -163,29 +164,28 @@ def _place_fitted(cam: bpy.types.Object, corners: Sequence[Vector],
 
 
 def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: float) -> None:
-    """Stand the camera EYE_HEIGHT up and about the asset's own size away from it, within
-    EYE_STAND, with the lens that frames the box. What does not fit the widest lens (a
-    building seen from across its street) runs out of the top, its foot in the picture."""
-    center = (lo + hi) / 2
-    flat = Vector((0.5, -1.0, 0.0)).normalized()
-    half = (hi - lo) / 2
-    edge = min(half[i] / abs(flat[i]) for i in (0, 1))      # from the centre to the box's side
+    """Stand the camera EYE_HEIGHT up in front of the front face, about the asset's own size
+    away within EYE_STAND, with the lens that frames the box. What does not fit the widest
+    lens (a building seen from across its street) runs out of the top, its foot in the
+    picture."""
+    face = Vector(((lo.x + hi.x) / 2, lo.y, 0.0))
     stand = min(max(0.9 * max(hi - lo), EYE_STAND[0]), EYE_STAND[1])
-    eye = center + flat * (edge + stand)
+    # measured from the front face, never the centre: a deep lot must not put the camera
+    # beside it. This near to straight on, the face outweighs the side of an 80 m deep lot
+    eye = face + Vector((0.4, -1.0, 0.0)).normalized() * stand
     eye.z = EYE_HEIGHT
 
-    def spans(rot: Matrix) -> tuple[list[float], list[float]]:   # tangents across and up
-        local = [rot.transposed() @ (c - eye) for c in _box_corners(lo, hi)]
-        return [p.x / -p.z for p in local], [p.y / -p.z for p in local]
-
-    wide = 18.0 / EYE_LENS_MIN          # tangent of half the picture's longer side
-    wide_up = wide / max(aspect, 1.0)
-    foot = math.atan2(lo.z - eye.z, edge + stand)
-    top = math.atan2(hi.z - eye.z, edge + stand)
-    pitch = min((foot + top) / 2, foot + 0.8 * math.atan(wide_up))
-    rot = _look(-flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch))))
-    across, up = spans(rot)
-    reach_x, reach_y = max(map(abs, across)), max(map(abs, up))
+    rays = [c - eye for c in _box_corners(lo, hi)]
+    turns = [math.atan2(v.x, v.y) for v in rays]                # sideways, from +Y
+    turn = (min(turns) + max(turns)) / 2
+    ahead = Vector((math.sin(turn), math.cos(turn), 0.0))
+    lifts = [math.atan2(v.z, v.dot(ahead)) for v in rays]
+    wide_up = 18.0 / EYE_LENS_MIN / max(aspect, 1.0)            # tangent of half the height
+    pitch = min((min(lifts) + max(lifts)) / 2, min(lifts) + 0.8 * math.atan(wide_up))
+    rot = _look(ahead * math.cos(pitch) + Vector((0, 0, math.sin(pitch))))
+    local = [rot.transposed() @ v for v in rays]
+    reach_x = max(abs(p.x / p.z) for p in local)
+    reach_y = max(abs(p.y / p.z) for p in local)
     longer = max(reach_x, reach_y * aspect) if aspect >= 1 else max(reach_y, reach_x / aspect)
     cam.data.lens = max(EYE_LENS_MIN, 18.0 / (longer * 1.08))
     cam.rotation_euler = rot.to_euler()
@@ -195,11 +195,17 @@ def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: floa
 def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
                     lo: Vector, hi: Vector, aspect: float) -> None:
     """Fill the picture with a part of the asset: the surface nearest to a point of its
-    front, high enough to show a rim or a bonnet and no higher than an entrance."""
-    span = min(CLOSE_UP_SHARE * max(hi - lo), CLOSE_UP_MAX)
-    size = hi - lo
-    want = Vector(((lo.x + hi.x) / 2 + min(size.x / 4, 0.5), lo.y,
-                   lo.z + min(0.9 * size.z, CLOSE_UP_MAX / 2)))
+    front, high enough to show a rim or a bonnet and no higher than an entrance. The front
+    is that of what rises above CLOSE_UP_FOOT: a cup's, not its saucer's."""
+    height = hi.z - lo.z
+    foot = lo.z + min(CLOSE_UP_FOOT * height, CLOSE_UP_MAX / 4)
+    raised = [p for o in objects for p in (o.matrix_world @ v.co for v in o.data.vertices)
+              if p.z >= foot]
+    lo_main, hi_main = _box(raised)
+    size = hi_main - lo_main
+    span = min(CLOSE_UP_SHARE * max(size.x, size.y, height), CLOSE_UP_MAX)
+    want = Vector(((lo_main.x + hi_main.x) / 2 + min(size.x / 4, 0.5), lo_main.y,
+                   lo.z + min(0.9 * height, CLOSE_UP_MAX / 2)))
     hits = []
     for o in objects:
         found, point, _normal, _face = o.closest_point_on_mesh(o.matrix_world.inverted() @ want)

@@ -38,11 +38,12 @@ def _block(width: float, depth: float, height: float) -> bpy.types.Object:
     return obj
 
 
-def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8, **kwargs) -> dict:
+def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8,
+                      marks: tuple = (), **kwargs) -> dict:
     """The scene camera's clip planes and position while `render_preview` renders `obj`
     (the function removes its camera afterwards), where the corners of `obj` fall in the
-    picture (0..1 across and up, then the distance) and whether its middle shows `obj`,
-    at the cheapest settings it takes."""
+    picture (0..1 across and up, then the distance) and whether its middle shows `obj`
+    and where, and where the points `marks` fall, at the cheapest settings it takes."""
     seen = {}
 
     def grab(scene, *_):
@@ -54,6 +55,8 @@ def _camera_at_render(obj: bpy.types.Object, width: int = 8, height: int = 8, **
         ahead = cam.matrix_world.to_quaternion() @ Vector((0, 0, -1))
         hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), seen["eye"], ahead)
         seen["middle"] = hit[0] and hit[4].name == obj.name
+        seen["hit"] = hit[1].copy()
+        seen["marks"] = [world_to_camera_view(scene, cam, Vector(m)) for m in marks]
 
     bpy.app.handlers.render_pre.append(grab)
     try:
@@ -132,6 +135,31 @@ class TestViews(unittest.TestCase):
             spans = [max(c[i] for c in cam["corners"]) - min(c[i] for c in cam["corners"])
                      for i in (0, 1)]
             self.assertGreater(max(spans), 1.2, where)
+
+    def test_close_up_shows_the_cup_and_not_its_saucer(self):
+        saucer = _block(0.2, 0.2, 0.02)
+        cup = saucer.copy()
+        cup.data = saucer.data.copy()
+        for v in cup.data.vertices:
+            v.co = (v.co.x * 0.4, v.co.y * 0.4, v.co.z * 3.5)
+        bpy.context.scene.collection.objects.link(cup)
+        with bpy.context.temp_override(active_object=saucer, object=saucer,
+                                       selected_editable_objects=[saucer, cup]):
+            bpy.ops.object.join()
+        cam = _camera_at_render(saucer, 12, 9, view=CLOSE_UP, marks=((0.0, -0.04, 0.07),))
+        self.assertGreater(cam["hit"].z, 0.03, "the middle of the picture is not the cup")
+        rim = cam["marks"][0]
+        self.assertTrue(0 < rim.x < 1 and 0 < rim.y < 1, rim)
+
+    def test_eye_level_faces_the_front_of_a_deep_lot(self):
+        for depth in (14.0, 50.0, 80.0):
+            y = -depth / 2      # the facade's plane
+            cam = _camera_at_render(_block(6.0, depth, 16.0), 12, 9, view=EYE_LEVEL,
+                                    marks=((-3, y, 1.7), (3, y, 1.7), (3, -y, 1.7)))
+            self.assertLess(cam["eye"].y, y - 5.0, depth)
+            left, corner, back = (m.x for m in cam["marks"])
+            self.assertTrue(0 <= left < corner <= 1, (depth, left, corner))
+            self.assertGreater(corner - left, abs(back - corner), depth)    # over the side
 
     def test_a_wrong_view_is_refused(self):
         obj = _cube(1.0)
