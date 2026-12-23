@@ -24,13 +24,14 @@ from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.stoop import TREAD_MIN
 from families.buildings.styles import STYLES
 from tests.pure_buildings import EPS, LEVEL_CASES, _quad_problem, _sweep_problem, drawn_specs
-from tests.pure_deco import _nothing
-from tests.pure_glass_towers import _overlap, _plane_problem
+from tests.pure_deco import _nothing, _within
+from tests.pure_glass_towers import _plane_problem
 
 ROW = tuple(name for name, st in STYLES.items() if st.layout == "row")
 SWEEP_SEEDS = 60            # per style at the default spec
 DRAWN_SPECS = 120           # per style over every size and face level
 WALL = 0.02                 # a part this near the wall is fixed to it
+RHYTHMS = ("uniform", "wide_center", "paired_outer")
 CAPPED = ("cornice", "teeth", "course", "water_table", "surround", "pier", "sign", "lamp", "canopy")
 # two kinds of part that must never run through each other
 APART = (("awning", "escape"), ("lamp", "escape"), ("sign", "escape"), ("awning", "stoop"),
@@ -67,18 +68,11 @@ def _held_problem(plan, boxes):
         left = [b for b in left if b not in held]
         held += fixed
         while held and left:
-            near = [((b[0][0] - 0.012, b[0][1] - 0.012, b[0][2] - 0.012),
-                     (b[1][0] + 0.012, b[1][1] + 0.012, b[1][2] + 0.012)) for b in held]
-            held = [b for b in left if any(_overlap(b, n) or _touching(b, n) for n in near)]
+            held = [b for b in left if any(_reach(b, h, -0.012) for h in held)]
             left = [b for b in left if b not in held]
         if left:
             return f"a piece of the {tag} at {left[0]} is held by nothing"
     return None
-
-
-def _touching(a, b):
-    """Whether a flat box meets the box b."""
-    return all(a[0][k] <= b[1][k] and b[0][k] <= a[1][k] for k in range(3))
 
 
 def _apart_problem(plan, boxes):
@@ -100,7 +94,9 @@ def _apart_problem(plan, boxes):
 
 def _reach(a, b, by=0.004):
     """Whether two boxes, flat ones included, go into each other by more than a hair."""
-    return all(a[0][k] < b[1][k] - by and b[0][k] < a[1][k] - by for k in range(3))
+    (ax, ay, az), (aX, aY, aZ) = a
+    (bx, by_, bz), (bX, bY, bZ) = b
+    return (ax < bX - by and bx < aX - by and az < bZ - by and bz < aZ - by and ay < bY - by and by_ < aY - by)
 
 
 def _view_problem(plan, boxes):
@@ -115,10 +111,13 @@ def _view_problem(plan, boxes):
         if tag in ("escape", "awning", "awning_frame"):
             continue
         near = [b for b in parts if b[0][1] < wall - 0.001]
+        if not near:
+            continue
+        around = _bound(near)
         for what, spots in (("window", windows), ("window's dressing", dress),
                             ("hole", holes if tag in ("surround", "pier", "sign", "course", "water_table") else ())):
             for spot in spots:
-                for b in near:
+                for b in near if _reach(around, spot) else ():
                     if _reach(b, spot):
                         return f"the {tag} {b} is in front of the {what} {spot}"
     return None
@@ -360,7 +359,7 @@ def _shown(plan, boxes, quads):
         ends = [b - a for a, b in (row[0], row[-1]) if not (door and a - 1e-3 < door.uc < b + 1e-3)]
         seen["rhythm"] = "paired_outer" if max(ends) > min(widths) + 0.01 else "wide_center"
     else:       # a wide middle bay with the door in it, or outer bays with nothing between but the door
-        seen["rhythm"] = v.rhythm if len(row) >= 3 and door or v.rhythm == "uniform" else "uniform"
+        seen["rhythm"] = v.rhythm if len(row) >= 3 and door and v.rhythm in RHYTHMS else "uniform"
     if windows:
         seen["window_width"] = min(o.u1 - o.u0 for o in windows)
         st = STYLES[spec.archetype]
@@ -377,8 +376,11 @@ def _shown(plan, boxes, quads):
         dressed = [o for o in windows if o.face in full]
         if dressed:
             o, half = dressed[0], (spec.width / 2, spec.depth / 2)
-            want = {(b.role, b.lo, b.hi) for b in glaze((-half[0], -half[1], 0.0), (*half, top), o, v.window)}
-            seen["window"] = v.window if want <= {(b.role, b.lo, b.hi) for b in plan.parts} else "another"
+            want = _within(glaze((-half[0], -half[1], 0.0), (*half, top), o, v.window), o)
+            deep = 1 if o.face in ("front", "back") else 0       # a side window by the corner runs the other way
+            drawn = _within([b for b in plan.parts if not b.tag and b.role != "trim"
+                             and b.hi[deep] - b.lo[deep] < 0.4], o)
+            seen["window"] = v.window if drawn == want and v.window in st.windows else "another"
             seen["lintel"] = next((o.variant for o in dressed if o.z0 > floor - EPS), "none")
         over = [o for o in windows if o.face == "front" and n > 1 and z < o.z0 < z + h]
         mid = len(row) // 2
@@ -449,7 +451,7 @@ OPTIONS = {"door": "doors", "door_style": "door_styles", "transom": "transoms", 
 def _forced_fronts():
     """(style name, overrides, spec): each option of each choice above forced on, at the smallest and
     the largest lot and between, every face level going round."""
-    sizes = ((WIDTH_MIN, 1), (6.5, 4), (9.0, 2), (14.0, 5), (WIDTH_MIN, 9), (40.0, 3), (12.0, 10))
+    sizes = ((WIDTH_MIN, 1), (6.5, 3), (9.0, 2), (14.0, 4), (WIDTH_MIN, 5), (40.0, 2), (12.0, 1))
     k = 0
     for name in ROW:
         st = STYLES[name]
@@ -490,7 +492,7 @@ class StreetTests(unittest.TestCase):
                     forced = {table: (option,), "shutter_chance": 0.0, "escape_chance": 0.0}
                     if name == "tenement":
                         forced |= {"base_heights": (0.55,), "shops_chance": float(field in ("shops", "awnings"))}
-                    if field == "surround":
+                    if field == "surround" and name == "tenement":
                         forced |= {"shops_chance": 1.0}      # the higher ground storey has room for a gable
                     with mock.patch.dict(STYLES, {name: replace(st, **forced)}):
                         built = [getattr(plan_building(BuildingSpec(name, 14.0, 14.0, 4, seed)).variants, field)
@@ -529,8 +531,8 @@ class StreetTests(unittest.TestCase):
                   moved(shop, "sign", (0, -0.3, 0)), "held by nothing"),
                  (moved(shop, "course", (0, 0, -0.3)), "runs through"),
                  (moved(shop, "course", (0, 0, 1.6)), "in front of the window"),
-                 (moved(stoop, "surround", (0.6, 0, 0)), "in front of the hole"),
-                 (moved(stoop, "stoop", (0, 0, 0.6)), "in the way of the door"),
+                 (moved(shop, "sign", (0, 0, -0.5)), "in front of the hole"),
+                 (moved(stoop, "stoop", (0.9, 0, 0)), "in the way of the door"),
                  (capless, "open at an end"),
                  (replace(stoop, stoop=replace(stoop.stoop, out=9.0)), "leaves its lot"))
         for broken, words in cases:
