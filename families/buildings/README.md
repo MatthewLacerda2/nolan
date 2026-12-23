@@ -264,7 +264,8 @@ building and unregisters. Preview images go to `tests/out/`.
 
 Paths are relative to `families/buildings/`; shared code is in the repository's `core/`.
 
-- `styles.py` archetype rules as data (add an archetype by adding an entry)
+- `styles.py` archetype rules as data (an archetype with a structure that exists is an entry; a new
+  structure gets modules of its own, as the towers have)
 - `spec.py` user parameters (including face levels and colour seed) and validation
 - `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, JSON summary
 - `variants.py` the seeded choices, as they are in the sidecar

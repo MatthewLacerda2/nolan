@@ -1,6 +1,7 @@
 """Archetype rules as plain data. plan.py reads these; nothing here touches bpy.
 
-Dimensions are metres. To add an archetype, copy one entry and tweak it.
+Dimensions are metres. To add an archetype with a structure
+that exists, copy one entry and tweak it; a new structure gets modules of its own.
 
 The tuples of names (windows, lintels, cornices, ...) are the options the seed
 picks from; repeat a name to make it more likely. The *_chance fields are the
