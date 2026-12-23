@@ -28,7 +28,7 @@ Three families so far, each documented in its own folder:
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check
 - `tests/` one test file per family or `core/` technique and one for the command line,
-  run inside Blender
+  run inside Blender; `glb.py` reads an exported GLB back for them
 
 ## Generating an asset
 
