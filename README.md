@@ -16,6 +16,7 @@ Three families so far, each documented in its own folder:
 - `core/` code shared by every family
   - `export.py` GLB export, the JSON sidecar, triangle counts
   - `preview.py` low-cost Cycles preview renders, with the CPU/GPU choice
+  - `views.py` the named preview views, one list for every tool
   - `sheet.py` contact sheets: many assets on a grid in one scene
   - `materials.py` shared per-role materials and the `Col` colour attribute
   - `uv.py` box-projected UVs in metres
