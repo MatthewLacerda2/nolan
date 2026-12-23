@@ -56,7 +56,8 @@ def _leaf(art: Art, u0: float, u1: float, z0: float, z1: float, front: float, ki
             if not glazed:
                 art.block(p + 0.045, p + width - 0.045, z + 0.045, top - 0.045, plate + 0.02, plate, "door")
         z = top + RAIL
-    art.block(handle - 0.03, handle + 0.03, z0 + 0.92, z0 + 1.12, front + 0.05, front, "frame")
+    art.block(handle - 0.02, handle + 0.02, z0 + 0.88, z0 + 1.14, front + 0.012, front, "metal")
+    art.block(handle - 0.03, handle + 0.03, z0 + 0.95, z0 + 1.01, front + 0.065, front + 0.012, "metal")
 
 
 def leaves(width: float, wanted: str) -> str:

@@ -24,7 +24,7 @@ PROFILES: dict[str, Line] = {
     "modillion": ((0.0, 0.0), (0.06, 0.0), (0.09, 0.05), (0.04, 0.08), (0.04, 0.28), (0.12, 0.33),
                   (0.12, 0.44), (0.48, 0.44), (0.48, 0.56), (0.52, 0.6), (0.52, 0.64), (0.0, 0.7)),
     "corbelled": ((0.0, 0.5), (0.24, 0.5), (0.24, 0.55), (0.3, 0.6), (0.3, 0.66), (0.0, 0.72)),
-    "parapet": ((0.0, PARAPET), (0.05, PARAPET), (0.09, PARAPET + 0.04), (0.09, PARAPET + 0.1),
+    "parapet": ((0.0, PARAPET), (0.05, PARAPET), (0.1, PARAPET + 0.04), (0.1, PARAPET + 0.1),
                 (0.0, PARAPET + 0.13)),
 }
 # the side of a scroll bracket, foot to top
@@ -112,20 +112,13 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
         elif style == "modillion":
             _teeth(art, top, w.length, 0.5, 0.17, 0.34, 0.44, 0.42, 0.12)
     boxes = [Box(b.role, b.lo, b.hi, b.faces, "parapet") for b in boxes]
-    if raised:
+    if raised:                  # a tall middle between two lower shoulders
         width, mid, y = hi[0] - lo[0], (lo[0] + hi[0]) / 2, lo[1]
-        front = Art(walls[0], "raised", quads)
-        for share, z in ((0.31, crest + 0.34), (0.19, crest + 0.72)):
-            half = share * width
-            boxes.append(Box("facade", (mid - half, y - 0.02, crest - 0.02), (mid + half, y + 0.3, z), None, "raised"))
-            if share < 0.3:
-                spans = ((-half, half),)
-            else:                                 # its coping stops at the taller middle
-                spans = ((-half, -0.19 * width), (0.19 * width, half))
-            for a, b in spans:
-                ends = (0.05 if a == -half else 0.0), (0.05 if b == half else 0.0)
-                front.block(mid - lo[0] + a - ends[0], mid - lo[0] + b + ends[1], z, z + 0.1, 0.1, -0.36, "trim",
-                            ("out", "in", "u-", "u+", "z-", "z+"))
+        front, low, high = Art(walls[0], "raised", quads), 0.31 * width, 0.19 * width
+        for a, b, z in ((-low, -high, crest + 0.34), (-high, high, crest + 0.72), (high, low, crest + 0.34)):
+            boxes.append(Box("facade", (mid + a, y - 0.02, crest - 0.02), (mid + b, y + 0.3, z), None, "raised"))
+            u0, u1 = a + width / 2 - (b <= high) * 0.05, b + width / 2 + (a >= -high) * 0.05
+            front.block(u0, u1, z, z + 0.1, 0.1, -0.36, "trim", ("out", "in", "u-", "u+", "z-", "z+"))
     return boxes, quads
 
 

@@ -3,8 +3,8 @@ sweep. Run with the system's Python:
 
     make test-pure T=tests/pure_buildings.py
 
-The towers' own rules and sweeps are in tests/pure_glass_towers.py and tests/pure_deco.py, so that
-they run at once. What needs a built mesh is in tests/test_buildings.py.
+The towers' own rules and sweeps are in tests/pure_glass_towers.py and tests/pure_deco.py and those of
+shops, doors, stoops and cornices in tests/pure_street.py, so that they run at once. What needs a built mesh is in tests/test_buildings.py.
 """
 import argparse
 import json
@@ -50,9 +50,9 @@ class PlanTests(unittest.TestCase):
 
     def test_shopfronts_only_on_front(self):
         plan = plan_building(BuildingSpec(archetype="storefront", width=14))
-        shops = [o for o in plan.openings if o.kind in ("shopfront", "shopdoor")]
-        self.assertEqual({o.kind for o in shops}, {"shopfront", "shopdoor"})
+        shops = [o for o in plan.openings if o.kind == "shopfront"]
         self.assertEqual({o.face for o in shops}, {"front"})
+        self.assertEqual([(round(o.u0, 4), o.variant) for o in shops], [(s.u0, s.layout) for s in plan.shops])
 
     def test_deco_steps_back(self):
         plan = plan_building(BuildingSpec(archetype="deco_setback", width=12, depth=20, floors=10))
@@ -92,7 +92,8 @@ class PlanTests(unittest.TestCase):
         for seed in range(6):
             plan = plan_building(BuildingSpec(archetype="brownstone", width=6.5, seed=seed))
             door = next(o for o in plan.openings if o.kind == "door")
-            self.assertAlmostEqual(door.z0, STYLES["brownstone"].base_height)
+            self.assertIn(door.z0, STYLES["brownstone"].base_heights)
+            self.assertAlmostEqual(plan.stoop.height, door.z0)
             self.assertGreater(abs(door.uc), 1.0)   # not the centre bay
 
     def test_tall_buildings_get_a_lobby(self):

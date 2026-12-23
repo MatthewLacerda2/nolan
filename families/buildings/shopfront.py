@@ -42,7 +42,7 @@ SLAT: float = 0.09               # of a shutter
 WALL_CLEAR: float = 0.06         # an awning's and a sign's end from the bay's
 
 # narrowest hole for each layout; a narrower one gets the first layout after it that fits
-LAYOUTS: dict[str, float] = {"splayed": 3.6, "centre": 2.9, "side": 2.2, "flush": 1.7, "window": 0.0}
+LAYOUTS: dict[str, float] = {"splayed": 3.6, "centre": 2.9, "side": 2.2, "flush": 1.5, "window": 0.0}
 
 
 @dataclass(frozen=True)

@@ -335,6 +335,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
     roof_levels: list[float] = []
     bay_rows: list[BayRow] = []
     escapes: list[Escape] = []
+    triples: list[float] = []
 
     def record(index: int, tb: dict[str, list[Bay]]) -> None:
         for face in FACES:
@@ -421,6 +422,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     a, c = bays[triple[0]].u0, bays[triple[-1]].u1
                     ww = min(c - a - 0.6, 4.2)
                     m = (a + c) / 2
+                    triples.append(m)
                     out.append(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
                                        st.recess, m, dress))
             elif not (storey == 0 and face == "front" and (has_shops or b.entrance and entrance)):
@@ -507,7 +509,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         openings=tuple(openings),
         colors=colors,
         variants=_built(st, v, n, heights, grid_x, grid_y, openings, levels, courses, shops, steps,
-                        door, runs, bulkhead, raised, base + lift),
+                        door, runs, bulkhead, raised, bool(triples), base + lift),
         storeys=tuple(zip(storey_z, heights)),
         entrance=entrance,
         roof_levels=tuple(sorted(set(round(z, 6) for z in roof_levels))),
@@ -542,14 +544,12 @@ def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float
 def _built(st: Style, v: Variants, n: int, heights: list[float], grid_x: list[Bay], grid_y: list[Bay],
            openings: list[Opening], levels: dict[str, str], courses: list[int], shops: list[Shop],
            steps: Stoop | None, door: Opening | None, runs: dict[str, list[Bay]], bulkhead: bool,
-           raised: bool, base: float) -> Variants:
+           raised: bool, triple: bool, base: float) -> Variants:
     """The variants of a row building as it was built."""
     windows = [o for o in openings if o.kind == "window"]
     full = [o for o in windows if levels[o.face] == "full"]
     some = "full" in levels.values()
     over = n > 1 and windows              # a storey with v.sill, if any
-    triple = any(o.u1 - o.u0 > max(b.u1 - b.u0 for b in grid_x) - 0.601 for o in windows if o.face == "front"
-                 ) if v.loft_triple else False
     kept: dict[str, object] = {}
     if door:
         kept = {k: getattr(v, k) for k in ("door", "door_style", "transom", "surround", "lobby_doors")}

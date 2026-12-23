@@ -220,9 +220,9 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         _side(down, f, -toward * middle, railing)
         size = NEWEL[railing]
         _guard(art, end, 0.0, middle - size / 2, height, railing)
-        _guard(art.on(across(far, toward)), -toward * middle, (CHEEK + size) / 2, 2 * half - size - 0.03,
+        _guard(art.on(across(far, toward)), -toward * middle, (CHEEK + size) / 2, 2 * half - size,
                height, railing)
-        for u in (end, edge - toward * (size / 2 + 0.03)):
+        for u in (end, edge - toward * size / 2):
             _newel(art, u, middle, height, railing)
         last = edge + toward * (f.end + foot)
         out, u0, u1 = depth + NOSING, min(far, last), max(far, last)
@@ -232,8 +232,8 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
     if built:
         door, top = art.on(gate, "under_door"), min(high, 1.95)
         for a, b in ((spot[0] - CASING, spot[0]), (spot[1], spot[1] + CASING)):
-            door.block(a, b, 0.0, top + CASING, 0.09, 0.0, "trim", STEP_FACES)
-        door.block(*spot, top, top + CASING, 0.09, 0.0, "trim", ("out", "z-", "z+"))
-        door_unit(door, *spot, 0.0, top, -0.06, "single", "four_panel", "none")
+            door.block(a, b, 0.0, top + CASING, 0.13, 0.0, "trim", STEP_FACES)
+        door.block(*spot, top, top + CASING, 0.13, 0.0, "trim", ("out", "z-", "z+"))
+        door_unit(door, *spot, 0.0, top, -0.1, "single", "four_panel", "none")
     return art.quads, Stoop(kind, railing, count, round(height, 4), round(u0, 4), round(u1, 4),
                             round(out, 4), built)
