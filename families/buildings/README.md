@@ -78,9 +78,8 @@ UV space, so it cannot be used for baking or lightmaps.
 
 Materials are shared: one `CityGen_<role>` material per scene, used by every
 building, so a city batches by material. Each building's colours are in a corner
-colour attribute `Col`, exported as `COLOR_0`, which the engine multiplies into the base
-colour: a texture is neutral, never in the building's colour. The roof comes out white
-there for now (#30); its colour is the sidecar's `colors.roof`.
+colour attribute `COLOR_0`, which the engine multiplies into the base
+colour: a texture is neutral, never in the building's colour.
 
 Glazing bars, railing bars and curtain-wall mullions are not modelled: a window is a
 recessed hole, a frame ring and one pane, and a fire escape rail is one open quad. Every

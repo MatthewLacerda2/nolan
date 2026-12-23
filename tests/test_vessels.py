@@ -22,6 +22,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts  # noqa: E402
+from core.materials import COLOR_ATTR  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from families import vessels  # noqa: E402
 from families.vessels.build import PREFIX, build_vessel  # noqa: E402
@@ -361,7 +362,7 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(names, ["Vessel_ceramic", "Vessel_metal"])
         for obj in (*a, *b, *c):
             self.assertEqual(len(obj.data.materials), 1, obj.name)
-            self.assertIn("Col", obj.data.color_attributes)
+            self.assertIn(COLOR_ATTR, obj.data.color_attributes)
             self.assertIn("UVMap", obj.data.uv_layers)
             self.assertEqual(obj["vessel_gen_kind"], "cup")
 

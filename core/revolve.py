@@ -427,7 +427,7 @@ def revolve(profile: Profile, segments: int = DEFAULT_SEGMENTS) -> Solid:
 def build_revolve(solid: Solid, name: str, collection=None):
     """Make `solid` a Blender mesh object named `name`, linked into `collection` (the
     scene's by default): smooth shading, split normals at sharp rings, one UV map
-    `UVMap`. Returns the object; materials and the `Col` attribute are the family's."""
+    `UVMap`. Returns the object; materials and the colour attribute are the family's."""
     import bpy
 
     mesh = bpy.data.meshes.new(name)

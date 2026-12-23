@@ -9,8 +9,8 @@ wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
 centre and two material slots, tyre and rim.
 
 Materials are shared: one `CarGen_<role>` material per scene, reused by every
-car. The car's own colours live in the corner colour attribute "Col" that the
-material reads and the GLB exports as COLOR_0.
+car. The car's own colours live in the corner colour attribute COLOR_0 that the
+material reads and the GLB exports.
 """
 import math
 from collections.abc import Sequence
@@ -18,7 +18,7 @@ from collections.abc import Sequence
 import bmesh
 import bpy
 
-from core.materials import hex_to_linear, paint, role_material
+from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.uv import box_uvs
 
 from .mesh import Mesh
@@ -200,7 +200,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
         _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan)
-        col = src.data.color_attributes["Col"].data
+        col = src.data.color_attributes[COLOR_ATTR].data
         for poly, role in zip(src.data.polygons, plan.wheel_mesh.roles):
             if role == "rim_recess":
                 for li in poly.loop_indices:

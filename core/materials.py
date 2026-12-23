@@ -2,14 +2,16 @@
 
 Every family uses one material per role per scene (`<prefix><role>`), shared by
 every asset built into it. The asset's own colours live in a corner colour
-attribute (COLOR_ATTR) that the material reads and the GLB exports as COLOR_0,
+attribute (COLOR_ATTR) that the material reads and the GLB exports under the same name,
 so a scene batches by material however many differently painted assets it holds.
 """
 from collections.abc import Sequence
 
 import bpy
 
-COLOR_ATTR: str = "Col"
+# The exporter names the colours COLOR_0 for a mesh's first material and by the attribute's
+# own name for a later one, then writes white where the two differ: keep them the same.
+COLOR_ATTR: str = "COLOR_0"
 
 
 def hex_to_linear(hex_str: str) -> tuple[float, float, float]:
