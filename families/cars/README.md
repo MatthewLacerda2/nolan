@@ -20,8 +20,8 @@ Commands below run from the repository root.
 
 Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
 its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
-printed beside the actual count), and `triangle_ceiling`, well above it, which the tests
-hold for every roofline with the heaviest wheel style. Besides proportions, the seed
+printed beside the actual count), and `triangle_ceiling`, five times that, which the
+tests hold for every roofline with the heaviest wheel style. Besides proportions, the seed
 picks: the roofline (rear glass, deck, cab length, doors, an optional quarter window),
 the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`, `front`,
 `wedge`; only the sedan has the creased ones), headlight shape (`rect`, `swept`, `oval`,
@@ -87,8 +87,9 @@ rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width 
 mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines (side
 doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main or fog,
 side, centre, size, shape), named points (fuel filler, exhaust, plate centres, mirror
-tips, pickup bed floor) and the glass stations: `side` holds each side window's ends at
-the beltline and `side_lean` how far each end leans forward at its top. Door seams and
+tips, pickup bed floor) and the glass: the screens and the sunroof by
+where they start and end (y) on the car's centreline, frame included, and in `side` each
+side window's ends at the beltline, with `side_lean`, how far each end leans forward at its top. A side door's outline follows the roof's edge and holds its window. Door seams and
 handles are not modelled: the texture program draws them from the outlines.
 
 ## How it works
@@ -105,7 +106,8 @@ handles are not modelled: the texture program draws them from the outlines.
   top rows between two stations).
 - `parts.py`: wheels (lathed tyre and rim, spokes), lights laid on the shell as decals
   by casting rays, the lip round each wheel arch, cutters (wheel arches, grille and
-  intake pockets, the pickup bed), mirrors and the optional parts.
+  intake pockets, the pickup bed), mirrors and the optional parts. They are placed by
+  casting rays at the shell (`body.Surface`), so they follow whatever shape it takes.
 - `mesh.py`: the plain-data Mesh and a few primitives.
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the

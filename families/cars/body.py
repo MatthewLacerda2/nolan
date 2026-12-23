@@ -29,7 +29,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .mesh import Mesh, MeshBuilder
+from .mesh import Mesh, MeshBuilder, RayMesh, bounds
 
 # half-section rows, bottom centre to top centre
 ROWS = 30
@@ -521,21 +521,56 @@ def build_shell(lay: Layout) -> Mesh:
 
 # ---------- queries for parts placed on the body ---------------------------
 
-def top_height(lay: Layout, y: float, x: float) -> float:
-    """Height of the top surface at (x, y), away from the rounded ends."""
-    sec = half_section(lay, y)
-    top = sec[J_EDGE:][::-1]      # centre outwards, x increasing
-    x = abs(x)
-    for (xa, za), (xb, zb) in zip(top, top[1:]):
-        if xa <= x <= xb:
-            return za + (zb - za) * (x - xa) / (xb - xa)
-    return top[-1][1]
+def row_line(lay: Layout, j: int, ys: Sequence[float]) -> list[tuple[float, float, float]]:
+    """The points of row `j` at stations `ys`, where the shell has them."""
+    sizes = _end_sizes(lay)
+    return [station_points(lay, y, sizes)[j] for y in ys]
 
 
-def side_x(lay: Layout, y: float, z: float) -> float:
-    """Half-width of the body side at height z and station y (rows ROCKER..EDGE)."""
-    sec = half_section(lay, y)[J_ROCKER:J_EDGE + 1]
-    for (xa, za), (xb, zb) in zip(sec, sec[1:]):
-        if za <= z <= zb:
-            return xa + (xb - xa) * (z - za) / max(1e-9, zb - za)
-    return sec[0][0] if z < sec[0][1] else sec[-1][0]
+def glass_ends(lay: Layout, span: tuple[float, float]) -> tuple[float, float]:
+    """The stations where the shell's glass for `span` starts and ends: those of its faces,
+    which in the rounded tail may miss the span's own end by a little."""
+    ys = stations(lay)
+    faces = [(a, b) for a, b in zip(ys, ys[1:]) if _inside(0.5 * (a + b), span)]
+    return faces[0][0], faces[-1][1]
+
+
+class Surface:
+    """The built shell as parts are placed on it: each query casts a ray at the shell, so
+    a part follows whatever shape the body takes. A ray that misses raises."""
+
+    def __init__(self, shell: Mesh) -> None:
+        self.rays = RayMesh(shell)
+        self._lo, self._hi = bounds([shell])
+        self._beams: dict[int, RayMesh] = {}        # by axis
+
+    def _hit(self, axis: int, sign: float, a: float, b: float) -> float:
+        """Where the ray along `axis`, coming from its `sign` end, meets the shell; a and b
+        are its place on the other two axes, in order."""
+        origin, direction = [a, b], [0.0, 0.0]
+        origin.insert(axis, sign * 9.0)
+        direction.insert(axis, -sign)
+        hit = self._beam(axis).cast(tuple(origin), tuple(direction))
+        if hit is None:
+            raise ValueError(f"no body at {origin} along axis {axis}")
+        return hit[0][axis]
+
+    def _beam(self, axis: int) -> RayMesh:
+        if axis not in self._beams:
+            i, j = (k for k in range(3) if k != axis)
+            ua, ub = (tuple(float(k == n) for k in range(3)) for n in (i, j))
+            self._beams[axis] = self.rays.near(ua, ub, (
+                self._lo[i] - 0.1, self._hi[i] + 0.1, self._lo[j] - 0.1, self._hi[j] + 0.1))
+        return self._beams[axis]
+
+    def top(self, x: float, y: float) -> float:
+        """Height of the body at (x, y), seen from above."""
+        return self._hit(2, 1.0, x, y)
+
+    def side(self, y: float, z: float) -> float:
+        """Half-width of the body at (y, z), seen from the side."""
+        return self._hit(0, 1.0, y, z)
+
+    def tail(self, x: float, z: float) -> float:
+        """The y of the body's rear face at (x, z), seen from behind."""
+        return self._hit(1, 1.0, x, z)

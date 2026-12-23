@@ -208,20 +208,28 @@ def decal(rm: RayMesh, centre: Vec3, direction: Vec3, pts2d: Sequence[tuple[floa
     mb_ = sum(p[1] for p in pts2d) / n
 
     def hit(a: float, b: float) -> tuple[Vec3, Vec3] | None:
-        for shrink in (1.0, 0.9, 0.8, 0.65, 0.5):
-            aa, bb = ma + (a - ma) * shrink, mb_ + (b - mb_) * shrink
-            p = add(add(centre, scale(ua, aa)), scale(ub, bb))
-            h = near.cast(sub(p, scale(d, 4.0)), d)
-            # a ray that slides past the corner and lands far back is a miss
-            if h is not None and abs(dot(sub(h[0], p), d)) < max_depth:
-                return h
-        return None
+        p = add(add(centre, scale(ua, ma + a)), scale(ub, mb_ + b))
+        h = near.cast(sub(p, scale(d, 4.0)), d)
+        # a ray that slides past the corner and lands far back is a miss
+        return h if h is not None and abs(dot(sub(h[0], p), d)) < max_depth else None
 
-    rings2d = [[(ma + (a - ma) * k, mb_ + (b - mb_) * k) for a, b in pts2d]
-               for k in LENS_RINGS]
-    hits = [[hit(a, b) for a, b in ring] for ring in rings2d]
-    centre_hit = hit(ma, mb_)
-    if centre_hit is None or any(h is None for ring in hits for h in ring):
+    # Rings of points from the outline in to the centre. A point that misses is pulled in,
+    # and every ring inside it with it, so that no two of them land on the same spot.
+    hits: list[list[tuple[Vec3, Vec3]]] = [[] for _ in LENS_RINGS]
+    for a, b in pts2d:
+        reach = 1.0
+        for ring, share in zip(hits, LENS_RINGS):
+            for shrink in (1.0, 0.9, 0.8, 0.65, 0.5):
+                k = reach * shrink * share
+                h = hit((a - ma) * k, (b - mb_) * k)
+                if h is not None:
+                    break
+            else:
+                return None
+            reach *= shrink
+            ring.append(h)
+    centre_hit = hit(0.0, 0.0)
+    if centre_hit is None:
         return None
     # lift back along the ray (not the surface normal), so a decal centred on the
     # car stays exactly symmetric
@@ -372,15 +380,12 @@ def bar(p0: Vec3, p1: Vec3, radius: float, role: str, sides: int = 6) -> Mesh:
     return mb.mesh()
 
 
-def wedge(x: float, y0: float, y1: float, z0: float, z_front: float, z_back: float,
-          role: str) -> Mesh:
-    """A wedge across the car, |x| <= x: lip spoilers and the like. Section in YZ:
-    (y0, z0) - (y1, z0) - (y1, z_back) - (y0, z_front)."""
-    sec = [(y0, z0), (y1, z0), (y1, z_back), (y0, z_front)]
+def across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role: str) -> Mesh:
+    """A solid lofted across the car, spoilers and the like: `sections` are closed (y, z)
+    outlines, each at its x from the middle (0) outwards, mirrored to the other side."""
     mb = MeshBuilder()
-    # rings run counter-clockwise seen from +X, along which the loft advances
-    rings = [[(xx, y, z) for y, z in sec[::-1]] for xx in (-x, x)]
-    loft(mb, rings, role)
+    both = [(-x, ring) for x, ring in reversed(sections) if x > 0] + list(sections)
+    loft(mb, [[(x, y, z) for y, z in ring] for x, ring in both], role)
     return _outward(mb.mesh())
 
 

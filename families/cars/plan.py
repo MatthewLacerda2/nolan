@@ -15,8 +15,8 @@ import random
 from dataclasses import asdict, dataclass
 
 from . import parts
-from .body import (BUMPER_OUT, Creases, Curve, End, Layout, Zones, build_shell, roof_station,
-                   roof_y, side_x, top_height)
+from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout, Surface, Zones,
+                   build_shell, glass_ends, roof_station, row_line)
 from .kinds import KINDS, PALETTES, ROOFS, SHOULDERS, Kind, Range, Roof
 from .mesh import Mesh, MeshBuilder, RayMesh, Vec3, bounds, loft
 from .spec import CarSpec
@@ -254,7 +254,8 @@ def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, rng: random.
                 a = y_b + pillar / 2 + i * step
                 spans.append((a + (0.0 if i == 0 else pillar / 2),
                               a + step - (0.0 if i == n - 1 else pillar / 2)))
-        doors = [y_b, y_b + 1.0]
+        # the sliding door ends on the pillar behind its window
+        doors = [y_b, y_b + 1.0 if len(spans) == 1 else 0.5 * (spans[1][1] + spans[2][0])]
     elif k.pickup:
         end = k.y_rw - rng.uniform(0.08, 0.12)
         if roof.doors == 2:
@@ -549,7 +550,7 @@ def _lights(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh,
     return meshes, lights, cutters
 
 
-def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh, rng: random.Random,
+def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random,
             spans: list[tuple[float, float]]) -> tuple[list[Mesh], list[Mesh], dict]:
     """Mirrors, exhaust and the optional parts. Returns (meshes, cutters, points);
     the first two meshes are the door mirrors and their arms."""
@@ -559,7 +560,7 @@ def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh, rng: ra
     # door mirrors at the front corner of the front side window
     my = spans[0][0] + 0.09
     mz = k.belt + 0.1
-    mroot = side_x(lay, my, k.belt + 0.03) - 0.03
+    mroot = on.side(my, k.belt + 0.03) - 0.03
     reach = 0.17 + (0.04 if kind.label in ("Van", "Pickup", "SUV") else 0.0)
     mh = 0.12 + (0.08 if kind.label in ("Van", "Pickup") else 0.0)
     role = "trim" if "mirror_black" in v.options else "body"
@@ -578,40 +579,22 @@ def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh, rng: ra
     points["exhaust"] = (round(ex_x, 4), round(k.y1 - 0.06, 4), round(ex_z, 4))
 
     opts = set(v.options)
-    xr = side_x(lay, 0.5 * (k.y_ws + k.y_rw), k.height - 0.1)
+    xr = on.side(0.5 * (k.y_ws + k.y_rw), k.height - 0.1)
     if opts & {"roof_rails", "roof_rack"}:
         ya, yb = k.y_ws + 0.12, k.y_rw - (0.02 if k.y_rg1 - k.y_rw < 0.3 else 0.15)
         x = xr - 0.12
         # the rails' top is the car's highest point: body height + ROOF_EXTRA
         rail_z = k.height + ROOF_EXTRA["roof_rails"] - 0.017
         ys = [ya, ya + 0.07, ya + 0.16, yb - 0.16, yb - 0.07, yb]
-        hs = [top_height(lay, ya, x) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
-              top_height(lay, yb, x) - 0.01]
+        hs = [on.top(x, ya) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
+              on.top(x, yb) - 0.01]
         rr = "chrome" if rng.random() < 0.4 else "trim"
         meshes.append(parts.rails(x, ys, hs, 0.017, rr))
         if "roof_rack" in opts:
             z = k.height + ROOF_EXTRA["roof_rack"] - 0.016
             for yy in (ya + 0.35, yb - 0.35, 0.5 * (ya + yb)):
                 meshes.append(parts.bar((-x - 0.03, yy, z), (x + 0.03, yy, z), 0.016, "trim"))
-    if "spoiler_lip" in opts:
-        y = k.y1 - lay.rear.radius * 0.9
-        z = top_height(lay, y, 0.0)
-        xw = lay.half_width.at(y) - 0.2
-        meshes.append(parts.wedge(xw, y - 0.12, y + 0.04, z - 0.02, z, z + 0.045, "body"))
-    if "spoiler_wing" in opts:
-        y = k.y1 - lay.rear.radius * 0.9
-        z = top_height(lay, y, 0.0)
-        xw = lay.half_width.at(y) - 0.12
-        meshes.append(parts.wedge(xw, y - 0.12, y + 0.12, z + 0.13, z + 0.15, z + 0.19, "body"))
-        for xx in (-xw + 0.25, xw - 0.25):
-            meshes.append(parts.box_mesh((xx - 0.015, y - 0.04, z - 0.02),
-                                         (xx + 0.015, y + 0.04, z + 0.15), "body"))
-    if "spoiler_roof" in opts:
-        y = k.y_rw
-        z = top_height(lay, y - 0.05, 0.0)
-        xw = side_x(lay, y - 0.05, z - 0.06) - 0.1
-        meshes.append(parts.wedge(xw, y - 0.1, y + 0.08, z - 0.05, z - 0.004, z - 0.03,
-                                  "body"))
+    meshes += _spoilers(opts, k, lay, on)
     if "bull_bar" in opts:
         y = k.y0 - 0.1
         x = lay.half_width.at(k.y0 + 0.3) - lay.front.radius * 0.5
@@ -630,20 +613,20 @@ def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh, rng: ra
                                        rng.choice(("body", "trim")), 18, dish=0.02))
     if "running_boards" in opts:
         y0, y1 = k.yf + k.ra + 0.08, k.yr - k.ra - 0.08
-        x = side_x(lay, 0.5 * (y0 + y1), k.clear + 0.05)
+        x = on.side(0.5 * (y0 + y1), k.clear + 0.05)
         meshes.append(parts.with_mirror(parts.box_mesh((x - 0.1, y0, k.clear - 0.02),
                                                        (x + 0.03, y1, k.clear + 0.03), "trim")))
     if "arch_flares" in opts:
         for yc in (k.yf, k.yr):
-            meshes.append(parts.with_mirror(_flare(lay, yc, k.r, k.ra)))
+            meshes.append(parts.with_mirror(_flare(lay, on, yc, k.r, k.ra)))
     else:
         for yc in (k.yf, k.yr):
             meshes.append(parts.with_mirror(
-                parts.arch_lip(rm, yc, k.r, k.ra, lay.floor.at(yc) + 0.03)))
+                parts.arch_lip(on.rays, yc, k.r, k.ra, lay.floor.at(yc) + 0.03)))
     if k.pickup:
         y0 = k.y_bed
         y1 = k.y1 - 0.07
-        x = side_x(lay, 0.5 * (y0 + y1), k.deck - 0.04) - 0.06
+        x = on.side(0.5 * (y0 + y1), k.deck - 0.04) - 0.06
         floor = max(k.r + k.ra + 0.05, k.clear + 0.4)
         if "bed_cover" in opts:
             meshes.append(parts.box_mesh((-x - 0.03, y0 - 0.02, k.deck - 0.03),
@@ -654,7 +637,57 @@ def _extras(kind: Kind, v: Variants, k: _Keys, lay: Layout, rm: RayMesh, rng: ra
     return meshes, cutters, points
 
 
-def _flare(lay: Layout, yc: float, r: float, ra: float) -> Mesh:
+def _spoilers(opts: set[str], k: _Keys, lay: Layout, on: Surface) -> list[Mesh]:
+    """The boot lip, the wing on its struts and the roof spoiler, all laid on the shell."""
+    meshes: list[Mesh] = []
+
+    def xs(half: float) -> list[float]:
+        return [half * i / 6 for i in range(7)]
+
+    def edge(x: float) -> float:      # the tail's upper edge
+        deck = on.top(x, lay.rear.y - 0.25)
+        return on.tail(x, deck - 0.06)
+
+    if opts & {"spoiler_lip", "spoiler_wing"}:
+        # inside the tail's round corners
+        half = lay.half_width.at(lay.rear.y) - lay.rear.radius - 0.05
+    if "spoiler_lip" in opts:
+        sections = []
+        for x in xs(half):
+            y1 = edge(x) - 0.01
+            y0 = y1 - 0.15
+            z0, z1 = on.top(x, y0), on.top(x, y1 - 0.02)
+            rise = 0.045 * (1 - (x / half) ** 4)        # it dies away at its ends
+            sections.append((x, ((y0, z0 - 0.015), (y1, z1 - 0.03), (y1, z1 + 0.004 + rise),
+                                 (y0, z0 + 0.002))))
+        meshes.append(parts.across(sections, "body"))
+    if "spoiler_wing" in opts:
+        def rear(x: float) -> float:
+            return edge(x) - 0.01
+
+        blade = max(on.top(x, rear(x) - 0.12) for x in xs(half)) + 0.13
+        meshes.append(parts.across([(x, (
+            (rear(x) - 0.24, blade), (rear(x), blade + 0.03), (rear(x), blade + 0.055),
+            (rear(x) - 0.24, blade + 0.02))) for x in xs(half)], "body"))
+        x = 0.7 * half
+        y0, y1 = rear(x) - 0.17, rear(x) - 0.08
+        foot = min(on.top(xx, y) for xx in (x - 0.015, x + 0.015) for y in (y0, y1)) - 0.02
+        meshes.append(parts.with_mirror(parts.box_mesh((x - 0.015, y0, foot),
+                                                       (x + 0.015, y1, blade + 0.015), "body")))
+    if "spoiler_roof" in opts:
+        header = k.y_rw - 0.02
+        half = on.side(k.y_rw - 0.05, on.top(0.0, k.y_rw - 0.05) - 0.08) - 0.1
+        sections = []
+        for x in xs(half):
+            y0, y1 = header - 0.08, header + 0.1
+            z0, z1 = on.top(x, y0), on.top(x, header)
+            sections.append((x, ((y0, z0 - 0.03), (y1, z1 - 0.045), (y1, z1 - 0.02),
+                                 (y0, z0 + 0.003))))
+        meshes.append(parts.across(sections, "body"))
+    return meshes
+
+
+def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float) -> Mesh:
     """A black plastic flare round one wheel arch, on the +X side."""
     mb = MeshBuilder()
     n = 14
@@ -666,7 +699,7 @@ def _flare(lay: Layout, yc: float, r: float, ra: float) -> Mesh:
         c, s = math.cos(t), math.sin(t)
         y_in, z_in = yc + ra * c, r + ra * s
         y_out, z_out = yc + (ra + 0.07) * c, r + (ra + 0.07) * s
-        x = side_x(lay, yc + (ra + 0.035) * c, r + (ra + 0.035) * s)
+        x = on.side(yc + (ra + 0.035) * c, r + (ra + 0.035) * s)
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
     loft(mb, rings, "trim")
@@ -684,9 +717,9 @@ def plan_car(spec: CarSpec) -> Plan:
     keys, ex = _keys(kind, roof, v, dims_rng)
     lay, info = _layout(kind, roof, v, keys, ex, shape_rng)
     shell = build_shell(lay)
-    rm = RayMesh(shell)
-    light_meshes, lights, light_cutters = _lights(kind, v, keys, lay, rm, part_rng)
-    extra_meshes, extra_cutters, points = _extras(kind, v, keys, lay, rm, part_rng, info["spans"])
+    on = Surface(shell)
+    light_meshes, lights, light_cutters = _lights(kind, v, keys, lay, on.rays, part_rng)
+    extra_meshes, extra_cutters, points = _extras(kind, v, keys, lay, on, part_rng, info["spans"])
     tyre_w = _draw(part_rng, kind.tyre_width)
     rim_ratio = _draw(part_rng, kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)
@@ -704,7 +737,7 @@ def plan_car(spec: CarSpec) -> Plan:
 
     wheels = []
     for axle, y, steers in (("F", keys.yf, True), ("R", keys.yr, False)):
-        xw = side_x(lay, y, keys.r) - inset - tyre_w / 2
+        xw = on.side(y, keys.r) - inset - tyre_w / 2
         for side, sx in (("L", 1.0), ("R", -1.0)):
             wheels.append(Wheel(f"Wheel_{axle}{side}", (round(sx * xw, 5), round(y, 5),
                                                          round(keys.r, 5)),
@@ -720,41 +753,40 @@ def plan_car(spec: CarSpec) -> Plan:
                 track=round(2 * wheels[0].hub[0], 4), wheel_radius=round(keys.r, 4),
                 tyre_width=round(tyre_w, 4), clearance=round(keys.clear, 4),
                 front_overhang=round(keys.yf - lo[1], 4), rear_overhang=round(hi[1] - keys.yr, 4))
-    doors = _doors(keys, lay, v, info["door_breaks"], roof)
-    points.update(_points(keys, lay, v))
+    doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
+    points.update(_points(keys, lay, on, v))
     return Plan(spec=spec, variants=v, colors=colors, dims=dims, layout=lay, shell=shell,
                 cutters=tuple(cutters), parts=part_mesh, wheel_mesh=wheel, wheels=tuple(wheels),
                 lights=tuple(lights), doors=doors, points=points)
 
 
-def _doors(k: _Keys, lay: Layout, v: Variants, breaks: list[float], roof: Roof
-           ) -> tuple[Door, ...]:
-    """Door outlines for the texture program: side doors in (y, z), rear opening in (x, z)."""
+def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],
+           breaks: list[float], roof: Roof) -> tuple[Door, ...]:
+    """Door outlines for the texture program: side doors in (y, z), rear opening in (x, z).
+    A side door holds its window: its top follows the roof's edge and its rear edge leans as
+    the window's does."""
     z_bot = k.clear + 0.07
 
-    def edge(y: float) -> float:   # roof edge height (top of the door frame)
-        sec_top = lay.top.at(y) - lay.crown.at(y)
-        return round(max(lay.belt.at(y) + 0.04, sec_top), 4)
+    def at(row: int, stations: list[float]) -> list[tuple[float, float]]:
+        return [(y, z) for _, y, z in row_line(lay, row, stations)]
 
     out: list[Door] = []
     starts = [k.yf + k.ra + 0.06, *breaks[:-1]]
     for i, (a, b) in enumerate(zip(starts, breaks)):
-        if i == 1 and roof.side_windows == "van_windowed" or \
-                (i == 1 and roof.side_windows.startswith("van")):
-            kind = "sliding"
-        else:
-            kind = "hinged"
-        pts = [(a, z_bot), (b, z_bot), (b, edge(b))]
-        if i == 0:
-            pts += [(k.y_ws, edge(k.y_ws)), (k.y_cowl + 0.03, round(lay.belt.at(k.y_cowl), 4)),
-                    (a, round(lay.belt.at(a), 4))]
-        else:
-            pts += [(a, edge(a))]
+        kind = "sliding" if i == 1 and roof.side_windows.startswith("van") else "hinged"
+        if i < len(spans):          # clear of the frame round the glass
+            b = max(b, spans[i][1] + 0.03)
+        head = spans[0][0] if i == 0 else a         # where the top edge ends in front
+        n = max(2, round((b - head) / 0.12))
+        pts = [(a, z_bot), (b, z_bot), *at(J_BELT, [b]),
+               *at(J_EDGE, [b + (head - b) * t / n for t in range(n + 1)])]
+        if i == 0:                  # down the windscreen pillar, then along under the glass
+            pts += [(k.y_cowl + 0.03, lay.belt.at(k.y_cowl) - 0.03), (a, lay.belt.at(a) - 0.03)]
         name = ("front" if i == 0 else "rear" if kind == "hinged" else "sliding")
         for side, sx in (("left", 1.0), ("right", -1.0)):
             if kind == "sliding" and side == "left":
                 continue        # sliding door on the kerb side only
-            x = side_x(lay, 0.5 * (a + b), k.belt - 0.15)
+            x = on.side(0.5 * (a + b), k.belt - 0.15)
             out.append(Door(f"{name}_{side}", side, kind, round(sx * x, 4),
                             tuple((round(y, 4), round(z, 4)) for y, z in pts)))
     # rear opening
@@ -777,11 +809,11 @@ def _doors(k: _Keys, lay: Layout, v: Variants, breaks: list[float], roof: Roof
     return tuple(out)
 
 
-def _points(k: _Keys, lay: Layout, v: Variants) -> dict[str, Vec3]:
+def _points(k: _Keys, lay: Layout, on: Surface, v: Variants) -> dict[str, Vec3]:
     """Named points a game needs: plates, fuel filler."""
     fy = k.yr + k.ra * 0.2 if not k.pickup else k.y_bed + 0.3
     fz = k.belt - 0.12
-    fx = side_x(lay, fy, fz) * (-1 if v.exhaust_side == "left" else 1)
+    fx = on.side(fy, fz) * (-1 if v.exhaust_side == "left" else 1)
     z_plate_f = (lay.z_bumper[0] + lay.z_bumper[1]) / 2 - 0.08
     return {
         "fuel_filler": (round(fx, 4), round(fy, 4), round(fz, 4)),
@@ -801,6 +833,12 @@ def plan_to_dict(plan: Plan) -> dict:
             return [r(i) for i in x]
         return x
 
+    zones = plan.layout.zones
+
+    def centre(span):       # where the glass starts and ends on the car's centreline
+        return span and [r(y) for _, y, _ in row_line(plan.layout, ROWS - 1,
+                                                      glass_ends(plan.layout, span))]
+
     return {
         "version": PLAN_VERSION,
         "family": "cars",
@@ -815,11 +853,11 @@ def plan_to_dict(plan: Plan) -> dict:
         "lights": [{k: r(x) for k, x in asdict(li).items()} for li in plan.lights],
         "points": {k: r(p) for k, p in plan.points.items()},
         "glass": {
-            "windscreen": r(plan.layout.zones.windscreen),
-            "rear": [r(roof_y(plan.layout, s)) for s in plan.layout.zones.rear_glass],
+            "windscreen": centre(zones.windscreen),
+            "rear": centre(zones.rear_glass),
             "side": [r(s) for s in plan.layout.zones.side_windows],
             "side_lean": [[r(plan.layout.rake.at(y)) for y in s]
                           for s in plan.layout.zones.side_windows],
-            "sunroof": r(plan.layout.zones.sunroof),
+            "sunroof": centre(zones.sunroof),
         },
     }

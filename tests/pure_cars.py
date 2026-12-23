@@ -31,6 +31,7 @@ TOL = 1e-4
 # raise it when the planner gets faster
 SWEEP_SEEDS = 120
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
+MIN_LAMP_FACE = 1e-6        # square metres
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 
 
@@ -38,7 +39,8 @@ def _sweep_problem(plan):
     """The first way `plan` puts a part where it cannot be, or None: a dimension outside
     the kind's range, anything below z = 0, a wheel outside the body's width or its arch
     (`plan.cutters[0]` and `[1]`, the front and rear arch cylinders), a light off the
-    body or at the wrong end, or a window edge whose frame has no room."""
+    body or at the wrong end, a window edge whose frame has no room, a lamp face without
+    area, a spoiler off the body, or a sidecar that disagrees with the shell."""
     kind, d = KINDS[plan.spec.kind], plan.dims
     for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
                                   (d.height, kind.height, "height"),
@@ -47,7 +49,8 @@ def _sweep_problem(plan):
         if not lo - 1e-3 <= value <= hi + 1e-3:
             return f"{what} {value} is outside the kind's {lo}-{hi}"
     blo, bhi = bounds([plan.shell, plan.parts])
-    if problem := _frame_problem(plan.layout):
+    if problem := (_frame_problem(plan.layout) or _lamp_problem(plan) or _spoiler_problem(plan)
+                   or _sidecar_problem(plan)):
         return problem
     if blo[2] < 0.0:
         return f"the body reaches {blo[2]:.4f} m below the ground"
@@ -89,6 +92,109 @@ def _frame_problem(lay):
         near = min(abs(y - edge) for i, y in enumerate(ys) if i != k and y < last)
         if near < MIN_COLUMN:
             return f"a column {near:.4f} m wide beside the window edge {edge:.3f}"
+    return None
+
+
+def _pieces(mesh, keep):
+    """The connected pieces of the faces whose role passes `keep`, each a list of faces."""
+    faces = [f for f, role in zip(mesh.faces, mesh.roles) if keep(role)]
+    parent = list(range(len(mesh.verts)))
+
+    def root(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+    for f in faces:
+        for i in f[1:]:
+            parent[root(i)] = root(f[0])
+    found = {}
+    for f in faces:
+        found.setdefault(root(f[0]), []).append(f)
+    return list(found.values())
+
+
+def _points(mesh, faces):
+    return [mesh.verts[i] for i in sorted({i for f in faces for i in f})]
+
+
+def _lamp_problem(plan):
+    for f, role in zip(plan.parts.faces, plan.parts.roles):
+        if role in ("headlight", "taillight") and face_area(plan.parts, f) < MIN_LAMP_FACE:
+            return f"a {role} face without area at {plan.parts.verts[f[0]]}"
+    return None
+
+
+def _spoiler_problem(plan):
+    """The first spoiler that floats or hangs past the tail. A spoiler's pieces are the
+    body-coloured ones high on the back half of the car, behind the mirrors; narrow ones are a wing's struts."""
+    if not any(o.startswith("spoiler") for o in plan.variants.options):
+        return None
+    pieces = [p for p in (_points(plan.parts, f)
+                          for f in _pieces(plan.parts, lambda role: role == "body"))
+              if min(y for _, y, _ in p) > 0.5 and min(z for _, _, z in p) > plan.dims.clearance + 0.5]
+    if not pieces:
+        return "a spoiler is fitted but none is there"
+    rm = RayMesh(plan.shell)
+
+    def struts(p):
+        return max(x for x, _, _ in p) - min(x for x, _, _ in p) < 0.1
+    wing = [p for p in pieces if not struts(p)] if any(map(struts, pieces)) else []
+    for p in pieces:
+        for x in {x for x, _, _ in p}:
+            at_x = [(y, z) for xx, y, z in p if xx == x]
+            tail = max((hit[0][1] for hit in (rm.cast((x, 9.0, plan.dims.height * k / 20),
+                                                     (0.0, -1.0, 0.0)) for k in range(5, 20)) if hit),
+                       default=-9.0)
+            if max(y for y, _ in at_x) > tail + 0.01:
+                return f"a spoiler hangs {max(y for y, _ in at_x) - tail:.3f} m past the tail"
+            if p in wing:
+                continue
+            # a foot is the underside: at least its front edge is in the body, both on a strut
+            feet = sorted((min(z for yy, z in at_x if yy == y), y) for y in {y for y, _ in at_x})
+            gaps = [z - hit[0][2] if (hit := rm.cast((x, y, 9.0), (0.0, 0.0, -1.0))) else 1.0
+                    for z, y in feet]
+            gap = max(gaps) if struts(p) else min(gaps)
+            if gap > 0.0:
+                return f"a spoiler floats {gap:.3f} m above the body at x = {x:.2f}"
+    if wing and min(max(z for _, _, z in p) for p in pieces if struts(p)) < \
+            min(z for _, _, z in wing[0]):
+        return "a wing stands clear of its struts"
+    return None
+
+
+def _outside(p, polygon):
+    """How far point `p` lies outside `polygon`; 0 inside it."""
+    y, z = p
+    inside, near = False, 1e30
+    for (y0, z0), (y1, z1) in zip(polygon, (*polygon[1:], polygon[0])):
+        if (z0 > z) != (z1 > z) and y < y0 + (z - z0) * (y1 - y0) / (z1 - z0):
+            inside = not inside
+        length = (y1 - y0) ** 2 + (z1 - z0) ** 2
+        t = min(1.0, max(0.0, ((y - y0) * (y1 - y0) + (z - z0) * (z1 - z0)) / max(length, 1e-12)))
+        near = min(near, math.hypot(y - y0 - t * (y1 - y0), z - z0 - t * (z1 - z0)))
+    return 0.0 if inside else near
+
+
+def _sidecar_problem(plan):
+    """The first glass or door in the sidecar that is not where the shell has it."""
+    doc = plan_to_dict(plan)
+    screens = sorted([y for x, y, _ in _points(plan.shell, faces) if abs(x) < 1e-9]
+                     for faces in _pieces(plan.shell, lambda role: role == "glass"))
+    names = [n for n in ("windscreen", "sunroof", "rear") if doc["glass"][n]]
+    if len(screens) != len(names):
+        return f"the shell has {len(screens)} screens, the sidecar {names}"
+    for name, ys in zip(names, screens):
+        if max(abs(a - b) for a, b in zip(doc["glass"][name], (min(ys), max(ys)))) > 1e-3:
+            return f"the sidecar's {name} is not at {min(ys):.3f} to {max(ys):.3f}"
+    windows = sorted([(y, z) for x, y, z in _points(plan.shell, faces)]
+                     for faces in _pieces(plan.shell, lambda role: role == "window")
+                     if plan.shell.verts[faces[0][0]][0] < 0)
+    doors = [d for d in doc["doors"] if d["side"] == "right"]
+    for window, door in zip(windows, doors):        # any more windows are fixed
+        out = max(_outside(p, door["outline"]) for p in window)
+        if out > 1e-3:
+            return f"{door['name']}: {out:.3f} m of its window lies outside its outline"
     return None
 
 
@@ -181,6 +287,21 @@ class PlanTests(unittest.TestCase):
                     with mock.patch.dict(KINDS, sedan=kind):
                         plan = plan_car(spec)
                     self.assertIsNone(_sweep_problem(plan), (i, spec))
+
+    def test_every_seed_plans_with_each_spoiler_and_the_sunroof_forced(self):
+        """The sweep's rules on every kind and roof that can carry one, that option alone."""
+        for name, base in KINDS.items():
+            for option in base.options:
+                if not option.startswith("spoiler") and option != "sunroof":
+                    continue
+                kind = replace(base, options={o: float(o == option) for o in base.options})
+                for roof in sorted(set(kind.roofs)):
+                    for seed in range(8):
+                        spec = CarSpec(name, seed, roof=roof)
+                        with mock.patch.dict(KINDS, {name: kind}):
+                            plan = plan_car(spec)
+                        self.assertIn(option, plan.variants.options, spec)
+                        self.assertIsNone(_sweep_problem(plan), (option, spec))
 
     def test_a_sharp_shoulder_turns_the_body_and_a_soft_one_does_not(self):
         """The crease is in the section itself: the body's lean changes at its row pair."""
