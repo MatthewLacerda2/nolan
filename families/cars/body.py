@@ -401,9 +401,9 @@ def _inside(y: float, span: tuple[float, float] | None) -> bool:
 
 def _bumper_role(zones: Zones, j: int) -> str | None:
     """Role of a bumper's faces above row j; None where it is painted."""
-    if zones.bumper == "black" and J_ROCKER <= j <= J_BUMPER_TOP:
+    if zones.bumper == "black" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
         return "trim"
-    if zones.bumper == "chrome" and J_ROCKER <= j <= J_BUMPER_TOP:
+    if zones.bumper == "chrome" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
         return "chrome" if j > J_SILL else "trim"
     return None
 
@@ -425,7 +425,7 @@ def face_role(zones: Zones, j: int, y: float) -> str:
         return "glass"
     if j > J_PILLAR and _inside(y, zones.sunroof):
         return "glass"
-    if j >= J_EDGE + 1 and _inside(y, zones.cowl):
+    if j >= J_PILLAR - 1 and _inside(y, zones.cowl):
         return "trim"
     return "body"
 

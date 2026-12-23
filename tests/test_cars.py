@@ -22,6 +22,7 @@ import bmesh  # noqa: E402
 import bpy  # noqa: E402
 from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
+from mathutils.kdtree import KDTree  # noqa: E402
 
 from core.export import export_glb, triangle_counts  # noqa: E402
 from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
@@ -55,7 +56,8 @@ def _shell_facts(shell):
     facts = {"skipped": shell["skipped_cuts"], "closed": all(e.is_manifold for e in bm.edges),
              "volume": bm.calc_volume(signed=True),
              "smallest": min(f.calc_area() for f in bm.faces),
-             "half_width": max(abs(v.co.x) for v in bm.verts)}
+             "half_width": max(abs(v.co.x) for v in bm.verts),
+             "tree": BVHTree.FromBMesh(bm)}
     bm.free()
     return facts
 
@@ -86,7 +88,7 @@ class EveryKindTests(unittest.TestCase):
         for kind in KINDS:
             for seed in self.CUT_SEEDS:
                 plan, objs, shell = _built(CarSpec(kind, seed))
-                rules = [self.rule_cut_shell_is_closed_and_outward]
+                rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut]
                 if seed in self.SEEDS:
                     rules += [self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
                 if seed == 1:
@@ -94,6 +96,13 @@ class EveryKindTests(unittest.TestCase):
                 for rule in rules:
                     with self.subTest(rule=rule.__name__, kind=kind, seed=seed):
                         rule(plan, objs, shell)
+
+    def test_no_cut_is_skipped_on_more_sedans(self):
+        """The sedan bears the most cuts, and each seed lays them elsewhere."""
+        for seed in range(9, 19):
+            _fresh_scene()
+            shell = build_shell(plan_car(CarSpec("sedan", seed)), bpy.context.scene.collection)
+            self.assertEqual(shell["skipped_cuts"], "", seed)
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
@@ -123,10 +132,21 @@ class EveryKindTests(unittest.TestCase):
             self.assertEqual([m.name for m in o.data.materials], ["CarGen_tyre", "CarGen_rim"])
 
     def rule_cut_shell_is_closed_and_outward(self, plan, objs, shell):
-        self.assertEqual(shell["skipped"], 0)
+        self.assertEqual(shell["skipped"], "")
         self.assertTrue(shell["closed"])
         self.assertGreater(shell["volume"], 2.0)
         self.assertGreater(shell["smallest"], 1e-7)
+
+    def rule_shut_lines_are_cut(self, plan, objs, shell):
+        """All along every shut line, on both sides of the car, the body is deeper than the
+        skin the line is drawn on."""
+        for line in plan.lines:
+            for (x, y, z), n in line.path[::4]:
+                for side in (1, -1) if line.name != "fuel_filler" else (1,):
+                    out = Vector((side * n[0], n[1], n[2]))
+                    start = Vector((side * x, y, z)) + 0.05 * out
+                    depth = shell["tree"].ray_cast(start, -out)[3]
+                    self.assertTrue(depth is None or depth > 0.055, (line.name, x, y, z, depth))
 
     def rule_glass(self, plan, objs, shell):
         """All glass lies below the body's surface and none of it is folded over; a bright
@@ -149,7 +169,7 @@ class EveryKindTests(unittest.TestCase):
     def rule_no_daylight(self, plan, objs, shell):
         """Looking along an axle through the gap beside a tyre, something stops the eye."""
         for w in plan.wheels[::2]:
-            top = max(v[2] for v in plan.cutters[0 if w.steers else 1].verts)
+            top = max(v[2] for v in plan.cutters[0 if w.steers else 1][1].verts)
             gap = 0.5 * (w.radius + (top - w.radius))
             for side in (-1, 1):
                 start = Vector((3.0, w.hub[1] + side * gap, w.radius))
@@ -194,15 +214,24 @@ class GeometryTests(unittest.TestCase):
     def test_built_body_is_symmetric(self):
         for kind in KINDS:
             _fresh_scene()
-            objs = build_car(CarSpec(kind, 5))
+            plan = plan_car(CarSpec(kind, 5))
+            objs = build_car(plan.spec, plan=plan)
+            # what is one-sided: the exhaust, the wipers and the fuel filler's line
+            spots = [Vector(plan.points["fuel_filler"])]
+            spots += [Vector(p) for part in plan.parts if part.name in ("exhaust", "wipers")
+                      for p in part.mesh.verts]
+            spots += [Vector((-p.x, p.y, p.z)) for p in spots]
+            alone = KDTree(len(spots))
+            for i, p in enumerate(spots):
+                alone.insert(p, i)
+            alone.balance()
             for o in objs[:-4]:
-                if o.name == "Chrome":
-                    continue       # holds the one-sided exhaust
                 # the boolean may triangulate the two sides differently, so compare
                 # each vertex's mirror image with the surface, not with the vertices
                 verts = [v.co.copy() for v in o.data.vertices]
                 tree = BVHTree.FromPolygons(verts, [p.vertices[:] for p in o.data.polygons])
-                worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts)
+                worst = max(tree.find_nearest(Vector((-v.x, v.y, v.z)))[3] for v in verts
+                            if alone.find(v)[2] > 0.12)
                 self.assertLess(worst, 2e-3, (kind, o.name))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
