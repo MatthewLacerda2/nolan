@@ -152,18 +152,18 @@ A building, material by material (a building has only those its style uses):
 
 | Material | What it is | Texture |
 |---|---|---|
-| `CityGen_facade` | the walls | `tenement` brick, `brownstone` smooth sandstone, `storefront` pale stone or stucco, `deco_setback` terracotta, `glass_tower` plain metal panel |
-| `CityGen_base` | the raised base, or the clad lowest storeys | cut stone; on `storefront`, smooth paint |
-| `CityGen_trim` | sills, lintels, cornices, courses, the stoop | smooth stone; on `storefront` and `glass_tower`, painted metal |
+| `CityGen_facade` | the walls | `tenement` brick, `brownstone` smooth sandstone, `storefront` pale stone or stucco, `deco_setback` terracotta, `glass_tower` plain metal panel or precast concrete (its bands, parapets and plant rooms) |
+| `CityGen_base` | the raised base, the clad lowest storeys, or a glass tower's lobby walls and columns | cut stone; on `storefront`, smooth paint |
+| `CityGen_trim` | sills, lintels, cornices, courses, the stoop; a glass tower's mullions, floor lines, louvres and canopy | smooth stone; on `storefront` and `glass_tower`, painted metal |
 | `CityGen_frame`, `CityGen_door` | window and door frames, door leaves | plain paint |
 | `CityGen_metal` | the fire escape, in single strips: keep it double-sided | plain dark metal |
 | `CityGen_blind` | a drawn blind, in the plane of the pane | none needed; keep the glass's low roughness |
-| `CityGen_ac` | window air conditioners | plain painted metal |
+| `CityGen_ac` | window air conditioners, a glass tower's rooftop cooling units | plain painted metal |
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
-| `CityGen_glass` | window panes, shop windows, a `ribbon` tower's window strips | none needed; reflections |
-| `CityGen_curtain` | a glass tower's curtain wall, one flat sheet | reflections, and a grid of mullions: one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
+| `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
+| `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-What a family leaves for textures to draw (a curtain wall's panels, a car's
+What a family leaves for textures to draw (a deco window's glazing bars, a car's
 door seams) is in its README, with the sidecar fields that place it.
 
 ## Adding a family
@@ -194,7 +194,8 @@ above and the options. Shared helpers go in `core/` only
 once a second family needs them. Add a `tests/test_<name>.py` for what needs a built mesh
 and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each
-structural option forced over a shorter run, a few huge seeds) and
+structural option forced over a shorter run, a few huge seeds, and sizes drawn from the
+whole range a spec accepts, as faults hide between the ones picked by hand) and
 holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
 sweep in `tests/pure_vessels.py` is the model.
