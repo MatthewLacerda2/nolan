@@ -93,6 +93,21 @@ def inset(points: Sequence[Point2], gap: float) -> Outline:
     return tidy(out)
 
 
+def hull(points: Sequence[Point2]) -> Outline:
+    """The least convex outline round the points, counter-clockwise."""
+    ordered = sorted(set(points))
+
+    def chain(line: Sequence[Point2]) -> Outline:
+        out: Outline = []
+        for p in line:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    <= (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])):
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return chain(ordered) + chain(ordered[::-1])
+
+
 def tidy(points: Sequence[Point2], least: float = 1.5e-3) -> Outline:
     """The outline without points closer together than `least`."""
     out: Outline = []
@@ -235,6 +250,58 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
     rings = [[face.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points]
              for s, sink in profile]
     return _rings(face, rings, face.at(ca, cb, profile[-1][1]), roles)
+
+
+def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
+           ribs: int | None, edge: float = 0.016, pitch: float = 0.015) -> Mesh:
+    """A moulded pane that fills a convex outline and bulges `crown` out of the body, rounded
+    off within `edge` of its rim, its sides going down to `back`. `ribs` presses half-round
+    ribs in it, each at one place on that axis (0: upright flutes, 1: level ribs)."""
+    axis = ribs or 0
+    lo, hi = spread(points)[2 * axis:2 * axis + 2]
+    soft = min(edge, 0.3 * (hi - lo))
+    rim = (0.0012, 0.3 * soft, 0.65 * soft)
+
+    def round_off(t: float) -> float:
+        return math.sqrt(1.0 - (1.0 - min(1.0, max(0.0, t))) ** 2)
+    if ribs is None:
+        n = max(2, math.ceil((hi - lo - 2 * soft) / 0.03))
+        places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
+    else:
+        n = max(2, round((hi - lo - 2 * soft) / pitch))
+        places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else 0.35 * crown
+                   + 0.002) for k in range(3 * n + 1)]
+    places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
+    b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
+    inside = max(2, math.ceil((b1 - b0 - 2 * edge) / 0.028))
+    mb = MeshBuilder()
+    rows = []
+    for s, valley in places:
+        t0, t1 = across(points, axis, s)
+        length = t1 - t0
+        if length < 0.006:
+            continue
+        near = min(edge, 0.3 * length)
+        steps = [0.0, 0.3 * near, 0.65 * near]
+        steps += [near + (length - 2 * near) * k / inside for k in range(inside + 1)]
+        steps += [length - 0.65 * near, length - 0.3 * near, length]
+        side = round_off(min(s - lo, hi - s) / soft)
+        row = []
+        for d in steps:
+            swell = side * round_off(min(d, length - d) / near)
+            q = (s, t0 + d) if axis == 0 else (t0 + d, s)
+            row.append(face.at(*q, 0.002 - (crown - valley) * swell))
+        ends = [(s, t) if axis == 0 else (t, s) for t in (t0, t1)]
+        rows.append([mb.vert(p) for p in (face.at(*ends[0], back), *row, face.at(*ends[1], back))])
+
+    def wind(ids: Sequence[int]) -> Sequence[int]:
+        return face._wind(ids if axis == 0 else ids[::-1])
+    for one, two in zip(rows, rows[1:]):
+        for k in range(len(one) - 1):
+            mb.face(wind([one[k], two[k], two[k + 1], one[k + 1]]), role)
+    mb.face(wind(rows[0]), role)
+    mb.face(wind(rows[-1][::-1]), role)
+    return mb.mesh()
 
 
 def cup(face: Face, points: Sequence[Point2], front: float,

@@ -55,7 +55,8 @@ class Variants:
     rim_finish: str             # silver | dark | black | steel (painted steel)
     headlight_units: str        # what stands in a head lamp (lamps.UNITS)
     headlight_housing: str      # trim (smoked) | chrome (bright)
-    taillight_cells: str        # how a tail lamp is divided (lamps.CELLS)
+    taillight_cells: str        # how a tail lamp is divided (tails.CELLS)
+    taillight_surround: str     # trim (dark) | chrome (bright), round its cells
     grille_fill: str            # fittings.FILLS
     grille_frame: str           # fittings.FRAMES
     intake_fill: str
@@ -155,14 +156,19 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
     face = _stream(spec, "face")
     units = face.choice(kind.headlight_units)
     plate = face.choice(kind.rear_plates)
-    if "spare_wheel" in options:
-        plate = "bumper"            # the wheel hangs where the plate would be
+    if "spare_wheel" in options or roof.side_windows.startswith("van"):
+        plate = "bumper"            # a wheel or a line down the middle is where it would be
+    headlights, taillights = style.choice(kind.headlights), style.choice(kind.taillights)
+    cells, surround = face.choice(kind.taillight_cells), face.choice(("trim", "trim", "chrome"))
+    if headlights == "round_pair" and units != "projector":
+        units = "bowls"             # one round unit is all a round lamp holds
+    if taillights == "round":
+        cells = "rounds"
     return Variants(
         roof=roof_name, doors=roof.doors,
         quarter_window=shape.random() < roof.quarter,
         shoulder=_stream(spec, "crease").choice(kind.shoulders),
-        headlights=style.choice(kind.headlights),
-        taillights=style.choice(kind.taillights),
+        headlights=headlights, taillights=taillights,
         grille=style.choice(kind.grilles),
         intake=style.choice(kind.intakes),
         bumper=style.choice(kind.bumpers),
@@ -172,7 +178,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         headlight_units=units,
         headlight_housing={"fluted": "chrome", "bowls": face.choice(("chrome", "trim"))}.get(
             units, "trim"),
-        taillight_cells=face.choice(kind.taillight_cells),
+        taillight_cells=cells, taillight_surround=surround,
         grille_fill=face.choice(kind.grille_fills), grille_frame=face.choice(kind.grille_frames),
         intake_fill=face.choice(("slats", "blades", "mesh")),
         rear_plate=plate,
@@ -620,12 +626,14 @@ def plan_car(spec: CarSpec) -> Plan:
         ahead = keys.y_rg1 - lay.rear.y
         keys = replace(keys, y_rw=keys.y_rw - ahead, y_rg1=lay.rear.y)
         lay, info = _layout(kind, roof, v, keys, ex, _stream(spec, "body"))
+    if not dress.boot_plate_fits(lay, keys):
+        v = replace(v, rear_plate="bumper")
     shell = build_shell(lay)
     on = Surface(shell)
     extras, extra_cutters, points = _extras(v, keys, lay, on, part_rng)
     doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
     dressing = dress.dress(kind, v, keys, lay, on, doors, info["spans"], roof.deck[1] > 0,
-                           lambda concern: _stream(spec, concern))
+                           roof.side_windows.startswith("van"), lambda concern: _stream(spec, concern))
     tyre_w = _draw(part_rng, kind.tyre_width)
     rim_ratio = _draw(part_rng, kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)

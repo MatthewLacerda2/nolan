@@ -1,4 +1,4 @@
-"""Head and tail lamps, fog lamps and side repeaters. Pure Python.
+"""Head lamps, fog lamps and side repeaters. Pure Python.
 
 A lamp is a pocket cut in the body with its units standing in it. Glass is opaque here, so a
 clear cover would hide what is behind it: each unit wears its own lens instead (a projector's
@@ -13,7 +13,6 @@ from .laid import (Face, Outline, Point2, across, clip, cup, ellipse, inset, len
 from .mesh import Mesh, MeshBuilder
 
 DEPTH = 0.055           # of a head lamp's pocket, m
-TAIL_DEPTH = 0.03
 GAP = 0.004             # between a lamp's lens and the edge of its pocket, m
 SINK = 0.003            # a lens lies this far under the body's surface, m
 
@@ -26,17 +25,19 @@ SHAPES: dict[str, tuple[tuple[Point2, ...], float]] = {
     "wing": (((-1, -1), (0.55, -0.85), (1, 0.45), (1, 1), (0.5, 0.95), (-1, 0.25)), 0.4),
     "drop": (((-1, -0.55), (-0.55, -1), (0.9, -1), (1, -0.8), (1, 0.75), (0.7, 1), (-0.3, 0.8),
               (-1, 0.05)), 0.6),
-    "wedge": (((-1, -1), (1, -0.45), (1, 1), (-1, 0.85)), 0.35),      # a tail lamp rising outward
+    # of tail lamps: rising outward, a blade up the corner, a block, an upright
+    "wrap": (((-1, -1), (1, -0.45), (1, 1), (-1, 0.85)), 0.35),
+    "fin": (((-1, -1), (0.75, -0.8), (1, -0.5), (1, 1), (0.25, 1), (-1, -0.1)), 0.4),
+    "block": (((-1, -1), (1, -1), (1, 1), (-0.8, 1)), 0.25),
     "vertical": (((-1, -1), (1, -1), (1, 1), (-0.6, 1), (-1, 0.8)), 0.5),
 }
-SHAPE_OF = {"wrap": "wedge", "split": "rect", "bar": "rect"}
 
 
 def outline(shape: str, hw: float, hh: float) -> Outline:
     """A lamp's convex outline about (0, 0)."""
     if shape in ("oval", "round"):
         return ellipse(hw, hh, 28)
-    corners, share = SHAPES[SHAPE_OF.get(shape, shape)]
+    corners, share = SHAPES[shape]
     return rounded([(a * hw, b * hh) for a, b in corners], share * min(hw, hh), step=0.035)
 
 
@@ -120,7 +121,7 @@ def _flutes(face: Face, points: Outline, role: str, back: float, width: float) -
 UNITS = ("bowls", "projector", "quad", "fluted", "strip")
 
 
-def _unit_row(points: Outline, a0: float, a1: float, count: int, square: bool, largest: float
+def unit_row(points: Outline, a0: float, a1: float, count: int, square: bool, largest: float
               ) -> list[Outline]:
     """Outlines of up to `count` like units between a0 and a1, inside the lamp: each as big
     as the lamp allows, the first at its outer end, where most lamps are tallest."""
@@ -167,7 +168,7 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str) -> Lamp:
     main = clip(inner, 1.0, 0.0, corner)
     m0, m1, _, _ = spread(main)
     if units == "fluted":                   # a ribbed pane beside a bowl of its own
-        bowl = _unit_row(main, m0, m1 - 0.004, 1, False, 0.3 * (m1 - m0))
+        bowl = unit_row(main, m0, m1 - 0.004, 1, False, 0.3 * (m1 - m0))
         split = m1
         for cell in bowl:
             meshes += _reflector(face, cell, back(cell), "bulb")
@@ -183,88 +184,11 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str) -> Lamp:
             if len(guide) > 3 and spread(guide)[3] - spread(guide)[2] > 0.008:
                 meshes.append(_pane(face, guide, "headlight", DEPTH, crown=0.002))
                 room = clip(main, 0.0, -1.0, -(b0 + 0.28 * (b1 - b0)))
-        for k, cell in enumerate(_unit_row(room, m0 + 0.006, m1 - 0.006, count, square, 0.09)):
+        for k, cell in enumerate(unit_row(room, m0 + 0.006, m1 - 0.006, count, square, 0.09)):
             meshes += _reflector(face, cell, back(cell),
                                  "bulb" if units == "projector" and k else eye)
     if len(signal) > 3:
         meshes.append(_pane(face, signal, "indicator", DEPTH))
-    return Lamp(cutter, tuple(meshes), face, points)
-
-
-# ---------- tail lamps -----------------------------------------------------
-
-CELLS = ("stacked", "columns", "rounds", "band")
-
-
-def tail_lamp(face: Face, points: Outline, cells: str, seam: float | None = None) -> Lamp:
-    """A tail lamp of panes: red, a clear one for reversing and an amber turn signal. `seam`
-    is the a of the boot's shut line where the lamp crosses it: no pane spans it."""
-    points = face.fit(points)
-    cutter = pocket(face, points, TAIL_DEPTH, "trim", "trim")
-    inner = inset(points, GAP)
-    a0, a1, b0, b1 = spread(inner)
-    wide, tall = a1 - a0, b1 - b0
-    at = -1.0 if seam is None else (seam - a0) / wide
-    meshes: list[Mesh] = []
-
-    def cell(role: str, la: float, ha: float, lb: float, hb: float) -> None:
-        """The part of the lamp between these shares of its width and height, as a pane. A side
-        near the seam moves to it, so that no sliver is left between."""
-        la, ha = (at if abs(at - share) < 0.13 else share for share in (la, ha))
-        part = clip(clip(inner, 1, 0, a0 + ha * wide), -1, 0, -(a0 + la * wide))
-        part = clip(clip(part, 0, 1, b0 + hb * tall), 0, -1, -(b0 + lb * tall))
-        halves = [part]
-        if seam is not None and part:
-            halves = [clip(part, 1, 0, seam - 0.001), clip(part, -1, 0, -seam - 0.001)]
-        for half in halves:
-            half = inset(half, 0.0015) if len(half) > 2 else []
-            if len(half) > 2 and min(spread(half)[1] - spread(half)[0],
-                                     spread(half)[3] - spread(half)[2]) > 0.012:
-                meshes.append(_pane(face, half, role, TAIL_DEPTH))
-
-    if wide < 1.3 * tall and tall < 0.2:                    # a round lamp: a ring and its eye
-        meshes.append(lens(face, inner, ((1.0, TAIL_DEPTH), (1.0, 0.006), (0.92, SINK), (0.66, SINK),
-                                         (0.6, 0.014), (0.5, 0.016)), "taillight"))
-        eye = shifted([(p * 0.5, q * 0.5) for p, q in
-                       ellipse(wide / 2, tall / 2, 20)], (a0 + a1) / 2, (b0 + b1) / 2)
-        meshes.append(lens(face, eye, ((1.0, TAIL_DEPTH), (1.0, 0.008), (0.8, 0.004), (0.4, SINK)),
-                           "reverse" if cells == "columns" else "taillight"))
-    elif tall > 1.3 * wide:                                 # upright: panes one over another
-        if cells in ("stacked", "rounds"):
-            cell("taillight", 0, 1, 0.5, 1)
-            cell("indicator", 0, 1, 0.27, 0.5)
-            cell("reverse", 0, 1, 0, 0.27)
-        else:
-            cell("indicator", 0, 1, 0.78, 1)
-            cell("taillight", 0, 1, 0.24, 0.78)
-            cell("reverse", 0, 1, 0, 0.24)
-    elif cells == "plain":
-        cell("taillight", 0, 1, 0, 1)
-    elif cells == "stacked":
-        cell("taillight", 0, 1, 0.42, 1)
-        cell("reverse", 0, 0.42, 0, 0.42)
-        cell("indicator", 0.42, 1, 0, 0.42)
-    elif cells == "columns":
-        cell("reverse", 0, 0.24, 0, 1)
-        cell("taillight", 0.24, 0.7, 0, 1)
-        cell("indicator", 0.7, 1, 0, 1)
-    elif cells == "band":
-        cell("taillight", 0, 1, 0.62, 1)
-        cell("reverse", 0, 0.3, 0.3, 0.62)
-        cell("indicator", 0.3, 1, 0.3, 0.62)
-        cell("taillight", 0, 1, 0, 0.3)
-    else:                                                   # round units in a dark housing
-        edge = a0 + 0.8 * wide
-        rows = _unit_row(clip(inner, 1, 0, edge), a0 + 0.006, edge, 2, False, 0.075)
-        for k, unit in enumerate(rows):
-            meshes.append(lens(face, unit, ((1.0, TAIL_DEPTH), (1.0, 0.007), (0.93, SINK),
-                                            (0.68, SINK), (0.6, 0.012), (0.5, 0.013)), "taillight"))
-            ca = 0.5 * (spread(unit)[0] + spread(unit)[1])
-            cb = 0.5 * (spread(unit)[2] + spread(unit)[3])
-            eye = [(ca + 0.5 * (a - ca), cb + 0.5 * (b - cb)) for a, b in unit]
-            meshes.append(lens(face, eye, ((1.0, TAIL_DEPTH), (1.0, 0.007), (0.8, 0.004), (0.4, SINK)),
-                               "reverse" if k else "taillight"))
-        cell("indicator", 0.8, 1, 0, 1)
     return Lamp(cutter, tuple(meshes), face, points)
 
 

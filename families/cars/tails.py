@@ -1,0 +1,181 @@
+"""Tail lamps. Pure Python.
+
+A tail lamp is a pocket round the car's rear corner, its floor and walls the surround, dark or
+bright. In it stand cells, each moulded on its own: a big red one that bulges out of the
+body, a ribbed clear one for reversing, a small amber one at the outer end, round units in
+their rings. The glass is opaque, so what shines through a real lens is relief here.
+"""
+import math
+from collections.abc import Sequence
+
+from .laid import (Face, Outline, bead, clip, ellipse, hull, inset, lens, pocket, relief, shifted,
+                   spread)
+from .lamps import Lamp, unit_row
+from .mesh import Mesh
+
+DEPTH = 0.032           # of the pocket, m
+GAP = 0.007             # of surround seen between the lens and the pocket's edge, m
+BETWEEN = 0.0018        # each cell stands back this far from the line it shares, m
+LEAST = 0.014           # a cell narrower than this is left out, m
+CROWN = {"taillight": 0.011, "reverse": 0.004, "indicator": 0.007}      # how far each bulges
+
+CELLS = ("stacked", "columns", "band", "rounds", "hoop")
+
+# (role, from, to across the lamp from its inner end, from, to up it, relief)
+Cell = tuple[str, float, float, float, float, str]
+WIDE: dict[str, tuple[Cell, ...]] = {
+    "stacked": (("taillight", 0, 1, 0.42, 1, "ribs"), ("reverse", 0, 0.46, 0, 0.42, "flutes"),
+                ("taillight", 0.46, 0.8, 0, 0.42, "smooth"),
+                ("indicator", 0.8, 1, 0, 0.42, "flutes")),
+    "columns": (("reverse", 0, 0.24, 0, 1, "flutes"), ("taillight", 0.24, 0.84, 0, 1, "ribs"),
+                ("indicator", 0.84, 1, 0, 1, "smooth")),
+    "band": (("taillight", 0, 1, 0.64, 1, "smooth"), ("reverse", 0, 0.5, 0.36, 0.64, "flutes"),
+             ("taillight", 0.5, 0.8, 0.36, 0.64, "smooth"),
+             ("indicator", 0.8, 1, 0.36, 0.64, "smooth"), ("taillight", 0, 1, 0, 0.36, "ribs")),
+    "plain": (("taillight", 0, 1, 0, 1, "flutes"),),
+}
+TALL: dict[str, tuple[Cell, ...]] = {
+    "stacked": (("taillight", 0, 1, 0.5, 1, "ribs"), ("indicator", 0, 1, 0.38, 0.5, "smooth"),
+                ("reverse", 0, 1, 0.17, 0.38, "flutes"), ("taillight", 0, 1, 0, 0.17, "smooth")),
+    "columns": (("indicator", 0, 1, 0.88, 1, "smooth"), ("taillight", 0, 1, 0.2, 0.88, "flutes"),
+                ("reverse", 0, 1, 0, 0.2, "ribs")),
+    "band": (("taillight", 0, 1, 0.6, 1, "smooth"), ("reverse", 0, 0.62, 0.38, 0.6, "flutes"),
+             ("indicator", 0.62, 1, 0.38, 0.6, "smooth"), ("taillight", 0, 1, 0, 0.38, "ribs")),
+}
+
+Seam = tuple[float, float, float]       # the boot's line on a face: na * a + nb * b = limit
+
+
+def tail_lamp(face: Face, points: Outline, cells: str, surround: str, seam: Seam | None = None,
+              share: tuple[float, float] = (0.0, 1.0)) -> Lamp:
+    """A lamp of `cells` in a `surround` of role trim or chrome. No cell spans the `seam`.
+    `share` is the part of the whole lamp this one is, where a lamp is split in two."""
+    points = hull(face.fit(points))         # drawn in where the body turns away
+    cutter = pocket(face, points, DEPTH, "trim", surround)
+    inner = inset(points, GAP)
+    rooms = [inner] if seam is None else [
+        inset(clip(inner, *seam), 0.0015),
+        inset(clip(inner, -seam[0], -seam[1], -seam[2]), 0.0015)]
+    a0, a1, b0, b1 = spread(inner)
+    tall = b1 - b0 > 1.15 * (a1 - a0)
+    if cells in ("rounds", "hoop"):
+        meshes = _units(face, rooms, tall, cells == "hoop", share)
+    else:
+        meshes = _panes(face, rooms, (TALL if tall and share == (0.0, 1.0) else WIDE)[cells],
+                        (a0, a1, b0, b1), share, seam)
+    return Lamp(cutter, tuple(meshes), face, points)
+
+
+def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
+           box: tuple[float, float, float, float], share: tuple[float, float],
+           seam: Seam | None) -> list[Mesh]:
+    a0, a1, b0, b1 = box
+    joint = None
+    if seam is not None:
+        joint = (seam[2] - seam[1] * (b0 + b1) / 2) / seam[0]
+
+    def at(u: float) -> float:
+        """The a of a share of the whole lamp; one near the seam moves to it."""
+        a = a0 + (u - share[0]) / (share[1] - share[0]) * (a1 - a0)
+        return joint if joint is not None and abs(a - joint) < 0.13 * (a1 - a0) else a
+    out = []
+    for role, u0, u1, v0, v1, kind in cells:
+        for room in rooms:
+            part = room
+            for na, nb, limit in ((1, 0, at(u1) if u1 < share[1] else a1 + 1),
+                                  (-1, 0, -at(u0) if u0 > share[0] else 1 - a0),
+                                  (0, 1, b0 + v1 * (b1 - b0)), (0, -1, -(b0 + v0 * (b1 - b0)))):
+                part = clip(part, na, nb, limit) if len(part) > 2 else []
+            part = inset(part, BETWEEN) if len(part) > 2 else []
+            if len(part) < 3:
+                continue
+            p0, p1, q0, q1 = spread(part)
+            if min(p1 - p0, q1 - q0) > LEAST:
+                out.append(relief(face, part, role, DEPTH, CROWN[role],
+                                  {"smooth": None, "flutes": 0, "ribs": 1}[kind]))
+    return out
+
+
+def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
+           share: tuple[float, float]) -> list[Mesh]:
+    """Round units in the surround, in a red light guide round them where `hoop`. The one
+    nearest the middle of the car (the lowest of a tall lamp) is for reversing, the outer end
+    (or the smallest unit) the turn signal."""
+    meshes: list[Mesh] = []
+    squeeze = abs(face.d[1])        # a circle on the tail is this narrow, seen from the corner
+    ends = share[0] == 0.0, share[1] == 1.0         # which ends of the whole lamp are here
+    rooms = sorted((r for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
+    if hoop:
+        for room in rooms:
+            meshes.append(bead(face, inset(room, 0.0125), HOOP, "taillight"))
+        rooms = [inset(room, 0.0265) for room in rooms]
+    if tall:
+        turned = [(b, a / squeeze) for a, b in rooms[-1]][::-1]
+        lo, hi, _, _ = spread(turned)
+        units = unit_row(turned, lo, hi, 2 if hoop else 3, False, 0.075)
+        eyes = ("indicator", "reverse") if hoop else ("taillight", "indicator", "reverse")
+        for k, (unit, eye) in enumerate(zip(units, eyes)):
+            size = 0.72 if eye == "indicator" else 1.0
+            ca, cb = _middle(unit)
+            unit = [(cb * squeeze + (b - cb) * squeeze * size, ca + (a - ca) * size)
+                    for a, b in unit][::-1]
+            meshes += _unit(face, unit, eye)
+        return meshes
+    if ends[1]:         # the turn signal closes the outer end, where the body curves away
+        a0, a1, _, _ = spread(rooms[-1])
+        whole = a1 - spread(rooms[0])[0]
+        cut = a1 - min(0.15 * whole / (share[1] - share[0]), 0.4 * (a1 - a0))
+        signal = inset(clip(rooms[-1], -1, 0, -cut), BETWEEN)
+        meshes.append(relief(face, signal, "indicator", DEPTH, CROWN["indicator"], None))
+        rooms[-1] = clip(rooms[-1], 1, 0, cut - 0.002)
+    placed: list[Outline] = []
+    for room in rooms:
+        a0, a1, b0, b1 = spread(room)
+        flat = [(a / squeeze, b) for a, b in room]
+        fits = (a1 - a0) / squeeze / (b1 - b0)
+        least = 2 if len(rooms) == 1 and ends[0] else 1
+        row = unit_row(flat, a0 / squeeze + 0.002, a1 / squeeze - 0.002,
+                       max(least, min(3, round(fits))), False, 0.1)
+        # what is left of the room goes evenly between them
+        spare = (spread(row[-1])[0] - a0 / squeeze - 0.002) / (len(row) + 1) if row else 0.0
+        placed += [[((a - spare * (k + 1)) * squeeze, b) for a, b in unit]
+                   for k, unit in enumerate(row)]
+    placed.sort(key=lambda unit: spread(unit)[0])
+    for k, unit in enumerate(placed):
+        meshes += _unit(face, unit, "reverse" if k == 0 and ends[0] else "taillight")
+    return meshes
+
+
+HOOP = ((-0.0115, DEPTH), (-0.0115, -0.001), (-0.008, -0.007), (0.0, -0.01), (0.008, -0.007),
+        (0.0115, -0.001), (0.0115, DEPTH))
+
+
+def _middle(points: Outline) -> tuple[float, float]:
+    a0, a1, b0, b1 = spread(points)
+    return (a0 + a1) / 2, (b0 + b1) / 2
+
+
+def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
+    """A round unit: a bright bezel, a red ring that slopes in, and a domed eye."""
+    c = _middle(points)
+    core = [(c[0] + 0.5 * (a - c[0]), c[1] + 0.5 * (b - c[1])) for a, b in points]
+    return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
+                                (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
+                 ("chrome", "chrome", "chrome", *("taillight",) * 5)),
+            lens(face, core, ((1.0, DEPTH), (1.0, 0.0), (0.86, -0.006), (0.55, -0.01),
+                              (0.25, -0.0115)), eye)]
+
+
+def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Lamp:
+    """A lamp of one round unit in a pocket of its own."""
+    squeeze = abs(face.d[1])
+    points = face.fit([(a * squeeze, b) for a, b in ellipse(radius, radius, 32)])
+    unit = shifted([(a * squeeze, b) for a, b in ellipse(radius - GAP, radius - GAP, 32)], 0, 0)
+    return Lamp(pocket(face, points, DEPTH, "trim", surround), tuple(_unit(face, unit, eye)),
+                face, points)
+
+
+def turned(angle: float) -> tuple[float, float, float]:
+    """The direction in which the tail is seen from `angle` degrees round its +X corner."""
+    t = math.radians(angle)
+    return -math.sin(t), -math.cos(t), 0.0

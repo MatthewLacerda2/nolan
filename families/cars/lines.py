@@ -155,6 +155,11 @@ def bumper_line(rows: dict[int, list[Vec3]], front: bool, y_arch: float, reach: 
     return _line("bumper_front" if front else "bumper_rear", level_path(points, y_arch))
 
 
+def level_line(name: str, path: Path) -> Line:
+    """A single line along a ready path."""
+    return _line(name, path)
+
+
 def filler_line(face: Face, y: float, z: float, half: float) -> Line:
     a, b = y - face.centre[1], z - face.centre[2]
     corners = [(a - half, b - half), (a + half, b - half), (a + half, b + half),
