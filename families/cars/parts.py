@@ -179,11 +179,11 @@ def outline(shape: str, hw: float, hh: float, n: int = 16) -> list[tuple[float, 
     key = {"slim": "rect", "bar": "rect", "vertical": "rect", "split": "rect",
            "wrap": "wedge"}.get(shape, shape)
     corners = [(hw * a, hh * b) for a, b in SHAPES[key]]
-    # densify the long edges a little so the decal follows the curved body
+    # points close enough along the edges that the decal follows the curved body
     pts = []
     for p, q in zip(corners, corners[1:] + corners[:1]):
-        pts += [p, ((2 * p[0] + q[0]) / 3, (2 * p[1] + q[1]) / 3),
-                ((p[0] + 2 * q[0]) / 3, (p[1] + 2 * q[1]) / 3)]
+        m = max(3, math.ceil(math.dist(p, q) / 0.06))
+        pts += [(p[0] + (q[0] - p[0]) * i / m, p[1] + (q[1] - p[1]) * i / m) for i in range(m)]
     return _chaikin(pts, 1)
 
 
