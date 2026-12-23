@@ -173,7 +173,22 @@ Generation is **development time only**; a game ships the baked files.
 | **planning** | *Approach still being discussed. Do not start.* | an issue it would change is **blocked by** it |
 
 ## Architecture: the conceptual model
-Everything is one of six kinds of moving part.
+**An asset generator is a function, `(type, seed, LOD) -> mesh`**, and "Nolan" is only the
+name many of them share: two types share parts and tools, never a body for convenience.
+Inside, it runs in stages:
+
+1. **Parameters**: the seed picks a few leading design numbers from measured ranges; the
+   rest derive from them (a leg's thickness from the seat's width). Numbers rolled
+   independently are what makes an asset look random.
+2. **Structure**: the numbers become parts and where they attach, as data, with no mesh.
+3. **Geometry**: each part builds its own mesh from a few basic operations (extrude, sweep,
+   revolve, loft, bevel, mirror, array). Only this stage sees the LOD, so every level is
+   the same asset.
+4. **Finishing**: material roles, UVs, pivot, real-world scale, normals, hidden faces.
+5. **Validation**: a bad asset (a floating part, an intersection, a broken proportion, the
+   ceiling passed) is rejected by the generator itself: nobody looks at each of a thousand.
+
+In the code, everything is one of six kinds of moving part.
 
 1. **Family**: one kind of asset (`families/buildings`, `families/vessels`), a subpackage
    that `tools/generate.py` finds by itself. Its `__init__.py` is the whole contract:
@@ -181,15 +196,18 @@ Everything is one of six kinds of moving part.
    `triangle_targets(args) -> (suggestion, ceiling)` (`tools/contract.py`, held by `make
    contract`). The tool owns `--seed` and steps it through a batch (`--count`); a
    sidecar names its `family`, `kind` and `variants`.
-2. **Kinds as data**: a family's archetypes (a brownstone, a sedan, a mug) are rows of
-   plain data: dimension ranges, the options a seed picks from and their odds, its
-   triangle suggestion and ceiling. A new kind is a new row, not new code.
+2. **Kinds**: a family's archetypes (a brownstone, a sedan, a mug). Each is a small
+   **recipe** that assembles parts from the family's library (wheels, handles, windows),
+   and plain data: its ranges and ratios, the options a seed picks from and their odds,
+   its triangle suggestion and ceiling. Kinds with one structure (cups) share a recipe and
+   differ in data; kinds with different structures (a sports car, a van) get a recipe
+   each. Never one body steered by tests on the kind's name.
 3. **Spec**: the parameters a caller gives for one asset, frozen and validated; a bad
    value raises on construction.
 4. **Plan**: pure Python, no `bpy`. It turns a spec into a description of the geometry
-   and into the sidecar. Every random choice comes from a seeded stream of its own
-   concern, so the same seed gives unrelated assets across kinds and a `color_seed`
-   changes paint only.
+   and into the sidecar. **Every part draws from its own random stream**, named after the
+   part, so a draw added to one part changes no other; the same seed gives unrelated
+   assets across kinds and a `color_seed` changes paint only.
 5. **Build**: the only module that makes meshes, with Blender's own tools (booleans,
    subdivision, joins) rather than copies of them.
 6. **Core**: what every family shares (`core/`): GLB export and the sidecar, previews,
@@ -216,20 +234,21 @@ seed chose).
   door count, a wheel style), then varies dimensions; a run of seeds that reads as one
   asset in several colours is a defect.
 - **The real world is the reference**, and its proportions answer a taste call:
-  measure a kind against real examples before inventing a number. **No real makes,
+  collect measurements of real examples before inventing a number. **No real makes,
   models, logos or protected designs**: generic assets only.
 - **Units and axes.** Metres, Z up, the asset stands on z = 0, its front faces -Y.
 - **Objects.** One object per material role, so a scene batches by material; a part the
   engine moves (a wheel) is its own object with its origin at its pivot. Materials are
   shared per role across assets; an asset's own colours are in the vertex colour
   attribute `COLOR_0`.
-- **Never built here:** textures, collision meshes, LODs, interiors, placement.
+- **Never built here:** textures, collision meshes, interiors, placement.
 - **Blender 5.2, headless, is the only runtime**, and only a family's `build.py` (and
   a Blender add-on, `addon.py`) imports `bpy`: every other family module imports
   without Blender (`make pure`).
 - **Look at what you make.** Geometry that passes its tests can still look wrong: a
   branch that changes what a generator makes renders it, opens the images and fixes
-  what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). **No image
+  what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
+  proves nothing: a sheet of about 50 shows what is broken or repeats. **No image
   goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;
