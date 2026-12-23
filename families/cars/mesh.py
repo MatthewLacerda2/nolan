@@ -8,6 +8,7 @@ Blender objects.
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from itertools import chain
 
 Vec3 = tuple[float, float, float]
 
@@ -219,6 +220,7 @@ def _dist2(a: Vec3, b: Vec3) -> float:
 SKIP_MARGIN = 1e-5
 LEAF = 8           # triangles per bounding box in `RayMesh.near`, consecutive in list order
 BEAM_CELLS = 12    # grid cells per axis over the box of a `RayMesh.near` subset
+BEAM_MIN = 32      # a subset of no more triangles than this is not worth a grid
 
 
 class RayMesh:
@@ -227,8 +229,9 @@ class RayMesh:
     Both queries skip triangles they cannot reach and visit the rest in list order, so
     every answer, tie-breaks included, is the one a test of every triangle gives.
     `near` tests LEAF triangles at a time against their bounding box; the subset it
-    returns keeps a grid of its triangles over the box it was asked for (`_Beam`), so a
-    ray cast along the subset's axis tests only the triangles in its cell."""
+    returns, unless it is small, keeps a grid of its triangles over the box it was asked
+    for (`_Beam`), so a ray cast along the subset's axis tests only the triangles in its
+    cell."""
 
     def __init__(self, mesh: Mesh, keep: Callable[[str], bool] = lambda role: True) -> None:
         tris: list[tuple[Vec3, Vec3, Vec3]] = []
@@ -243,7 +246,7 @@ class RayMesh:
         self._set(tris, None)
 
     @classmethod
-    def _subset(cls, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam") -> "RayMesh":
+    def _subset(cls, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam | None") -> "RayMesh":
         rm = cls.__new__(cls)
         rm._set(tris, beam)
         return rm
@@ -259,7 +262,7 @@ class RayMesh:
         if self._groups is None:
             self._groups = []
             for k in range(0, len(self.tris), LEAF):
-                xs, ys, zs = zip(*(p for tri in self.tris[k:k + LEAF] for p in tri))
+                xs, ys, zs = zip(*chain.from_iterable(self.tris[k:k + LEAF]))
                 x0, y0, z0, x1, y1, z1 = min(xs), min(ys), min(zs), max(xs), max(ys), max(zs)
                 self._groups.append(((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2,
                                      (x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2, k, k + LEAF))
@@ -298,7 +301,8 @@ class RayMesh:
                     continue
                 kept.append(tri)
                 spans.append((min(pa, qa, wa), max(pa, qa, wa), min(pb, qb, wb), max(pb, qb, wb)))
-        return RayMesh._subset(kept, _Beam(ua, ub, box2, kept, spans))
+        beam = _Beam(ua, ub, box2, kept, spans) if len(kept) > BEAM_MIN else None
+        return RayMesh._subset(kept, beam)
 
     def cast(self, origin: Vec3, direction: Vec3) -> tuple[Vec3, Vec3] | None:
         """Nearest hit (point, unit normal facing the ray) or None. Among hits at the

@@ -17,6 +17,7 @@ from collections.abc import Sequence
 
 import bmesh
 import bpy
+import numpy as np
 
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.uv import box_uvs
@@ -45,6 +46,11 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
 }
 WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
 SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
+SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # shell-only roles
+FRAME: float = 0.013        # width of the strip round a window, m
+SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
+CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
+SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
 def _material(role: str) -> bpy.types.Material:
@@ -82,44 +88,114 @@ def _closed_volume(mesh: bpy.types.Mesh) -> float | None:
     return vol
 
 
+def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
+    """The body's mesh with `tool` cut out of it."""
+    mod = body.modifiers.new("cut", "BOOLEAN")
+    mod.operation = "DIFFERENCE"
+    mod.solver = "EXACT"
+    mod.object = tool
+    mod.material_mode = "TRANSFER"
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    result = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
+    body.modifiers.clear()
+    return result
+
+
 def _cut(body: bpy.types.Object, cutters: Sequence[Mesh],
          collection: bpy.types.Collection) -> list[int]:
     """Subtract the cutters from the body one by one (EXACT solver); cut faces keep the
     cutter's material. One boolean with all cutters as a collection operand can fail
     outright on some seeds, so each step is checked: the body must stay closed and
-    lose some volume, else that cutter is skipped (and reported). Returns the
-    indices of skipped cutters."""
+    lose some volume. A cut that fails, two faces all but touching, is tried again
+    CUT_NUDGES higher or lower, then skipped and reported. Returns the indices of
+    skipped cutters."""
     volume = _closed_volume(body.data)
     skipped = []
     for i, m in enumerate(cutters):
         tool = _mesh_object(f"cut{i}", m, ROLES, collection)
-        mod = body.modifiers.new("cut", "BOOLEAN")
-        mod.operation = "DIFFERENCE"
-        mod.solver = "EXACT"
-        mod.object = tool
-        mod.material_mode = "TRANSFER"
-        depsgraph = bpy.context.evaluated_depsgraph_get()
-        result = bpy.data.meshes.new_from_object(body.evaluated_get(depsgraph))
-        body.modifiers.clear()
+        for dz in CUT_NUDGES:
+            tool.location.z = dz
+            result = _subtract(body, tool)
+            new_volume = _closed_volume(result)
+            if new_volume is not None and 0.0 < new_volume < volume:
+                old, body.data, volume = body.data, result, new_volume
+                bpy.data.meshes.remove(old)
+                break
+            bpy.data.meshes.remove(result)
+        else:
+            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
+            skipped.append(i)
         tool_mesh = tool.data
         bpy.data.objects.remove(tool, do_unlink=True)
         bpy.data.meshes.remove(tool_mesh)
-        new_volume = _closed_volume(result)
-        if new_volume is None or not 0.0 < new_volume < volume:
-            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
-            bpy.data.meshes.remove(result)
-            skipped.append(i)
-            continue
-        old = body.data
-        body.data = result
-        bpy.data.meshes.remove(old)
-        volume = new_volume
     bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
     bm.from_mesh(body.data)
     bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
     bm.to_mesh(body.data)
     bm.free()
     return skipped
+
+
+def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, width: float,
+           depth: float = 0.0) -> None:
+    """Shrink a region of faces by `width` and sink it by `depth`; the strip left round it
+    takes material `slot`."""
+    if faces:
+        for f in bmesh.ops.inset_region(bm, faces=faces, thickness=width, depth=-depth,
+                                        use_boundary=True, use_even_offset=True)["faces"]:
+            f.material_index = slot
+
+
+def _glaze(body: bpy.types.Object, plan: Plan) -> None:
+    """Frame the glass and set it in from the body: one strip round all the side windows
+    (or each, where the pillars between them are painted), a black one round the screens."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.faces.ensure_lookup_table()
+
+    def having(*roles: str) -> list[bmesh.types.BMFace]:
+        return [f for f, role in zip(shell_faces, plan.shell.roles) if role in roles]
+
+    shell_faces = bm.faces[:]
+    trim = ROLES.index("trim")
+    bright = ROLES.index("chrome") if "window_chrome" in plan.variants.options else trim
+    _inset(bm, having("window", "window_pillar"), bright, FRAME)
+    _inset(bm, having("glass"), trim, FRAME)
+    _inset(bm, having("window", "glass"), trim, *SEAL)
+    bm.to_mesh(body.data)
+    bm.free()
+
+
+def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
+    """The vector of every corner, a row each."""
+    values = np.empty(len(data) * 3, dtype=np.float32)
+    data.foreach_get("vector", values)
+    return values.reshape(-1, 3)
+
+
+def _weigh_normals(obj: bpy.types.Object) -> None:
+    """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
+    faces stay flat, and the narrow strip along a crease takes the whole turn."""
+    me = obj.data
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
+    mod.mode = "FACE_AREA_WITH_ANGLE"
+    mod.keep_sharp = True
+    shaded = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    normals = _corner_vectors(shaded.data.corner_normals)
+    obj.modifiers.clear()
+    me.normals_split_custom_set(normals)
+
+
+def _keep_normals(body: bpy.types.Object) -> None:
+    """Store the whole shell's normals on its corners. A cut leaves long thin faces whose own
+    normals would dent the paint; the boolean carries these through to every face it splits."""
+    _weigh_normals(body)
+    me = body.data
+    normals = _corner_vectors(me.corner_normals)
+    kept = me.attributes.new(SHELL_NORMAL, "FLOAT_VECTOR", "CORNER")
+    kept.data.foreach_set("vector", normals.ravel())
 
 
 def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
@@ -152,9 +228,15 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
 
 
 def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
+    kept = obj.data.attributes.get(SHELL_NORMAL)
+    normals = _corner_vectors(kept.data) if kept else None
+    _weigh_normals(obj)
     me = obj.data
-    me.shade_smooth()
-    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    if normals is not None:     # a face no shell normal reached (a cut, a part) has zeros there
+        bare = ~normals.any(axis=1)
+        normals[bare] = _corner_vectors(me.corner_normals)[bare]
+        me.normals_split_custom_set(normals)
+        me.attributes.remove(me.attributes[SHELL_NORMAL])
     paint(me, [hex_to_linear(c) for c in colors])
     box_uvs(me)
     obj[TAG] = True
@@ -164,7 +246,9 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
 
 def build_shell(plan: Plan, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", plan.shell, ROLES, collection)
+    body = _mesh_object("CarShell", plan.shell, ROLES, collection, SHELL_SLOTS)
+    _glaze(body, plan)
+    _keep_normals(body)
     body["skipped_cuts"] = len(_cut(body, plan.cutters, collection))
     return body
 
@@ -196,6 +280,12 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     right = _mesh_object("WheelRight", mirror_x(plan.wheel_mesh), WHEEL_ROLES, collection,
                          recess)
     meshes = {"left": left.data, "right": right.data}
+    for me in meshes.values():      # weld the parts of the rim, so it shades as one piece
+        bm = bmesh.new()
+        bm.from_mesh(me)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+        bm.to_mesh(me)
+        bm.free()
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"

@@ -12,6 +12,8 @@ import sys
 import tempfile
 import time
 import unittest
+from dataclasses import replace
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -24,6 +26,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 from core.export import export_glb, triangle_counts  # noqa: E402
 from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
 from families.cars.mesh import triangles  # noqa: E402
@@ -45,31 +48,139 @@ def _world_verts(obj):
     return [obj.matrix_world @ v.co for v in obj.data.vertices]
 
 
+def _shell_facts(shell):
+    """What the tests ask of the cut shell, taken before build_car splits it by role."""
+    bm = bmesh.new()
+    bm.from_mesh(shell.data)
+    facts = {"skipped": shell["skipped_cuts"], "closed": all(e.is_manifold for e in bm.edges),
+             "volume": bm.calc_volume(signed=True),
+             "smallest": min(f.calc_area() for f in bm.faces),
+             "half_width": max(abs(v.co.x) for v in bm.verts)}
+    bm.free()
+    return facts
+
+
+def _built(spec, plan=None):
+    """The car's plan, its objects by name in build order, and the facts of its shell."""
+    _fresh_scene()
+    plan = plan or plan_car(spec)
+    seen = []
+
+    def shell_then_facts(*args):
+        shell = build_shell(*args)
+        seen.append(_shell_facts(shell))
+        return shell
+    with mock.patch.object(build, "build_shell", shell_then_facts):
+        objs = build.build_car(spec, plan=plan)
+    return plan, {o.name: o for o in objs}, seen[0]
+
+
+class EveryKindTests(unittest.TestCase):
+    """Checks that hold for any car, each run on the same few cars of every kind: a build
+    takes most of a second, so each car is built once."""
+
+    SEEDS = (0, 1, 2)
+    CUT_SEEDS = (*SEEDS, 8)     # hatchback 8 once broke a one-pass boolean
+
+    def test_every_rule_on_every_kind(self):
+        for kind in KINDS:
+            for seed in self.CUT_SEEDS:
+                plan, objs, shell = _built(CarSpec(kind, seed))
+                rules = [self.rule_cut_shell_is_closed_and_outward]
+                if seed in self.SEEDS:
+                    rules += [self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
+                if seed == 1:
+                    rules += [self.rule_no_daylight, self.rule_dimensions]
+                for rule in rules:
+                    with self.subTest(rule=rule.__name__, kind=kind, seed=seed):
+                        rule(plan, objs, shell)
+
+    def test_glass_with_every_option_fitted(self):
+        """A bright window frame and every other option at once, on the sedan."""
+        every = replace(KINDS["sedan"], options=dict.fromkeys(KINDS["sedan"].options, 1.0))
+        for seed in range(4):
+            with mock.patch.dict(KINDS, sedan=every):
+                plan = plan_car(CarSpec("sedan", seed))
+            self.assertIn("window_chrome", plan.variants.options)
+            with self.subTest(seed=seed):
+                self.rule_glass(*_built(plan.spec, plan))
+
+    def rule_objects(self, plan, by_name, shell):
+        kind, objs = plan.spec.kind, list(by_name.values())
+        names = list(by_name)
+        self.assertEqual(names[-4:], list(WHEELS))
+        for need in ("Body", "Glass", "Trim", "HeadLights", "TailLights", "Underside"):
+            self.assertIn(need, names)
+        for o in objs:
+            self.assertTrue(o.get("car_gen"), o.name)
+            self.assertEqual(o.get("car_gen_kind"), kind)
+            self.assertEqual(len(o.data.uv_layers), 1, o.name)
+            self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
+        for o in objs[:-4]:
+            self.assertEqual(len(o.data.materials), 1, o.name)
+            self.assertTrue(o.data.materials[0].name.startswith("CarGen_"), o.name)
+        for o in objs[-4:]:
+            self.assertEqual([m.name for m in o.data.materials], ["CarGen_tyre", "CarGen_rim"])
+
+    def rule_cut_shell_is_closed_and_outward(self, plan, objs, shell):
+        self.assertEqual(shell["skipped"], 0)
+        self.assertTrue(shell["closed"])
+        self.assertGreater(shell["volume"], 2.0)
+        self.assertGreater(shell["smallest"], 1e-7)
+
+    def rule_glass(self, plan, objs, shell):
+        """All glass lies below the body's surface and none of it is folded over; a bright
+        frame, where the seed fits one, is Chrome beside the side windows."""
+        tree = BVHTree.FromPolygons([Vector(v) for v in plan.shell.verts],
+                                    [list(f) for f in plan.shell.faces])
+        for p in objs["Glass"].data.polygons:
+            if p.area < 1e-5:
+                continue
+            near, normal, _, _ = tree.find_nearest(p.center)
+            depth = (near - p.center).dot(normal)
+            self.assertGreater(depth, 0.003, tuple(p.center))
+            self.assertLess(depth, 0.012, tuple(p.center))
+            self.assertGreater(p.normal.dot(normal), 0.7, tuple(p.center))
+        if "window_chrome" in plan.variants.options:
+            belt = plan.layout.belt.at(0.0)
+            self.assertTrue(any(p.center.z > belt - 0.02 and abs(p.center.x) > 0.4
+                                for p in objs["Chrome"].data.polygons))
+
+    def rule_no_daylight(self, plan, objs, shell):
+        """Looking along an axle through the gap beside a tyre, something stops the eye."""
+        for w in plan.wheels[::2]:
+            top = max(v[2] for v in plan.cutters[0 if w.steers else 1].verts)
+            gap = 0.5 * (w.radius + (top - w.radius))
+            for side in (-1, 1):
+                start = Vector((3.0, w.hub[1] + side * gap, w.radius))
+                self.assertTrue(objs["Underside"].ray_cast(start, Vector((-1, 0, 0)))[0], w.name)
+
+    def rule_ground_and_wheels(self, plan, objs, shell):
+        body_half = max(abs(v.co.x) for v in objs["Body"].data.vertices)
+        for w in plan.wheels:
+            o = objs[w.name]
+            self.assertLess((o.location - Vector(w.hub)).length, 1e-5, w.name)
+            points = _world_verts(o)
+            self.assertAlmostEqual(min(p.z for p in points), 0.0, delta=TOL, msg=w.name)
+            self.assertLess(max(abs(p.x) for p in points), body_half, w.name)
+        for o in list(objs.values())[:-4]:
+            self.assertGreater(min(p.z for p in _world_verts(o)), 0.05, o.name)
+
+    def rule_dimensions(self, plan, objs, shell):
+        pts = [p for o in objs.values() for p in _world_verts(o)]
+        d = plan.dims
+        self.assertAlmostEqual(max(p.y for p in pts) - min(p.y for p in pts), d.length, delta=1e-3)
+        self.assertAlmostEqual(max(p.z for p in pts), d.height, delta=1e-3)
+        shell_w = 2 * shell["half_width"]
+        self.assertLessEqual(shell_w, d.width + 1e-3)       # flares may stand out
+        self.assertLessEqual(d.width, shell_w + 0.06)
+        self.assertAlmostEqual(max(abs(p.x) for p in pts),
+                               plan_to_dict(plan)["width_with_mirrors"] / 2, delta=0.02)
+
+
 class GeometryTests(unittest.TestCase):
     def setUp(self):
         _fresh_scene()
-
-    def test_every_kind_builds_its_objects(self):
-        for kind in KINDS:
-            for seed in range(3):
-                _fresh_scene()
-                plan = plan_car(CarSpec(kind, seed))
-                objs = build_car(plan.spec, plan=plan)
-                names = [o.name for o in objs]
-                self.assertEqual(names[-4:], list(WHEELS), kind)
-                for need in ("Body", "Glass", "Trim", "HeadLights", "TailLights", "Underside"):
-                    self.assertIn(need, names, (kind, seed))
-                for o in objs:
-                    self.assertTrue(o.get("car_gen"), o.name)
-                    self.assertEqual(o.get("car_gen_kind"), kind)
-                    self.assertEqual(len(o.data.uv_layers), 1, o.name)
-                    self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
-                for o in objs[:-4]:
-                    self.assertEqual(len(o.data.materials), 1, o.name)
-                    self.assertTrue(o.data.materials[0].name.startswith("CarGen_"), o.name)
-                for o in objs[-4:]:
-                    self.assertEqual([m.name for m in o.data.materials],
-                                     ["CarGen_tyre", "CarGen_rim"])
 
     def test_build_is_deterministic(self):
         def fingerprint():
@@ -79,59 +190,6 @@ class GeometryTests(unittest.TestCase):
                      round(sum(v.co.x + 2 * v.co.y + 3 * v.co.z for v in o.data.vertices), 5))
                     for o in objs]
         self.assertEqual(fingerprint(), fingerprint())
-
-    def test_cut_shell_is_closed_and_outward(self):
-        for kind in KINDS:
-            for seed in (0, 1, 8):    # hatchback 8 once broke a one-pass boolean
-                _fresh_scene()
-                plan = plan_car(CarSpec(kind, seed))
-                coll = bpy.data.collections.new("t")
-                bpy.context.scene.collection.children.link(coll)
-                obj = build_shell(plan, coll)
-                self.assertEqual(obj["skipped_cuts"], 0, (kind, seed))
-                bm = bmesh.new()
-                bm.from_mesh(obj.data)
-                self.assertTrue(all(e.is_manifold for e in bm.edges), (kind, seed))
-                self.assertGreater(bm.calc_volume(signed=True), 2.0, (kind, seed))
-                smallest = min(f.calc_area() for f in bm.faces)
-                self.assertGreater(smallest, 1e-7, (kind, seed))
-                bm.free()
-
-    def test_ground_wheels_and_hubs(self):
-        for kind in KINDS:
-            for seed in range(3):
-                _fresh_scene()
-                plan = plan_car(CarSpec(kind, seed))
-                objs = build_car(plan.spec, plan=plan)
-                by_name = {o.name: o for o in objs}
-                body_half = max(abs(v.co.x) for v in by_name["Body"].data.vertices)
-                for w in plan.wheels:
-                    o = by_name[w.name]
-                    self.assertLess((o.location - Vector(w.hub)).length, 1e-5, w.name)
-                    zs = [p.z for p in _world_verts(o)]
-                    self.assertAlmostEqual(min(zs), 0.0, delta=TOL, msg=(kind, w.name))
-                    xs = [abs(p.x) for p in _world_verts(o)]
-                    self.assertLess(max(xs), body_half, (kind, w.name))
-                for o in objs[:-4]:
-                    self.assertGreater(min(p.z for p in _world_verts(o)), 0.05, (kind, o.name))
-
-    def test_dimensions_match_the_mesh(self):
-        for kind in KINDS:
-            _fresh_scene()
-            plan = plan_car(CarSpec(kind, 1))
-            objs = build_car(plan.spec, plan=plan)
-            pts = [p for o in objs for p in _world_verts(o)]
-            d = plan.dims
-            self.assertAlmostEqual(max(p.y for p in pts) - min(p.y for p in pts), d.length,
-                                   delta=1e-3, msg=kind)
-            self.assertAlmostEqual(max(p.z for p in pts), d.height, delta=1e-3, msg=kind)
-            coll = bpy.data.collections.new("t")
-            bpy.context.scene.collection.children.link(coll)
-            shell_w = 2 * max(abs(v.co.x) for v in build_shell(plan, coll).data.vertices)
-            self.assertLessEqual(shell_w, d.width + 1e-3, kind)       # flares may stand out
-            self.assertLessEqual(d.width, shell_w + 0.06, kind)
-            self.assertAlmostEqual(max(abs(p.x) for p in pts),
-                                   plan_to_dict(plan)["width_with_mirrors"] / 2, delta=0.02)
 
     def test_built_body_is_symmetric(self):
         for kind in KINDS:
