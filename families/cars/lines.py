@@ -34,11 +34,6 @@ def _line(name: str, path: Path, closed: bool = False, both: bool = False) -> Li
     return Line(name, path, with_mirror(cutter) if both else cutter)
 
 
-def side_face(rays: RayMesh, y: float, z: float, half: Point2) -> Face:
-    """The car's left side; a is y and b is z, from (y, z)."""
-    return Face(rays, (0.0, y, z), (-1.0, 0.0, 0.0), half)
-
-
 def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]],
                belt: Sequence[float]) -> list[Line]:
     """Lines of the side doors, front first: (name, on both sides, outline from its lower
@@ -56,7 +51,7 @@ def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]
         if last:
             radii[top] = 0.05
         if i == 0:
-            radii[0], radii[-1], radii[-2] = 0.05, 0.05, 0.03
+            radii[0], radii[-1], radii[-2] = 0.05, 0.08, 0.08
         line = rounded(points, radii, step=0.05, closed=i == 0)
         lines.append(_line(f"door_{name}", face.path(line), closed=i == 0, both=both))
         if not both:        # a sliding door is on the right side only
@@ -85,13 +80,16 @@ def panel_side(lay: Layout, stations: Sequence[float]) -> list[Vec3]:
     return [tuple((p + q) / 2 for p, q in zip(a, b)) for a, b in zip(one, two)]
 
 
-def bonnet_line(rays: RayMesh, lay: Layout, s_cowl: float) -> Line:
-    """Down one side of the bonnet from the cowl, across its front edge and back."""
-    front = lay.front.y + 0.45 * lay.front.radius
+def bonnet_line(rays: RayMesh, lay: Layout, s_cowl: float, z_nose: float) -> Line:
+    """Down one side of the bonnet from the cowl, across the nose at height `z_nose`, and
+    back."""
+    front = lay.front.y + 0.5 * lay.front.radius
     n = max(3, round((s_cowl - front) / 0.12))
     side = panel_side(lay, [s_cowl + (front - s_cowl) * k / n for k in range(n + 1)])
-    nose = [p for p in station_line(lay, front) if p[0] < side[-1][0] - 0.02]
-    face = Face(rays, (0.0, 0.5 * (s_cowl + front), side[0][2]), (0.0, 0.5, -1.0), (1.1, 1.3))
+    ahead = Face(rays, (0.0, 0.0, z_nose), (0.0, 1.0, 0.0))
+    nose = [ahead.at(side[-1][0] * (1 - k / 6), 0.0) for k in range(7)]
+    side.append(nose.pop(0))
+    face = Face(rays, (0.0, 0.5 * (s_cowl + front), side[0][2]), (0.0, 0.5, -1.0))
     half = [_onto(face, p) for p in (*side, *nose)]
     radii = [0.0] * len(half)
     radii[len(side) - 1] = 0.08
@@ -109,7 +107,7 @@ def rear_line(rays: RayMesh, lay: Layout, s_top: float, z_low: float, x_low: flo
     side = panel_side(lay, [s_top + (tail - s_top) * k / n for k in range(n + 1)])
     if not crosses:
         side = [(x_low, y, z) for _, y, z in side]
-    face = Face(rays, (0.0, tail, side[-1][2]), (0.0, -1.0, -0.8), (1.1, 2.2))
+    face = Face(rays, (0.0, tail, side[-1][2]), (0.0, -1.0, -0.8))
     foot = _on_tail(rays, x_low, z_low)
     half = [_onto(face, p) for p in (*side, foot)]
     radii = [0.0] * len(half)
@@ -126,7 +124,7 @@ def rear_line(rays: RayMesh, lay: Layout, s_top: float, z_low: float, x_low: flo
 
 
 def _on_tail(rays: RayMesh, x: float, z: float) -> Vec3:
-    face = Face(rays, (0.0, 0.0, z), (0.0, -1.0, 0.0), (1.1, 0.02))
+    face = Face(rays, (0.0, 0.0, z), (0.0, -1.0, 0.0))
     return face.at(x, 0.0)
 
 

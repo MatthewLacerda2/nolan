@@ -17,6 +17,7 @@ from .mesh import Mesh, MeshBuilder, Vec3, dot, lerp, sub
 from .parts import mirror_x, with_mirror
 
 FRONT, REAR = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
+NOSE_LINE = 0.01        # the bonnet shuts this far under the tip of the nose, m
 MARGIN = 0.012          # least body between two pockets, or a pocket and a bumper's ledge, m
 FILLER = 0.062          # half the fuel filler's flap, m
 
@@ -44,7 +45,7 @@ class Footprint:
 class Dressing:
     """What dressing the shell adds to the plan. `parts` keeps each part under its name."""
 
-    cutters: list[Mesh] = field(default_factory=list)
+    cutters: list[tuple[str, Mesh]] = field(default_factory=list)
     parts: list[tuple[str, Mesh]] = field(default_factory=list)
     lights: list[Light] = field(default_factory=list)
     footprints: list[Footprint] = field(default_factory=list)
@@ -58,8 +59,8 @@ class Dressing:
         if mb.faces:
             self.parts.append((name, with_mirror(mb.mesh()) if both else mb.mesh()))
 
-    def cut(self, cutter: Mesh, both: bool = False) -> None:
-        self.cutters.append(with_mirror(cutter) if both else cutter)
+    def cut(self, name: str, cutter: Mesh, both: bool = False) -> None:
+        self.cutters.append((name, with_mirror(cutter) if both else cutter))
 
     def footprint(self, name: str, end: str, face: Face, points: Sequence[Point2],
                   both: bool = False) -> None:
@@ -70,17 +71,13 @@ class Dressing:
 
     def lamp(self, lamp: lamps.Lamp, role: str, kind: str, shape: str, both: bool = True) -> None:
         end = "front" if role == "headlight" else "rear"
-        self.cut(lamp.cutter, both)
+        self.cut(f"{role}_{kind}", lamp.cutter, both)
         self.add(role if kind == "main" else kind, lamp.meshes, both)
         self.footprint(f"{role}_{kind}", end, lamp.face, lamp.points, both)
         size = tuple(round(s, 3) for s in lamps.bounds_of(lamp))
         x, y, z = (round(c, 4) for c in lamp.centre())
         sides = (("left", x), ("right", -x)) if both else (("centre", x),)
         self.lights += [Light(role, kind, side, (sx, y, z), size, shape) for side, sx in sides]
-
-
-def _face(on: Surface, centre: Vec3, d: Vec3, half: Point2 = (1.0, 0.35)) -> Face:
-    return Face(on.rays, centre, d, half)
 
 
 def _lip(lay: Layout, front: bool) -> float:
@@ -99,7 +96,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     """Head lamps, grille, bumper intakes, fog lamps and plate."""
     w = lay.half_width.at(k.y0 + 0.3)
     ledge = lay.z_bumper[1] + LEDGE
-    top = k.bonnet - lay.front.drop       # the bonnet's edge at the tip
+    top = k.bonnet - lay.front.drop - NOSE_LINE - 0.006     # under the bonnet's line
     room = max(0.08, top - ledge) / 2 - MARGIN      # half the height free for a lamp
 
     shape = v.headlights
@@ -107,8 +104,8 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
         shape, rng.uniform(0.075, 0.105)))
     hw = {"slim": rng.uniform(0.22, 0.27), "oval": rng.uniform(0.17, 0.2), "round_pair": hh}.get(
         shape, rng.uniform(0.19, 0.245))
-    hz = ledge + MARGIN + hh + 2 * (room - hh) * rng.uniform(0.35, 0.75)
-    face = _face(on, (w - 0.045 - hw, k.y0, hz), (-0.2, 1.0, 0.0), (0.6, 0.3))
+    hz = ledge + MARGIN + hh + 2 * (room - hh) * rng.uniform(0.5, 1.0)
+    face = Face(on.rays, (w - 0.045 - hw, k.y0, hz), (-0.2, 1.0, 0.0))
     places = [(0.0, hw, hh)]
     if shape == "round_pair":
         places.append((-(1.9 * hh + 0.02), 0.85 * hh, 0.85 * hh))
@@ -119,7 +116,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
                  "headlight", "main", "round" if shape == "round_pair" else shape)
     inner = min(x for f in out.footprints for x, _ in f.outline if x > 0)
 
-    middle = _face(on, (0.0, k.y0, 0.0), FRONT, (1.0, 1.4))
+    middle = Face(on.rays, (0.0, k.y0, 0.0), FRONT)
     plate = lay.z_bumper[1] - 0.018 - fittings.PLATE[1]
     foot = plate - fittings.PLATE[1] + 0.02     # of a grille that goes down behind the plate
     if v.grille != "none":
@@ -151,7 +148,7 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
     cutter, meshes = fittings.grille(face, points, v.grille_fill,
                                      "trim" if v.grille_fill == "mesh" else bars, v.grille_frame,
                                      v.grille == "split")
-    out.cut(cutter)
+    out.cut("grille", cutter)
     out.add("grille", meshes)
     out.footprint("grille", "front", face, inset_ring(points, -rim))
 
@@ -170,13 +167,13 @@ def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
         points = rounded([(-hw, b0), (hw, b0), (0.93 * hw, b0 + tall), (-0.93 * hw, b0 + tall)],
                          0.3 * tall, step=0.07)
         cutter, meshes = fittings.intake(middle, points, v.intake_fill)
-        out.cut(cutter)
+        out.cut("intake", cutter)
         out.add("intake", meshes)
         out.footprint("intake", "front", middle, points)
     hh = min(0.05, (b1 - b0) / 2)
     if hh < 0.02 or not (fogs or v.intake == "trio"):
         return
-    face = _face(on, (side, k.y0, (b0 + b1) / 2), (-0.45, 1.0, 0.0), (0.4, 0.3))
+    face = Face(on.rays, (side, k.y0, (b0 + b1) / 2), (-0.45, 1.0, 0.0))
     if v.intake == "trio":
         points = face.fit(rounded([(-0.1, -hh), (0.1, -0.9 * hh), (0.1, hh), (-0.06, 0.8 * hh)],
                                   0.016, step=0.05))
@@ -186,7 +183,7 @@ def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
         out.lamp(lamps.fog_lamp(face, points), "headlight", "fog", "round")
         return
     cutter, meshes = fittings.intake(face, points, v.intake_fill)
-    out.cut(cutter, both=True)
+    out.cut("intake_side", cutter, both=True)
     out.add("intake_side", meshes, both=True)
     out.footprint("intake_side", "front", face, points, both=True)
 
@@ -224,7 +221,7 @@ def rear(out: Dressing, kind, v, k, lay: Layout, on: Surface, deck: bool,
     out.lines.append(line)
 
     for t in tails:
-        face = _face(on, t.centre, t.direction, (1.1, 0.6))
+        face = Face(on.rays, t.centre, t.direction)
         points = lamps.outline(t.shape, *t.half)
         seam = None
         if t.both and not k.pickup:     # where the boot's line crosses the lamp
@@ -234,11 +231,11 @@ def rear(out: Dressing, kind, v, k, lay: Layout, on: Surface, deck: bool,
             seam = at if a0 + 0.03 < at < a1 - 0.03 else None
         out.lamp(lamps.tail_lamp(face, points, t.cells, seam), "taillight", "main", t.shape, t.both)
 
-    middle = _face(on, (0.0, k.y1, 0.0), REAR, (1.0, 1.4))
+    middle = Face(on.rays, (0.0, k.y1, 0.0), REAR)
     if v.rear_plate == "boot" and top - ledge > 2 * fittings.PLATE[1] + 0.09:
         b = ledge + MARGIN + fittings.PLATE[1] + 0.022
         cutter, points = fittings.plate_recess(middle, b)
-        out.cut(cutter)
+        out.cut("plate", cutter)
         out.footprint("plate", "rear", middle, points)
         meshes, centre = fittings.plate(middle, b, proud=-0.012)
     else:
@@ -296,11 +293,12 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
     """The lines of doors, bonnet, bumpers and fuel filler, and what the doors and the wings
     carry."""
     right = [d for d in doors if d.side == "right"]     # every side door has one there
-    face = lines.side_face(on.rays, 0.0, k.belt, (2.6, 1.3))
+    face = Face(on.rays, (0.0, 0.0, k.belt), (-1.0, 0.0, 0.0))
     ends = [max(y for y, z in d.outline if z < lay.belt.at(y)) for d in right]
     out.lines += lines.door_lines(face, [(d.name.split("_")[0], d.kind != "sliding", d.outline)
                                          for d in right], [lay.belt.at(b) for b in ends])
-    out.lines.append(lines.bonnet_line(on.rays, lay, k.y_cowl - 0.05))
+    out.lines.append(lines.bonnet_line(on.rays, lay, k.y_cowl - 0.05,
+                                       k.bonnet - lay.front.drop - NOSE_LINE))
     for at_front, y in ((True, k.yf), (False, k.yr)):
         out.lines.append(lines.bumper_line(lay, at_front, y, 0.5 * k.ra))
 
@@ -309,7 +307,7 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
         b = lay.creases.shoulder.at(a) + 0.045 - k.belt
         cutter, meshes = fittings.handle(face, a, b, v.handles, v.handle_finish)
         both = d.kind != "sliding"
-        out.cut(cutter if both else mirror_x(cutter), both)
+        out.cut("handle", cutter if both else mirror_x(cutter), both)
         out.add("handle", meshes if both else [mirror_x(m) for m in meshes], both)
     _filler(out, v, k, lay, face, ends[-1])
     if v.bumper in ("strip", "strip_side"):
@@ -390,7 +388,7 @@ def _wipers(out: Dressing, k, lay: Layout, on: Surface) -> None:
     """Two wipers parked along the foot of the windscreen, both pointing the same way."""
     base, up = (station_line(lay, k.y_cowl + d) for d in (0.055, 0.1))
     cowl = station_line(lay, k.y_cowl - 0.035)
-    face = Face(on.rays, (0.0, k.y_cowl, k.belt), (0.0, 0.0, -1.0), (1.0, 0.6))
+    face = Face(on.rays, (0.0, k.y_cowl, k.belt), (0.0, 0.0, -1.0))
 
     def y_at(line: Sequence[Vec3], x: float) -> float:
         """The y of a station's line across the car, at x."""

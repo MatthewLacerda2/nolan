@@ -22,7 +22,7 @@ Because every row is a line along the whole car, the material regions follow
 rows and stations: side glass is the band between the belt and glass-top rows,
 the windscreen and rear glass are the top rows between two stations, a
 bumper is a band of rows near an end. Wheel arches, the grille and a pickup bed
-are cut later in Blender (build.py) with the EXACT boolean solver.
+are cut later in Blender (build.py) with a boolean.
 """
 import bisect
 import math

@@ -15,7 +15,6 @@ Point2 = tuple[float, float]
 Outline = list[Point2]                  # closed, counter-clockwise in (a, b)
 Path = list[tuple[Vec3, Vec3]]          # points on the shell, each with its outward normal
 
-STAND_OFF = 4.0         # a face's rays start this far out from its centre, m
 CLEAR_OUT = 0.05        # a pocket's cutter starts this far outside the body, m
 
 
@@ -123,23 +122,13 @@ def centre_of(points: Sequence[Point2]) -> Point2:
 # ---------- the shell seen along one direction -----------------------------
 
 class Face:
-    """The shell seen along `direction`; (0, 0) is `centre`, `half` the reach on each axis."""
+    """The shell seen along `direction`, with (0, 0) at `centre`."""
 
-    def __init__(self, rays: RayMesh, centre: Vec3, direction: Vec3, half: Point2) -> None:
-        self.d = d = norm(direction)
-        if abs(d[2]) > 0.99:
-            self.ua, self.ub = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
-        else:
-            ua = norm(cross(d, (0.0, 0.0, 1.0)))
-            if ua[0] < -1e-9 or (abs(ua[0]) <= 1e-9 and ua[1] < 0):
-                ua = scale(ua, -1.0)
-            ub = cross(ua, d)
-            self.ua, self.ub = ua, ub if ub[2] > 0 else scale(ub, -1.0)
+    def __init__(self, rays: RayMesh, centre: Vec3, direction: Vec3) -> None:
+        self.view = view = rays.view(norm(direction))
+        self.d, self.ua, self.ub, self.flip = view.d, view.ua, view.ub, view.flip
         self.centre = centre
-        self.flip = dot(cross(self.ua, self.ub), d) > 0
-        ca, cb = dot(centre, self.ua), dot(centre, self.ub)
-        self.near = rays.near(self.ua, self.ub, (ca - half[0], ca + half[0],
-                                                 cb - half[1], cb + half[1]))
+        self._from = dot(centre, self.ua), dot(centre, self.ub), dot(centre, self.d)
         self._hits: dict[Point2, tuple[float, Vec3] | None] = {}
 
     def plane(self, a: float, b: float, depth: float) -> Vec3:
@@ -151,8 +140,9 @@ class Face:
         """(depth, normal) of the shell at (a, b), or None beside it."""
         key = (a, b)
         if key not in self._hits:
-            found = self.near.cast(self.plane(a, b, -STAND_OFF), self.d)
-            self._hits[key] = found and (dot(sub(found[0], self.centre), self.d), found[1])
+            ca, cb, cd = self._from
+            found = self.view.hit(ca + a, cb + b)
+            self._hits[key] = found and (found[0] - cd, found[1])
         return self._hits[key]
 
     def depth(self, a: float, b: float) -> float:

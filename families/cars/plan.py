@@ -107,7 +107,7 @@ class Plan:
     dims: Dims
     layout: Layout
     shell: Mesh                     # closed body shell, before the cutters
-    cutters: tuple[Mesh, ...]       # subtracted from the shell (EXACT boolean)
+    cutters: tuple[tuple[str, Mesh], ...]   # subtracted from the shell in this order, by name
     parts: tuple[tuple[str, Mesh], ...]     # every other body part, by name
     lines: tuple[Line, ...]         # the shut lines; their cutters are in `cutters` too
     footprints: tuple[Footprint, ...]       # what pockets and lamps cover of the two ends
@@ -622,9 +622,11 @@ def plan_car(spec: CarSpec) -> Plan:
     half = ex["width"] / 2
     cores = [parts.well_core(y, keys.r, keys.ra, half - inset - tyre_w - WELL_CLEAR,
                              lay.floor.at(y) + 0.01) for y in (keys.yf, keys.yr)]
-    cutters = [parts.arch_cutter(keys.yf, keys.r, keys.ra, half + 0.4),
-               parts.arch_cutter(keys.yr, keys.r, keys.ra, half + 0.4),
-               *extra_cutters, *(line.cutter for line in dressing.lines), *dressing.cutters]
+    cutters = [("arch_front", parts.arch_cutter(keys.yf, keys.r, keys.ra, half + 0.4)),
+               ("arch_rear", parts.arch_cutter(keys.yr, keys.r, keys.ra, half + 0.4)),
+               *(("bed", m) for m in extra_cutters),
+               *((f"line_{line.name}", line.cutter) for line in dressing.lines),
+               *dressing.cutters]
     named = (*dressing.parts, *(("extra", m) for m in extra_meshes), *(("core", m) for m in cores))
 
     wheels = []

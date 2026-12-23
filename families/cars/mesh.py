@@ -263,6 +263,18 @@ class RayMesh:
         self._groups: list[tuple[float, float, float, float, float, float, int, int]] | None = None
         self._edges: list[tuple[Vec3, Vec3, Vec3, Vec3]] | None = None
         self._beam = beam
+        self._views: dict[Vec3, View] = {}
+        self._corners: tuple[list[Vec3], list[tuple[int, int, int]]] | None = None
+
+    def view(self, direction: Vec3) -> "View":
+        """The triangles seen along `direction` (a unit vector), kept for the next caller."""
+        if self._corners is None:       # each corner once: most are shared by six triangles
+            index: dict[Vec3, int] = {}
+            tris = [tuple(index.setdefault(p, len(index)) for p in tri) for tri in self.tris]
+            self._corners = list(index), tris
+        if direction not in self._views:
+            self._views[direction] = View(*self._corners, direction)
+        return self._views[direction]
 
     def _bounding_boxes(self) -> list[tuple[float, float, float, float, float, float, int, int]]:
         """(centre, half size, first, end) of each run of LEAF triangles."""
@@ -346,6 +358,70 @@ class RayMesh:
                 facing = n if dot(n, direction) < 0 else scale(n, -1)
                 hit = (add(origin, scale(direction, t)), facing)
         return hit
+
+
+VIEW_CELL = 0.07        # side of a View's grid cells, m
+
+
+class View:
+    """Triangles seen along one direction, for many rays along it: each is laid flat on the
+    two axes across (`ua`, `ub`), so a ray is a point on a grid. Only triangles that face the
+    view count, as on a closed shell seen from outside."""
+
+    def __init__(self, verts: Sequence[Vec3], tris: Sequence[tuple[int, int, int]], d: Vec3
+                 ) -> None:
+        if abs(d[2]) > 0.99:
+            ua, ub = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+        else:                                   # ua points to +X, or to +Y from the side
+            ua = norm(cross(d, (0.0, 0.0, 1.0)))
+            if ua[0] < -1e-9 or (abs(ua[0]) <= 1e-9 and ua[1] < 0):
+                ua = scale(ua, -1.0)
+            ub = cross(ua, d)
+            ub = ub if ub[2] > 0 else scale(ub, -1.0)
+        self.d, self.ua, self.ub = d, ua, ub
+        self.flip = dot(cross(ua, ub), d) > 0   # counter-clockwise in (a, b) faces away
+        self.verts, self.tris = verts, tris
+        a0, a1, a2 = ua
+        b0, b1, b2 = ub
+        d0, d1, d2 = d
+        self.flat = flat = [(x * a0 + y * a1 + z * a2, x * b0 + y * b1 + z * b2,
+                             x * d0 + y * d1 + z * d2) for x, y, z in verts]
+        self.cells: dict[tuple[int, int], list[int]] = {}
+        cells, sign = self.cells, -1.0 if self.flip else 1.0
+        for k, (i, j, m) in enumerate(tris):
+            pa, pb, _ = flat[i]
+            qa, qb, _ = flat[j]
+            ra, rb, _ = flat[m]
+            if ((qa - pa) * (rb - pb) - (qb - pb) * (ra - pa)) * sign <= 1e-12:
+                continue
+            u0, u1 = math.floor(min(pa, qa, ra) / VIEW_CELL), math.floor(max(pa, qa, ra) / VIEW_CELL)
+            v0, v1 = math.floor(min(pb, qb, rb) / VIEW_CELL), math.floor(max(pb, qb, rb) / VIEW_CELL)
+            for u in range(u0, u1 + 1):
+                for v in range(v0, v1 + 1):
+                    cells.setdefault((u, v), []).append(k)
+
+    def hit(self, a: float, b: float) -> tuple[float, Vec3] | None:
+        """(distance along the view from the origin's plane, outward normal) of the nearest
+        triangle at (a, b), or None."""
+        best, found = 1e30, -1
+        for k in self.cells.get((math.floor(a / VIEW_CELL), math.floor(b / VIEW_CELL)), ()):
+            i, j, m = self.tris[k]
+            pa, pb, pd = self.flat[i]
+            qa, qb, qd = self.flat[j]
+            ra, rb, rd = self.flat[m]
+            e1a, e1b, e2a, e2b = qa - pa, qb - pb, ra - pa, rb - pb
+            inv = 1.0 / (e1a * e2b - e1b * e2a)
+            u = ((a - pa) * e2b - (b - pb) * e2a) * inv
+            v = (e1a * (b - pb) - e1b * (a - pa)) * inv
+            if u < -1e-7 or v < -1e-7 or u + v > 1 + 1e-7:
+                continue
+            depth = pd + u * (qd - pd) + v * (rd - pd)
+            if depth < best:
+                best, found = depth, k
+        if found < 0:
+            return None
+        p, q, r = (self.verts[i] for i in self.tris[found])
+        return best, norm(cross(sub(q, p), sub(r, p)))
 
 
 class _Beam:

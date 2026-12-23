@@ -102,7 +102,7 @@ def _flutes(face: Face, points: Outline, role: str, back: float, width: float) -
     for k in range(3 * n + 1):
         a = a0 + 0.002 + (a1 - a0 - 0.004) * k / (3 * n)
         b0, b1 = across(points, 0, a)
-        sink = SINK + (0.004 if k % 3 == 0 else 0.0)
+        sink = SINK + (0.008 if k % 3 == 0 else 0.0)
         ends = [face.at(a, b0, back), face.at(a, b0 + 1e-4, sink)]
         rows = [face.at(a, b0 + (b1 - b0) * t, sink) for t in (0.33, 0.67)]
         columns.append([mb.vert(p) for p in (*ends, *rows, face.at(a, b1 - 1e-4, sink),
@@ -122,19 +122,26 @@ UNITS = ("bowls", "projector", "quad", "fluted", "strip")
 
 def _unit_row(points: Outline, a0: float, a1: float, count: int, square: bool, largest: float
               ) -> list[Outline]:
-    """Outlines of `count` like units side by side between a0 and a1, inside the lamp."""
-    out = []
-    step = (a1 - a0) / count
+    """Outlines of up to `count` like units between a0 and a1, inside the lamp: each as big
+    as the lamp allows, the first at its outer end, where most lamps are tallest."""
+    out: list[Outline] = []
+    reach = 0.95 if square else 0.7     # where along a unit the lamp must be tall enough
     for k in range(count):
-        a = a0 + (k + 0.5) * step
-        tops = [t for t in (across(points, 0, a + d * step) for d in (-0.38, 0.0, 0.38)) if t]
-        b0, b1 = max(t[0] for t in tops), min(t[1] for t in tops)
-        r = min(0.46 * step, 0.47 * (b1 - b0) - 0.002, largest)
-        if r < 0.014:
-            continue
+        r = min(largest, 0.5 * (a1 - a0) / (count - k))
+        while r > 0.014:
+            a = a1 - r
+            tops = [across(points, 0, a + d * r) for d in (-reach, 0.0, reach)]
+            if None not in tops:
+                b0, b1 = max(t[0] for t in tops), min(t[1] for t in tops)
+                if b1 - b0 >= 2 * r + 0.004:
+                    break
+            r -= 0.002
+        else:
+            break
         shape = rounded([(-r, -r), (r, -r), (r, r), (-r, r)], 0.35 * r, step=0.05) if square \
             else ellipse(r, r, 28)
         out.append(shifted(shape, a, (b0 + b1) / 2))
+        a1 = a - r - 0.006
     return out
 
 
@@ -155,15 +162,18 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str) -> Lamp:
         meshes += _reflector(face, inner, back(inner), "projector" if units == "projector" else "bulb")
         return Lamp(cutter, tuple(meshes), face, points)
     # the turn signal takes the outer end, where the body curves away
-    corner = a1 - 0.24 * width
+    corner = a1 - (0.24 if units in ("bowls", "fluted") else 0.13) * width
     signal = tidy(inset(clip(inner, -1.0, 0.0, -corner), 0.002))
     main = clip(inner, 1.0, 0.0, corner)
     m0, m1, _, _ = spread(main)
-    if units == "fluted":
-        split = m0 + 0.36 * (m1 - m0)
-        meshes.append(_flutes(face, inset(clip(main, -1.0, 0.0, -split), 0.002), "headlight", DEPTH,
+    if units == "fluted":                   # a ribbed pane beside a bowl of its own
+        bowl = _unit_row(main, m0, m1 - 0.004, 1, False, 0.3 * (m1 - m0))
+        split = m1
+        for cell in bowl:
+            meshes += _reflector(face, cell, back(cell), "bulb")
+            split = spread(cell)[0] - 0.004
+        meshes.append(_flutes(face, inset(clip(main, 1.0, 0.0, split), 0.002), "headlight", DEPTH,
                               0.022))
-        meshes.append(_pane(face, inset(clip(main, 1.0, 0.0, split), 0.002), "headlight", DEPTH))
     else:
         count, square, eye = {"bowls": (2, False, "bulb"), "projector": (2, False, "projector"),
                               "quad": (3, True, "bulb"), "strip": (2, True, "projector")}[units]
@@ -173,9 +183,9 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str) -> Lamp:
             if len(guide) > 3 and spread(guide)[3] - spread(guide)[2] > 0.008:
                 meshes.append(_pane(face, guide, "headlight", DEPTH, crown=0.002))
                 room = clip(main, 0.0, -1.0, -(b0 + 0.28 * (b1 - b0)))
-        for k, cell in enumerate(_unit_row(room, m0 + 0.012, m1 - 0.004, count, square, 0.075)):
+        for k, cell in enumerate(_unit_row(room, m0 + 0.006, m1 - 0.006, count, square, 0.09)):
             meshes += _reflector(face, cell, back(cell),
-                                 "bulb" if units == "projector" and k == 0 else eye)
+                                 "bulb" if units == "projector" and k else eye)
     if len(signal) > 3:
         meshes.append(_pane(face, signal, "indicator", DEPTH))
     return Lamp(cutter, tuple(meshes), face, points)
@@ -194,10 +204,13 @@ def tail_lamp(face: Face, points: Outline, cells: str, seam: float | None = None
     inner = inset(points, GAP)
     a0, a1, b0, b1 = spread(inner)
     wide, tall = a1 - a0, b1 - b0
+    at = -1.0 if seam is None else (seam - a0) / wide
     meshes: list[Mesh] = []
 
     def cell(role: str, la: float, ha: float, lb: float, hb: float) -> None:
-        """The part of the lamp between these shares of its width and height, as a pane."""
+        """The part of the lamp between these shares of its width and height, as a pane. A side
+        near the seam moves to it, so that no sliver is left between."""
+        la, ha = (at if abs(at - share) < 0.13 else share for share in (la, ha))
         part = clip(clip(inner, 1, 0, a0 + ha * wide), -1, 0, -(a0 + la * wide))
         part = clip(clip(part, 0, 1, b0 + hb * tall), 0, -1, -(b0 + lb * tall))
         halves = [part]
@@ -250,7 +263,7 @@ def tail_lamp(face: Face, points: Outline, cells: str, seam: float | None = None
             cb = 0.5 * (spread(unit)[2] + spread(unit)[3])
             eye = [(ca + 0.5 * (a - ca), cb + 0.5 * (b - cb)) for a, b in unit]
             meshes.append(lens(face, eye, ((1.0, TAIL_DEPTH), (1.0, 0.007), (0.8, 0.004), (0.4, SINK)),
-                               "reverse" if k == 0 else "taillight"))
+                               "reverse" if k else "taillight"))
         cell("indicator", 0.8, 1, 0, 1)
     return Lamp(cutter, tuple(meshes), face, points)
 
