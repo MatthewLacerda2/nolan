@@ -72,7 +72,11 @@ local X; the front pair steers about Z) and two material slots, tyre and rim. Gl
 opaque: there is no interior.
 
 Materials are shared per scene, `CarGen_<role>`, with the car's own colours in the
-corner colour attribute `Col` (exported as COLOR_0). UVs are box-projected in metres.
+corner colour attribute `Col` (exported as COLOR_0). UVs are box-projected in metres. The
+paint colour is already in COLOR_0, so a paint texture is neutral, and `CarGen_glass` is a
+near-black surface that needs reflections: the root `README.md`, *Texturing a Nolan asset*,
+has the rules. The rims come out white in COLOR_0 for now (#30); their colour is the
+sidecar's `colors.rim`.
 Every object carries `car_gen`, `car_gen_kind` and `car_gen_seed` custom properties
 (wheels also `car_gen_steers`).
 
