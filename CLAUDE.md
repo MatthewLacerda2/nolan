@@ -174,8 +174,10 @@ Generation is **development time only**; a game ships the baked files.
 
 ## Architecture: the conceptual model
 **An asset generator is a function, `(type, seed, LOD) -> mesh`**, and "Nolan" is only the
-name many of them share: two types share parts and tools, never a body for convenience.
-Inside, it runs in stages:
+name many of them share: two types (kinds, below) share parts and tools, and a body only
+when their structure is the same. It runs in stages, **the shape every generator is built
+to**; where a family falls short of one (check the code, never assume it), an open issue
+says so, and new code does not add to the gap:
 
 1. **Parameters**: the seed picks a few leading design numbers from measured ranges; the
    rest derive from them (a leg's thickness from the seat's width). Numbers rolled
@@ -185,8 +187,12 @@ Inside, it runs in stages:
    revolve, loft, bevel, mirror, array). Only this stage sees the LOD, so every level is
    the same asset.
 4. **Finishing**: material roles, UVs, pivot, real-world scale, normals, hidden faces.
-5. **Validation**: a bad asset (a floating part, an intersection, a broken proportion, the
-   ceiling passed) is rejected by the generator itself: nobody looks at each of a thousand.
+5. **Validation**: the generator itself has to reject a bad asset (a floating part, an
+   intersection, a broken proportion, the ceiling passed): nobody looks at each of a
+   thousand.
+
+Parameters and structure are the **plan**. Geometry is pure Python where a part's shape can
+be described, and Blender's in the **build**, which also finishes.
 
 In the code, everything is one of six kinds of moving part.
 
@@ -205,11 +211,12 @@ In the code, everything is one of six kinds of moving part.
 3. **Spec**: the parameters a caller gives for one asset, frozen and validated; a bad
    value raises on construction.
 4. **Plan**: pure Python, no `bpy`. It turns a spec into a description of the geometry
-   and into the sidecar. **Every part draws from its own random stream**, named after the
-   part, so a draw added to one part changes no other; the same seed gives unrelated
-   assets across kinds and a `color_seed` changes paint only.
-5. **Build**: the only module that makes meshes, with Blender's own tools (booleans,
-   subdivision, joins) rather than copies of them.
+   and into the sidecar. **Every part and every design choice (a roofline, a massing, the
+   overall size) draws from its own seeded stream**, named after it, so a draw added to
+   one changes no other; the same seed gives unrelated assets across kinds and a
+   `color_seed` changes paint only.
+5. **Build**: the only module that makes Blender meshes, with Blender's own tools
+   (booleans, subdivision, joins) rather than copies of them.
 6. **Core**: what every family shares (`core/`): GLB export and the sidecar, previews,
    UVs, primitive shapes, materials. A helper moves there once a second family needs
    it, never before.
@@ -248,7 +255,8 @@ seed chose).
 - **Look at what you make.** Geometry that passes its tests can still look wrong: a
   branch that changes what a generator makes renders it, opens the images and fixes
   what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
-  proves nothing: a sheet of about 50 shows what is broken or repeats. **No image
+  proves nothing: about 50 of them, over as many sheets as it takes, show what is
+  broken or repeats. **No image
   goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;
