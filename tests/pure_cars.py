@@ -403,10 +403,10 @@ def _built(plan):
         seen["headlight_units"] = "strip" if eyes else "quad"
     amber = [box for box, roles, _, _, _ in spread["headlight"] if roles == {"indicator"}]
     lamp = [box for box, _, _, _, _ in spread["headlight"]]
-    foot, top = min(lo[2] for lo, _ in lamp), max(hi[2] for _, hi in lamp)
+    above = [box for box in lamp if amber and box[0][2] > amber[0][1][2] - 0.006
+             and box[0][0] < amber[0][1][0] and box[1][0] > amber[0][0][0]]
     seen["headlight_corner"] = ("none" if pair else "clear" if not amber else
-                                "amber" if sum(end[2] for end in amber[0]) / 2 < foot + 0.42 * (top - foot)
-                                else "stripe")
+                                "amber" if above else "stripe")
     seen["taillight_surround"] = "chrome" if "chrome" in floors["taillight"] else "trim"
     lenses = [(box, roles) for box, roles, _, _, _ in spread["taillight"]
               if min(x for x in (box[0][0], box[1][0])) > -1e-6]

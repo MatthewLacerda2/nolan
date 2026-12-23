@@ -171,7 +171,8 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
     if grille == "none":
         fill = frame = "none"
     corner = "none" if headlights == "round_pair" else face.choice(
-        ("clear", "clear", "amber", "stripe"))
+        # an oval's end is too low for an amber foot
+        ("clear", "clear", "stripe" if headlights == "oval" else "amber", "stripe"))
     return Variants(
         roof=roof_name, doors=roof.doors,
         quarter_window=shape.random() < roof.quarter,
@@ -245,10 +246,10 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
                  kind.length[0] + END_SHORT) - ahead - behind
     wb_t = min(1.0, max(0.0, size + rng.uniform(-0.25, 0.25)))
     wheelbase = _draw(rng, (kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
-    strip = 0.01 if v.bumper.startswith("strip") else 0.0
-    width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005 + strip, kind.width[1] - 0.005))
+    proud = 0.012       # what a sill, a strip or a lamp may stand out besides
+    width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005 + proud, kind.width[1] - 0.005))
     width -= 2 * (FLARE_OUT if "arch_flares" in v.options else parts.LIP_OUT)
-    width -= strip
+    width -= proud
     extra = max([ROOF_EXTRA.get(o, 0.0) for o in v.options] + [0.0])
     height = _draw(rng, (kind.height[0] + 0.005, kind.height[1] - 0.005)) - extra
     r = _draw(rng, kind.wheel_diameter) / 2

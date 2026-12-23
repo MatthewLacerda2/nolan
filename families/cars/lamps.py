@@ -155,7 +155,7 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str
     wing = inset(clip(inner, -1.0, 0.0, -end), 0.0015)
     if corner == "amber":
         low, high = spread(wing)[2:]
-        cut = low + 0.42 * (high - low)
+        cut = low + max(0.026, 0.42 * (high - low))
         meshes += _cell(face, inset(clip(wing, 0.0, 1.0, cut), 0.001), "indicator", None)
         wing = inset(clip(wing, 0.0, -1.0, -cut), 0.001)
     elif corner == "stripe":

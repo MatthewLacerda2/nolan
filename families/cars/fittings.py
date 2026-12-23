@@ -10,7 +10,7 @@ from .parts import moved, x_to_y
 PLATE = (0.1525, 0.076)         # half a North American plate, 12 x 6 inches, m
 GRILLE_DEPTH = 0.05
 INTAKE_DEPTH = 0.06
-SILL = (0.05, 0.016)             # the same of a sill
+SILL = (0.05, 0.014)             # the same of a sill
 STRIP = (0.04, 0.009)           # a rub strip's height and how far it stands out, m
 
 

@@ -173,13 +173,13 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
     """A round unit: a bright bezel, a red ring that slopes in, and a domed eye."""
     c = _middle(points)
     core = [(c[0] + 0.5 * (a - c[0]), c[1] + 0.5 * (b - c[1])) for a, b in points]
-    if spread(core)[3] - c[1] < 0.022:      # fewer sides on a small one
+    if spread(core)[3] - c[1] < 0.028:      # fewer sides on a small one
         core = core[::2]
     return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
                                 (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
                  ("chrome", "chrome", "chrome", *("taillight",) * 5)),
             lens(face, core, ((1.0, DEPTH), (1.0, 0.0), (0.86, -0.006), (0.55, -0.01),
-                              (0.25, -0.0115)), eye)]
+                              (0.35, -0.0115)), eye)]
 
 
 def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Lamp:
