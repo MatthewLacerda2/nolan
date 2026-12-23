@@ -45,6 +45,10 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
 }
 WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
 SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
+SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # shell-only roles
+FRAME: float = 0.013        # width of the strip round a window, m
+SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
+SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
 def _material(role: str) -> bpy.types.Material:
@@ -122,6 +126,60 @@ def _cut(body: bpy.types.Object, cutters: Sequence[Mesh],
     return skipped
 
 
+def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, width: float,
+           depth: float = 0.0) -> None:
+    """Shrink a region of faces by `width` and sink it by `depth`; the strip left round it
+    takes material `slot`."""
+    if faces:
+        for f in bmesh.ops.inset_region(bm, faces=faces, thickness=width, depth=-depth,
+                                        use_boundary=True, use_even_offset=True)["faces"]:
+            f.material_index = slot
+
+
+def _glaze(body: bpy.types.Object, plan: Plan) -> None:
+    """Frame the glass and set it in from the body: one strip round all the side windows
+    (or each, where the pillars between them are painted), a black one round the screens."""
+    bm = bmesh.new()
+    bm.from_mesh(body.data)
+    bm.faces.ensure_lookup_table()
+
+    def having(*roles: str) -> list[bmesh.types.BMFace]:
+        return [f for f, role in zip(shell_faces, plan.shell.roles) if role in roles]
+
+    shell_faces = bm.faces[:]
+    trim = ROLES.index("trim")
+    bright = ROLES.index("chrome") if "window_chrome" in plan.variants.options else trim
+    _inset(bm, having("window", "window_pillar"), bright, FRAME)
+    _inset(bm, having("glass"), trim, FRAME)
+    _inset(bm, having("window", "glass"), trim, *SEAL)
+    bm.to_mesh(body.data)
+    bm.free()
+
+
+def _weigh_normals(obj: bpy.types.Object) -> None:
+    """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
+    faces stay flat, and the narrow strip along a crease takes the whole turn."""
+    me = obj.data
+    me.shade_smooth()
+    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
+    mod.mode = "FACE_AREA_WITH_ANGLE"
+    mod.keep_sharp = True
+    shaded = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
+    normals = [tuple(n.vector) for n in shaded.data.corner_normals]
+    obj.modifiers.clear()
+    me.normals_split_custom_set(normals)
+
+
+def _keep_normals(body: bpy.types.Object) -> None:
+    """Store the whole shell's normals on its corners. A cut leaves long thin faces whose own
+    normals would dent the paint; the boolean carries these through to every face it splits."""
+    _weigh_normals(body)
+    me = body.data
+    values = [c for n in me.corner_normals for c in n.vector]
+    me.attributes.new(SHELL_NORMAL, "FLOAT_VECTOR", "CORNER").data.foreach_set("vector", values)
+
+
 def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
            ) -> list[bpy.types.Object]:
     """One object per role used, each with its single shared material."""
@@ -152,9 +210,14 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
 
 
 def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
+    kept = obj.data.attributes.get(SHELL_NORMAL)
+    normals = [tuple(d.vector) for d in kept.data] if kept else None
+    _weigh_normals(obj)
     me = obj.data
-    me.shade_smooth()
-    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    if normals:     # a face no shell normal reached (a cut, a part) has zeros there
+        me.normals_split_custom_set([n if any(n) else tuple(own.vector) for n, own in
+                                     zip(normals, me.corner_normals)])
+        me.attributes.remove(me.attributes[SHELL_NORMAL])
     paint(me, [hex_to_linear(c) for c in colors])
     box_uvs(me)
     obj[TAG] = True
@@ -164,7 +227,9 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
 
 def build_shell(plan: Plan, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", plan.shell, ROLES, collection)
+    body = _mesh_object("CarShell", plan.shell, ROLES, collection, SHELL_SLOTS)
+    _glaze(body, plan)
+    _keep_normals(body)
     body["skipped_cuts"] = len(_cut(body, plan.cutters, collection))
     return body
 

@@ -1,12 +1,22 @@
 """The car body as one closed shell, lofted from cross-sections. Pure Python, no bpy.
 
 The body is described by a few side-view curves (top centreline, beltline,
-floor), a plan-view half-width curve and some constants (Layout). Every station
-along the length gets the same 17-point half cross-section (ROWS), from the
-bottom centre round the side to the top centre; mirrored, it is a ring of 32
-points. Rings are joined with quads; the two ends are closed with a Coons patch
-(the front face and the tail). Near the ends the sections shrink towards a
+floor), a plan-view half-width curve, its crease lines (Creases) and some constants
+(Layout). Every station along the length gets the same half cross-section of ROWS
+points, from the bottom centre round the side to the top centre; mirrored, it is a
+ring of RING points. Rings are joined with quads; the two ends are closed with a Coons
+patch (the front face and the tail). Near the ends the sections shrink towards a
 reference height, which rounds the nose and tail in plan and side view.
+
+A crease is a pair of rows that straddles the corner of two planes: the closer the
+pair, the sharper the line reads, and its distance varies along the car. build.py shades
+the shell with area-weighted normals, so the wide faces stay flat up to the pair and the
+narrow strip between carries the whole turn.
+
+Two things bend the grid off flat stations. The rows above the beltline slide forward
+along the surface (`Layout.rake`), so window ends and pillars lean without changing the
+shape; and the middle of the screens, nose and tail bows out (`Layout.screen_bow`,
+`End.bow`), so none of them is a straight line across the car.
 
 Because every row is a line along the whole car, the material regions follow
 rows and stations: side glass is the band between the belt and glass-top rows,
@@ -22,22 +32,26 @@ from dataclasses import dataclass, field
 from .mesh import Mesh, MeshBuilder
 
 # half-section rows, bottom centre to top centre
-ROWS = 17
-J_FLOOR_OUT = 3     # rows 0..3 are the underside
-J_ROCKER = 4
-J_BUMPER_LO = 6     # rows 6..7: bumper strip / side moulding band
-J_BELT = 10         # rows 10..11: side glass
-J_GLASS_TOP = 11
-J_EDGE = 12         # roof edge (top of the side, start of the top surface)
-J_PILLAR = 14       # rows 14..16: windscreen, roof, rear glass
+ROWS = 30
+J_FLOOR_OUT = 6     # rows 0..6 are the underside
+J_ROCKER = 7
+J_SILL = 9          # rows 9..10: the low door crease
+J_BUMPER_LO = 11    # rows 11..12: bumper strip / side moulding band
+J_CREASE = 15       # rows 15..16: the shoulder crease
+J_BELT = 19         # rows 19..21: side glass
+J_GLASS_TOP = 21
+J_EDGE = 22         # roof edge (top of the side, start of the top surface)
+J_PILLAR = 25       # rows 25..29: windscreen, roof, rear glass; 24..25: the bonnet edge
 SIDE = (J_ROCKER, J_EDGE)   # rows that make the sides of the end caps
 RING = 2 * (ROWS - 1)       # points per full ring
 
-SHOULDER = 0.035    # height of the rounded shoulder above the beltline, m
-GLASS_IN = 0.06     # side glass base inboard of the widest body line (the shoulder), m
+SHOULDER = 0.035    # height of the roof edge above the beltline where there is no cabin, m
 END_STATIONS = 6    # stations in each rounded end zone
-BUMPER_OUT = 0.022  # bumper rows (5..7) stand this far proud at the ends, m
-BUMPER_ROWS = (5, 6, 7)
+BUMPER_OUT = 0.022  # bumper rows stand this far proud at the ends, m
+BUMPER_ROWS = (J_SILL + 1, J_BUMPER_LO, J_BUMPER_LO + 1)
+BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
+CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
+UNDERCUT = 0.07     # the hollow under the shoulder crease is deepest this far below it, m
 
 
 def smoothmax(a: float, b: float, k: float) -> float:
@@ -118,6 +132,21 @@ class End:
     lean: float         # m back (front) or forward (rear) per m above z_ref
     z_ref: float        # height the rounding shrinks towards
     bulge: float        # how far the middle of the end face bows out
+    bow: float          # how far the sides stand back from the middle in plan view
+
+
+@dataclass(frozen=True)
+class Creases:
+    """The lines pressed into the body, each along the whole car (y)."""
+
+    shoulder: Curve     # height of the shoulder crease
+    sharp: Curve        # its sharpness: 0 a round shoulder, 1 a crisp edge
+    turn: float         # how far the body leans in above it, m per m of height
+    undercut: float     # depth of the hollow below it, m
+    sill: Curve         # height of the low door crease
+    sill_sharp: Curve   # its sharpness; 0 leaves the lower door plain
+    bonnet_lift: Curve  # step of the bonnet above the wings, m
+    ridge: Curve        # height of the ridge along the bonnet's middle, m
 
 
 @dataclass(frozen=True)
@@ -147,50 +176,101 @@ class Layout:
     z_wide: float       # height of the widest line
     z_bumper: tuple[float, float]   # bottom and top of the bumper strip band
     tumble: float       # tan of the side-glass lean
+    shelf: Curve        # side glass base inboard of the widest body line vs y
+    rake: Curve         # how far the rows above the glass slide forward vs y
+    screen_bow: Curve   # how far the middle of the top surface stands ahead of its edge vs y
+    creases: Creases
+    cabin: Curve        # 1 where the glasshouse stands on the shoulder, 0 where there is none
     rail: float         # body strip between side glass and roof edge, m (height)
-    pillar: float       # A-pillar width on the top surface, m
+    line: Curve         # A-pillar width on the top surface; on the bonnet, wing width vs y
     front: End
     rear: End
     zones: Zones
-    stations: tuple[float, ...]     # stations that must exist (zone bounds, corners)
-    spacing: float = 0.14           # target station spacing between the ends
+    stations: tuple[float, ...]     # stations that must exist (zone bounds)
+    soft_stations: tuple[float, ...] = ()   # wanted where the shape turns, room allowing
+    spacing: float = 0.1            # target station spacing between the ends
 
 
 # ---------- cross-section --------------------------------------------------
 
+def _crease_pair(corner: tuple[float, float], below: tuple[float, float],
+                 above: tuple[float, float], sharp: float) -> list[tuple[float, float]]:
+    """The two points that straddle a crease's corner, on the lines to its neighbours."""
+    half = CREASE_HALF[0] + (CREASE_HALF[1] - CREASE_HALF[0]) * sharp
+    out = []
+    for q in (below, above):
+        t = min(0.45, half / math.dist(corner, q))
+        out.append((corner[0] + (q[0] - corner[0]) * t, corner[1] + (q[1] - corner[1]) * t))
+    return out
+
+
 def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
-    """The 17 (x, z) points of the half cross-section at station y, before end rounding."""
+    """The ROWS (x, z) points of the half cross-section at y, before end rounding."""
+    cs = lay.creases
     zf = lay.floor.at(y)
     w = lay.half_width.at(y)
     zt = lay.top.at(y)
     zb = min(lay.belt.at(y), zt - SHOULDER - 0.02)
-    cr = lay.crown.at(y)
-    x10 = w - GLASS_IN
-    ze = smoothmax(zb + SHOULDER, zt - cr, 0.03)
-    xc = x10 - (ze - zb) * lay.tumble          # where the glass meets the top surface
+
+    # the side, floor to beltline
+    zs = zb - 0.03
+    zc = min(cs.shoulder.at(y), zs - 0.05)
+    zw = min(max(lay.z_wide, zf + 0.24), zc - UNDERCUT - 0.03)
+    zbt = min(max(lay.z_bumper[1], zf + 0.2), zw - 0.03)
+    zbb = min(max(lay.z_bumper[0], zf + 0.15), zbt - 0.05)
+    zl = min(max(cs.sill.at(y), zf + 0.09), zbb - 0.03)
+    sharp, low = cs.sharp.at(y), cs.sill_sharp.at(y)
+    hollow = cs.undercut * sharp
+    x_wide = w - 0.004 - 0.5 * hollow
+    x_shoulder = w - 0.008 - cs.turn * sharp * (zs - zc)
+    under = (w - 0.001 - hollow, zc - UNDERCUT)
+    side = (x_shoulder, zs)
+    crease = _crease_pair((w, zc), under, side, sharp)
+    sill = (w - 0.035 - 0.015 * low, zf + 0.05)
+    moulding = (w - 0.014 - 0.004 * low, zbb)
+    door = _crease_pair((w - 0.022 + 0.018 * low, zl), sill, moulding, low)
+
+    # the glasshouse; where there is none its rows close up into the shoulder
+    x_belt = min(w - lay.shelf.at(y), x_shoulder - 0.03)
+    ze = smoothmax(zb + SHOULDER, zt - lay.crown.at(y), 0.03)
+    xc = x_belt - (ze - zb) * lay.tumble       # where the glass meets the top surface
     rail = softmin(lay.rail, 0.5 * (ze - zb), 0.02)
-    z11 = ze - rail
-    x11 = x10 - (z11 - zb) * lay.tumble
+    z_glass = ze - rail
+    x_glass = x_belt - (z_glass - zb) * lay.tumble
+    curve = 0.03 * (z_glass - zb)              # side glass is slightly round
+
+    # the top surface: a flat arc, stepped at the bonnet's edge, with an optional ridge
+    lift, ridge = cs.bonnet_lift.at(y), cs.ridge.at(y)
+    x_line = xc - min(lay.line.at(y), 0.4 * xc)
+    x_in = x_line - 0.022
 
     def top_z(x: float) -> float:
-        return ze + (zt - ze) * (1 - (x / xc) ** 2)
+        return ze + (zt - ze) * (1 - (x / xc) ** 2) + (lift if x <= x_in else 0.0)
 
-    x13 = xc - 0.05
-    p13 = (x13, top_z(x13))
-    p12 = (0.25 * x11 + 0.5 * xc + 0.25 * x13, 0.25 * z11 + 0.5 * ze + 0.25 * p13[1])
-    x14 = xc - min(lay.pillar, 0.3 * xc)
-    x15 = 0.45 * xc
-    zw = min(max(lay.z_wide, zf + 0.2), zb - 0.12)
-    zbt = min(max(lay.z_bumper[1], zf + 0.16), zw - 0.03)
-    zbb = min(max(lay.z_bumper[0], zf + 0.11), zbt - 0.05)
+    x_in_edge = xc - 0.05
+    p_in = (x_in_edge, top_z(x_in_edge))
+    p_edge = (0.25 * x_glass + 0.5 * xc + 0.25 * x_in_edge,
+              0.25 * z_glass + 0.5 * ze + 0.25 * p_in[1])
+    upper = [side, (x_belt + 0.012, zb - 0.004), (x_belt, zb),
+             (0.5 * (x_belt + x_glass) + curve, 0.5 * (zb + z_glass)), (x_glass, z_glass), p_edge]
+    # along the bonnet and the boot there is no cabin: the same rows round the shoulder off
+    cabin = smoothstep(0.0, 1.0, lay.cabin.at(y))
+    if cabin < 1.0:
+        for i, (x, z) in enumerate(upper):
+            t = (i + 1) / (len(upper) + 1)
+            a, b, c = (1 - t) ** 2, 2 * t * (1 - t), t * t
+            rx = a * crease[1][0] + b * x_shoulder + c * p_in[0]
+            rz = a * crease[1][1] + b * ze + c * p_in[1]
+            upper[i] = (rx + (x - rx) * cabin, rz + (z - rz) * cabin)
     xf = w - 0.11
     return [
-        (0.0, zf), (xf / 3, zf), (2 * xf / 3, zf), (xf, zf),          # 0-3 underside
-        (w - 0.07, zf + 0.015), (w - 0.035, zf + 0.07),                # 4-5 rocker
-        (w - 0.014, zbb), (w - 0.006, zbt), (w, zw),                   # 6-8 lower side
-        (w - 0.006, zb - 0.035), (x10, zb),                            # 9-10 shoulder, belt
-        (x11, z11), p12, p13,                                          # 11-13 glass top, edge
-        (x14, top_z(x14)), (x15, top_z(x15)), (0.0, zt),               # 14-16 top surface
+        *((xf * i / J_FLOOR_OUT, zf) for i in range(J_FLOOR_OUT + 1)),     # 0-6 underside
+        (w - 0.075, zf + 0.012), sill, *door,                              # 7-10 rocker, sill
+        moulding, (w - 0.008, zbt), (x_wide, zw),                          # 11-13 lower side
+        under, *crease, *upper, p_in,      # 14-16 crease; 17-22 belt, side glass, roof edge; 23
+        (x_line, top_z(x_line)), (x_in, top_z(x_in)),                      # 24-25 bonnet edge
+        *((x_in * f, top_z(x_in * f)) for f in (0.68, 0.36)),              # 26-27 top surface
+        (0.05, top_z(0.05)), (0.0, zt + lift + ridge),                     # 28-29 ridge
     ]
 
 
@@ -202,15 +282,35 @@ def _end_factor(u: float, radius: float) -> float:
     return 1.0 - math.sqrt(max(0.0, 1.0 - s * s))
 
 
-def station_points(lay: Layout, y: float) -> list[tuple[float, float, float]]:
-    """The half section at y in 3D, with the end rounding and lean applied."""
+def _slide(lay: Layout, s: float, share: float) -> float:
+    """Where on the car station `s` lies, for a row that takes `share` of the rake."""
+    return s - share * lay.rake.at(s)
+
+
+def roof_y(lay: Layout, s: float) -> float:
+    """Where on the car station `s` lies on the roof and the screens."""
+    return _slide(lay, s, 1.0)
+
+
+def roof_station(rake: Curve, y: float) -> float:
+    """The station that lies at `y` on the roof (`roof_y` turned round)."""
+    lo, hi = y, y + max(v for _, v in rake.points)
+    for _ in range(40):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if mid - rake.at(mid) < y else (lo, mid)
+    return 0.5 * (lo + hi)
+
+
+def _rounded_section(lay: Layout, y: float) -> list[tuple[float, float, float]]:
+    """The half section at y in 3D, with the end rounding, lean and bow applied."""
     pts = half_section(lay, y)
-    out = []
+    ends = []
     for end, sign in ((lay.front, 1.0), (lay.rear, -1.0)):
         u = (y - end.y) * sign
         f = _end_factor(u, end.radius)
         lean = 1.0 - smoothstep(end.radius, end.radius + 0.6, u)
-        if f == 0.0 and lean == 0.0:
+        bow = 1.0 - smoothstep(0.0, BOW_LENGTH, u)
+        if f == 0.0 and lean == 0.0 and bow == 0.0:
             continue
         sec = half_section(lay, end.y)
         w0 = max(x for x, _ in sec)
@@ -228,14 +328,28 @@ def station_points(lay: Layout, y: float) -> list[tuple[float, float, float]]:
                 z = end.z_ref - (end.z_ref - z) * (1 - f * ab)
             new.append((x, z))
         pts = new
-        out.append((sign, end, lean))
+        ends.append((sign, end, lean, end.bow * bow / w0 ** 2))
+    x_edge, screen = pts[J_EDGE][0], lay.screen_bow.at(y)
     res = []
-    for x, z in pts:
+    for j, (x, z) in enumerate(pts):
         yy = y
-        for sign, end, lean in out:
-            yy += sign * end.lean * max(0.0, z - end.z_ref) * lean
+        if j > J_EDGE:
+            yy -= screen * (1 - (x / x_edge) ** 2)
+        for sign, end, lean, bow in ends:
+            yy += sign * (end.lean * max(0.0, z - end.z_ref) * lean + bow * x * x)
         res.append((x, yy, z))
     return res
+
+
+def station_points(lay: Layout, s: float) -> list[tuple[float, float, float]]:
+    """The half section of station `s` in 3D: at `s` up to the belt, further forward
+    above it (`Layout.rake`)."""
+    low = _rounded_section(lay, s)
+    if lay.rake.at(s) == 0.0:
+        return low
+    mid = _rounded_section(lay, _slide(lay, s, 0.5))
+    high = _rounded_section(lay, _slide(lay, s, 1.0))
+    return [*low[:J_BELT + 1], *mid[J_BELT + 1:J_GLASS_TOP], *high[J_GLASS_TOP:]]
 
 
 def stations(lay: Layout) -> list[float]:
@@ -250,8 +364,10 @@ def stations(lay: Layout) -> list[float]:
     forced = sorted(s for s in lay.stations if a + 0.02 < s < b - 0.02)
     n = max(1, round((b - a) / lay.spacing))
     regular = [a + (b - a) * k / n for k in range(1, n)]
-    regular = [s for s in regular if all(abs(s - f) > 0.45 * lay.spacing for f in forced)]
-    merged = sorted(set(ends) | set(forced) | set(regular))
+    for s in (*lay.soft_stations, *regular):    # none so close that a window frame folds over
+        if a < s < b and all(abs(s - f) > 0.45 * lay.spacing for f in forced):
+            forced.append(s)
+    merged = sorted(set(ends) | set(forced))
     out = [merged[0]]
     for s in merged[1:]:
         if s - out[-1] > 0.012:
@@ -282,20 +398,22 @@ def _bumper_role(zones: Zones, j: int, at_end: bool) -> str | None:
 
 
 def face_role(zones: Zones, j: int, y: float) -> str:
-    """Material role of the shell face between rows j, j+1 around station y."""
+    """Role of the shell face between rows j, j+1 around station y: a material role, or
+    "window" (side glass) and "window_pillar" (a black pillar between two), which
+    build.py frames together before they become glass and trim."""
     if j < J_FLOOR_OUT:
         return "under"
     at_end = y < zones.bumper_front or y > zones.bumper_rear
     bumper = _bumper_role(zones, j, at_end)
     if bumper:
         return bumper
-    if j == J_BELT and any(_inside(y, s) for s in zones.side_windows):
-        return "glass"
-    if j in (J_BELT, J_GLASS_TOP) and any(_inside(y, s) for s in zones.black_pillars):
-        return "trim"
+    if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.side_windows):
+        return "window"
+    if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.black_pillars):
+        return "window_pillar"
     if j >= J_PILLAR and (_inside(y, zones.windscreen) or _inside(y, zones.rear_glass)):
         return "glass"
-    if j == J_PILLAR + 1 and _inside(y, zones.sunroof):
+    if j > J_PILLAR and _inside(y, zones.sunroof):
         return "glass"
     if j >= J_EDGE + 1 and _inside(y, zones.cowl):
         return "trim"
@@ -322,7 +440,7 @@ def _cap(mb: MeshBuilder, ring: list[int], end: End, sign: float, zones: Zones) 
     underside and top rows of both halves. sign: -1 front (faces -Y), +1 rear."""
     lo, hi = SIDE
     m = J_ROCKER                     # bottom and top boundaries have 2m segments
-    assert ROWS - 1 - J_EDGE == m
+    assert ROWS - 1 - J_EDGE == m      # as many segments above as below
     nu, nv = 2 * m, hi - lo
 
     def bottom(a: int) -> int:
