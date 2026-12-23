@@ -13,8 +13,9 @@ from .laid import Face, Path, Point2, groove, rounded
 from .mesh import Mesh, RayMesh, Vec3, cross, dot, lerp, norm, sub
 from .parts import with_mirror
 
-WIDTH = 0.006           # of a shut line, m: a real one is 4 to 5 mm, and reads thinner
-DEPTH = 0.011
+WIDTH = 0.008           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
+                        # a few steps away
+DEPTH = 0.014
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m
 J_PANEL = J_EDGE + 1    # the bonnet's and the boot's sides run between this row and the next
 

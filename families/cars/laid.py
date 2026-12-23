@@ -205,6 +205,46 @@ class Face:
         return ids[::-1] if self.flip else ids
 
 
+class Tilt(Face):
+    """A face whose depths count from a plane that leans as the body does at (a, b), a middle
+    `reach` wide: what stands flat on it faces the way the body does there."""
+
+    def __init__(self, face: Face, a: float, b: float, reach: float) -> None:
+        self.__dict__.update(face.__dict__)
+        self._under, self._middle = face, (a, b)
+        self._lean = ((face.depth(a + reach, b) - face.depth(a - reach, b)) / (2 * reach),
+                      (face.depth(a, b + reach) - face.depth(a, b - reach)) / (2 * reach))
+
+    def _off(self, a: float, b: float) -> float:
+        return self._lean[0] * (a - self._middle[0]) + self._lean[1] * (b - self._middle[1])
+
+    def plane(self, a: float, b: float, depth: float) -> Vec3:
+        return self._under.plane(a, b, depth + self._off(a, b))
+
+    def hit(self, a: float, b: float) -> tuple[float, Vec3] | None:
+        found = self._under.hit(a, b)
+        return found and (found[0] - self._off(a, b), found[1])
+
+
+class Bridge(Face):
+    """A face with a straight span laid over it from height b0 to b1: what stands on it runs
+    over a step in the body instead of folding down it."""
+
+    def __init__(self, face: Face, b0: float, b1: float) -> None:
+        self.__dict__.update(face.__dict__)
+        self._under, self._b = face, (b0, b1)
+
+    def hit(self, a: float, b: float) -> tuple[float, Vec3] | None:
+        found, (b0, b1) = self._under.hit(a, b), self._b
+        if found is None or not b0 < b < b1:
+            return found
+        low, high = self._under.hit(a, b0), self._under.hit(a, b1)
+        if low is None or high is None:
+            return found
+        t = (b - b0) / (b1 - b0)
+        return min(found[0], low[0] + (high[0] - low[0]) * t), found[1]
+
+
 # ---------- solids and surfaces on a face ----------------------------------
 
 def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3 | None,
@@ -253,10 +293,12 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
 
 
 def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
-           ribs: int | None, edge: float = 0.016, pitch: float = 0.015) -> Mesh:
+           ribs: int | None, edge: float = 0.016, pitch: float = 0.015,
+           sink: float = 0.002, press: float | None = None) -> Mesh:
     """A moulded pane that fills a convex outline and bulges `crown` out of the body, rounded
     off within `edge` of its rim, its sides going down to `back`. `ribs` presses half-round
-    ribs in it, each at one place on that axis (0: upright flutes, 1: level ribs)."""
+    ribs in it, each at one place on that axis (0: upright flutes, 1: level ribs). Its rim
+    lies `sink` under the body, the ribs' feet `press` under their tops."""
     axis = ribs or 0
     lo, hi = spread(points)[2 * axis:2 * axis + 2]
     soft = min(edge, 0.3 * (hi - lo))
@@ -269,14 +311,14 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
-        places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else 0.35 * crown
-                   + 0.002) for k in range(3 * n + 1)]
+        valley = 0.35 * crown + 0.002 if press is None else press
+        places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
     inside = max(2, math.ceil((b1 - b0 - 2 * edge) / 0.028))
     mb = MeshBuilder()
     rows = []
-    for s, valley in places:
+    for s, low in places:
         t0, t1 = across(points, axis, s)
         length = t1 - t0
         if length < 0.006:
@@ -290,7 +332,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         for d in steps:
             swell = side * round_off(min(d, length - d) / near)
             q = (s, t0 + d) if axis == 0 else (t0 + d, s)
-            row.append(face.at(*q, 0.002 - (crown - valley) * swell))
+            row.append(face.at(*q, sink - (crown - low) * swell))
         ends = [(s, t) if axis == 0 else (t, s) for t in (t0, t1)]
         rows.append([mb.vert(p) for p in (face.at(*ends[0], back), *row, face.at(*ends[1], back))])
 
@@ -373,22 +415,25 @@ def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]]
 
 # ---------- along a path ---------------------------------------------------
 
-def _tube(rings: Sequence[Sequence[Vec3]], role: str, closed: bool = False) -> Mesh:
-    """A solid through rings of equal size, joined end to end or capped."""
+def _tube(rings: Sequence[Sequence[Vec3]], role: str | Sequence[str], closed: bool = False
+          ) -> Mesh:
+    """A solid through rings of equal size, joined end to end or capped. `role` may be one a
+    side of the ring; a cap wears the first."""
     mb = MeshBuilder()
     ids = [[mb.vert(p) for p in ring] for ring in rings]
     n = len(ids[0])
+    roles = [role] * n if isinstance(role, str) else role
     for one, two in zip(ids, [*ids[1:], ids[0]] if closed else ids[1:]):
         for k in range(n):
             j = (k + 1) % n
-            mb.face([one[k], two[k], two[j], one[j]], role)
+            mb.face([one[k], two[k], two[j], one[j]], roles[k])
     if not closed:
-        mb.face(ids[0], role)
-        mb.face(ids[-1][::-1], role)
+        mb.face(ids[0], roles[0])
+        mb.face(ids[-1][::-1], roles[0])
     return mb.mesh()
 
 
-def ribbon(path: Path, section: Sequence[tuple[float, float]], role: str,
+def ribbon(path: Path, section: Sequence[tuple[float, float]], role: str | Sequence[str],
            closed: bool = False) -> Mesh:
     """A solid swept along a path: `section` is a loop of (across, out of the body)."""
     n = len(path)
@@ -403,8 +448,14 @@ def ribbon(path: Path, section: Sequence[tuple[float, float]], role: str,
     return outward(_tube(rings, role, closed))
 
 
+PANEL_EDGE = 0.003      # the bevel at each side of a shut line, m
+
+
 def groove(path: Path, width: float, depth: float, closed: bool = False,
            out: float = 0.012) -> Mesh:
-    """The cutter of a shut line along a path."""
-    h = width / 2
-    return ribbon(path, ((-h, -depth), (h, -depth), (h, out), (-h, out)), "trim", closed)
+    """The cutter of a shut line along a path: a black slot `width` wide between the two
+    panels' rounded edges, which catch the light."""
+    h, w = width / 2, width / 2 + PANEL_EDGE + out
+    return ribbon(path, ((-h, -depth), (h, -depth), (h, -PANEL_EDGE), (w, out), (-w, out),
+                         (-h, -PANEL_EDGE)),
+                  ("trim", "trim", "body", "body", "body", "trim"), closed)

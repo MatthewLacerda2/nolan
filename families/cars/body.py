@@ -601,6 +601,14 @@ class Surface:
         """Half-width of the body at (y, z), seen from the side."""
         return self._hit(0, y, z)
 
+    def nose(self, x: float, z: float) -> float:
+        """The y of the body's front face at (x, z), seen from ahead."""
+        hit = self.rays.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
+            (x, -9.0, z), (0.0, 1.0, 0.0))
+        if hit is None:
+            raise ValueError(f"no body at ({x}, {z}), looking from ahead")
+        return hit[0][1]
+
     def tail(self, x: float, z: float) -> float:
         """The y of the body's rear face at (x, z), seen from behind."""
         return self._hit(1, x, z)

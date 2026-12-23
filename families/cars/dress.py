@@ -130,18 +130,24 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
 
     shape = v.headlights
     hh = min(room, {"slim": rng.uniform(0.045, 0.055), "round_pair": 0.085}.get(
-        shape, rng.uniform(0.075, 0.105)))
-    hw = {"slim": rng.uniform(0.22, 0.27), "oval": rng.uniform(0.17, 0.2), "round_pair": hh}.get(
-        shape, rng.uniform(0.19, 0.245))
+        shape, room * rng.uniform(0.8, 1.0)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * rng.uniform(0.5, 1.0)
-    face = Face(on.rays, (w - 0.045 - hw, k.y0, hz), (-0.2, 1.0, 0.0))
-    places = [(0.0, hw, hh)]
+    inner = w * rng.uniform(0.46, 0.56)
+    wrap = rng.uniform(*{"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, (0.08, 0.2)))
     if shape == "round_pair":
-        places.append((-(1.9 * hh + 0.02), 0.85 * hh, 0.85 * hh))
+        face = Face(on.rays, (w - 0.045 - hh, k.y0, hz), (-0.2, 1.0, 0.0))
+        places = [(0.0, hh, hh), (-(1.9 * hh + 0.02), 0.85 * hh, 0.85 * hh)]
+    else:                               # from beside the grille round into the wing
+        p = (inner, on.nose(inner, hz), hz)
+        y = p[1] + 0.06 + wrap
+        q = (on.side(y, hz), y, hz)
+        face = Face(on.rays, tuple((a + b) / 2 for a, b in zip(p, q)), (-0.5, 1.0, 0.0))
+        places = [(0.0, dot(sub(q, p), face.ua) / 2, hh)]
     for da, half_w, half_h in places:
         points = shifted(lamps.outline("round" if shape == "round_pair" else shape, half_w, half_h),
                          da, 0.0)
-        out.lamp(lamps.head_lamp(face, points, v.headlight_units, v.headlight_housing),
+        out.lamp(lamps.head_lamp(face, points, v.headlight_units, v.headlight_housing,
+                                 v.headlight_corner),
                  "headlight", "main", "round" if shape == "round_pair" else shape)
     inner = min(x for f in out.footprints for x, _, _ in f.outline if x > 0)
 
@@ -161,7 +167,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
 
 
 GRILLE_HEIGHT = {"slot": 0.36, "split": 0.62, "wide": 0.74, "arch": 0.86, "oval": 0.78, "tall": 0.86}
-GRILLE_WIDTH = {"arch": (0.6, 0.85), "oval": (0.6, 0.85), "tall": (0.58, 0.75)}   # of the gap
+GRILLE_WIDTH = {"arch": (0.7, 0.95), "oval": (0.75, 0.95), "tall": (0.65, 0.85)}   # of the gap
 
 
 def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float], level: float,
@@ -179,7 +185,7 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
     bars = {"chrome": "chrome", "slim": rng.choice(("trim", "chrome"))}.get(v.grille_frame, "trim")
     cutter, meshes = fittings.grille(face, points, v.grille_fill,
                                      "trim" if v.grille_fill == "mesh" else bars, v.grille_frame,
-                                     v.grille == "split")
+                                     v.grille == "split", v.grille == "tall")
     out.cut("grille", cutter)
     out.add("grille", meshes)
     out.footprint("grille", face, inset_ring(points, -rim))
@@ -436,16 +442,20 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
         out.lines.append(lines.bumper_line(out.ends[at_front], at_front, y, 0.5 * k.ra))
 
     for d, end in zip(right, ends):
-        a = end - 0.155
+        a = end - 0.17
         b = lay.creases.shoulder.at(a) + 0.045 - k.belt
         cutter, meshes = fittings.handle(face, a, b, v.handles, v.handle_finish)
-        both = d.kind != "sliding"
-        cover = [face.at(a + da, b + db) for da, db in ((-0.095, -0.026), (0.095, -0.026),
-                                                        (0.095, 0.026), (-0.095, 0.026))]
+        both, (hw, hh) = d.kind != "sliding", fittings.HANDLE
+        cover = [face.at(a + da, b + db) for da, db in ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh))]
         out.cover("handle", cover if both else [(-x, y, z) for x, y, z in cover[::-1]],
                   face.d if both else (1.0, 0.0, 0.0), both)
         out.cut("handle", cutter if both else mirror_x(cutter), both)
         out.add("handle", meshes if both else [mirror_x(m) for m in meshes], both)
+    # the sill between the wheels, under the doors
+    z = (min(z for d in right for _, z in d.outline) + lay.floor.at(0.5 * (k.yf + k.yr))) / 2
+    a, b = k.yf + k.ra + 0.035, k.yr - k.ra - 0.035
+    path = face.path([(a + (b - a) * i / 16, z - k.belt) for i in range(17)])
+    out.add("sill", [fittings.moulding(path, *fittings.SILL, v.sill)], both=True)
     _filler(out, v, k, lay, face, ends[-1])
     if v.bumper in ("strip", "strip_side"):
         _strips(out, v, k, lay, right, ends, face)

@@ -142,7 +142,7 @@ class Kind:
     grille_frames: tuple[str, ...] = ("chrome", "slim", "black", "body")
     rear_plates: tuple[str, ...] = ("boot", "bumper")
     handles: tuple[str, ...] = ("pull", "pull", "flap")
-    handle_finishes: tuple[str, ...] = ("body", "body", "trim")
+    handle_finishes: tuple[str, ...] = ("body", "chrome", "trim")
     repeaters: tuple[str, ...] = ("wing", "none")
     exhausts: tuple[str, ...] = ("round",)
 
@@ -163,8 +163,8 @@ KINDS: dict[str, Kind] = {
         wheels=(*ALLOY, *ALLOY, "steel", "hubcap", "hubcap"),
         headlights=("rect", "swept", "wing", "drop", "oval", "slim"),
         taillights=("rect", "wrap", "wrap", "split", "split", "fin", "block", "bar", "round"),
-        grilles=("slot", "wide", "split", "arch", "arch", "oval", "tall", "none"),
-        intakes=("slot", "wide", "trio", "none"),
+        grilles=("slot", "wide", "split", "arch", "arch", "oval", "tall"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("painted", "painted", "painted", "strip", "strip_side"),
         triangle_suggestion=35200, triangle_ceiling=176000,
         options={"spoiler_lip": 0.2, "spoiler_wing": 0.06, "sunroof": 0.25,
@@ -176,7 +176,6 @@ KINDS: dict[str, Kind] = {
         shelf=((0.06, 0.075), (0.085, 0.115)), roof_drop=(0.045, 0.075),
         bumper_top=0.46, chin=(0.015, 0.04),
         headlight_units=("bowls", "projector", "quad", "fluted", "strip"),
-        handle_finishes=("body", "body", "chrome", "trim"),
         exhausts=("round", "round", "oval", "twin"),
     ),
     "hatchback": Kind(
@@ -192,8 +191,8 @@ KINDS: dict[str, Kind] = {
         wheels=(*ALLOY, "steel", "hubcap", "hubcap", "hubcap"),
         headlights=("rect", "swept", "oval", "round_pair", "swept"),
         taillights=("rect", "vertical", "vertical", "wrap", "fin", "block"),
-        grilles=("slot", "slot", "wide", "none", "split"),
-        intakes=("slot", "wide", "trio", "none"),
+        grilles=("slot", "slot", "wide", "arch", "split"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("painted", "painted", "strip", "strip_side", "black"),
         triangle_suggestion=34000, triangle_ceiling=170000,
         options={"spoiler_roof": 0.4, "sunroof": 0.15, "pillar_black": 0.4,
@@ -233,7 +232,7 @@ KINDS: dict[str, Kind] = {
         headlights=("rect", "rect", "swept", "oval", "round_pair"),
         taillights=("vertical", "vertical", "wrap", "rect", "block"),
         grilles=("wide", "wide", "arch", "slot"),
-        intakes=("slot", "wide", "trio", "none"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("black", "painted", "painted", "strip"),
         triangle_suggestion=35700, triangle_ceiling=178500,
         options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,

@@ -2,7 +2,7 @@
 mouldings, mirrors, wipers and the exhaust. Pure Python, +X side where a part has two."""
 from collections.abc import Sequence
 
-from .laid import (Face, Outline, Path, across, bar, bead, ellipse, lens, pocket,
+from .laid import (Bridge, Face, Outline, Path, across, bar, bead, ellipse, lens, pocket,
                    ribbon, rounded, shifted, slab, spread)
 from .mesh import Mesh, MeshBuilder, Vec3, add, lathe, loft, outward, scale
 from .parts import moved, x_to_y
@@ -10,6 +10,7 @@ from .parts import moved, x_to_y
 PLATE = (0.1525, 0.076)         # half a North American plate, 12 x 6 inches, m
 GRILLE_DEPTH = 0.05
 INTAKE_DEPTH = 0.06
+SILL = (0.05, 0.016)             # the same of a sill
 STRIP = (0.04, 0.009)           # a rub strip's height and how far it stands out, m
 
 
@@ -62,14 +63,18 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
     return out
 
 
-def grille(face: Face, points: Outline, style: str, bar_role: str, frame: str, split: bool
-           ) -> tuple[Mesh, list[Mesh]]:
+def grille(face: Face, points: Outline, style: str, bar_role: str, frame: str, split: bool,
+           crosses: bool) -> tuple[Mesh, list[Mesh]]:
     """(cutter, meshes): the grille's pocket, what fills it and its frame; `split` lays a
-    body-coloured bar across the middle."""
+    body-coloured bar across the middle, and one that `crosses` the bumper's edge bridges it."""
     cutter = pocket(face, points, GRILLE_DEPTH, "trim", "trim")
+    over = 0.01
+    if crosses:         # it hangs over the bumper's edge, straight
+        _, _, b0, b1 = spread(points)
+        face, over = Bridge(face, b0 - 0.004, b1 + 0.004), 0.05
     meshes = fill(face, points, style, bar_role, GRILLE_DEPTH)
     width, role = FRAMES[frame]
-    meshes.append(bead(face, points, frame_section(width), role))
+    meshes.append(bead(face, points, frame_section(width, over), role))
     if split:
         a0, a1, b0, b1 = spread(points)
         ends = across(points, 1, (b0 + b1) / 2)
@@ -80,10 +85,11 @@ def grille(face: Face, points: Outline, style: str, bar_role: str, frame: str, s
     return cutter, meshes
 
 
-def frame_section(width: float) -> tuple[tuple[float, float], ...]:
-    """The section of a rim that turns into a pocket and laps over the body round it."""
+def frame_section(width: float, over: float = 0.01) -> tuple[tuple[float, float], ...]:
+    """The section of a rim that turns into a pocket and laps over the body round it, its outer
+    side `over` deep."""
     return ((-0.004, 0.03), (-0.004, -0.003), (0.15 * width, -0.0065), (0.7 * width, -0.0055),
-            (width, 0.001), (width, 0.01))
+            (width, 0.001), (width, over))
 
 
 def intake(face: Face, points: Outline, style: str) -> tuple[Mesh, list[Mesh]]:
@@ -129,30 +135,43 @@ def moulding(path: Path, height: float, out: float, role: str) -> Mesh:
 HANDLES = ("pull", "flap")
 
 
+HANDLE = (0.115, 0.036)     # half the length of what a handle covers of the door, half its height
+
+
 def handle(face: Face, a: float, b: float, style: str, role: str) -> tuple[Mesh, list[Mesh]]:
     """A door handle about (a, b): (the hollow behind it, its parts). A `pull` is a bar that
-    stands clear of the door over a hollow; a `flap` lies in a shallow tray."""
+    stands clear of the door over a black hollow; a `flap` lies in a black tray. One that is
+    not chrome has a bright edge, so that it stands out from any paint."""
+    edge = "chrome"
     if style == "flap":
-        tray = shifted(rounded([(-0.075, -0.024), (0.075, -0.024), (0.075, 0.024), (-0.075, 0.024)],
-                               0.01, step=0.05), a, b)
-        grip = shifted(rounded([(-0.069, -0.008), (0.069, -0.008), (0.069, 0.018), (-0.069, 0.018)],
-                               0.006, step=0.05), a, b)
-        return pocket(face, tray, 0.016, "trim", "trim"), [
-            lens(face, grip, ((1.0, 0.017), (1.0, 0.002), (0.93, -0.002), (0.4, -0.003)), role)]
-    hollow = shifted(ellipse(0.045, 0.026, 20), a, b - 0.002)
-    stations = ((-0.095, 0.0, 0.8), (-0.088, 0.013, 0.95), (-0.065, 0.024, 1.0), (-0.03, 0.029, 1.0),
-                (0.03, 0.029, 1.0), (0.065, 0.024, 1.0), (0.088, 0.013, 0.95), (0.095, 0.0, 0.8))
-    rings = []
-    for u, out, k in stations:      # a bar that bows out from the door and comes back to it
-        depth = face.depth(a + u, b)
-        h = 0.0125 * k
-        under = max(out - 0.013, -0.006)
-        rings.append([face.plane(a + u, b + v, depth - lift) for v, lift in (
-            (-h, under), (-h, out - 0.003), (-0.6 * h, out), (0.6 * h, out), (h, out - 0.003),
-            (h, under))])
-    mb = MeshBuilder()
-    loft(mb, rings, role)
-    return pocket(face, hollow, 0.014, "body", "body"), [outward(mb.mesh())]
+        tray = shifted(rounded([(-0.094, -0.031), (0.094, -0.031), (0.094, 0.031), (-0.094, 0.031)],
+                               0.014, step=0.05), a, b)
+        rim = shifted(rounded([(-0.086, -0.013), (0.086, -0.013), (0.086, 0.024), (-0.086, 0.024)],
+                              0.009, step=0.05), a, b)
+        return pocket(face, tray, 0.022, "trim", "trim"), [
+            lens(face, rim, ((1.0, 0.023), (1.0, -0.001), (0.97, -0.004), (0.86, -0.0045),
+                             (0.4, -0.006)), (edge, edge, role, role))]
+    hollow = shifted(rounded([(-0.07, -0.034), (0.07, -0.034), (0.07, 0.032), (-0.07, 0.032)],
+                             0.03, step=0.05), a, b - 0.002)
+    stations = ((-0.113, 0.0, 0.8), (-0.106, 0.015, 0.95), (-0.082, 0.03, 1.0), (-0.035, 0.036, 1.0),
+                (0.035, 0.036, 1.0), (0.082, 0.03, 1.0), (0.106, 0.015, 0.95), (0.113, 0.0, 0.8))
+
+    def loop(height: float, thick: float, lift: float, colour: str) -> Mesh:
+        """A bar that bows out from the door and comes back to it."""
+        rings = []
+        for u, out, k in stations:
+            depth, h = face.depth(a + u, b), height * k
+            under = max(out - thick, -0.006)
+            rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in (
+                (-h, under), (-h, out - 0.004), (-0.6 * h, out), (0.6 * h, out), (h, out - 0.004),
+                (h, under))])
+        mb = MeshBuilder()
+        loft(mb, rings, colour)
+        return outward(mb.mesh())
+    bar = [loop(0.0165, 0.016, 0.0, role)]
+    if role != edge:
+        bar.append(loop(0.0055, 0.008, 0.0025, edge))
+    return pocket(face, hollow, 0.018, "trim", "trim"), bar
 
 
 def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:

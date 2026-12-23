@@ -55,6 +55,7 @@ class Variants:
     rim_finish: str             # silver | dark | black | steel (painted steel)
     headlight_units: str        # what stands in a head lamp (lamps.UNITS)
     headlight_housing: str      # trim (smoked) | chrome (bright)
+    headlight_corner: str       # what closes its outer end (lamps.CORNERS)
     taillight_cells: str        # how a tail lamp is divided (tails.CELLS)
     taillight_surround: str     # trim (dark) | chrome (bright), round its cells
     grille_fill: str            # fittings.FILLS
@@ -63,6 +64,7 @@ class Variants:
     rear_plate: str             # boot | bumper
     handles: str                # fittings.HANDLES
     handle_finish: str          # body | chrome | trim
+    sill: str                   # body | trim: the moulding below the doors
     repeater: str               # wing | none
     exhaust: str                # fittings.TIPS
 
@@ -164,6 +166,8 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
+    corner = "none" if headlights == "round_pair" else face.choice(
+        ("clear", "clear", "amber", "stripe"))
     return Variants(
         roof=roof_name, doors=roof.doors,
         quarter_window=shape.random() < roof.quarter,
@@ -178,12 +182,12 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         headlight_units=units,
         headlight_housing={"fluted": "chrome", "bowls": face.choice(("chrome", "trim"))}.get(
             units, "trim"),
-        taillight_cells=cells, taillight_surround=surround,
+        headlight_corner=corner, taillight_cells=cells, taillight_surround=surround,
         grille_fill=face.choice(kind.grille_fills), grille_frame=face.choice(kind.grille_frames),
         intake_fill=face.choice(("slats", "blades", "mesh")),
         rear_plate=plate,
         handles=face.choice(kind.handles), handle_finish=face.choice(kind.handle_finishes),
-        repeater=face.choice(kind.repeaters), exhaust=face.choice(kind.exhausts),
+        sill=face.choice(("body", "trim")), repeater=face.choice(kind.repeaters), exhaust=face.choice(kind.exhausts),
     )
 
 
