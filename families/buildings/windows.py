@@ -1,13 +1,14 @@
-"""Windows: the frame, the glazing and the stone dressing around them. No bpy."""
+"""Simple framed panes (shopfronts, lobbies, plain faces) and the stone dressing around a
+window. No bpy. The windows of a full face are in glazing.py."""
 from .face import NO_BACK, OUT_ONLY, Box, BoxRole, Opening, Vec3, face_box
 
 FRAME: float = 0.07                    # window/door frame member width
 FRAME_DEPTH: float = 0.06
-DRESS_REACH: float = 0.12              # widest sill or head past a window side (_window_dressing)
+DRESS_REACH: float = 0.12              # widest sill or head past a window side (window_dressing)
 
 
 def frame_ring(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z1: float,
-                depth: float) -> list[Box]:
+               depth: float) -> list[Box]:
     """Four frame members lining a hole, `depth` behind the wall. Only the
     street-facing face and the edge facing the opening are built."""
     def box(a: float, b: float, c: float, d: float, keep: tuple[str, ...]) -> Box:
@@ -19,20 +20,20 @@ def frame_ring(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z
 
 
 def pane(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z1: float,
-          depth: float) -> Box:
+         depth: float) -> Box:
     return face_box(lo, hi, face, u0, u1, z0, z1, -depth - 0.04, -depth - 0.07,
-                     "glass", OUT_ONLY)
+                    "glass", OUT_ONLY)
 
 
 def bar(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z1: float,
-         depth: float, role: BoxRole = "frame") -> Box:
+        depth: float, role: BoxRole = "frame") -> Box:
     return face_box(lo, hi, face, u0, u1, z0, z1, -depth, -depth - FRAME_DEPTH, role,
-                     ("out", "u-", "u+", "z-", "z+"))
+                    ("out", "u-", "u+", "z-", "z+"))
 
 
 def framed(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z1: float,
-            depth: float, vbars: tuple[float, ...] = (), hbars: tuple[float, ...] = ()) -> list[Box]:
-    """Frame ring, optional bars (shopfronts and lobbies only) and one pane."""
+           depth: float, vbars: tuple[float, ...] = (), hbars: tuple[float, ...] = ()) -> list[Box]:
+    """Frame ring, optional bars and one pane."""
     out = frame_ring(lo, hi, face, u0, u1, z0, z1, depth)
     out.append(pane(lo, hi, face, u0 + 0.02, u1 - 0.02, z0 + 0.02, z1 - 0.02, depth))
     iu0, iu1, iz0, iz1 = u0 + FRAME, u1 - FRAME, z0 + FRAME, z1 - FRAME

@@ -7,9 +7,6 @@ import argparse
 
 DESCRIPTION = "NYC-style buildings: brownstone, tenement, storefront, deco tower, glass tower"
 
-# materials drawn partly transparent in previews, so the fire escape reads as a frame
-PREVIEW_SEE_THROUGH: tuple[str, ...] = ("CityGen_metal",)
-
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the buildings options to the family's subparser."""

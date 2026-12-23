@@ -44,7 +44,7 @@ class Style:
     setbacks: tuple[tuple[float, float], ...]  # (fraction of storeys, inset m)
     setback_jitter: float       # seeded shift of the setback fractions
     # seeded options
-    windows: tuple[str, ...]    # glazing pattern (data for the texture program)
+    windows: tuple[str, ...]    # glazing pattern (modelled where `glazing`: glazing.py)
     lintels: tuple[str, ...]
     cornices: tuple[str, ...]
     doors: tuple[str, ...]
@@ -70,6 +70,9 @@ class Style:
     triangle_suggestion: int    # a typical seed at the default spec
     triangle_ceiling: int       # the largest spec, every face full
     # optional extras
+    glazing: bool = False            # full faces get the modelled glazing pattern
+    blind_share: tuple[float, float] = (0.0, 0.0)   # share of a building's windows with a blind
+    ac_share: tuple[float, float] = (0.0, 0.0)      # and with an air conditioner (sash windows)
     escape_chance: float = 0.0       # fire escape on the front
     escape_rear_chance: float = 0.0  # fire escape on a non-blank rear
     loft_triple_chance: float = 0.0  # wide triple window in the centre of the upper floors
@@ -106,6 +109,7 @@ STYLES = {
         trim_colors=("#9c8b76", "#b3a48e"),
         face_levels=ROW_LEVELS, allowance=2.6, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=2000, triangle_ceiling=130000,
+        glazing=True, blind_share=(0.2, 0.6),
     ),
     "tenement": Style(
         label="Tenement",
@@ -130,6 +134,7 @@ STYLES = {
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=1700, triangle_ceiling=530000,
         escape_chance=0.8, escape_rear_chance=0.4,
+        glazing=True, blind_share=(0.25, 0.7), ac_share=(0.03, 0.2),
     ),
     "storefront": Style(
         label="Storefront loft",
@@ -154,6 +159,7 @@ STYLES = {
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=1200, triangle_ceiling=390000,
         escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
+        glazing=True, blind_share=(0.1, 0.5),
     ),
     "deco_setback": Style(
         label="Art Deco setback",

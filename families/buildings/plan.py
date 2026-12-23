@@ -5,7 +5,7 @@ its own. Conventions: Z is up, the footprint is centred on the origin, the
 street ("front") faces -Y, and the building stands on z = 0.
 
 Everything is an axis-aligned box given as (lo, hi) corner tuples, except the
-fire-escape rails and stairs, which are quads given by four corners. A box may
+fire-escape bars, slats and stairs, which are quads given by four corners. A box may
 list only the faces that can be seen (`Box.faces`); hidden faces are not built.
 
 Each face has a level (see spec.py): full, plain or blank. Cornices, courses
@@ -25,7 +25,8 @@ from typing import Literal
 from .face import (FACES, NO_BACK, OUT_ONLY, STEP_FACES, U_AXIS, Bay, Box, BoxRole, Opening,
                    OpeningKind, Quad, Vec3, face_box,
                    face_ring)
-from .fire_escape import Escape, fire_escape
+from .fire_escape import Escape, escape_run, fire_escape
+from .glazing import air_conditioner_fits, glaze
 from .spec import BuildingSpec
 from .styles import STYLES, Style
 from .windows import (DRESS_REACH, FRAME, bar, frame_ring, framed, pane, window_dressing)
@@ -49,6 +50,8 @@ PARAPET_THICK: float = 0.25
 PIER_WIDTH: float = 0.25
 CORNICE_OUT: float = 0.25
 CORNICE_IN: float = 0.15
+# how much of a window a drawn blind covers; most stop part-way
+BLINDS: tuple[float, ...] = (0.2, 0.3, 0.35, 0.45, 0.5, 0.65, 0.8, 1.0)
 LOBBY_FLOORS: int = 8                  # buildings this tall get a lobby entrance
 
 # entrance type -> (door width, door height, wall margin each side within its bay)
@@ -72,7 +75,7 @@ class Tier:
 class Variants:
     """Component, massing and dimension choices for one building, all picked by the seed."""
 
-    window: str          # glazing pattern; drawn by the texture, not modelled
+    window: str          # glazing pattern; modelled on full faces of the row styles
     lintel: str
     cornice: str
     door: str
@@ -219,6 +222,8 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
         "metal": "#26292c",
         "curtain": rng.choice(st.curtain_colors) if st.curtain_colors else "#5d7385",
     }
+    colors["blind"] = rng.choice(("#b9b09c", "#c4c1b8", "#a08c6c", "#8d9088"))
+    colors["ac"] = rng.choice(("#b8b3a4", "#a3a6a6", "#c6c1b4"))
     if st.curtain:
         colors["frame"] = "#2b2f33"
     return colors
@@ -304,8 +309,9 @@ def _shopdoor_parts(lo: Vec3, hi: Vec3, o: Opening) -> list[Box]:
     return parts
 
 
-def _opening_boxes(lo: Vec3, hi: Vec3, o: Opening, v: Variants) -> tuple[Box, list[Box]]:
-    """Return (cutter, [added parts]) for one opening."""
+def _opening_boxes(lo: Vec3, hi: Vec3, o: Opening, v: Variants, glazing: bool) -> tuple[Box, list[Box]]:
+    """Return (cutter, [added parts]) for one opening. `glazing` models the window's
+    pattern (glazing.py); otherwise a window is a frame and one pane."""
     z0 = o.z0 - 0.2 if o.kind in ("door", "shopdoor") else o.z0
     cutter = face_box(lo, hi, o.face, o.u0, o.u1, z0, o.z1,
                        CUTTER_OVERSHOOT, -o.recess, "cut")
@@ -317,7 +323,10 @@ def _opening_boxes(lo: Vec3, hi: Vec3, o: Opening, v: Variants) -> tuple[Box, li
         n = v.shopfront_panes
         return cutter, framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess,
                                tuple(k / n for k in range(1, n)), (0.76,))
-    parts = framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess)
+    if glazing:
+        parts = glaze(lo, hi, o, v.window)
+    else:
+        parts = framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess)
     return cutter, parts + window_dressing(lo, hi, o)
 
 
@@ -561,9 +570,30 @@ def plan_building(spec: BuildingSpec) -> Plan:
         """Bays of every face of a tier: the whole bays of the grid between its edges."""
         return {f: _slice(grids[f], lo[U_AXIS[f]], hi[U_AXIS[f]]) for f in FACES}
 
+    # which bays the fire escapes hang over (front on a full face, rear unless blank)
+    runs: dict[str, list[Bay]] = {}
+    for face, wanted in (("front", v.escape_front), ("back", v.escape_rear)):
+        if wanted and levels[face] != "blank" and not st.curtain and n >= 2:
+            runs[face] = escape_run(grids[face], v.escape_bays, v.escape_pick)
+
+    dress_rng = _stream(spec, "windows")
+    blind_share, ac_share = dress_rng.uniform(*st.blind_share), dress_rng.uniform(*st.ac_share)
+
+    def dressed(o: Opening) -> Opening:
+        """The window with its seeded blind and air conditioner. Every window takes the
+        same number of draws, so one window's outcome never shifts the next one's."""
+        blind, ac, height = dress_rng.random(), dress_rng.random(), dress_rng.choice(BLINDS)
+        under = any(b.u0 < o.u1 and o.u0 < b.u1 for b in runs.get(o.face, ()))
+        return replace(o, blind=height if blind < blind_share else 0.0,
+                       air_conditioner=ac < ac_share and not under
+                       and air_conditioner_fits(o, v.window))
+
     def add_opening(lo: Vec3, hi: Vec3, o: Opening, cutters: list[Box]) -> None:
+        glazing = st.glazing and o.kind == "window" and levels[o.face] == "full"
+        if glazing:
+            o = dressed(o)
         openings.append(o)
-        cut, extra = _opening_boxes(lo, hi, o, v)
+        cut, extra = _opening_boxes(lo, hi, o, v, glazing)
         cutters.append(cut)
         parts.extend(extra)
 
@@ -853,15 +883,13 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     parts.append(face_box(blo, bhi, "front", a, a + STOOP_CHEEK, 0.0, zk + 0.85,
                                            outer, inner, "trim", STEP_FACES))
 
-    # fire escapes: on the front (full face) and/or a rear that is not blank
-    for face, wanted in (("front", v.escape_front), ("back", v.escape_rear)):
-        if wanted and levels[face] != "blank" and not st.curtain:
-            lo, hi = top_tier.lo, top_tier.hi
-            boxes, qs, info = fire_escape(lo, hi, face, top_bays[face], storey_z, n, v)
-            if info is not None:
-                parts.extend(boxes)
-                quads.extend(qs)
-                escapes.append(info)
+    for face, run in runs.items():
+        if run:
+            boxes, qs, info = fire_escape(top_tier.lo, top_tier.hi, face, run, storey_z,
+                                          v.escape_dir)
+            parts.extend(boxes)
+            quads.extend(qs)
+            escapes.append(info)
 
     roof_levels.extend(t.hi[2] for t in tiers)
     return Plan(

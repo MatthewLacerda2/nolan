@@ -19,7 +19,8 @@ STEP_FACES: tuple[str, ...] = ("out", "u-", "u+", "z+")
 
 Vec3 = tuple[float, float, float]
 OpeningKind = Literal["window", "shopfront", "shopdoor", "door"]
-BoxRole = Literal["facade", "base", "curtain", "trim", "frame", "glass", "door", "metal", "cut"]
+BoxRole = Literal["facade", "base", "curtain", "trim", "frame", "glass", "door", "metal",
+                  "blind", "ac", "cut"]
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ class Opening:
     variant: str = ""  # window dressing, or entrance type for doors
     bay_u0: float = 0.0   # the bay the opening sits in (doors only)
     bay_u1: float = 0.0
+    blind: float = 0.0    # share of the window's height a drawn blind covers, from the top
+    air_conditioner: bool = False   # a unit stands in the lower sash
 
 
 @dataclass(frozen=True)

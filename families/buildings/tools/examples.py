@@ -13,7 +13,6 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.preview import render_preview  # noqa: E402
-from families.buildings import PREVIEW_SEE_THROUGH  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 
@@ -36,6 +35,5 @@ for archetype, width, depth, floors, seed, extra in EXAMPLES:
     bpy.ops.wm.read_factory_settings(use_empty=True)
     objs = build_building(BuildingSpec(archetype, width, depth, floors, seed, **extra))
     path = os.path.join(out, f"{archetype}_{floors:02d}fl_seed{seed}.png")
-    render_preview(path, objs, width=900, height=900, samples=32,
-                   see_through=PREVIEW_SEE_THROUGH)
+    render_preview(path, objs, width=900, height=900, samples=32)
     print(f"[nolan] wrote {path}")
