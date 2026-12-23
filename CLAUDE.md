@@ -24,9 +24,10 @@ Midtown and the blocks around Central Park, with traffic in its streets.
 **Two families bound the quality to expect.** The easiest one to make shows the best
 Nolan can do, so it is mastered first: the fundamentals (edges, proportions, joins,
 variety) are learned there and carried to the rest. The hardest one shows the least to
-accept: every other family should look at least as good. Today the easiest is
-**vessels** (the cups) and the hardest is **buildings**. A new family is placed between
-them, or becomes the new bound, and is judged against both.
+accept: every other family should look at least as good. It never lowers the quality
+floor above: a hardest family still under that floor is work to do, not the standard.
+Today the easiest is **vessels** (the cups) and the hardest is **buildings**. A new
+family is placed between them, or becomes the new bound, and is judged against both.
 
 **Quality first, optimisation later.** Make the asset look right, then make it cheaper.
 Generation time only has to be reasonable, and triangles and file size are reported,
