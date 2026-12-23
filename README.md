@@ -31,7 +31,8 @@ Three families so far, each documented in its own folder:
 - `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
-  `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them
+  `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them.
+  `test_repeat.py` generates every family in two Blender processes and compares the bytes
 
 ## Generating an asset
 
@@ -101,7 +102,9 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, or along the
   profile on a revolved asset (vessels).
-- Output is deterministic: no clock, no unseeded randomness.
+- Output is deterministic: no clock, no unseeded randomness, and no result that depends on
+  memory order, which some Blender operators bring in (`_bevel_seam` in
+  `families/vessels/build.py`).
 
 ## Texturing a Nolan asset
 
@@ -197,7 +200,8 @@ test named `test_every_seed_*` that plans every kind over thousands of seeds (ea
 structural option forced over a shorter run, a few huge seeds) and
 holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
-sweep in `tests/pure_vessels.py` is the model.
+sweep in `tests/pure_vessels.py` is the model. `tests/test_repeat.py` picks the new
+family up by itself, with its options at their defaults.
 
 ## Files
 
