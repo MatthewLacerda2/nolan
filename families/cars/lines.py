@@ -9,7 +9,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from .body import J_BUMPER_TOP, J_EDGE, Layout, row_line, station_line, wrap_line
+from .body import J_BUMPER_TOP, J_EDGE, Layout, row_line, station_line
 from .laid import Face, Path, Point2, groove, rounded
 from .mesh import Mesh, RayMesh, Vec3, cross, dot, lerp, norm, sub
 from .parts import with_mirror
@@ -149,9 +149,9 @@ def cross_x(path: Path, x: float) -> tuple[Vec3, Vec3]:
     raise ValueError(f"the line does not cross x = {x}")
 
 
-def bumper_line(lay: Layout, front: bool, y_arch: float, reach: float) -> Line:
+def bumper_line(rows: dict[int, list[Vec3]], front: bool, y_arch: float, reach: float) -> Line:
     """Over a bumper, from wheel arch to wheel arch, along the top of its ledge."""
-    points = [p for p in wrap_line(lay, J_BUMPER_TOP + 1, front)
+    points = [p for p in rows[J_BUMPER_TOP + 1]
               if (p[1] < y_arch + reach if front else p[1] > y_arch - reach)]
     return _line("bumper_front" if front else "bumper_rear", level_path(points, y_arch))
 

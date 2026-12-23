@@ -133,8 +133,8 @@ class Kind:
     roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
     bumper_top: float = 0.4             # a bumper's upper edge, as a share of the way from the
                                         # underside to the beltline
-    chin: Range = (0.1, 0.1)            # rise of the underside to the front bumper's lip, twice
-    heel: Range = (0.12, 0.12)          # and to the rear one's
+    chin: Range = (0.03, 0.05)          # rise of the underside to the front bumper's lip
+    heel: Range = (0.05, 0.08)          # and to the rear one's
     # what the lamps, the grille and the doors are made of (lamps.py, fittings.py)
     headlight_units: tuple[str, ...] = ("bowls", "bowls", "projector", "fluted")
     taillight_cells: tuple[str, ...] = ("stacked", "columns", "band")
@@ -174,7 +174,7 @@ KINDS: dict[str, Kind] = {
         bonnet_lift=(0.01, 0.02), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
         nose_bow=(0.08, 0.13), tail_bow=(0.05, 0.08), screen_bow=(0.09, 0.13),
         shelf=((0.06, 0.075), (0.085, 0.115)), roof_drop=(0.045, 0.075),
-        bumper_top=0.46, chin=(0.015, 0.04), heel=(0.05, 0.08),
+        bumper_top=0.46, chin=(0.015, 0.04),
         headlight_units=("bowls", "projector", "quad", "fluted", "strip"),
         taillight_cells=("stacked", "columns", "rounds", "band"),
         handle_finishes=("body", "body", "chrome", "trim"),

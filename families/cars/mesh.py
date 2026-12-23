@@ -241,16 +241,18 @@ class RayMesh:
     cell."""
 
     def __init__(self, mesh: Mesh, keep: Callable[[str], bool] = lambda role: True) -> None:
-        tris: list[tuple[Vec3, Vec3, Vec3]] = []
+        verts = mesh.verts
+        corners: list[tuple[int, int, int]] = []
         for f, role in zip(mesh.faces, mesh.roles):
             if not keep(role):
                 continue
-            p = [mesh.verts[i] for i in f]
-            if len(p) == 4 and _dist2(p[1], p[3]) < _dist2(p[0], p[2]) - 1e-12:
-                p = p[1:] + p[:1]      # split along the shorter diagonal: mirror-symmetric
-            for a, b in zip(p[1:-1], p[2:]):
-                tris.append((p[0], a, b))
-        self._set(tris, None)
+            if (len(f) == 4 and _dist2(verts[f[1]], verts[f[3]])
+                    < _dist2(verts[f[0]], verts[f[2]]) - 1e-12):
+                f = f[1:] + f[:1]      # split along the shorter diagonal: mirror-symmetric
+            for a, b in zip(f[1:-1], f[2:]):
+                corners.append((f[0], a, b))
+        self._set([(verts[i], verts[j], verts[m]) for i, j, m in corners], None)
+        self._corners = verts, corners
 
     @classmethod
     def _subset(cls, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam | None") -> "RayMesh":
@@ -264,14 +266,9 @@ class RayMesh:
         self._edges: list[tuple[Vec3, Vec3, Vec3, Vec3]] | None = None
         self._beam = beam
         self._views: dict[Vec3, View] = {}
-        self._corners: tuple[list[Vec3], list[tuple[int, int, int]]] | None = None
 
     def view(self, direction: Vec3) -> "View":
         """The triangles seen along `direction` (a unit vector), kept for the next caller."""
-        if self._corners is None:       # each corner once: most are shared by six triangles
-            index: dict[Vec3, int] = {}
-            tris = [tuple(index.setdefault(p, len(index)) for p in tri) for tri in self.tris]
-            self._corners = list(index), tris
         if direction not in self._views:
             self._views[direction] = View(*self._corners, direction)
         return self._views[direction]
@@ -360,13 +357,14 @@ class RayMesh:
         return hit
 
 
-VIEW_CELL = 0.07        # side of a View's grid cells, m
+VIEW_CELL = 0.14        # side of a View's grid cells, m
 
 
 class View:
     """Triangles seen along one direction, for many rays along it: each is laid flat on the
-    two axes across (`ua`, `ub`), so a ray is a point on a grid. Only triangles that face the
-    view count, as on a closed shell seen from outside."""
+    two axes across (`ua`, `ub`), so a ray is a point on a grid. Only triangles in the
+    nearer half (all of them from above) that face the view count, as on a closed shell seen
+    from outside."""
 
     def __init__(self, verts: Sequence[Vec3], tris: Sequence[tuple[int, int, int]], d: Vec3
                  ) -> None:
@@ -388,15 +386,21 @@ class View:
                              x * d0 + y * d1 + z * d2) for x, y, z in verts]
         self.cells: dict[tuple[int, int], list[int]] = {}
         cells, sign = self.cells, -1.0 if self.flip else 1.0
+        depths = [p[2] for p in flat]
+        # from above a low bonnet can lie in the farther half
+        middle = 0.5 * (min(depths) + max(depths)) if abs(d[2]) < 0.99 else max(depths)
         for k, (i, j, m) in enumerate(tris):
-            pa, pb, _ = flat[i]
+            pa, pb, pd = flat[i]
+            if pd > middle:
+                continue
             qa, qb, _ = flat[j]
             ra, rb, _ = flat[m]
             if ((qa - pa) * (rb - pb) - (qb - pb) * (ra - pa)) * sign <= 1e-12:
                 continue
-            u0, u1 = math.floor(min(pa, qa, ra) / VIEW_CELL), math.floor(max(pa, qa, ra) / VIEW_CELL)
-            v0, v1 = math.floor(min(pb, qb, rb) / VIEW_CELL), math.floor(max(pb, qb, rb) / VIEW_CELL)
-            for u in range(u0, u1 + 1):
+            v0 = math.floor(min(pb, qb, rb) / VIEW_CELL)
+            v1 = math.floor(max(pb, qb, rb) / VIEW_CELL)
+            for u in range(math.floor(min(pa, qa, ra) / VIEW_CELL),
+                           math.floor(max(pa, qa, ra) / VIEW_CELL) + 1):
                 for v in range(v0, v1 + 1):
                     cells.setdefault((u, v), []).append(k)
 

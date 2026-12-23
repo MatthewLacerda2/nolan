@@ -7,19 +7,29 @@ so the seed sweep can hold that no two of them cross.
 """
 import math
 import random
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 from . import fittings, lamps, lines
-from .body import J_BUMPER_LO, J_ROCKER, LEDGE, Layout, Surface, station_line, wrap_line
+from .body import J_BUMPER_LO, J_ROCKER, LEDGE, Layout, Surface, station_line, wrap_lines
 from .laid import Face, Path, Point2, inset_ring, rounded, shifted, spread
-from .mesh import Mesh, MeshBuilder, Vec3, dot, lerp, sub
+from .mesh import Mesh, Vec3, dot, lerp, sub
 from .parts import mirror_x, with_mirror
 
 FRONT, REAR = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
 NOSE_LINE = 0.01        # the bonnet shuts this far under the tip of the nose, m
 MARGIN = 0.012          # least body between two pockets, or a pocket and a bumper's ledge, m
+SPARE = 0.95            # the cover of a spare wheel on the tail, as a share of a wheel's size
 FILLER = 0.062          # half the fuel filler's flap, m
+
+
+@dataclass(frozen=True)
+class Part:
+    """One solid or surface of a part; several make up a lamp or a grille, under one name."""
+
+    name: str
+    mesh: Mesh
+    mirrored: bool = False      # its second half is the mirror image of its first
 
 
 @dataclass(frozen=True)
@@ -43,21 +53,18 @@ class Footprint:
 
 @dataclass
 class Dressing:
-    """What dressing the shell adds to the plan. `parts` keeps each part under its name."""
+    """What dressing the shell adds to the plan. """
 
     cutters: list[tuple[str, Mesh]] = field(default_factory=list)
-    parts: list[tuple[str, Mesh]] = field(default_factory=list)
+    parts: list[Part] = field(default_factory=list)
     lights: list[Light] = field(default_factory=list)
     footprints: list[Footprint] = field(default_factory=list)
     lines: list[lines.Line] = field(default_factory=list)
     points: dict[str, Vec3] = field(default_factory=dict)
+    ends: dict[bool, dict[int, list[Vec3]]] = field(default_factory=dict)   # body.wrap_lines
 
     def add(self, name: str, meshes: Sequence[Mesh], both: bool = False) -> None:
-        mb = MeshBuilder()
-        for m in meshes:
-            mb.add(m)
-        if mb.faces:
-            self.parts.append((name, with_mirror(mb.mesh()) if both else mb.mesh()))
+        self.parts += [Part(name, with_mirror(m) if both else m, both) for m in meshes]
 
     def cut(self, name: str, cutter: Mesh, both: bool = False) -> None:
         self.cutters.append((name, with_mirror(cutter) if both else cutter))
@@ -80,14 +87,24 @@ class Dressing:
         self.lights += [Light(role, kind, side, (sx, y, z), size, shape) for side, sx in sides]
 
 
-def _lip(lay: Layout, front: bool) -> float:
+def _lip(out: Dressing, front: bool) -> float:
     """Height of a bumper's lower edge in the middle of the car."""
-    row = wrap_line(lay, J_ROCKER + 1, front)
+    row = out.ends[front][J_ROCKER + 1]
     return row[len(row) // 2][2]
 
 
 def _round(p: Sequence[float]) -> Vec3:
     return tuple(round(c, 4) for c in p)
+
+
+def dress(kind, v, k, lay: Layout, on: Surface, doors: Sequence, spans: Sequence[Point2],
+          deck: bool, stream: Callable[[str], random.Random]) -> Dressing:
+    """Everything the shell wears. `stream` gives a random stream per concern."""
+    out = Dressing(ends={at_front: wrap_lines(lay, at_front) for at_front in (True, False)})
+    front(out, v, k, lay, on, stream("front"))
+    rear(out, kind, v, k, lay, on, deck, stream("rear"))
+    sides(out, v, k, lay, on, doors, spans, kind.label == "Van")
+    return out
 
 
 # ---------- the front ------------------------------------------------------
@@ -122,7 +139,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     if v.grille != "none":
         _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, rng)
     ceiling = foot - 0.035 if v.grille == "tall" else lay.z_bumper[1] - 0.065
-    _intakes(out, v, on, k, middle, w, (_lip(lay, True) + 0.018, ceiling), rng)
+    _intakes(out, v, on, k, middle, w, (_lip(out, True) + 0.018, ceiling), rng)
     meshes, centre = fittings.plate(middle, plate)
     out.add("plate_front", meshes)
     out.points["plate_front"] = _round(centre)
@@ -244,7 +261,7 @@ def rear(out: Dressing, kind, v, k, lay: Layout, on: Surface, deck: bool,
     out.points["plate_rear"] = _round(centre)
 
     x = (1 if v.exhaust_side == "left" else -1) * lay.half_width.at(k.y1) * 0.58
-    lip = _lip(lay, False)
+    lip = _lip(out, False)
     tip = (x, on.tail(abs(x), lip) + 0.012, lip - 0.055)
     out.add("exhaust", fittings.exhaust(tip, 0.45, v.exhaust))
     out.points["exhaust"] = _round(tip)
@@ -274,6 +291,8 @@ def _tails(kind, v, k, lay: Layout, ledge: float, top: float, rng: random.Random
                 _Tail("rect", (0.0, k.y1, z), REAR, (inner - 0.03, 0.8 * hh), "plain", both=False)]
     hh = min(room, rng.uniform(0.07, 0.11))
     hw = rng.uniform(0.2, 0.26) if v.taillights == "wrap" else rng.uniform(0.17, 0.24)
+    if "spare_wheel" in v.options:
+        hw = min(hw, (x - SPARE * k.r - 0.04) / 2)
     z = top - 0.03 - hh
     lamp = _Tail(v.taillights, (x - hw, k.y1, z), corner if v.taillights == "wrap" else across,
                  (hw, hh), v.taillight_cells)
@@ -300,7 +319,7 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
     out.lines.append(lines.bonnet_line(on.rays, lay, k.y_cowl - 0.05,
                                        k.bonnet - lay.front.drop - NOSE_LINE))
     for at_front, y in ((True, k.yf), (False, k.yr)):
-        out.lines.append(lines.bumper_line(lay, at_front, y, 0.5 * k.ra))
+        out.lines.append(lines.bumper_line(out.ends[at_front], at_front, y, 0.5 * k.ra))
 
     for d, end in zip(right, ends):
         a = end - 0.155
@@ -365,7 +384,7 @@ def _strips(out: Dressing, v, k, lay: Layout, doors: Sequence, ends: Sequence[fl
     z = lay.z_bumper[0] + STRIP_AT * (lay.z_bumper[1] - lay.z_bumper[0])
     clear = _arch_half(k, z) + 0.05
     for at_front, y_arch in ((True, k.yf), (False, k.yr)):
-        low, high = (wrap_line(lay, J_BUMPER_LO + d, at_front) for d in (0, 1))
+        low, high = (out.ends[at_front][J_BUMPER_LO + d] for d in (0, 1))
         path = lines.level_path([lerp(p, q, STRIP_AT) for p, q in zip(low, high)], y_arch)
         path = [(p, n) for p, n in path if p[0] > 0.0 and abs(p[1] - y_arch) > clear
                 and (p[1] < y_arch) == at_front]

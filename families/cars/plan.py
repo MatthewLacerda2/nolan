@@ -12,12 +12,12 @@ Order of work in plan_car:
 """
 import math
 import random
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 
 from . import dress, parts
 from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout, Surface, Zones,
                    build_shell, glass_columns, glass_ends, roof_station, row_line)
-from .dress import Footprint, Light
+from .dress import Footprint, Light, Part
 from .kinds import KINDS, PALETTES, ROOFS, SHOULDERS, Kind, Range, Roof
 from .lines import Line
 from .mesh import Mesh, MeshBuilder, Vec3, bounds, loft, outward
@@ -108,7 +108,7 @@ class Plan:
     layout: Layout
     shell: Mesh                     # closed body shell, before the cutters
     cutters: tuple[tuple[str, Mesh], ...]   # subtracted from the shell in this order, by name
-    parts: tuple[tuple[str, Mesh], ...]     # every other body part, by name
+    parts: tuple[Part, ...]         # every other body part
     lines: tuple[Line, ...]         # the shut lines; their cutters are in `cutters` too
     footprints: tuple[Footprint, ...]       # what pockets and lamps cover of the two ends
     wheel_mesh: Mesh                # left wheel in hub coordinates; right is its mirror
@@ -116,13 +116,14 @@ class Plan:
     lights: tuple[Light, ...]
     doors: tuple[Door, ...]
     points: dict[str, Vec3]         # fuel filler, exhaust, plates, mirrors...
+    surface: Surface = field(compare=False, repr=False)     # the shell, for rays at it
 
     @property
     def fittings(self) -> Mesh:
         """All the parts as one mesh."""
         mb = MeshBuilder()
-        for _, m in self.parts:
-            mb.add(m)
+        for part in self.parts:
+            mb.add(part.mesh)
         return mb.mesh()
 
 
@@ -153,6 +154,9 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
                                                          "black"))
     face = _stream(spec, "face")
     units = face.choice(kind.headlight_units)
+    plate = face.choice(kind.rear_plates)
+    if "spare_wheel" in options:
+        plate = "bumper"            # the wheel hangs where the plate would be
     return Variants(
         roof=roof_name, doors=roof.doors,
         quarter_window=shape.random() < roof.quarter,
@@ -171,7 +175,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         taillight_cells=face.choice(kind.taillight_cells),
         grille_fill=face.choice(kind.grille_fills), grille_frame=face.choice(kind.grille_frames),
         intake_fill=face.choice(("slats", "blades", "mesh")),
-        rear_plate=face.choice(kind.rear_plates),
+        rear_plate=plate,
         handles=face.choice(kind.handles), handle_finish=face.choice(kind.handle_finishes),
         repeater=face.choice(kind.repeaters), exhaust=face.choice(kind.exhausts),
     )
@@ -458,12 +462,15 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
 # ---------- parts ----------------------------------------------------------
 
 def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
-            ) -> tuple[list[Mesh], list[Mesh], dict]:
-    """The optional parts, arch lips and the pickup bed. Returns (meshes, cutters, points)."""
-    meshes: list[Mesh] = []
+            ) -> tuple[list[Part], list[Mesh], dict]:
+    """The optional parts, arch lips and the pickup bed. Returns (parts, cutters, points)."""
+    made: list[Part] = []
     cutters: list[Mesh] = []
     points: dict[str, Vec3] = {}
     opts = set(v.options)
+
+    def wear(name: str, mesh: Mesh, both: bool = False) -> None:
+        made.append(Part(name, parts.with_mirror(mesh) if both else mesh, both))
     xr = on.side(0.5 * (k.y_ws + k.y_rw), k.height - 0.1)
     if opts & {"roof_rails", "roof_rack"}:
         ya, yb = k.y_ws + 0.12, k.y_rw - (0.02 if k.y_rg1 - k.y_rw < 0.3 else 0.15)
@@ -474,52 +481,53 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
         hs = [on.top(x, ya) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
               on.top(x, yb) - 0.01]
         rr = "chrome" if rng.random() < 0.4 else "trim"
-        meshes.append(parts.rails(x, ys, hs, 0.017, rr))
+        wear("rails", parts.rails(x, ys, hs, 0.017, rr))
         if "roof_rack" in opts:
             z = k.height + ROOF_EXTRA["roof_rack"] - 0.016
             for yy in (ya + 0.35, yb - 0.35, 0.5 * (ya + yb)):
-                meshes.append(parts.bar((-x - 0.03, yy, z), (x + 0.03, yy, z), 0.016, "trim"))
-    meshes += _spoilers(opts, k, lay, on)
+                wear("rack", parts.bar((-x - 0.03, yy, z), (x + 0.03, yy, z), 0.016, "trim"))
+    made += [Part("spoiler", m) for m in _spoilers(opts, k, lay, on)]
     if "bull_bar" in opts:
         y = k.y0 - 0.1
         x = lay.half_width.at(k.y0 + 0.3) - lay.front.radius * 0.5
         zt = k.bonnet - lay.front.drop - 0.02
         zb_ = k.clear + 0.12
         rb = "chrome" if rng.random() < 0.4 else "trim"
-        for xx in (-x * 0.45, x * 0.45):
-            meshes.append(parts.bar((xx, y, zb_), (xx, y, zt), 0.03, rb))
-            meshes.append(parts.bar((xx, y, zb_ + 0.05), (xx, y + 0.22, zb_ + 0.05), 0.025, rb))
-        meshes.append(parts.bar((-x * 0.45, y, zt), (x * 0.45, y, zt), 0.03, rb))
-        meshes.append(parts.bar((-x, y + 0.08, lay.z_bumper[1]), (x, y + 0.08, lay.z_bumper[1]),
-                                0.028, rb))
+        for p, q, radius in (((x * 0.45, y, zb_), (x * 0.45, y, zt), 0.03),
+                             ((x * 0.45, y, zb_ + 0.05), (x * 0.45, y + 0.22, zb_ + 0.05), 0.025)):
+            wear("bull_bar", parts.bar(p, q, radius, rb), both=True)
+        wear("bull_bar", parts.bar((-x * 0.45, y, zt), (x * 0.45, y, zt), 0.03, rb))
+        z = lay.z_bumper[1]
+        wear("bull_bar", parts.bar((-x, y + 0.08, z), (x, y + 0.08, z), 0.028, rb))
     if "spare_wheel" in opts:
-        z = lay.z_bumper[1] + 0.32
-        meshes.append(parts.cylinder_y((0.0, k.y1 - 0.06, z), k.r * 0.95, 0.24,
-                                       rng.choice(("body", "trim")), 18, dish=0.02))
+        r = dress.SPARE * k.r
+        z = lay.z_bumper[1] + 0.03 + r
+        wear("spare_wheel", parts.cylinder_y((0.0, k.y1 - 0.06, z), r, 0.24,
+                                             rng.choice(("body", "trim")), 32, dish=0.02))
     if "running_boards" in opts:
         y0, y1 = k.yf + k.ra + 0.08, k.yr - k.ra - 0.08
         x = on.side(0.5 * (y0 + y1), k.clear + 0.05)
-        meshes.append(parts.with_mirror(parts.box_mesh((x - 0.1, y0, k.clear - 0.02),
-                                                       (x + 0.03, y1, k.clear + 0.03), "trim")))
+        wear("running_board", parts.box_mesh((x - 0.1, y0, k.clear - 0.02),
+                                             (x + 0.03, y1, k.clear + 0.03), "trim"), both=True)
     if "arch_flares" in opts:
         for yc in (k.yf, k.yr):
-            meshes.append(parts.with_mirror(_flare(lay, on, yc, k.r, k.ra)))
+            wear("arch_flare", _flare(lay, on, yc, k.r, k.ra), both=True)
     else:
         for yc in (k.yf, k.yr):
-            meshes.append(parts.with_mirror(
-                parts.arch_lip(on.rays, yc, k.r, k.ra, lay.floor.at(yc) + 0.03)))
+            wear("arch_lip", parts.arch_lip(on.rays, yc, k.r, k.ra, lay.floor.at(yc) + 0.03),
+                 both=True)
     if k.pickup:
         y0 = k.y_bed
         y1 = k.y1 - 0.07
         x = on.side(0.5 * (y0 + y1), k.deck - 0.04) - 0.06
         floor = max(k.r + k.ra + 0.05, k.clear + 0.4)
         if "bed_cover" in opts:
-            meshes.append(parts.box_mesh((-x - 0.03, y0 - 0.02, k.deck - 0.03),
-                                         (x + 0.03, y1 + 0.02, k.deck + 0.025), "trim"))
+            wear("bed_cover", parts.box_mesh((-x - 0.03, y0 - 0.02, k.deck - 0.03),
+                                             (x + 0.03, y1 + 0.02, k.deck + 0.025), "trim"))
         else:
             cutters.append(parts.bed_cutter(x, y0, y1, floor, k.height + 1.0))
         points["bed_floor"] = (0.0, round(0.5 * (y0 + y1), 4), round(floor, 4))
-    return meshes, cutters, points
+    return made, cutters, points
 
 
 def _spoilers(opts: set[str], k: _Keys, lay: Layout, on: Surface) -> list[Mesh]:
@@ -609,12 +617,10 @@ def plan_car(spec: CarSpec) -> Plan:
         lay, info = _layout(kind, roof, v, keys, ex, _stream(spec, "body"))
     shell = build_shell(lay)
     on = Surface(shell)
-    extra_meshes, extra_cutters, points = _extras(v, keys, lay, on, part_rng)
+    extras, extra_cutters, points = _extras(v, keys, lay, on, part_rng)
     doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
-    dressing = dress.Dressing()
-    dress.front(dressing, v, keys, lay, on, _stream(spec, "front"))
-    dress.rear(dressing, kind, v, keys, lay, on, roof.deck[1] > 0, _stream(spec, "rear"))
-    dress.sides(dressing, v, keys, lay, on, doors, info["spans"], kind.label == "Van")
+    dressing = dress.dress(kind, v, keys, lay, on, doors, info["spans"], roof.deck[1] > 0,
+                           lambda concern: _stream(spec, concern))
     tyre_w = _draw(part_rng, kind.tyre_width)
     rim_ratio = _draw(part_rng, kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)
@@ -627,7 +633,7 @@ def plan_car(spec: CarSpec) -> Plan:
                *(("bed", m) for m in extra_cutters),
                *((f"line_{line.name}", line.cutter) for line in dressing.lines),
                *dressing.cutters]
-    named = (*dressing.parts, *(("extra", m) for m in extra_meshes), *(("core", m) for m in cores))
+    worn = (*dressing.parts, *extras, *(Part("well_core", m) for m in cores))
 
     wheels = []
     for axle, y, steers in (("F", keys.yf, True), ("R", keys.yr, False)):
@@ -639,8 +645,8 @@ def plan_car(spec: CarSpec) -> Plan:
                                 "left" if sx > 0 else "right"))
     colors = pick_colors(kind, spec, v)
 
-    lo, hi = bounds([shell, *(m for _, m in named)])
-    body_w = 2 * max(abs(p[0]) for m in (shell, *(m for name, m in named if name != "mirror"))
+    lo, hi = bounds([shell, *(p.mesh for p in worn)])
+    body_w = 2 * max(abs(p[0]) for m in (shell, *(p.mesh for p in worn if p.name != "mirror"))
                      for p in m.verts)
     dims = Dims(length=round(hi[1] - lo[1], 4), width=round(body_w, 4),
                 height=round(hi[2], 4), wheelbase=round(keys.yr - keys.yf, 4),
@@ -649,9 +655,9 @@ def plan_car(spec: CarSpec) -> Plan:
                 front_overhang=round(keys.yf - lo[1], 4), rear_overhang=round(hi[1] - keys.yr, 4))
     points |= dressing.points
     return Plan(spec=spec, variants=v, colors=colors, dims=dims, layout=lay, shell=shell,
-                cutters=tuple(cutters), parts=named, lines=tuple(dressing.lines),
+                cutters=tuple(cutters), parts=worn, lines=tuple(dressing.lines),
                 footprints=tuple(dressing.footprints), wheel_mesh=wheel, wheels=tuple(wheels),
-                lights=tuple(dressing.lights), doors=doors, points=points)
+                lights=tuple(dressing.lights), doors=doors, points=points, surface=on)
 
 
 def _doors(k: _Keys, lay: Layout, on: Surface, spans: list[tuple[float, float]],

@@ -8,6 +8,7 @@ What needs a built mesh is in tests/test_cars.py.
 import argparse
 import json
 import math
+import random
 import sys
 import time
 import unittest
@@ -17,8 +18,10 @@ from dataclasses import fields, replace
 from unittest import mock
 
 from families import cars
-from families.cars.body import J_CREASE, Surface, half_section, roof_y, stations
+from families.cars.body import J_CREASE, half_section, roof_y, stations
+from families.cars.fittings import FILLS, FRAMES
 from families.cars.kinds import KINDS, PALETTES, SHOULDERS
+from families.cars.lamps import CELLS, UNITS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, norm, scale,
                                 signed_volume, sub)
 from families.cars.parts import ARCH_SEGMENTS
@@ -34,17 +37,21 @@ NAMED_SEEDS = {"van": (171,),       # its rear glass lay past the tail's tip
                "sedan": (2848,)}    # shorter than its kind allows
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
-MIN_LAMP_FACE = 1e-6        # square metres
+MIN_FACE = 1e-8             # of any part, square metres
 SWEEP_PROCESSES = 4
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
+DRAWN_SPECS = 25            # per kind, drawn over all it accepts (`drawn_runs`)
+ALWAYS = {"headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
+          "exhaust"}        # parts every car wears
+LAID_OVER = {("plate", "grille"), ("plate", "intake")}      # pockets a plate may stand before
 
 
 def _sweep_problem(plan):
     """The first way `plan` puts a part where it cannot be, or None: a dimension outside
     the kind's range, anything below z = 0, a wheel outside the body's width or its arch
-    (`plan.cutters[0]` and `[1]`, the front and rear arch cylinders), a light off the
-    body or at the wrong end, a window edge whose frame has no room, a lamp face without
-    area, a spoiler off the body, or a sidecar that disagrees with the shell."""
+    (the first two cutters, the arch cylinders), a light off the body or at the wrong end, a
+    window edge whose frame has no room, a part that is missing, loose, without area or
+    across another, a spoiler off the body, or a sidecar that disagrees with the shell."""
     kind, d = KINDS[plan.spec.kind], plan.dims
     for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
                                   (d.height, kind.height, "height"),
@@ -52,9 +59,10 @@ def _sweep_problem(plan):
                                   (2 * d.wheel_radius, kind.wheel_diameter, "wheel diameter")):
         if not lo - 1e-3 <= value <= hi + 1e-3:
             return f"{what} {value} is outside the kind's {lo}-{hi}"
-    blo, bhi = bounds([plan.shell, plan.parts])
-    if problem := (_frame_problem(plan.layout) or _lamp_problem(plan) or _spoiler_problem(plan)
-                   or _sidecar_problem(plan)):
+    blo, bhi = bounds([plan.shell, *(part.mesh for part in plan.parts)])
+    if problem := (_frame_problem(plan.layout) or _part_problem(plan)
+                   or _footprint_problem(plan) or _line_problem(plan)
+                   or _spoiler_problem(plan) or _sidecar_problem(plan)):
         return problem
     if blo[2] < 0.0:
         return f"the body reaches {blo[2]:.4f} m below the ground"
@@ -63,7 +71,7 @@ def _sweep_problem(plan):
             return f"{w.name} stands out of the body's width"
         if abs(w.hub[2] - w.radius) > TOL:
             return f"{w.name} does not stand on the ground"
-        alo, ahi = bounds([plan.cutters[0 if w.steers else 1]])
+        alo, ahi = bounds([plan.cutters[0 if w.steers else 1][1]])
         centre = ((alo[1] + ahi[1]) / 2, (alo[2] + ahi[2]) / 2)
         inner = (ahi[1] - alo[1]) / 2 * math.cos(math.pi / ARCH_SEGMENTS)   # the apothem
         if math.dist(centre, w.hub[1:]) + w.radius > inner + 1e-6:
@@ -73,7 +81,7 @@ def _sweep_problem(plan):
         if not (abs(x) <= d.width / 2 + 0.02 and blo[1] - 0.02 <= y <= bhi[1] + 0.02
                 and 0.0 < z <= bhi[2]):
             return f"{light} is off the body"
-        if (y < 0) != (light.role == "headlight"):
+        if (y < 0) != (light.role != "taillight"):
             return f"{light} is at the wrong end of the car"
     return None
 
@@ -122,26 +130,134 @@ def _points(mesh, faces):
     return [mesh.verts[i] for i in sorted({i for f in faces for i in f})]
 
 
-def _lamp_problem(plan):
-    for f, role in zip(plan.parts.faces, plan.parts.roles):
-        if role in ("headlight", "taillight") and face_area(plan.parts, f) < MIN_LAMP_FACE:
-            return f"a {role} face without area at {plan.parts.verts[f[0]]}"
+class _Inside:
+    """Whether a point is in the uncut body, seen from its sides, its ends and above."""
+
+    def __init__(self, rays):
+        self.views = [rays.view(d) for d in ((0.0, 1.0, 0.0), (0.0, -1.0, 0.0), (-1.0, 0.0, 0.0),
+                                             (0.0, 0.0, -1.0))]
+
+    def __call__(self, p):
+        p = (abs(p[0]), *p[1:])
+        for view in self.views:
+            hit = view.hit(dot(p, view.ua), dot(p, view.ub))
+            if hit is None or dot(p, view.d) < hit[0] + 5e-4:
+                return False
+        return True
+
+
+def _expected(v):
+    """The names of the parts and shut lines a car with these variants has."""
+    names, opts = set(ALWAYS), set(v.options)
+    names |= {"grille"} if v.grille != "none" else set()
+    names |= {"intake"} if v.intake != "none" else set()
+    if "fog_lights" in opts:
+        names.add("fog")
+    elif v.intake == "trio":
+        names.add("intake_side")
+    names |= {"strip"} if v.bumper.startswith("strip") else set()
+    names |= {"repeater"} if v.repeater == "wing" else set()
+    names |= {"spoiler"} if any(o.startswith("spoiler") for o in opts) else set()
+    lines = {"door_front", "bonnet", "bumper_front", "bumper_rear", "fuel_filler"}
+    return names, lines
+
+
+def _part_problem(plan):
+    """The first part the variants name that is not there, the first face without area, and
+    the first piece that touches neither the body nor a piece of its own part that does."""
+    names, lines = _expected(plan.variants)
+    if missing := (names - {p.name for p in plan.parts}) | (lines - {n.name for n in plan.lines}):
+        return f"no {sorted(missing)[0]}, though the car has one"
+    inside = _Inside(plan.surface.rays)
+    held, loose = {}, []
+    for part in plan.parts:
+        mesh = part.mesh
+        for f in mesh.faces[:len(mesh.faces) // (2 if part.mirrored else 1)]:
+            if face_area(mesh, f) < MIN_FACE:
+                return f"a {part.name} face without area at {mesh.verts[f[0]]}"
+        verts = mesh.verts[:len(mesh.verts) // 2] if part.mirrored else mesh.verts
+        box = bounds([replace(mesh, verts=verts)])
+        if any(inside(p) for p in verts[::3]) or any(inside(p) for p in verts):
+            held.setdefault(part.name, []).append(box)
+        else:
+            loose.append((part.name, box))
+    while loose:        # what stands on a held piece holds the next: a rack on its rails
+        rest = []
+        for name, box in loose:
+            on = [b for n in (name, "rails" if name == "rack" else name) for b in held.get(n, ())]
+            if any(all(a0 <= b1 + 1e-3 and b0 <= a1 + 1e-3 for a0, a1, b0, b1 in
+                       zip(*box, *other)) for other in on):
+                held.setdefault(name, []).append(box)
+            else:
+                rest.append((name, box))
+        if len(rest) == len(loose):
+            return f"a piece of {rest[0][0]} floats at {rest[0][1]}"
+        loose = rest
+    return None
+
+
+def _crosses(one, two):
+    """Whether two convex outlines overlap: no edge of either has the other all outside."""
+    for a, b in ((one, two), (two, one)):
+        turn = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(a, (*a[1:], a[0])))
+        for p, q in zip(a, (*a[1:], a[0])):
+            nx, nz = (q[1] - p[1]) * turn, (p[0] - q[0]) * turn
+            if nx == nz == 0:
+                continue
+            edge = nx * p[0] + nz * p[1]
+            if all(nx * x + nz * z >= edge for x, z in b):
+                return False
+    return True
+
+
+def _footprint_problem(plan):
+    """The first two pockets of one end that cross, or a lamp across the bumper's edge or the
+    bonnet's front edge."""
+    prints = plan.footprints
+    for i, one in enumerate(prints):
+        for two in prints[i + 1:]:
+            if (one.end == two.end and (one.name, two.name) not in LAID_OVER
+                    and _crosses(one.outline, two.outline)):
+                return f"{one.name} crosses {two.name} at the {one.end}"
+    ledge = plan.layout.z_bumper[1]
+    bonnet = next(line.path for line in plan.lines if line.name == "bonnet")
+    nose = [(p[0], p[2]) for p, _ in bonnet if p[1] < plan.layout.front.y + 0.02]
+    for f in prints:
+        low, high = min(z for _, z in f.outline), max(z for _, z in f.outline)
+        if f.name.startswith(("headlight", "taillight")) and low < ledge < high:
+            return f"{f.name} crosses the bumper's edge"
+        if f.end == "front" and any(_outside(p, f.outline) == 0.0 for p in nose):
+            return f"{f.name} crosses the bonnet's front edge"
+    return None
+
+
+def _line_problem(plan):
+    """The first shut line off the shell, or a fuel filler or a side part across a door's
+    line or in a wheel arch."""
+    doors = [p for line in plan.lines if line.name.startswith("door") for p, _ in line.path]
+    filler = next(line.path for line in plan.lines if line.name == "fuel_filler")
+    for (_, y, z), _ in filler:
+        if min(math.hypot(y - p[1], z - p[2]) for p in doors) < 0.02:
+            return "the fuel filler crosses a door's line"
+    on_side = [(p[1], p[2], "fuel_filler") for p, _ in filler]
+    on_side += [(v[1], v[2], p.name) for p in plan.parts if p.name in ("strip", "repeater", "handle")
+                for v in p.mesh.verts[:len(p.mesh.verts) // 2] if abs(v[0]) > 0.6 * plan.dims.width / 2]
+    for w, (_, arch) in zip(plan.wheels[::2], plan.cutters):
+        radius = max(v[2] for v in arch.verts) - w.radius
+        for y, z, name in on_side:
+            if math.hypot(y - w.hub[1], z - w.radius) < radius:
+                return f"a {name} hangs in a wheel arch"
     return None
 
 
 def _spoiler_problem(plan):
-    """The first spoiler that floats or hangs past the tail. A spoiler's pieces are the
-    body-coloured ones high on the back half of the car, behind the mirrors; narrow ones
-    are a wing's struts."""
+    """The first spoiler that floats or hangs past the tail; narrow pieces are a wing's
+    struts."""
     if not any(o.startswith("spoiler") for o in plan.variants.options):
         return None
-    pieces = [p for p in (_points(plan.parts, f)
-                          for f in _pieces(plan.parts, lambda role: role == "body"))
-              if min(y for _, y, _ in p) > 0.5
-              and min(z for _, _, z in p) > plan.dims.clearance + 0.5]
-    if not pieces:
-        return "a spoiler is fitted but none is there"
-    shell = Surface(plan.shell)
+    pieces = [_points(part.mesh, f) for part in plan.parts if part.name == "spoiler"
+              for f in _pieces(part.mesh, lambda role: True)]
+    shell = plan.surface
 
     def struts(p):
         return max(x for x, _, _ in p) - min(x for x, _, _ in p) < 0.1
@@ -296,6 +412,43 @@ def _edges(faces):
     return count
 
 
+DIMENSIONS = ("length", "width", "height", "wheelbase")     # what `_sweep_problem` measures
+
+
+def _ranges(kind):
+    """The names of a kind's plain ranges, less its overall dimensions."""
+    return [f.name for f in fields(kind) if f.name not in DIMENSIONS
+            and isinstance(getattr(kind, f.name), tuple) and len(getattr(kind, f.name)) == 2
+            and all(isinstance(x, (int, float)) for x in getattr(kind, f.name))]
+
+
+def _choices(kind):
+    """The names of a kind's lists of structures for a seed to pick from."""
+    return [f.name for f in fields(kind) if isinstance(getattr(kind, f.name), tuple)
+            and all(isinstance(x, str) for x in getattr(kind, f.name))]
+
+
+def drawn_runs(count, seed=0):
+    """`count` runs of every kind drawn over all it accepts, not as its seeds would: each
+    range held at one end or somewhere between, each list at one entry, each option on or
+    off. Roof and wheels come from the spec."""
+    runs = []
+    for name, base in KINDS.items():
+        rng = random.Random(f"{name}:{seed}")
+        for _ in range(count):
+            held = {}
+            for key in _ranges(base):
+                lo, hi = getattr(base, key)
+                held[key] = (rng.choice((lo, hi, rng.uniform(lo, hi))),) * 2
+            for key in _choices(base):
+                held[key] = (rng.choice(getattr(base, key)),)
+            held["options"] = {o: float(rng.random() < 0.5) for o in base.options}
+            spec = CarSpec(name, rng.randrange(10 ** 6), roof=held["roofs"][0],
+                           wheels=rng.choice(WHEEL_STYLES))
+            runs.append((spec, replace(base, **held), None))
+    return runs
+
+
 class PlanTests(unittest.TestCase):
     def _sweep(self, runs):
         start = time.time()
@@ -321,18 +474,58 @@ class PlanTests(unittest.TestCase):
         """The sweep's rules on the sedan with each shoulder style alone, every option
         fitted, none fitted, and every range at its smallest and at its largest."""
         base = KINDS["sedan"]
-        ranges = [f.name for f in fields(base) if isinstance(getattr(base, f.name), tuple)
-                  and len(getattr(base, f.name)) == 2
-                  and all(isinstance(x, (int, float)) for x in getattr(base, f.name))]
         forced = [replace(base, shoulders=(s,)) for s in SHOULDERS]
         forced += [replace(base, options={o: p for o in base.options}) for p in (0.0, 1.0)]
         for end in (0, 1):
             forced.append(replace(
                 base, shelf=tuple((r[end], r[end]) for r in base.shelf),
-                **{name: (getattr(base, name)[end],) * 2 for name in ranges
-                   if name not in ("length", "width", "height", "wheelbase")}))
+                **{name: (getattr(base, name)[end],) * 2 for name in _ranges(base)}))
         self._sweep([(CarSpec("sedan", seed, roof=roof), kind, None) for kind in forced
                      for roof in sorted(set(kind.roofs)) for seed in range(3)])
+
+    def test_every_seed_plans_with_each_structure_of_a_face_forced(self):
+        """The sweep's rules on the sedan with every lamp, grille, bumper and fitting it can
+        have, one at a time."""
+        base = KINDS["sedan"]
+        self._sweep([(CarSpec("sedan", seed), replace(base, **{key: (value,)}), None)
+                     for key in _choices(base) if key not in ("roofs", "wheels", "shoulders")
+                     for value in sorted(set(getattr(base, key))) for seed in range(2)])
+
+    def test_every_seed_plans_with_specs_drawn_over_all_a_kind_accepts(self):
+        self._sweep(drawn_runs(DRAWN_SPECS))
+
+    def test_twelve_sedans_differ_at_the_face(self):
+        """Lamps, grille and intake make twelve faces of twelve seeds, not a few."""
+        plans = [pick_variants(KINDS["sedan"], CarSpec("sedan", s)) for s in range(12)]
+        faces = {(v.headlights, v.headlight_units, v.grille, v.grille_fill, v.intake) for v in plans}
+        self.assertEqual(len(faces), 12)
+        self.assertGreaterEqual(len({(v.headlights, v.grille) for v in plans}), 9)
+
+    def test_kinds_name_only_what_the_parts_know(self):
+        for name, kind in KINDS.items():
+            self.assertLessEqual(set(kind.headlight_units), set(UNITS), name)
+            self.assertLessEqual(set(kind.taillight_cells), set(CELLS), name)
+            self.assertLessEqual(set(kind.grille_fills), set(FILLS), name)
+            self.assertLessEqual(set(kind.grille_frames), set(FRAMES), name)
+
+    def test_a_ray_view_matches_the_ray_queries(self):
+        """`RayMesh.view`, a grid of the triangles that face the view, gives the hit `cast`
+        gives, wherever the body is in the nearer half."""
+        for kind in KINDS:
+            rays = RayMesh(plan_car(CarSpec(kind, 3)).shell)
+            for d in ((0.0, 1.0, 0.0), norm((-0.4, -1.0, 0.0)), (0.0, 0.0, -1.0)):
+                view = rays.view(d)
+                compared = 0
+                for i in range(-9, 10):
+                    for j in range(20):
+                        a, b = 0.1 * i, -2.0 + 0.2 * j if d[2] else 0.1 * j
+                        hit = rays.cast(add(add(scale(view.ua, a), scale(view.ub, b)),
+                                            scale(d, -9.0)), d)
+                        seen = view.hit(a, b)
+                        if hit and seen:
+                            compared += 1
+                            self.assertAlmostEqual(dot(hit[0], d), seen[0], places=6)
+                self.assertGreater(compared, 60, (kind, d))
 
     def test_every_seed_plans_with_each_spoiler_and_the_sunroof_forced(self):
         """The sweep's rules on every kind and roof that can carry one, that option alone."""
@@ -393,7 +586,7 @@ class PlanTests(unittest.TestCase):
                 edges = _edges(plan.shell.faces)
                 self.assertTrue(all(n == 2 for n in edges.values()), (kind, seed))
                 self.assertGreater(signed_volume(plan.shell), 2.0, (kind, seed))
-                for cutter in plan.cutters:
+                for _, cutter in plan.cutters:
                     self.assertGreater(signed_volume(cutter), 0.0, (kind, seed))
 
     def test_shell_has_no_degenerate_faces(self):
@@ -438,7 +631,7 @@ class PlanTests(unittest.TestCase):
         for cs in range(10):
             other = plan_car(CarSpec("sedan", 3, color_seed=cs))
             self.assertEqual(other.shell, base.shell)
-            self.assertEqual(other.parts.verts, base.parts.verts)
+            self.assertEqual(other.parts, base.parts)
             self.assertEqual(other.variants, base.variants)
             paints.add(other.colors["body"])
         self.assertGreaterEqual(len(paints), 4)
@@ -472,11 +665,15 @@ class PlanTests(unittest.TestCase):
             plan = plan_car(CarSpec(kind, 2))
             pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.shell.verts}
             self.assertTrue(all((round(-x, 5), y, z) in pts for x, y, z in pts), kind)
-            ex = plan.points["exhaust"]
-            pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.parts.verts
-                   if abs(abs(x) - abs(ex[0])) > 0.06 or abs(z - ex[2]) > 0.06}
-            missing = [p for p in pts if (round(-p[0], 5), p[1], p[2]) not in pts]
-            self.assertFalse(missing, (kind, missing[:3]))
+            for part in plan.parts:     # one-sided parts apart, a part is its mirror image
+                verts = [tuple(round(c, 5) for c in p) for p in part.mesh.verts]
+                if part.mirrored:
+                    half = len(verts) // 2
+                    self.assertEqual(verts[half:], [(-x, y, z) for x, y, z in verts[:half]])
+                elif part.name not in ("exhaust", "wipers", "handle"):
+                    pts = set(verts)
+                    lost = [p for p in pts if (round(-p[0], 5), *p[1:]) not in pts]
+                    self.assertFalse(lost, (kind, part.name, lost[:3]))
 
     def test_wheels_sit_inside_the_body_and_on_the_ground(self):
         for kind in KINDS:
@@ -489,7 +686,7 @@ class PlanTests(unittest.TestCase):
                     self.assertAlmostEqual(w.hub[2], w.radius, places=4)
                     self.assertEqual(w.steers, w.name.startswith("Wheel_F"))
                     self.assertEqual(w.side, "left" if w.hub[0] > 0 else "right")
-                lo = min(min(p[2] for p in plan.shell.verts), min(p[2] for p in plan.parts.verts))
+                lo = min(min(p[2] for p in plan.shell.verts), min(p[2] for p in plan.fittings.verts))
                 self.assertGreater(lo, 0.05, kind)
 
     def test_invalid_specs_rejected(self):
@@ -519,7 +716,7 @@ class PlanTests(unittest.TestCase):
         self.assertEqual([w["name"] for w in doc["wheels"]], list(WHEELS))
         self.assertEqual(sum(w["steers"] for w in doc["wheels"]), 2)
         roles = {li["role"] for li in doc["lights"]}
-        self.assertEqual(roles, {"headlight", "taillight"})
+        self.assertLessEqual({"headlight", "taillight"}, roles)
         sides = {d["side"] for d in doc["doors"]}
         self.assertEqual(sides, {"left", "right", "rear"})
         for d in doc["doors"]:

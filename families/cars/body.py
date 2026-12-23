@@ -534,17 +534,21 @@ def station_line(lay: Layout, y: float) -> list[Vec3]:
     return station_points(lay, y, _end_sizes(lay))[J_EDGE:]
 
 
-def wrap_line(lay: Layout, j: int, front: bool) -> list[Vec3]:
-    """The points of side row `j` round one end of the shell, from the right side's middle
+def wrap_lines(lay: Layout, front: bool) -> dict[int, list[Vec3]]:
+    """The points of each side row round one end of the shell, from the right side's middle
     to the left's: along the body, across the end face and back."""
     sizes, ys = _end_sizes(lay), stations(lay)
     ys = [y for y in ys if y < 0][::-1] if front else [y for y in ys if y > 0]
-    left = [station_points(lay, y, sizes)[j] for y in ys]       # +X, towards the end
-    tip = station_points(lay, ys[-1], sizes)
+    sections = [station_points(lay, y, sizes) for y in ys]      # +X, towards the end
+    tip = sections[-1]
     ring = [tip[k] if k < ROWS else (-tip[RING - k][0], *tip[RING - k][1:]) for k in range(RING)]
     cap = _cap_grid(ring, lay.front if front else lay.rear, -1.0 if front else 1.0)
-    across = [column[j - J_ROCKER] for column in cap[1:-1]]
-    return [*((-x, y, z) for x, y, z in left), *across, *left[::-1]]
+    lines = {}
+    for j in range(J_ROCKER, J_EDGE + 1):
+        left = [section[j] for section in sections]
+        across = [column[j - J_ROCKER] for column in cap[1:-1]]
+        lines[j] = [*((-x, y, z) for x, y, z in left), *across, *left[::-1]]
+    return lines
 
 
 def glass_columns(lay: Layout, span: tuple[float, float]) -> list[tuple[float, float]]:
