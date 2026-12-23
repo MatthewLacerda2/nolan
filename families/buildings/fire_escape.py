@@ -23,6 +23,7 @@ SLAT: float = 0.038
 SLAT_PITCH: float = 0.07               # a slat and the gap beside it
 BRACE_DROP: float = 0.4                # a bracket's foot below the platform: clears a window head
 STAIR_BAND: tuple[float, float] = (0.13, 0.67)   # the stair's strings, out from the wall
+COURSE_ROOM: float = 0.005             # between a string course and the iron in front of it
 STAIR_SLOPE: float = math.tan(math.radians(60))
 STAIR_LANDING: float = 0.25            # from the platform's end to a flight's foot
 STAIR_HATCH: float = 1.1               # longest hole a flight comes up through
@@ -99,7 +100,7 @@ class _Iron:
         self.quad((u0, z, off0), (u1, z, off0), (u1, z, off1), (u0, z, off1))
 
 
-def _railing(iron: _Iron, u0: float, u1: float, z: float) -> None:
+def _railing(iron: _Iron, u0: float, u1: float, z: float, inner_edge: float) -> None:
     """Posts, top and middle rails, a rail at the foot and upright bars, on the three open
     sides of a platform at height z."""
     top = z + ESC_RAIL
@@ -120,26 +121,27 @@ def _railing(iron: _Iron, u0: float, u1: float, z: float) -> None:
 
     for end, u, inner in ((u0, u0 + IRON / 2, 0.004), (u1 - IRON, u1 - IRON / 2, -0.004)):
         iron.box(end, end + IRON, top - 0.025, top, 0.0, ESC_DEPTH - IRON, ("u-", "u+", "z-", "z+"))
-        for a, b in levels:
-            iron.outward(0.0, ESC_DEPTH - IRON, a, b, u + inner)
-        for off in _spread(0.0, ESC_DEPTH - IRON, BAR_GAP)[1:-1]:
+        for (a, b), start in zip(levels, (inner_edge, 0.0)):
+            iron.outward(start, ESC_DEPTH - IRON, a, b, u + inner)
+        for off in _spread(inner_edge, ESC_DEPTH - IRON, BAR_GAP)[1:-1]:
             iron.outward(off - BAR / 2, off + BAR / 2, foot, top - 0.025, u)
 
 
 def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
-              hatches: list[Hatch]) -> None:
+              hatches: list[Hatch], inner_edge: float) -> None:
     """A slatted floor in an angle-iron edge, on bearers and braces from the wall.
     The slats stop at the hatches, whose edges get a strip."""
     under = z - ESC_SLAB
     iron.box(u0, u1, under, z, ESC_DEPTH - IRON, ESC_DEPTH, (*NO_BACK, "in"))
-    iron.box(u0, u1, under, z, 0.0, IRON, NO_BACK)
+    back = inner_edge + IRON
+    iron.box(u0, u1, under, z, inner_edge, back, NO_BACK)
     for u in (u0, u1 - IRON):
-        iron.box(u, u + IRON, under, z, IRON, ESC_DEPTH - IRON, ("u-", "u+", "z-", "z+"))
+        iron.box(u, u + IRON, under, z, back, ESC_DEPTH - IRON, ("u-", "u+", "z-", "z+"))
 
-    inner = ESC_DEPTH - 2 * IRON
+    inner = ESC_DEPTH - IRON - back
     count = round(inner / SLAT_PITCH)
     for i in range(count):
-        off = IRON + (i + 0.5) * inner / count
+        off = back + (i + 0.5) * inner / count
         a, b = off - SLAT / 2, off + SLAT / 2
         cuts = sorted((h0, h1) for h0, h1, o0, o1 in hatches if a < o1 and b > o0)
         start = u0 + IRON
@@ -164,11 +166,11 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
                   (u + IRON, under - 0.03 - thick, tip), (u, under - 0.03 - thick, tip))
 
 
-def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float) -> None:
+def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float, band: tuple[float, float]) -> None:
     """A straight flight from (a, z0) up to (b, z1): two strings, treads, two handrails."""
     ahead = 1.0 if b > a else -1.0
     toe = a + (b - a) * STRING / (z1 - z0)      # the string's underside meets the floor here
-    for off in STAIR_BAND:
+    for off in band:
         iron.quad((toe, z0, off), (b, z1 - STRING, off), (b, z1 + STRING, off), (a, z0 + STRING, off))
         iron.quad((a, z0 + HANDRAIL, off), (b, z1 + HANDRAIL, off),
                   (b, z1 + HANDRAIL + 0.035, off), (a, z0 + HANDRAIL + 0.035, off))
@@ -178,9 +180,9 @@ def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float) -> None:
     steps = max(2, round((z1 - z0) / RISER))
     for i in range(1, steps):
         u, z = a + (b - a) * i / steps, z0 + (z1 - z0) * i / steps
-        iron.flat(u - ahead * TREAD / 2, u + ahead * TREAD / 2, *STAIR_BAND, z)
+        iron.flat(u - ahead * TREAD / 2, u + ahead * TREAD / 2, *band, z)
         nose = u - ahead * TREAD / 2
-        iron.outward(*STAIR_BAND, z - 0.03, z, nose)
+        iron.outward(*band, z - 0.03, z, nose)
 
 
 def _ladder(iron: _Iron, u: float, z0: float, z1: float) -> None:
@@ -194,14 +196,19 @@ def _ladder(iron: _Iron, u: float, z0: float, z1: float) -> None:
 
 
 def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[float],
-                direction: int) -> tuple[list[Box], list[Quad], Escape]:
+                direction: int, course: float) -> tuple[list[Box], list[Quad], Escape]:
     """The escape over the bays of `run` (`escape_run`), a platform at every storey but
     the first. Flights zigzag, the first one rising from the u0 end when `direction` is
-    0. All of it stands inside u0..u1, so an escape at a party wall stays on its lot."""
+    0. All of it stands inside u0..u1, so an escape at a party wall stays on its lot. Where a
+    string course stands `course` out from the wall at the platforms, their floors stop short of
+    it and only the brackets under it and the rails over it reach the wall."""
     iron = _Iron(lo, hi, face)
     u0, u1 = run[0].u0, run[-1].u1
     length = u1 - u0
     zs = storey_z[1:]
+    inner_edge = course + COURSE_ROOM if course else 0.0
+    shift = max(0.0, inner_edge + IRON + 0.025 - STAIR_BAND[0])
+    band = STAIR_BAND[0] + shift, STAIR_BAND[1] + shift
     ladder = zs[0] - ESC_LADDER_STOP > 0.3
     # brackets stand by the bay boundaries, between the windows
     middle = [b.u0 for b in run[1:]]
@@ -217,17 +224,17 @@ def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[fl
             if going - STAIR_HATCH - BRACKET_ROOM < reach < going + BRACKET_ROOM:
                 going = reach - BRACKET_ROOM
         top = foot + going if rising else foot - going
-        _flight(iron, foot, top, z0, z1)
+        _flight(iron, foot, top, z0, z1, band)
         hole = min(going - 0.1, STAIR_HATCH)
         back = top - hole if rising else top + hole
         hatches[j + 1].append((min(back, top), max(back, top),
-                               STAIR_BAND[0] - 0.03, STAIR_BAND[1] + 0.03))
+                               band[0] - 0.025, band[1] + 0.025))
     if ladder:   # at the end the first flight does not start from
         u = u1 - 0.15 - LADDER_WIDTH if direction == 0 else u0 + 0.15
         _ladder(iron, u, ESC_LADDER_STOP, zs[0] + ESC_RAIL)
         hatches[0].append((u - 0.02, u + LADDER_WIDTH + 0.02, LADDER_OFF - 0.05, LADDER_OFF + 0.05))
     for z, holes in zip(zs, hatches):
-        _platform(iron, u0, u1, z, bearers, holes)
-        _railing(iron, u0, u1, z)
+        _platform(iron, u0, u1, z, bearers, holes, inner_edge)
+        _railing(iron, u0, u1, z, inner_edge)
     return iron.boxes, iron.quads, Escape(face, round(u0, 4), round(u1, 4), ESC_DEPTH,
                                           tuple(round(z, 4) for z in zs), ladder)

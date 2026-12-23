@@ -31,6 +31,8 @@ UNDER: tuple[float, float] = (0.72, 1.45)      # the door under a stoop: least w
 BALUSTER: Line = ((0.035, 0.0), (0.035, 0.1), (0.055, 0.22), (0.052, 0.34), (0.026, 0.6), (0.026, 0.7), (0.04, 0.76))
 SIDES: int = 6
 CASING: float = 0.07             # stone round that door
+CASING_OUT: float = 0.13         # and how far it stands out
+STONE_OUT: float = CASING_OUT - (CHEEK - STONE) / 2      # past the ground the flight itself takes
 
 
 @dataclass(frozen=True)
@@ -200,7 +202,6 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         art.block(uc - inner, uc + inner, height - SLAB, height, landing + NOSING, 0.0, "trim")
         for side in (-1, 1):
             _side(art, f, uc + side * (inner + CHEEK / 2), railing)
-        out, u0, u1 = f.end + foot, uc - half, uc + half
         # the way in is in the cheek's outer face, under the landing and the top steps
         gate = across(uc + toward * (inner + (CHEEK + STONE) / 2), toward)
         a, b = 0.14, 0.14 + UNDER[0]
@@ -224,16 +225,17 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
                height, railing)
         for u in (end, edge - toward * size / 2):
             _newel(art, u, middle, height, railing)
-        last = edge + toward * (f.end + foot)
-        out, u0, u1 = depth + NOSING, min(far, last), max(far, last)
         gate = Wall(front.at(0.0, depth), front.at(1.0, depth), True, 1.0)
         spot, high = (uc - 0.42, uc + 0.42), height - SLAB - CASING - 0.04
-    built = under and high >= UNDER[1]
+    aside = STONE_OUT if kind == "straight" else 0.0       # the casing in the cheek's outer face
+    built = under and high >= UNDER[1] and lot[0] <= uc + toward * (half + aside) <= lot[1]
     if built:
         door, top = art.on(gate, "under_door"), min(high, 1.95)
         for a, b in ((spot[0] - CASING, spot[0]), (spot[1], spot[1] + CASING)):
-            door.block(a, b, 0.0, top + CASING, 0.13, 0.0, "trim", STEP_FACES)
-        door.block(*spot, top, top + CASING, 0.13, 0.0, "trim", ("out", "z-", "z+"))
+            door.block(a, b, 0.0, top + CASING, CASING_OUT, 0.0, "trim", STEP_FACES)
+        door.block(*spot, top, top + CASING, CASING_OUT, 0.0, "trim", ("out", "z-", "z+"))
         door_unit(door, *spot, 0.0, top, -0.1, "single", "four_panel", "none")
+    points, wall = [p for q in art.quads for p in q.pts], front.at(0.0)[1]
+    u0, u1, out = min(p[0] for p in points), max(p[0] for p in points), wall - min(p[1] for p in points)
     return art.quads, Stoop(kind, railing, count, round(height, 4), round(u0, 4), round(u1, 4),
                             round(out, 4), built)

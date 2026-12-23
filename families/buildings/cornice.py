@@ -7,12 +7,16 @@ cornices are 2 to 4 ft high and stand 1 to 2 1/2 ft out (estimates, from photogr
 """
 from .art import Art, Line, building, run
 from .face import Box, Quad, Vec3, face_ring
+from .outline import Outline
 
 WALL: float = 0.25              # thickness of the parapet behind a cornice
 PARAPET: float = 0.75
 COURSE: Line = ((0.0, -0.07), (0.05, -0.05), (0.05, 0.0), (0.1, 0.03), (0.1, 0.08), (0.0, 0.1))
 SHOP_CORNICE: Line = ((0.0, -0.1), (0.06, -0.1), (0.06, -0.03), (0.17, 0.02), (0.17, 0.08),
                       (0.23, 0.13), (0.23, 0.16), (0.0, 0.2))        # over a storefront
+SHOP_CORNICE_LOW: Line = ((0.0, -0.1), (0.05, -0.1), (0.05, -0.06), (0.14, -0.01), (0.14, 0.04), (0.0, 0.07))
+UNDER_ESCAPE: float = 0.5       # how much lower that one is: under the brackets of a fire escape's platform
+COURSE_OUT: float = max(off for off, _ in COURSE)
 WATER_TABLE: Line = ((0.0, -0.16), (0.07, -0.16), (0.07, -0.08), (0.13, -0.03), (0.13, 0.0), (0.0, 0.0))
 
 # (off, z) of each cornice from the roof's height up; the last point is the top
@@ -122,6 +126,13 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     return boxes, quads
 
 
-def course(walls: tuple, z: float, shops: bool) -> list[Quad]:
-    """A string course at the height z; over shops the deeper cornice of a storefront."""
-    return run(walls, _up(SHOP_CORNICE if shops else COURSE, z), -0.05, "trim", "course")
+def course(walls: Outline, z: float) -> list[Quad]:
+    """A string course at the height z."""
+    return run(walls, _up(COURSE, z), -0.05, "trim", "course")
+
+
+def shop_cornice(walls: Outline, z: float, low: bool) -> list[Quad]:
+    """The deeper cornice over shops, whose storey ends at z. `low` puts a shallower one, whole, under
+    the brackets of a fire escape at that height."""
+    line = _up(SHOP_CORNICE_LOW, z - UNDER_ESCAPE) if low else _up(SHOP_CORNICE, z)
+    return run(walls, line, -0.05, "trim", "course")

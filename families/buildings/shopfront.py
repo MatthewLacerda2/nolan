@@ -27,7 +27,6 @@ GLASS_AT: float = 0.14           # the front's plane behind the wall
 RECESS: float = 1.0              # of the door, behind that plane
 HOLE: tuple[float, float] = (0.35, 1.35)       # depth of a flat front's hole, of a recessed one's
 SIGN_ZONE: float = 0.78          # wall over the hole, for the sign
-SIGN_UNDER_ESCAPE: float = 1.02  # the same where a fire escape's brackets need its top part
 WIDEST: float = 7.6
 DOOR: float = 0.95               # width of the hole of a shop door
 MOUTH: float = 1.35              # of a straight recess
@@ -41,8 +40,10 @@ AWNINGS: dict[str, float] = {"open": 1.2, "closed": 1.0, "shallow": 0.6}      # 
 SLAT: float = 0.09               # of a shutter
 WALL_CLEAR: float = 0.06         # an awning's and a sign's end from the bay's
 
-# narrowest hole for each layout; a narrower one gets the first layout after it that fits
-LAYOUTS: dict[str, float] = {"splayed": 3.6, "centre": 2.9, "side": 2.2, "flush": 1.5, "window": 0.0}
+# narrowest hole for each layout; a narrower one gets the first layout after it that fits, and one
+# too narrow for the last, a door beside a pane, is no shop
+LAYOUTS: dict[str, float] = {"splayed": 3.6, "centre": 2.9, "side": 2.2, "flush": 1.5}
+NARROWEST: float = min(LAYOUTS.values())
 
 
 @dataclass(frozen=True)
@@ -51,8 +52,8 @@ class Shop:
     u0: float                    # the hole
     u1: float
     head: float                  # its top
-    layout: str                  # splayed | centre | side | flush | window | shutter
-    door_u0: float               # the door, 0 and 0 without one
+    layout: str                  # splayed | centre | side | flush | shutter
+    door_u0: float               # the door, 0 and 0 behind a shutter
     door_u1: float
     door_depth: float            # how far behind the wall the door stands
     riser: str                   # panelled | stone | low | none
@@ -61,28 +62,52 @@ class Shop:
     awning: str                  # open | closed | shallow | none
 
 
-def group(bays: list[Bay], rng: random.Random) -> list[tuple[float, float]]:
-    """The bays of one shop each: runs of one to three neighbours, none across the entrance."""
+def _hole(u0: float, u1: float, ends: tuple[float, float]) -> tuple[float, float]:
+    """The hole of a shop in the bays u0..u1, between `ends`, with as much wall on either side."""
+    side = max(PIER / 2 + REVEAL, ends[0] - u0, u1 - ends[1])
+    return u0 + side, u1 - side
+
+
+def shop_runs(bays: list[Bay], ends: tuple[float, float]) -> tuple[list[list[Bay]], list[Bay]]:
+    """The neighbouring bays on each side of the entrance that have room for a shop with a door of
+    its own, and the bays that have none."""
+    at = next((i for i, b in enumerate(bays) if b.entrance), len(bays))
+    fits, rest = [], []
+    for side in (bays[:at], bays[at + 1:]):
+        if side:
+            a, b = _hole(side[0].u0, side[-1].u1, ends)
+            if b - a >= NARROWEST:
+                fits.append(side)
+            else:
+                rest += side
+    return fits, rest
+
+
+def group(runs: list[list[Bay]], ends: tuple[float, float], rng: random.Random) -> list[tuple[float, float]]:
+    """The bays of one shop each: one to three neighbours of a run, or what is left of it where the
+    rest has no room for another."""
     out: list[tuple[float, float]] = []
-    left = [b for b in bays if not b.entrance]
-    while left:
-        whole = 1
-        while (whole < min(3, len(left)) and abs(left[whole].u0 - left[whole - 1].u1) < 1e-6
-               and left[whole].u1 - left[0].u0 <= WIDEST):
-            whole += 1
-        n = rng.randint(1, whole)
-        # a narrow bay has no room for a shop of its own
-        while n < whole and left[n - 1].u1 - left[0].u0 < LAYOUTS["side"] + PIER:
-            n += 1
-        out.append((left[0].u0, left[n - 1].u1))
-        left = left[n:]
+    for left in runs:
+        while left:
+            whole = 1
+            while whole < min(3, len(left)) and left[whole].u1 - left[0].u0 <= WIDEST:
+                whole += 1
+            n = rng.randint(1, whole)
+            # a narrow bay has no room for a shop of its own
+            while n < whole and left[n - 1].u1 - left[0].u0 < LAYOUTS["side"] + PIER:
+                n += 1
+            if left[n:]:
+                a, b = _hole(left[n].u0, left[-1].u1, ends)
+                n = n if b - a >= NARROWEST else len(left)
+            out.append((left[0].u0, left[n - 1].u1))
+            left = left[n:]
     return out
 
 
 def _pick(hole: tuple[float, float], h: float, st: Style, rng: random.Random, under: bool) -> Shop:
     """What the seed asks for, less what this hole has no room for."""
     u0, u1 = hole
-    head = h - (SIGN_UNDER_ESCAPE if under else SIGN_ZONE)
+    head = h - SIGN_ZONE
     width = u1 - u0
     layout, riser = rng.choice(st.shop_layouts), rng.choice(("panelled", "panelled", "stone", "stone", "low"))
     transom = rng.choice(("lights", "lights", "grid", "none"))
@@ -114,11 +139,9 @@ def _line_of(shop: Shop, flip: bool) -> tuple[list[tuple[float, float]], int]:
         if flip:
             return [(a, back), (a + MOUTH, back), (a + MOUTH, g), (b, g)], 0
         return [(a, g), (b - MOUTH, g), (b - MOUTH, back), (b, back)], 2
-    if shop.layout == "flush":
-        if flip:
-            return [(a, g), (a + DOOR, g), (b, g)], 0
-        return [(a, g), (b - DOOR, g), (b, g)], 1
-    return [(a, g), (b, g)], -1
+    if flip:
+        return [(a, g), (a + DOOR, g), (b, g)], 0
+    return [(a, g), (b - DOOR, g), (b, g)], 1
 
 
 class _Front:
@@ -314,19 +337,19 @@ def _pier(art: Art, a: float, b: float, top: float, kind: str) -> None:
             art.block(c - 0.018, c + 0.018, 0.45, top - 0.3, 0.115, 0.09, "trim")
 
 
-def plan_shops(front: Wall, bays: list[Bay], h: float, st: Style, pier: str, style: str,
+def plan_shops(front: Wall, bays: list[Bay], runs: list[list[Bay]], h: float, st: Style, pier: str, style: str,
                rng: random.Random, escape: tuple[float, float] | None, lot: tuple[float, float],
                ends: tuple[float, float]) -> tuple[list[Quad], list[Opening], list[Shop]]:
-    """The shops along a front whose ground storey is `h` high, in the bays the entrance leaves.
+    """The shops along a front with `h` for them and their cornice, in the `runs` of its bays that have
+    room (`shop_runs`).
     `pier` is the kind on the bays' boundaries, `none` where the wall itself stands between the
     shops; `escape` the stretch a fire escape hangs over; `ends` what a hole stays between."""
     art = Art(front, "shop")
     openings, shops = [], []
     lines = set()
-    for bay in group(bays, rng):
+    for bay in group(runs, ends, rng):
         under = escape is not None and bay[0] < escape[1] - 1e-6 and escape[0] < bay[1] - 1e-6
-        side = max(PIER / 2 + REVEAL, ends[0] - bay[0], bay[1] - ends[1])      # as much wall on either side
-        shop = _pick((bay[0] + side, bay[1] - side), h, st, rng, under)
+        shop = _pick(_hole(*bay, ends), h, st, rng, under)
         height, flip, scallops = rng.uniform(0.46, 0.72), rng.random() < 0.5, rng.random() < 0.5
         lines |= {round(u, 6) for u in bay}
         if shop.layout == "shutter":
@@ -338,13 +361,14 @@ def plan_shops(front: Wall, bays: list[Bay], h: float, st: Style, pier: str, sty
         openings.append(Opening("shopfront", "front", shop.u0, shop.u1, STEP, shop.head, depth,
                                 (shop.u0 + shop.u1) / 2, shop.layout))
         u0, u1 = bay[0] + PIER / 2 + 0.005, bay[1] - PIER / 2 - 0.005
-        _sign(art.on(front, "sign"), shop, u0, u1, h - (0.46 if under else 0.16))
+        _sign(art.on(front, "sign"), shop, u0, u1, h - 0.16)
         if shop.awning != "none":
             _awning(art.on(front, "awning"), shop, u0 + 0.02, u1 - 0.02, scallops)
         shops.append(replace(shop, **{f: round(getattr(shop, f), 4)
                                       for f in ("u0", "u1", "head", "door_u0", "door_u1", "door_depth")}))
     if pier != "none":
-        lines |= {round(u, 6) for b in bays if b.entrance for u in (b.u0, b.u1)}
+        alone = [b for b in bays if not any(b in run for run in runs)]
+        lines |= {round(u, 6) for b in alone for u in (b.u0, b.u1)}
         for u in sorted(lines):
             _pier(art.on(front, "pier"), max(u - PIER / 2, lot[0]), min(u + PIER / 2, lot[1]), h - 0.1, pier)
     return art.quads, openings, shops

@@ -8,7 +8,9 @@ one plane from tests/pure_glass_towers.py. A wide run by hand:
 
     python3 -m tests.pure_street 3000     # that many drawn specs of the row styles, on every core
 """
+import itertools
 import json
+import math
 import multiprocessing
 import sys
 import time
@@ -33,12 +35,17 @@ DRAWN_SPECS = 120           # per style over every size and face level
 WALL = 0.02                 # a part this near the wall is fixed to it
 RHYTHMS = ("uniform", "wide_center", "paired_outer")
 CAPPED = ("cornice", "teeth", "course", "water_table", "surround", "pier", "sign", "lamp", "canopy")
-# two kinds of part that must never run through each other
-APART = (("awning", "escape"), ("lamp", "escape"), ("sign", "escape"), ("awning", "stoop"),
-         ("awning", "surround"), ("awning", "canopy"), ("sign", "surround"), ("sign", "canopy"),
-         ("sign", "course"), ("lamp", "awning_frame"), ("surround", "escape"), ("canopy", "escape"),
-         ("canopy", "course"), ("surround", "course"), ("stoop", "escape"), ("awning", "pier"),
-         ("under_door", "water_table"), ("surround", "pier"), ("course", "teeth"))
+# every kind of part there is on a front, and with which others it is joined: any other two must never
+# run through each other. A new tag goes in here, or the sweep fails
+JOINED = {
+    "escape": (), "awning": ("awning_frame", "shop"), "awning_frame": ("shop",), "lamp": ("sign",),
+    "sign": (), "shop": (), "pier": ("course",), "door": ("surround", "canopy", "stoop"),
+    "surround": ("stoop",), "canopy": (), "stoop": ("under_door",), "under_door": (),
+    "water_table": ("surround", "stoop", "door"), "course": (), "cornice": ("teeth", "parapet", "raised"),
+    "teeth": ("parapet",), "parapet": ("raised",), "raised": (), "bulkhead": (),
+}
+APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
+WINDOW_MIN = 0.5
 
 
 def _tags(plan):
@@ -77,14 +84,22 @@ def _held_problem(plan, boxes):
 
 def _apart_problem(plan, boxes):
     """Two parts that run through each other, or None."""
+    bounds = {tag: _bound(all_) for tag, all_ in boxes.items()}
+    unknown = set(boxes) - set(JOINED)
+    if unknown:
+        return f"the parts {sorted(unknown)} are not in JOINED"
     for one, other in APART:
         if one not in boxes or other not in boxes:
             continue
         a_all, b_all = boxes[one], boxes[other]
-        if one == "awning":        # its slope fills little of the box round it: what is over it is clear
-            b_all = [b for b in b_all if b[0][2] < max(hi[2] for _, hi in a_all) - 0.05]
-        if not b_all or not _reach(_bound(a_all), _bound(b_all)):
+        if "awning" in (one, other):   # its slope fills little of the box round it: what is over it is clear
+            cloth, rest = (a_all, b_all) if one == "awning" else (b_all, a_all)
+            rest = [b for b in rest if b[0][2] < max(hi[2] for _, hi in cloth) - 0.05]
+            a_all, b_all = (a_all, rest) if one == "awning" else (rest, b_all)
+        if not a_all or not b_all or not _reach(bounds[one], bounds[other]):
             continue
+        a_all = [a for a in a_all if _reach(a, bounds[other])]
+        b_all = [b for b in b_all if _reach(b, bounds[one])]
         for a in a_all:
             for b in b_all:
                 if _reach(a, b):
@@ -140,7 +155,7 @@ def _door_problem(plan, boxes):
         out = 0.85 if plan.stoop and plan.stoop.kind == "side" else 2.4
         ways.append((door.u0 + 0.02, door.u1 - 0.02, -0.1, out, door.z0))
     for shop in plan.shops:
-        if shop.door_u1:
+        if shop.layout != "shutter":
             if shop.door_u1 - shop.door_u0 < 0.85 or not shop.u0 - EPS < shop.door_u0 < shop.door_u1 < shop.u1 + 1e-4:
                 return f"the door of {shop} is too small or outside it"
             ways.append((shop.door_u0 + 0.05, shop.door_u1 - 0.05, 0.12 - shop.door_depth, 2.4, 0.05))
@@ -153,7 +168,7 @@ def _door_problem(plan, boxes):
     return None
 
 
-def _stoop_problem(plan):
+def _stoop_problem(plan, boxes):
     """Steps too steep to climb or outside their lot, or None."""
     s = plan.stoop
     if bool(s) != bool(plan.entrance and plan.variants.base_height):
@@ -164,10 +179,23 @@ def _stoop_problem(plan):
         if not 0.14 < rise < 0.21 or not all(
                 any(abs(z - k * rise) < 1e-3 for z in treads) for k in range(1, s.steps + 1)):
             return f"{s} has steps {rise:.3f} high at {sorted(treads)}"
+        lo, hi = _bound([b for tag in ("stoop", "under_door") for b in boxes.get(tag, ())])
+        seen = lo[0], hi[0], -plan.spec.depth / 2 - lo[1]
+        if any(abs(a - b) > 2e-3 for a, b in zip(seen, (s.u0, s.u1, s.out))):
+            return f"{s} covers {seen}"
         if s.u0 < -half - EPS or s.u1 > half + EPS or s.out > plan.allowance + EPS:
             return f"{s} leaves its lot"
         if (s.out if s.kind == "straight" else s.u1 - s.u0) < (s.steps - 1) * TREAD_MIN:
             return f"{s} is too steep"
+    return None
+
+
+def _width_problem(plan):
+    """A window narrower than a real one, or None. An attic's are 0.8 of the others."""
+    attic = plan.storeys[-1][0] if plan.variants.attic else math.inf
+    for o in plan.openings:
+        if o.kind == "window" and o.u1 - o.u0 < WINDOW_MIN * (0.8 if o.z0 > attic else 1.0) - EPS:
+            return f"the window {o} is a slit"
     return None
 
 
@@ -301,7 +329,7 @@ def _shops_shown(plan, quads, boxes, seen):
                     if q.role == "glass")
         deep = bool(doors) and max(p[1] for p in doors) - wall > GLASS_AT + 0.5
         middle = bool(doors) and abs(min(p[0] for p in doors) + max(p[0] for p in doors) - o.u0 - o.u1) < 0.01
-        layouts.append("shutter" if any(q.role == "shutter" for q in parts) else "window" if not doors
+        layouts.append("shutter" if any(q.role == "shutter" for q in parts) else "no door" if not doors
                        else "splayed" if slant else "flush" if not deep else "centre" if middle else "side")
         sign = [p for q in within("sign", o) for p in q.pts]
         signs.append("lamps" if within("lamp", o) else "none" if not sign
@@ -365,7 +393,9 @@ def _shown(plan, boxes, quads):
                                      for at, (a, b), pick in zip(lo, ends, v.bulkhead_pos))
     levels = sorted({round(z + h, 3) for z, h in plan.storeys[:-1]})
     at = {round(p[2], 3) for q in quads.get("course", ()) for p in q.pts}
-    placed = [k for k, z in enumerate(levels) if any(abs(z - x) < 0.021 for x in at)]
+    # the one over shops is lower under an escape's brackets
+    placed = [k for k, z in enumerate(levels) if any(abs(z - x) < 0.021 or k == 0 and abs(z - 0.6 - x) < 1e-3
+                                                     for x in at)]
     seen["courses"] = ("none" if not placed else "ground" if placed == [0] else "every" if len(placed) == n - 1
                        else "alternate" if placed == list(range(0, n - 1, 2)) else "another")
     if "pier" in quads:
@@ -448,8 +478,8 @@ def street_problem(plan):
         len({round(p[2], 4) for p in q.pts} | floors) == len(floors))),
                    parts=tuple(b for b in plan.parts if b.tag not in ("", "escape") or (
                        not b.tag and b.lo[2] < z and b.lo[1] < 0.19 - plan.spec.depth / 2)))
-    return (_sweep_problem(plan) or _quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan)
-            or _awning_problem(plan) or _apart_problem(plan, boxes) or _view_problem(plan, boxes)
+    return (_sweep_problem(plan) or _quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan, boxes)
+            or _width_problem(plan) or _awning_problem(plan) or _apart_problem(plan, boxes) or _view_problem(plan, boxes)
             or _held_problem(plan, boxes) or _end_problem(plan, quads) or _flush_problem(plan) or _corner_problem(plan)
             or _variant_problem(plan, boxes, quads) or _plane_problem(bare))
 
@@ -467,6 +497,16 @@ def check(spec):
 OPTIONS = {"door": "doors", "door_style": "door_styles", "transom": "transoms", "surround": "surrounds",
            "stoop": "stoops", "railing": "railings", "cornice": "cornices", "pier": "piers",
            "shops": "shop_layouts", "awnings": "awnings"}
+
+
+def _narrow_fronts():
+    """(style name, overrides, spec): shops asked for on lots from the narrowest up, with a party wall, a
+    corner or two corners."""
+    for k, tenth in enumerate(range(round(WIDTH_MIN * 10), 90, 3)):
+        for name in ("tenement", "storefront"):
+            for sides in ({}, {"left": "full"}, {"left": "plain", "right": "full"}):
+                yield (name, {"shops_chance": 1.0, "escape_chance": 1.0},
+                       BuildingSpec(name, tenth / 10, 14.0, 2 + k % 3, k, **sides))
 
 
 def _forced_fronts():
@@ -496,7 +536,7 @@ class StreetTests(unittest.TestCase):
                                              *drawn_specs(name, DRAWN_SPECS, 28))]
         for spec in specs:
             self.assertIsNone(check(spec), spec)
-        forced = list(_forced_fronts())
+        forced = [*_forced_fronts(), *_narrow_fronts()]
         for name, options, spec in forced:
             with mock.patch.dict(STYLES, {name: replace(STYLES[name], **options)}):
                 self.assertIsNone(check(spec), (spec, options))
@@ -520,6 +560,13 @@ class StreetTests(unittest.TestCase):
                                  for seed in range(4)]
                     got = any(option in b if isinstance(b, tuple) else option == b for b in built)
                     self.assertTrue(got, (name, field, option, built))
+
+    def test_a_front_too_narrow_for_two_shops_has_one(self):
+        """Every front that asks for shops, under a lobby's height, has one with a door of its own."""
+        for name, options, spec in _narrow_fronts():
+            with mock.patch.dict(STYLES, {name: replace(STYLES[name], **options, shutter_chance=0.0)}):
+                shops = plan_building(spec).shops
+            self.assertTrue(shops and all(shop.door_u1 - shop.door_u0 > 0.85 for shop in shops), spec)
 
     def test_neighbours_have_different_ground_floors(self):
         """Six seeds in a row: six different shop fronts, and six different ways in to a brownstone."""
@@ -554,14 +601,17 @@ class StreetTests(unittest.TestCase):
                  (moved(shop, "course", (0, 0, 1.6)), "in front of the window"),
                  (moved(shop, "sign", (0, 0, -0.5)), "in front of the hole"),
                  (moved(stoop, "stoop", (0.9, 0, 0)), "in the way of the door"),
+                 (replace(shop, shops=tuple(replace(s, door_u0=0.0, door_u1=0.0) for s in shop.shops)), "too small"),
+                 (replace(stoop, stoop=replace(stoop.stoop, u1=stoop.stoop.u1 - 0.1)), "covers"),
+                 (replace(shop, openings=tuple(replace(o, u1=o.u0 + 0.3) for o in shop.openings)), "is a slit"),
                  (capless, "open at an end"),
-                 (replace(stoop, stoop=replace(stoop.stoop, out=9.0)), "leaves its lot"))
+                 (replace(stoop, stoop=replace(stoop.stoop, out=9.0)), "covers"))
         for broken, words in cases:
             boxes, quads = _tags(broken)
-            found = (_awning_problem(broken) or _stoop_problem(broken) or _door_problem(broken, boxes)
-                     or _apart_problem(broken, boxes) or _view_problem(broken, boxes)
-                     or _held_problem(broken, boxes) or _end_problem(broken, quads))
-            self.assertIn(words, found or "", words)
+            found = (_awning_problem(broken), _stoop_problem(broken, boxes), _door_problem(broken, boxes),
+                     _apart_problem(broken, boxes), _view_problem(broken, boxes), _width_problem(broken),
+                     _held_problem(broken, boxes), _end_problem(broken, quads))
+            self.assertIn(words, " ".join(filter(None, found)), words)
         side = plan_building(BuildingSpec("storefront", 9.0, 14.0, 3, 0, left="plain"))
         near = next(o for o in side.openings if o.face == "left" and o.u0 < -5.5)
         self.assertIn("behind the corner", _corner_problem(replace(side, openings=(
