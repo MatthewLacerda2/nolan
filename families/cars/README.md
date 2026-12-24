@@ -23,8 +23,8 @@ Each kind's dimension ranges, options and their odds are plain data in its own m
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
 tests hold for every roofline with the heaviest wheel style. Besides proportions, the
-seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
-window), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
+seed picks: the roofline (rear glass, deck, cab length, doors, a quarter window, which a car
+also gets where a pillar would leave a blank panel), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
 `swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,

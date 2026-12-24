@@ -76,7 +76,8 @@ By eye, because nothing was found or it was found on another shape:
 - **A van's windscreen**: only minivans were found, 28 to 33 on six, and a panel van stands
   more upright than those, so its angle has no span.
 - The radii of the nose and the tail in plan (`nose`, `tail`), the pillars' widths and where the doors
-  are cut; the design hangs them from the windscreen's foot and the front wheel's arch.
+  are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
+  at least as long as the rear door's, and a rear door ends 0.1 m ahead of the rear axle to 0.2 m behind it, sooner on a short cabin.
 - Rear screens of everything but sedans and coupes, and of any car after 1998.
 
 **Not found**: corner radii in plan; the windscreen and side lean of full-size and panel vans; the glass lean of a

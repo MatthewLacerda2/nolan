@@ -8,9 +8,9 @@ from ..structure import Draft
 
 ROOFS = {
     "coupe_notch": Roof("Notchback coupe", 1, rear_run=(0.62, 0.76), deck=(0.28, 0.4),
-                        deck_rise=(0.04, 0.08), quarter=0.9),
+                        deck_rise=(0.04, 0.08), quarter=1.0),
     "coupe_fastback": Roof("Fastback coupe", 1, rear_run=(0.92, 1.1), deck=(0.06, 0.14),
-                           deck_rise=(0.03, 0.06), quarter=0.95),
+                           deck_rise=(0.03, 0.06), quarter=1.0),
 }
 
 
@@ -19,7 +19,7 @@ def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
-        windows=lambda start: shape.two_door_windows(k, start, v.quarter_window, seeded),
+        windows=lambda start: shape.two_door_windows(k, start, seeded),
         cabin_end=k.y_rg1 + 0.3, rear_bow=-0.7)
 
 
