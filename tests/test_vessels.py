@@ -89,6 +89,14 @@ class BuildTests(unittest.TestCase):
                             self.assertGreater(math.hypot(co.x, co.y), inner - 2e-4,
                                                (*where, tuple(co)))
 
+    def test_mug_679_has_no_sliver_where_its_handle_joins(self):
+        """The smallest join a seed has made: its built mesh passes what each export is held to."""
+        spec = VesselSpec(form="mug", seed=679)
+        plan = plan_vessel(spec)
+        _fresh_scene()
+        checks = Validation("cup", None, size_ranges(plan))
+        self.assertIsNone(built_problem(build_vessel(spec, plan), checks, KINDS["cup"].triangle_ceiling))
+
     def test_plain_cups_are_closed_and_on_the_ground(self):
         for form in FORMS:
             for seed in range(4):
