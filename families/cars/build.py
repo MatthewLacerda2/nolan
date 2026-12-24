@@ -20,10 +20,11 @@ import bpy
 import numpy as np
 
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
+from core.mesh import Mesh, mirror_x
+from core.objects import mesh_object
 from core.uv import box_uvs
 
-from .mesh import Mesh
-from .parts import WELD, mirror_x
+from .parts import WELD
 from .plan import ROLES, Plan, plan_car
 from .spec import CarSpec
 
@@ -71,17 +72,12 @@ def _mesh_object(name: str, mesh: Mesh, roles: Sequence[str],
                  slot_of: dict[str, str] | None = None) -> bpy.types.Object:
     """A Blender object from a plan Mesh, one material slot per entry of `roles`.
     `slot_of` sends other face roles to one of those slots."""
-    me = bpy.data.meshes.new(name)
-    me.from_pydata(list(mesh.verts), [], [list(f) for f in mesh.faces])
-    for role in roles:
-        me.materials.append(_material(role))
     index = {r: i for i, r in enumerate(roles)}
     for extra, slot in (slot_of or {}).items():
         index[extra] = index[slot]
-    me.polygons.foreach_set("material_index", [index[r] for r in mesh.roles])
-    me.update()
-    obj = bpy.data.objects.new(name, me)
-    collection.objects.link(obj)
+    obj = mesh_object(name, mesh, collection, index)
+    for role in roles:
+        obj.data.materials.append(_material(role))
     return obj
 
 

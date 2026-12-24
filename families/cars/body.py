@@ -29,7 +29,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .mesh import Mesh, MeshBuilder, RayMesh, Vec3
+from core.mesh import Mesh, MeshBuilder, Vec3
+
+from .laid import Skin
 
 # half-section rows, bottom centre to top centre
 ROWS = 31
@@ -575,7 +577,7 @@ class Surface:
     a part follows whatever shape the body takes. A ray that misses raises."""
 
     def __init__(self, shell: Mesh) -> None:
-        self.rays = RayMesh(shell)
+        self.skin = Skin(shell)
 
     def cast(self, axis: int, a: float, b: float) -> Vec3 | None:
         """Where the ray along `axis`, coming from its positive end, meets the shell; a and b
@@ -584,7 +586,7 @@ class Surface:
         origin, direction = [a, b], [0.0, 0.0]
         origin.insert(axis, 9.0)
         direction.insert(axis, -1.0)
-        hit = self.rays.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
+        hit = self.skin.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
         return hit and hit[0]
 
     def _hit(self, axis: int, a: float, b: float) -> float:
@@ -603,7 +605,7 @@ class Surface:
 
     def nose(self, x: float, z: float) -> float:
         """The y of the body's front face at (x, z), seen from ahead."""
-        hit = self.rays.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
+        hit = self.skin.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
             (x, -9.0, z), (0.0, 1.0, 0.0))
         if hit is None:
             raise ValueError(f"no body at ({x}, {z}), looking from ahead")

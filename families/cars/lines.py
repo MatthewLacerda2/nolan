@@ -8,10 +8,10 @@ in the middle of the paint.
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from core.mesh import Mesh, Vec3, cross, dot, lerp, mirror_x, norm, sub, with_mirror
+
 from .body import J_BUMPER_TOP, J_EDGE, Layout, row_line, station_line
-from .laid import Face, Path, Point2, groove, rounded
-from .mesh import Mesh, RayMesh, Vec3, cross, dot, lerp, norm, sub
-from .parts import with_mirror
+from .laid import Face, Path, Point2, Skin, groove, rounded
 
 WIDTH = 0.008           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
@@ -55,11 +55,9 @@ def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]
         line = rounded(points, radii, step=0.05, closed=i == 0)
         lines.append(_line(f"door_{name}", face.path(line), closed=i == 0, both=both))
         if not both:        # a sliding door is on the right side only
-            cut = lines[-1].cutter
-            right = Mesh(tuple((-x, y, z) for x, y, z in cut.verts),
-                         tuple(f[::-1] for f in cut.faces), cut.roles)
             lines[-1] = Line(lines[-1].name, [((-p[0], *p[1:]), (-n[0], *n[1:]))
-                                              for p, n in lines[-1].path], right)
+                                              for p, n in lines[-1].path],
+                             mirror_x(lines[-1].cutter))
     return lines
 
 
@@ -80,16 +78,16 @@ def panel_side(lay: Layout, stations: Sequence[float]) -> list[Vec3]:
     return [tuple((p + q) / 2 for p, q in zip(a, b)) for a, b in zip(one, two)]
 
 
-def bonnet_line(rays: RayMesh, lay: Layout, s_cowl: float, z_nose: float) -> Line:
+def bonnet_line(skin: Skin, lay: Layout, s_cowl: float, z_nose: float) -> Line:
     """Down one side of the bonnet from the cowl, across the nose at height `z_nose`, and
     back."""
     front = lay.front.y + 0.5 * lay.front.radius
     n = max(3, round((s_cowl - front) / 0.12))
     side = panel_side(lay, [s_cowl + (front - s_cowl) * k / n for k in range(n + 1)])
-    ahead = Face(rays, (0.0, 0.0, z_nose), (0.0, 1.0, 0.0))
+    ahead = Face(skin, (0.0, 0.0, z_nose), (0.0, 1.0, 0.0))
     nose = [ahead.at(side[-1][0] * (1 - k / 6), 0.0) for k in range(7)]
     side.append(nose.pop(0))
-    face = Face(rays, (0.0, 0.5 * (s_cowl + front), side[0][2]), (0.0, 0.5, -1.0))
+    face = Face(skin, (0.0, 0.5 * (s_cowl + front), side[0][2]), (0.0, 0.5, -1.0))
     half = [_onto(face, p) for p in (*side, *nose)]
     radii = [0.0] * len(half)
     radii[len(side) - 1] = 0.08
@@ -97,7 +95,7 @@ def bonnet_line(rays: RayMesh, lay: Layout, s_cowl: float, z_nose: float) -> Lin
     return _line("bonnet", face.path(_mirrored(line)))
 
 
-def rear_line(rays: RayMesh, lay: Layout, s_top: float, z_low: float, x_low: float,
+def rear_line(skin: Skin, lay: Layout, s_top: float, z_low: float, x_low: float,
               crosses: bool) -> Line:
     """Round the boot lid or the tailgate: across in front of it at station `s_top` (where it
     `crosses` the car: a pickup's tailgate starts at the bed), back along its sides and down
@@ -107,8 +105,8 @@ def rear_line(rays: RayMesh, lay: Layout, s_top: float, z_low: float, x_low: flo
     side = panel_side(lay, [s_top + (tail - s_top) * k / n for k in range(n + 1)])
     if not crosses:
         side = [(x_low, y, z) for _, y, z in side]
-    face = Face(rays, (0.0, tail, side[-1][2]), (0.0, -1.0, -0.8))
-    foot = _on_tail(rays, x_low, z_low)
+    face = Face(skin, (0.0, tail, side[-1][2]), (0.0, -1.0, -0.8))
+    foot = _on_tail(skin, x_low, z_low)
     half = [_onto(face, p) for p in (*side, foot)]
     radii = [0.0] * len(half)
     radii[-2] = 0.04
@@ -123,8 +121,8 @@ def rear_line(rays: RayMesh, lay: Layout, s_top: float, z_low: float, x_low: flo
     return _line("rear", face.path(_mirrored(corner[::-1])))
 
 
-def _on_tail(rays: RayMesh, x: float, z: float) -> Vec3:
-    face = Face(rays, (0.0, 0.0, z), (0.0, -1.0, 0.0))
+def _on_tail(skin: Skin, x: float, z: float) -> Vec3:
+    face = Face(skin, (0.0, 0.0, z), (0.0, -1.0, 0.0))
     return face.at(x, 0.0)
 
 

@@ -1,11 +1,14 @@
 """What sits on the shell besides its lamps: grille and intakes, number plates, door handles,
 mouldings, mirrors, wipers and the exhaust. Pure Python, +X side where a part has two."""
 from collections.abc import Sequence
+from dataclasses import replace
 
-from .laid import (Bridge, Face, Outline, Path, across, bar, bead, ellipse, lens, pocket,
-                   ribbon, rounded, shifted, slab, spread)
-from .mesh import Mesh, MeshBuilder, Vec3, add, lathe, loft, outward, scale
-from .parts import moved, x_to_y
+from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, moved,
+                       revolve, scale, turned)
+
+from .laid import (Bridge, Face, Outline, Path, across, bar, bead, lens, pocket, ribbon, rounded,
+                   shifted, slab, spread)
+from .parts import DOWN
 
 PLATE = (0.1525, 0.076)         # half a North American plate, 12 x 6 inches, m
 GRILLE_DEPTH = 0.05
@@ -22,10 +25,10 @@ FRAMES: dict[str, tuple[float, str]] = {        # width of the rim round the gri
 FILLS = ("slats", "blades", "bars", "mesh")
 
 
-def grille_outline(shape: str, hw: float, b0: float, b1: float) -> Outline:
+def grille_outline(face: Face, shape: str, hw: float, b0: float, b1: float) -> Outline:
     """A grille's outline between heights b0 and b1, half as wide as hw at its widest."""
     if shape == "oval":
-        return shifted(ellipse(hw, (b1 - b0) / 2, 36), 0.0, (b0 + b1) / 2)
+        return shifted(ellipse(hw, (b1 - b0) / 2, 36, face.detail), 0.0, (b0 + b1) / 2)
     lower, upper = {"arch": (0.8, 1.0), "tall": (0.82, 1.0), "wide": (1.0, 0.92)}.get(shape, (1, 1))
     corners = [(-hw * lower, b0), (hw * lower, b0), (hw * upper, b1), (-hw * upper, b1)]
     r = min(0.4 * (b1 - b0), {"arch": 0.05, "tall": 0.06}.get(shape, 0.02))
@@ -125,7 +128,7 @@ def plate_recess(face: Face, b: float) -> tuple[Mesh, Outline]:
 
 def badge(face: Face, b: float) -> tuple[Mesh, Outline]:
     """A plain oval badge at height b: a bright rim round a dark field with a bright bar."""
-    points = shifted(ellipse(0.058, 0.036, 28), 0.0, b)
+    points = shifted(ellipse(0.058, 0.036, 28, face.detail), 0.0, b)
     return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.93, -0.007), (0.8, -0.007),
                                (0.74, -0.0035), (0.36, -0.0035), (0.3, -0.007)),
                 ("chrome", "chrome", "chrome", "chrome", "trim", "chrome", "chrome")), points
@@ -173,9 +176,7 @@ def handle(face: Face, a: float, b: float, style: str, role: str) -> tuple[Mesh,
             rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in (
                 (-h, under), (-h, out - 0.004), (-0.6 * h, out), (0.6 * h, out), (h, out - 0.004),
                 (h, under))])
-        mb = MeshBuilder()
-        loft(mb, rings, colour)
-        return outward(mb.mesh())
+        return loft(rings, colour)
     bar = [loop(0.0165, 0.016, 0.0, role)]
     if role != edge:
         bar.append(loop(0.0055, 0.008, 0.0025, edge))
@@ -193,14 +194,14 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
     # from the nose of the housing back to its rim, then in to the glass
     profile = ((-0.085, 0.42), (-0.08, 0.6), (-0.065, 0.8), (-0.04, 0.94), (-0.005, 1.0), (0.02, 1.0),
                (0.024, 0.97), (0.022, 0.92), (0.012, 0.9))
-    mb = MeshBuilder()
     # x falls as the outline runs, so that the rings wind outward along +Y
     rings = [[(x0 + hw + a * k, ry + dy, zc + b * k) for a, b in face[::-1]] for dy, k in profile]
-    loft(mb, rings, role, cap_end=False)
-    shell = mb.mesh()
-    glass = MeshBuilder()
-    loft(glass, [rings[-1], [(x, y - 0.004, z) for x, y, z in rings[-1]]], "chrome")
-    stalk = MeshBuilder()
+    shell = MeshBuilder()       # open at the back, where the glass stands
+    ids = [shell.ring(ring) for ring in rings]
+    for one, two in zip(ids, ids[1:]):
+        shell.band(one, two, role)
+    shell.face(ids[0][::-1], role)
+    glass = extrude(rings[-1], (0.0, -0.004, 0.0), "chrome")
     sections = []
     for t, h, d in ((0.0, 0.05, 0.075), (0.35, 0.036, 0.062), (0.7, 0.03, 0.055), (1.0, 0.03, 0.05)):
         x = rx - 0.03 + (0.03 + 0.045 + 0.45 * hw) * t
@@ -208,13 +209,13 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
         sections.append([(x, ry - 0.03 + u * d / 2, z + v * h / 2) for u, v in
                          ((1, -0.6), (1, 0.6), (0.6, 1), (-0.5, 1), (-1, 0.4), (-1, -0.4),
                           (-0.5, -1), (0.6, -1))])
-    loft(stalk, sections, role)
-    return [shell, outward(glass.mesh()), outward(stalk.mesh())]
+    return [shell.mesh(), glass, loft(sections, role)]
 
 
 # ---------- wipers and exhaust ---------------------------------------------
 
-def wiper(blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3) -> list[Mesh]:
+def wiper(blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3, detail: Detail = FULL
+          ) -> list[Mesh]:
     """A wiper: its blade along points on the glass, its arm from the pivot in the cowl."""
     path = list(zip(blade, normals))
     rubber = ribbon(path, ((-0.005, -0.002), (0.005, -0.002), (0.004, 0.012), (-0.004, 0.012)),
@@ -222,30 +223,25 @@ def wiper(blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3) -> list[M
     k = len(blade) // 2
     up = [scale(normals[k], 0.018), scale(normals[k], 0.026)]
     head, mid = add(blade[k], up[0]), add(add(scale(pivot, 0.55), scale(blade[k], 0.45)), up[1])
-    arm = MeshBuilder()
-    line = [(pivot, (0.0, 0.0, 1.0)), (add(pivot, (0.0, 0.0, 0.02)), (0.0, 0.0, 1.0)),
+    line = [(add(pivot, (0.0, 0.0, 0.02)), (0.0, 0.0, 1.0)),
             (mid, normals[k]), (head, normals[k])]
-    arm.add(ribbon(line[1:], ((-0.008, -0.004), (0.008, -0.004), (0.006, 0.005), (-0.006, 0.005)),
-                   "trim"))
-    cap = MeshBuilder()
-    lathe(cap, [(0.0, 0.024), (0.012, 0.022), (0.016, 0.0), (0.016, -0.03), (0.0, -0.03)], 12, "trim")
-    post = Mesh(tuple((-z, y, x) for x, y, z in cap.verts), tuple(cap.faces), tuple(cap.roles))
-    return [rubber, arm.mesh(), outward(moved(post, pivot))]
+    arm = ribbon(line, ((-0.008, -0.004), (0.008, -0.004), (0.006, 0.005), (-0.006, 0.005)), "trim")
+    post = revolve(((0.0, 0.024), (0.012, 0.022), (0.016, 0.0), (0.016, -0.03), (0.0, -0.03)), 12,
+                   "trim", detail)
+    return [rubber, arm, moved(post, pivot)]
 
 
 TIPS = ("round", "oval", "twin")
 
 
-def exhaust(centre: Vec3, reach: float, style: str) -> list[Mesh]:
+def exhaust(centre: Vec3, reach: float, style: str, detail: Detail = FULL) -> list[Mesh]:
     """A hollow tail pipe that ends at `centre` and runs `reach` forward under the car."""
     r = {"round": 0.032, "oval": 0.03, "twin": 0.026}[style]
-    mb = MeshBuilder()
-    lathe(mb, [(0.0, -reach), (r, -reach), (r, -0.004), (r - 0.002, 0.0), (r - 0.005, 0.0),
-               (r - 0.006, -0.004), (r - 0.006, -0.1), (0.0, -0.1)], 24,
-          ("chrome",) * 6 + ("trim",))
-    pipe = x_to_y(mb.mesh())
+    pipe = turned(revolve(
+        ((0.0, -reach), (r, -reach), (r, -0.004), (r - 0.002, 0.0), (r - 0.005, 0.0),
+         (r - 0.006, -0.004), (r - 0.006, -0.1), (0.0, -0.1)), 24,
+        ("chrome",) * 6 + ("trim",), detail, DOWN), "y")
     if style == "oval":
-        pipe = Mesh(tuple((1.6 * x, y, z) for x, y, z in pipe.verts), pipe.faces, pipe.roles)
+        pipe = replace(pipe, verts=tuple((1.6 * x, y, z) for x, y, z in pipe.verts))
     offsets = (-0.034, 0.034) if style == "twin" else (0.0,)
-    return [outward(moved(pipe, add(centre, (dx, 0.0, 0.0)))) for dx in offsets]
-
+    return [moved(pipe, add(centre, (dx, 0.0, 0.0))) for dx in offsets]

@@ -9,6 +9,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
+from core.mesh import (Mesh, Vec3, add, dot, lerp, mirror_x, norm, scale, sub, with_mirror)
 from core.streams import Stream, Streams
 
 from . import fittings, lamps, lines, tails
@@ -16,8 +17,6 @@ from .body import (J_BUMPER_LO, J_ROCKER, LEDGE, ROWS, Layout, Surface, glass_en
                    station_line, wrap_lines)
 from .laid import Face, Path, Point2, across, clip, inset_ring, rounded, shifted, spread
 from .lines import Line
-from .mesh import Mesh, Vec3, add, dot, lerp, norm, scale, sub
-from .parts import mirror_x, with_mirror
 
 FRONT, REAR = (0.0, 1.0, 0.0), (0.0, -1.0, 0.0)
 NOSE_LINE = 0.01        # the bonnet shuts this far under the tip of the nose, m
@@ -143,23 +142,23 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, seeded: Streams) -> Non
     inner = w * lamp.draw((0.46, 0.56))
     wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, (0.08, 0.2)))
     if shape == "round_pair":
-        face = Face(on.rays, (w - 0.045 - hh, k.y0, hz), (-0.2, 1.0, 0.0))
+        face = Face(on.skin, (w - 0.045 - hh, k.y0, hz), (-0.2, 1.0, 0.0))
         places = [(0.0, hh, hh), (-(1.9 * hh + 0.02), 0.85 * hh, 0.85 * hh)]
     else:                               # from beside the grille round into the wing
         p = (inner, on.nose(inner, hz), hz)
         y = p[1] + 0.06 + wrap
         q = (on.side(y, hz), y, hz)
-        face = Face(on.rays, tuple((a + b) / 2 for a, b in zip(p, q)), (-0.5, 1.0, 0.0))
+        face = Face(on.skin, tuple((a + b) / 2 for a, b in zip(p, q)), (-0.5, 1.0, 0.0))
         places = [(0.0, dot(sub(q, p), face.ua) / 2, hh)]
     for da, half_w, half_h in places:
-        points = shifted(lamps.outline("round" if shape == "round_pair" else shape, half_w, half_h),
+        points = shifted(lamps.outline(face, "round" if shape == "round_pair" else shape, half_w, half_h),
                          da, 0.0)
         out.lamp(lamps.head_lamp(face, points, v.headlight_units, v.headlight_housing,
                                  v.headlight_corner),
                  "headlight", "main", "round" if shape == "round_pair" else shape)
     inner = min(x for f in out.footprints for x, _, _ in f.outline if x > 0)
 
-    middle = Face(on.rays, (0.0, k.y0, 0.0), FRONT)
+    middle = Face(on.skin, (0.0, k.y0, 0.0), FRONT)
     plate = lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
     lip, ceiling = _lip(out, True) + 0.018, lay.z_bumper[1] - 0.065    # room for intakes
     # the foot of a grille that goes down behind the plate: a strip stays free below it
@@ -191,7 +190,7 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
     middle = min(hi - tall / 2, max(lo + tall / 2, middle))
     b0, b1 = foot if v.grille == "tall" else middle - tall / 2, middle + tall / 2
     half = max(0.12, (half - rim) * seeded("grille").draw(GRILLE_WIDTH.get(v.grille, (1.0, 1.0))))
-    points = fittings.grille_outline(v.grille, half, b0, b1)
+    points = fittings.grille_outline(face, v.grille, half, b0, b1)
     bars = {"chrome": "chrome", "slim": seeded("grille bars").pick(("trim", "chrome"))}.get(v.grille_frame, "trim")
     cutter, meshes = fittings.grille(face, points, v.grille_fill,
                                      "trim" if v.grille_fill == "mesh" else bars, v.grille_frame,
@@ -222,12 +221,12 @@ def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
     hh = min(0.05, (b1 - b0) / 2)
     if hh < 0.02 or not (fogs or v.intake == "trio"):
         return
-    face = Face(on.rays, (side, k.y0, (b0 + b1) / 2), (-0.45, 1.0, 0.0))
+    face = Face(on.skin, (side, k.y0, (b0 + b1) / 2), (-0.45, 1.0, 0.0))
     if v.intake == "trio":
         points = face.fit(rounded([(-0.1, -hh), (0.1, -0.9 * hh), (0.1, hh), (-0.06, 0.8 * hh)],
                                   0.016, step=0.05))
     else:
-        points = lamps.outline("round", min(0.045, hh), min(0.045, hh))
+        points = lamps.outline(face, "round", min(0.045, hh), min(0.045, hh))
     if fogs:
         out.lamp(lamps.fog_lamp(face, points), "headlight", "fog",
                  "rect" if v.intake == "trio" else "round")
@@ -269,10 +268,10 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
     if v.taillights == "vertical":      # outside the opening, not in it
         edge = min(edge, w - 0.15)
     if k.pickup:
-        line = lines.rear_line(on.rays, lay, lay.rear.y - 0.12, ledge - 0.002, edge,
+        line = lines.rear_line(on.skin, lay, lay.rear.y - 0.12, ledge - 0.002, edge,
                                crosses=False)
     else:
-        line = lines.rear_line(on.rays, lay, glass[1] + 0.045 if deck else glass[0] - 0.045,
+        line = lines.rear_line(on.skin, lay, glass[1] + 0.045 if deck else glass[0] - 0.045,
                                ledge - 0.002, edge, crosses=True)
     out.lines.append(line)
     if v.taillights == "round":
@@ -288,11 +287,11 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
         z, hh = (low + high) / 2, (high - low) / 2
         half = min(min(x for f in _tail_prints(out) for x, _, _ in f if x > 0),
                    _line_x(line, low, high)[0]) - 0.02
-        face = Face(on.rays, (0.0, k.y1, z), REAR)
-        out.lamp(tails.tail_lamp(face, lamps.outline("rect", half, hh), "plain",
+        face = Face(on.skin, (0.0, k.y1, z), REAR)
+        out.lamp(tails.tail_lamp(face, lamps.outline(face, "rect", half, hh), "plain",
                                  v.taillight_surround), "taillight", "main", "bar", both=False)
 
-    middle = Face(on.rays, (0.0, k.y1, 0.0), REAR)
+    middle = Face(on.skin, (0.0, k.y1, 0.0), REAR)
     if v.rear_plate == "boot":
         b = ledge + MARGIN + fittings.PLATE[1] + 0.022
         cutter, points = fittings.plate_recess(middle, b)
@@ -312,9 +311,9 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
     if high > low and not twin and v.taillights != "bar" and "spare_wheel" not in v.options:
         out.badge(middle, low + 0.7 * (high - low))
     if v.bumper in ("painted", "black"):
-        face = Face(on.rays, (0.76 * w, k.y1, lay.z_bumper[0] + 0.4 * (lay.z_bumper[1]
+        face = Face(on.skin, (0.76 * w, k.y1, lay.z_bumper[0] + 0.4 * (lay.z_bumper[1]
                                                                        - lay.z_bumper[0])), REAR)
-        points = lamps.outline("slim", 0.075, 0.017)
+        points = lamps.outline(face, "slim", 0.075, 0.017)
         out.add("reflector", [lamps.reflector(face, points)], both=True)
         out.footprint("reflector", face, points, both=True)
     if twin:
@@ -378,9 +377,9 @@ def _tail(out: Dressing, v, k, on: Surface, line: lines.Line, t: _Tail) -> None:
         # the filler goes between it and the last door
         y = min(p[1] - 0.03, max(p[1] - t.wrap, out.door_end + 0.085 + 2 * FILLER))
         q, angle = (on.side(y, z), y, z), 42.0
-    face = Face(on.rays, tuple((a + b) / 2 for a, b in zip(p, q)), tails.turned(angle))
+    face = Face(on.skin, tuple((a + b) / 2 for a, b in zip(p, q)), tails.turned(angle))
     half = dot(sub(q, p), face.ua) / 2
-    points = lamps.outline(t.shape, half, (t.high - t.low) / 2)
+    points = lamps.outline(face, t.shape, half, (t.high - t.low) / 2)
     seam = None
     if line.name == "rear" or v.taillights == "vertical":
         slope, near, far = seam = _seam(face, line, t.low, t.high)
@@ -442,7 +441,7 @@ def _round_tails(out: Dressing, v, k, on: Surface, line: lines.Line, w: float, l
     if near - r - 0.01 < inner < far + r + 0.01:
         inner = near - r - 0.012
     for x, eye in ((outer, "indicator"), (inner, "reverse")):
-        face = Face(on.rays, (x, on.tail(x, z), z), tails.turned(14.0))
+        face = Face(on.skin, (x, on.tail(x, z), z), tails.turned(14.0))
         out.lamp(tails.round_lamp(face, r, eye, v.taillight_surround), "taillight", "main", "round")
 
 
@@ -453,7 +452,7 @@ def _twin_doors(out: Dressing, k, lay: Layout, on: Surface, middle: Face, z_low:
     """The line between a van's two rear doors, down the middle of the tail, and the black
     post that carries it across the glass."""
     y0, y1 = lay.zones.rear_glass
-    over = Face(on.rays, (0.0, (y0 + y1) / 2, k.height), (0.0, -1.0, -0.5))
+    over = Face(on.skin, (0.0, (y0 + y1) / 2, k.height), (0.0, -1.0, -0.5))
 
     def on_view(y: float) -> float:
         return dot(sub((0.0, y, on.top(0.0, y)), over.centre), over.ub)
@@ -479,11 +478,11 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
     """The lines of doors, bonnet, bumpers and fuel filler, and what the doors and the wings
     carry."""
     right = [d for d in doors if d.side == "right"]     # every side door has one there
-    face = Face(on.rays, (0.0, 0.0, k.belt), (-1.0, 0.0, 0.0))
+    face = Face(on.skin, (0.0, 0.0, k.belt), (-1.0, 0.0, 0.0))
     ends = [max(y for y, z in d.outline if z < lay.belt.at(y)) for d in right]
     out.lines += lines.door_lines(face, [(d.name.split("_")[0], d.kind != "sliding", d.outline)
                                          for d in right], [lay.belt.at(b) for b in ends])
-    out.lines.append(lines.bonnet_line(on.rays, lay, k.y_cowl - 0.05,
+    out.lines.append(lines.bonnet_line(on.skin, lay, k.y_cowl - 0.05,
                                        k.bonnet - lay.front.drop - NOSE_LINE))
     for at_front, y in ((True, k.yf), (False, k.yr)):
         out.lines.append(lines.bumper_line(out.ends[at_front], at_front, y, 0.5 * k.ra))
@@ -514,9 +513,9 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
         _strips(out, v, k, lay, right, face)
     if v.repeater == "wing":
         a, b = k.yf + 0.55 * k.ra, k.r + k.ra + 0.035 - k.belt
-        out.footprint("repeater", face, shifted(lamps.outline("round", 0.026, 0.012), a, b),
+        out.footprint("repeater", face, shifted(lamps.outline(face, "round", 0.026, 0.012), a, b),
                       both=True)
-        out.add("repeater", [lamps.repeater(face, shifted(lamps.outline("round", 0.026, 0.012),
+        out.add("repeater", [lamps.repeater(face, shifted(lamps.outline(face, "round", 0.026, 0.012),
                                                           a, b))], both=True)
         x, y, z = face.at(a, b)
         out.lights += [Light("indicator", "repeater", side, _round((sx * x, y, z)), (0.052, 0.024),
@@ -604,7 +603,7 @@ def _wipers(out: Dressing, k, lay: Layout, on: Surface) -> None:
     """Two wipers parked along the foot of the windscreen, both pointing the same way."""
     base, up = (station_line(lay, k.y_cowl + d) for d in (0.055, 0.1))
     cowl = station_line(lay, k.y_cowl - 0.035)
-    face = Face(on.rays, (0.0, k.y_cowl, k.belt), (0.0, 0.0, -1.0))
+    face = Face(on.skin, (0.0, k.y_cowl, k.belt), (0.0, 0.0, -1.0))
 
     def y_at(line: Sequence[Vec3], x: float) -> float:
         """The y of a station's line across the car, at x."""
