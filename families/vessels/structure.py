@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from core.streams import Streams, streams
 
 from .kinds import FORMS, MATERIALS
+from .relief import CUTS
 from .spec import VesselSpec
 
 
@@ -48,10 +49,13 @@ def pick_variants(spec: VesselSpec) -> Variants:
         wall = "straight"           # the one would undo the other
     if wall == "tulip" and rim == "flared":
         rim = "plain"               # a tulip's wall already flares at the rim
+    foot = seeded("foot shape").pick(form.feet)
+    if foot == "heavy" and feature in CUTS:
+        foot = "flat"               # a cut runs down to the ground, and leaves no round base
     if rim not in MATERIALS[material].rims:
         rim = "plain"
     return Variants(
-        form_name, material, wall, feature, seeded("foot shape").pick(form.feet), rim,
+        form_name, material, wall, feature, foot, rim,
         handle=spec.handle or seeded("handle shape").pick(form.handles),
         saucer=seeded("has a saucer").chance(form.saucer) if spec.saucer is None else spec.saucer,
         stem=seeded("stem shape").pick(form.stems) if form.stems else None,

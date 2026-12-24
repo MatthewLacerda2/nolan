@@ -12,9 +12,11 @@ from core.mesh import FULL, Detail, Mesh, Vec3
 from .body import radius_at
 from .handle import Handle
 from .profile import Profile, solid
-from .relief import Cut
+from .relief import Cut, smooth
 
 CLEAR: float = 0.001        # the least gap between a patch's edge and the handle's end, m
+RUN_OUT: float = 0.026      # a groove or a band beside a patch comes to nothing over this much wall, m
+RUN_BY: float = 0.0006      # and one this far over or under it is whole, m
 
 
 def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, detail: Detail = FULL) -> Mesh:
@@ -42,26 +44,19 @@ def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mes
         k = next(k for k in range(1, len(heights) - 1) if heights[k + 1] > heights[k] and heights[k + 1] >= p[2])
         return around * turn, run[k] + (run[k + 1] - run[k]) * (p[2] - heights[k]) / (heights[k + 1] - heights[k])
 
+    patches = [_patch(ring, heights, n) for ring in (rings[0], rings[-1])]
+    _run_out(verts, heights, n, patches, handle)
     ids = []
     for ring in rings:
         ids.append(list(range(len(verts), len(verts) + len(ring))))
         verts += ring
-    for ring, loop in ((rings[0], ids[0]), (rings[-1][::-1], ids[-1][::-1])):
-        low, high = min(p[2] for p in ring) - CLEAR, max(p[2] for p in ring) + CLEAR
-        below = max(k for k in range(1, len(heights)) if heights[k] <= low + 1e-6)
-        above = min(k for k in range(below, len(heights)) if heights[k] >= high - 1e-6)
-        wide = max(math.atan2(abs(p[1]) + CLEAR, p[0]) for p in ring)
-        half = math.ceil(wide / (2 * math.pi / n) + (0.75 * n) % 1.0)
+    for (below, above, half), loop in zip(patches, (ids[0], ids[-1][::-1])):
         s0, s1 = front - half, front + half
         left_out |= {k * n + s % n for k in range(below, above) for s in range(s0, s1)}
         # the patch's edge, anticlockwise seen from outside: below, up the +Y side, above, down
         edge = ([(below, s) for s in range(s0, s1)] + [(k, s1) for k in range(below, above)]
                 + [(above, s) for s in range(s1, s0, -1)] + [(k, s0) for k in range(above, below, -1)])
         outer = [1 + (k - 1) * n + s % n for k, s in edge]
-        for i in outer:         # grooves and bands run out to the plain wall here, a column away
-            x, y, z = verts[i]
-            to = radius_at(handle.wall, z) / math.hypot(x, y)
-            verts[i] = (x * to, y * to, z)
         made = _stitched(outer, loop, verts)
         faces += made
         uvs += [tuple(wall_uv(verts[i]) for i in f) for f in made]
@@ -83,6 +78,33 @@ def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mes
     roles = [body.roles[i] for i in kept] + ["outer"] * len(faces)
     return _without_loose(replace(body, verts=tuple(verts), faces=(*(body.faces[i] for i in kept), *faces),
                                   roles=tuple(roles), uvs=(*(body.uvs[i] for i in kept), *uvs)))
+
+
+def _patch(ring: list[Vec3], heights: list[float], n: int) -> tuple[int, int, int]:
+    """The rows under and over the handle's end `ring`, and how many columns on each side of +X."""
+    low, high = min(p[2] for p in ring) - CLEAR, max(p[2] for p in ring) + CLEAR
+    below = max(k for k in range(1, len(heights)) if heights[k] <= low + 1e-6)
+    above = min(k for k in range(below, len(heights)) if heights[k] >= high - 1e-6)
+    wide = max(math.atan2(abs(p[1]) + CLEAR, p[0]) for p in ring)
+    return below, above, math.ceil(wide / (2 * math.pi / n) + (0.75 * n) % 1.0)
+
+
+def _run_out(verts: list[Vec3], heights: list[float], n: int, patches, handle: Handle) -> None:
+    """Bands and grooves that meet a patch ease into the plain wall beside it, over RUN_OUT;
+    those that pass over, under or between the patches go round unbroken."""
+    front, wall = round(0.75 * n), handle.wall
+    for k, z in enumerate(heights):
+        if k == 0 or not wall[1][1] <= z <= wall[-2][1]:
+            continue            # the foot, and the rim's round
+        plain = radius_at(wall, z)
+        for s in range(n):
+            i = 1 + (k - 1) * n + s
+            x, y, _ = verts[i]
+            away = min(math.hypot(max(0, abs(s - front) - half) * 2 * math.pi / n * plain / RUN_OUT,
+                                  max(0.0, heights[below] - z, z - heights[above]) / RUN_BY)
+                       for below, above, half in patches)
+            to = 1 + (plain / math.hypot(x, y) - 1) * (1 - smooth(away))
+            verts[i] = (x * to, y * to, z)
 
 
 def _stitched(outer: list[int], inner: list[int], verts: list[Vec3]) -> list[tuple[int, int, int]]:

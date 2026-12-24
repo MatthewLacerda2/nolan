@@ -3,7 +3,7 @@ the ones on the finished mesh are in core/built.py.
 """
 from core.rules import Problem, Range
 
-from .body import radius_at
+from .body import from_segment, radius_at
 from .handle import BEND, opening, tightest_bend
 from .kinds import FORMS, MATERIALS
 from .plan import SAUCER_CLEARANCE, Plan, clearance, surface_height
@@ -15,6 +15,10 @@ FITTED = 1.12                   # a height or a saucer fitted to the rest
 HANDLE_REACH = 0.055            # of a handle past the body, m
 STANDS = 5e-4                   # a cup stands at most this far off its saucer, m
 ROOT = 3e-4                     # a handle's ends lie at most this far off the wall it is stitched to, m
+FOLDED = 0.01                   # a ring of a handle's points gains at least this share of its line's step
+NEAR = 0.012                    # the inside is as near as this, up or down, to the outside across it, m
+THINNED = 0.97                  # of a material's thinnest rim: a turned wall is made of straight steps
+RIM_OFF = (3e-4, 0.15)          # a made rim may be this much off the sidecar's: m, or a share of it
 REST = 0.01                     # a cup stands at most this far over the foot of its saucer, m
 
 
@@ -53,31 +57,52 @@ def vessel_problem(plan: Plan) -> Problem | None:
         for x, z in (h.path[0], h.path[-1]):
             if not outer[0][1] <= z <= outer[-1][1] or abs(x - radius_at(h.wall, z)) > ROOT:
                 return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
-        if opening(h) < form.opening:
-            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
-        if tightest_bend(h.path) < BEND * a:
-            return Problem("handle", "pinched in a bend",
-                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
         for x, z in h.path:
             if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
                 continue        # where it joins the wall
             if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
                 return Problem("handle", "goes into the body", f"at z = {z:.4f}")
+        if opening(h) < form.opening:
+            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
+        if tightest_bend(h.path) < BEND * a:
+            return Problem("handle", "pinched in a bend",
+                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
+        if h.least_step() < FOLDED:
+            return Problem("handle", "folds where it joins the body", f"a ring steps {h.least_step():.2f} of its line's step")
     return None
 
 
 def _wall_problem(plan: Plan) -> Problem | None:
-    """A wall that a cut has left thinner than the rim its material holds."""
-    if plan.cut is None:
-        return None
-    points = [(p.r, p.z) for p in plan.profile.outline]
-    outer, inner = points[1:plan.profile.top + 1], points[plan.profile.top:-1][::-1]
+    """A wall that a groove or a cut has left thinner than the rim its material holds, or a rim
+    that is not as thick as the sidecar says; both measured on the resolved outline, square to it."""
+    top, outline = plan.profile.top, [(p.r, p.z) for p in plan.profile.outline]
+    outer, inner = outline[1:top + 1], outline[top:-1]
+    rim, holds = plan.dims.rim_thickness, MATERIALS[plan.variants.material].min_rim
+    whole = plan.dims.height - 1.25 * rim       # the rim's round is over it
     for r, z in outer:
-        if plan.dims.floor_z + 0.002 < z < plan.dims.height - 0.002:
-            left = r * (1.0 - plan.cut.depth * plan.cut.reach(z)) - radius_at(inner, z)
-            if left < MATERIALS[plan.variants.material].min_rim:
-                return Problem("body", "cut too thin", f"{left * 1000:.2f} mm at z = {z:.4f}")
+        if not plan.dims.floor_z + 0.002 < z <= whole + 1e-9:
+            continue
+        r *= 1.0 - (plan.cut.depth * plan.cut.reach(z) if plan.cut else 0.0)
+        left = min(from_segment((r, z), p, q) for p, q in zip(inner, inner[1:])
+                   if min(p[1], q[1]) - NEAR < z < max(p[1], q[1]) + NEAR)
+        if left < THINNED * holds:
+            return Problem("body", "cut too thin", f"{left * 1000:.2f} mm at z = {z:.4f}")
+    lip = rim_measured(plan)
+    off = max(RIM_OFF[0], RIM_OFF[1] * rim)
+    if not -off < lip - rim < off + 0.2 * max(0.0, plan.dims.wall - rim):   # it thickens downward
+        return Problem("body", "its rim is not as thick as it says", f"{lip * 1000:.2f} mm, not {rim * 1000:.2f}")
     return None
+
+
+def rim_measured(plan: Plan) -> float:
+    """How thick the made rim is where its round ends, square to the wall; a rolled one's bead across."""
+    top, outline = plan.profile.top, [(p.r, p.z) for p in plan.profile.outline]
+    outer, inner, rim = outline[1:top + 1], outline[top:-1], plan.dims.rim_thickness
+    low = plan.dims.height - rim * (0.5 if plan.variants.rim == "rolled" else 1.0)
+    if plan.variants.rim == "rolled":
+        return radius_at(outer, low) - radius_at(inner[::-1], low)
+    at = radius_at(outer, low), low
+    return min(from_segment(at, p, q) for p, q in zip(inner, inner[1:]))
 
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:

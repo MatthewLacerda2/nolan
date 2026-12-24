@@ -31,10 +31,12 @@ Within a form the seed picks the structure first, then the sizes:
   `bellied`, `tulip`, `bowl`; a goblet's bowl is `u`, `tulip`, `balloon`, `flute` or `coupe`,
   each with its own proportions (`BOWLS`);
 - **feature**, what the wall carries: `waist`, `step`, `bands` and `grooves`, turned with it, or
-  `facets`, `flutes`, `ribs` and `swirl`, cut into its outside. Every tumbler and beaker has one;
+  `facets`, `flutes`, `ribs` and `swirl`, cut into its outside from the
+  ground up, so the cup stands on a polygon or a scalloped edge. Every tumbler and beaker has one;
   a cup with a handle may have a turned one, or `none`;
 - **foot**: `flat`, `ring` (a recessed foot ring), `set_in` (a narrower ring under a wall that
-  turns in to it), `heavy` (a tumbler's thick base, wider than its wall), `pedestal` (a
+  turns in to it), `heavy` (a tumbler's thick base, wider than its wall;
+  never with a cut), `pedestal` (a
   teacup's foot), `stem` (a goblet's stem and foot: `plain`, with a `knop`, a `collar`
   under the bowl, or a `baluster` swelling as it rises);
 - **rim**: `plain` (half-round), `cut` (flat, its edges just broken), `rolled` (a bead),
@@ -82,8 +84,8 @@ so **the handle is on +X**; the front (-Y) is where a print would go.
 Objects: `Cup`, one closed mesh. The handle keeps its section through every bend, spreads
 near the wall (more at the top) and ends in a fillet on it; `join.py` leaves a patch out of the
 body's grid there and stitches the handle's end into the gap, so the join is moulded and has no
-slivers. With a saucer,
-`Saucer` is its own object, origin at its centre on z = 0, and the cup stands on it: its
+slivers. Grooves fade out beside the handle's ends; bands keep clear of them where there is room.
+With a saucer, `Saucer` is its own object, origin at its centre on z = 0, and the cup stands on it: its
 origin (on the axis at its underside) is at `rest_height`. The inside of the cup is
 modelled (it is seen); glass is an opaque surface, as everywhere in Nolan.
 

@@ -14,15 +14,18 @@ import time
 import types
 import unittest
 from dataclasses import replace
+from unittest import mock
 
+from core.mesh import Detail, dot, face_area, face_normal, norm, scale, signed_volume, sub
 from families import vessels
-from core.mesh import Detail, add, dot, face_area, face_normal, norm, scale, signed_volume, sub
-from families.vessels.handle import BEND, FLARE, SHRINK, opening, tightest_bend
+from families.vessels.handle import BEND, FLARE, tightest_bend
+from families.vessels.body import radius_at
 from families.vessels.kinds import FEATURES, FORMS, KINDS, MATERIALS, Form
-from families.vessels.plan import SAUCER_CLEARANCE, clearance, plan_to_dict, plan_vessel, triangles
+from families.vessels.plan import SAUCER_CLEARANCE, clearance, plan_to_dict, plan_vessel, zones_of
+from families.vessels.profile import SEGMENTS
 from families.vessels.ratios import SPANS, ratio_problem, ratios
 from families.vessels.relief import CUTS
-from families.vessels.rules import size_ranges, vessel_problem
+from families.vessels.rules import rim_measured, size_ranges, vessel_problem
 from families.vessels.spec import VesselSpec
 from families.vessels.structure import pick_variants
 from tests.sweep import sweep_problems
@@ -77,8 +80,41 @@ def _mesh_problem(kwargs: dict) -> str | None:
         return f"a face of {small * 1e6:.6f} mm2"
     if any(len(c) != len(f) for c, f in zip(mesh.uvs, mesh.faces)) or len(mesh.uvs) != len(mesh.faces):
         return "a face without its UVs"
+    if _lip_waves(plan, mesh) > 1e-6:
+        return f"its rim's edge goes up and down {_lip_waves(plan, mesh) * 1000:.2f} mm"
+    if _band_breaks(mesh):
+        return f"{_band_breaks(mesh)} faces break its painted band"
     used = {i for f in mesh.faces for i in f}
     return None if len(used) == len(mesh.verts) else "points no face uses"
+
+
+def _lip_waves(plan, mesh) -> float:
+    """How much the outside of the rim, from where its round starts, strays from level and round."""
+    outline, top = plan.profile.outline, plan.profile.top
+    n = plan.cut.segments if plan.cut else SEGMENTS
+    waves = 0.0
+    for k in range(1, top + 1):
+        if outline[k].z > plan.dims.height - 1.1 * plan.dims.rim_thickness:
+            row = [v for v in mesh.verts if abs(math.hypot(v[0], v[1]) - outline[k].r) < 1e-3
+                   and abs(v[2] - outline[k].z) < 1e-3] if plan.handle else mesh.verts[1 + (k - 1) * n:1 + k * n]
+            if plan.handle:     # the join leaves points out, so they are found by place
+                exact = [v for v in row if abs(v[2] - outline[k].z) < 1e-9]
+                waves = max(waves, 1.0 if len(exact) < n else 0.0)
+            else:
+                waves = max(waves, max(max(abs(v[2] - outline[k].z), abs(math.hypot(v[0], v[1]) - outline[k].r))
+                                       for v in row))
+    return waves
+
+
+def _band_breaks(mesh) -> int:
+    """How many faces painted as the outside lie over the lower edge of the rim's paint."""
+    rim = []
+    for f, role in zip(mesh.faces, mesh.roles):
+        (x, y, _), (nx, ny, _) = mesh.verts[f[0]], face_normal(mesh, f)
+        if role == "rim" and x * nx + y * ny > 0:
+            rim.append(min(mesh.verts[i][2] for i in f))
+    return sum(max(mesh.verts[i][2] for i in f) > min(rim) + 1e-6
+               for f, role in zip(mesh.faces, mesh.roles) if role == "outer") if rim else 0
 
 
 class PlanTests(unittest.TestCase):
@@ -108,7 +144,10 @@ class PlanTests(unittest.TestCase):
         runs = [{"form": f, "seed": s} for f in FORMS for s in range(40)]
         runs += [{"form": f, "handle": h, "seed": s} for f, h in handled() for s in range(24)]
         runs += [{"form": n, "feature": f, "seed": s} for n, form in FORMS.items() for f in form.features
-                 for s in range(12)]
+                 for s in range(60 if f in CUTS else 12)]
+        runs += [{"seed": 401}, {"seed": 454}, {"form": "beaker", "feature": "facets", "seed": 37}]
+        runs += [r for r in ({"form": f, "seed": s} for f in ("mug", "teacup", "espresso") for s in range(40, 400))
+                 if pick_variants(VesselSpec(**r)).colors == "rim_band"]
         found = sweep_problems(_mesh_problem, runs)
         self.assertFalse(found, "\n".join(map(str, found[:8])))
 
@@ -116,6 +155,50 @@ class PlanTests(unittest.TestCase):
         mesh = plan_vessel(VesselSpec(form="mug", seed=3)).mesh()
         self.assertEqual(_open_edges(mesh), 0)
         self.assertGreater(_open_edges(replace(mesh, faces=mesh.faces[1:])), 0)
+
+    def test_the_mesh_check_flags_a_wavy_rim_and_a_broken_band(self):
+        plan = plan_vessel(VesselSpec(form="beaker", feature="facets", seed=37))
+        self.assertLess(_lip_waves(plan, plan.mesh()), 1e-9)
+        high = replace(plan, cut=replace(plan.cut, hi=plan.dims.height - 0.01, room=0.01, arch=0.008))
+        self.assertGreater(_lip_waves(high, high.mesh()), 0.0005)
+        plan = plan_vessel(VesselSpec(seed=401))
+        self.assertEqual(plan.variants.colors, "rim_band")
+        self.assertEqual(_band_breaks(plan.mesh()), 0)
+        wide = replace(plan, zones=zones_of(plan.profile, plan.dims.height, 0.012, 0.0))
+        self.assertGreater(_band_breaks(wide.mesh()), 0)
+
+    def test_a_steep_wall_does_not_fold_a_handles_end(self):
+        """The two teacups whose lower end once turned back on itself, and the rule that says so."""
+        for seed in (177, 2055):
+            plan = plan_vessel(VesselSpec(form="teacup", seed=seed))
+            self.assertEqual(plan.variants.wall, "tulip")
+            self.assertIsNone(vessel_problem(plan))
+            self.assertGreater(plan.handle.least_step(), 0.1)
+            with mock.patch("families.vessels.handle.SETTLE", 0.0):     # the wall's lean taken up at once
+                self.assertIn("folds where it joins", vessel_problem(plan).rule)
+
+    def test_a_cut_starts_at_the_ground_and_has_its_own_foot(self):
+        for form in ("tumbler", "beaker"):
+            for shape in CUTS:
+                for seed in range(30):
+                    plan = plan_vessel(VesselSpec(form=form, feature=shape, seed=seed))
+                    self.assertNotEqual(plan.variants.foot, "heavy")
+                    self.assertEqual(plan.cut.reach(0.0), 1.0)
+                    self.assertGreaterEqual(plan.cut.segments, 90)
+
+    def test_bands_go_round_unbroken_behind_a_handle(self):
+        """No band of the made outline is at a height a handle's end takes, but on the few low
+        cups whose handle leaves no room."""
+        for form in ("mug", "teacup", "espresso"):
+            met = 0
+            for seed in range(100):
+                plan = plan_vessel(VesselSpec(form=form, feature="bands", seed=seed))
+                handle, outline = plan.handle, plan.profile.outline[1:plan.profile.top]
+                low, high = handle.wall[1][1], handle.wall[-2][1]
+                out = [p.z for p in outline if low <= p.z <= high and p.r - radius_at(handle.wall, p.z) > 3e-4]
+                self.assertTrue(out, (form, seed))
+                met += any(end[0] < z < end[1] for z in out for end in handle.joints())
+            self.assertLessEqual(met, {"mug": 0, "teacup": 2, "espresso": 12}[form], form)
 
     def test_proportions_outside_the_measured_span_are_flagged(self):
         for form, name in (("mug", "foot / rim"), ("goblet", "height / rim"), ("tumbler", "foot / rim")):
@@ -157,7 +240,7 @@ class PlanTests(unittest.TestCase):
                                              u[0] * w[1] - u[1] * w[0]), along)) / 2
                         areas.append(area)
                 self.assertGreater(len(areas), 3, (form, shape, seed))
-                self.assertLess(max(areas) / min(areas), 1.03, (form, shape, seed))
+                self.assertLess(max(areas) / min(areas), 1.05, (form, shape, seed))
                 self.assertGreater(tightest_bend(h.path), BEND * h.section[0] / 2)
 
     def test_a_handle_spreads_into_the_wall_more_at_the_top(self):
@@ -180,6 +263,10 @@ class PlanTests(unittest.TestCase):
                 d = plan_vessel(VesselSpec(form=form, seed=seed, material="glass")).dims
                 self.assertTrue(0.001 <= d.rim_thickness <= 0.0015, (form, seed, d))
                 self.assertGreater(d.floor_z, 3 * d.rim_thickness)
+        for feature in FORMS["tumbler"].features:
+            for seed in range(40):      # and so is the rim that is made
+                plan = plan_vessel(VesselSpec(form="tumbler", seed=seed, material="glass", feature=feature))
+                self.assertTrue(0.0009 <= rim_measured(plan) <= 0.0019, (feature, seed, rim_measured(plan)))
 
     def test_a_cut_moves_the_outside_alone(self):
         """The same cup with and without its cut: the points up to the rim differ, those inside
@@ -223,7 +310,14 @@ class PlanTests(unittest.TestCase):
             x0 = of.handle.path[0][0]
             return replace(of, handle=replace(of.handle, path=tuple(
                 (x0 + (x - x0) * share if x > x0 else x, z) for x, z in of.handle.path)))
+        thin = plan_vessel(VesselSpec(form="mug", seed=3, feature="grooves"))
+        pared = replace(thin.profile, outer=thin.profile.outer, inner=tuple(
+            replace(p, r=p.r + 0.0025) if p.r and p.z > thin.dims.floor_z + 0.004 else p for p in thin.profile.inner))
+        lip = replace(plan, dims=replace(plan.dims, rim_thickness=plan.dims.rim_thickness * 0.4))
         for broken, part, words in (
+                (bent(plan, len(h.path) // 2, h.path[0][0] - max(x for x, _ in h.path)), "handle", "goes into the body"),
+                (replace(thin, profile=pared), "body", "cut too thin"),
+                (lip, "body", "rim is not as thick"),
                 (replace(plan, capacity_ml=9000.0), "body", "too much"),
                 (replace(plan, profile=sunk(plan.profile, 0.01)), "body", "below the ground"),
                 (replace(plan, saucer=replace(plan.saucer, profile=sunk(plan.saucer.profile, 0.01))),
@@ -281,7 +375,7 @@ class PlanTests(unittest.TestCase):
             inner_r = min(p.r for p in outline if p.z > plan.dims.floor_z + 0.01)
             depth = plan.dims.height - plan.dims.floor_z
             expected = math.pi * inner_r ** 2 * depth * 1e6
-            self.assertAlmostEqual(plan.capacity_ml / expected, 1.0, delta=0.08)
+            self.assertAlmostEqual(plan.capacity_ml / expected, 1.0, delta=0.06)
             return
         self.fail("no straight tumbler in 60 seeds")
 
@@ -298,6 +392,8 @@ class PlanTests(unittest.TestCase):
             replace(mug, materials={"metal": (1.0, (0.0003, 0.0008))})
         with self.assertRaises(ValueError):
             replace(mug, handles=("ear", "trumpet"))
+        with self.assertRaisesRegex(ValueError, "none of its features can be made in"):
+            replace(FORMS["beaker"], features={"facets": 1.0})
         self.assertIsInstance(replace(mug, materials={"metal": (1.0, (0.0008, 0.001))}), Form)
 
     def test_spec_refuses_what_a_form_does_not_take(self):

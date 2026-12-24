@@ -180,8 +180,7 @@ def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: floa
     wall_r = rim_r - 2 * bead + t_rim if bead else rim_r - flare
     lo = foot.start[1] + max(1.6 * foot.round, 0.004, foot.bulge[1] + SHOULDER)
     hi = top - max(0.09 * height, 0.007)
-    ground = v.foot == "flat"
-    relief = plan_relief(v.feature, seeded, lo, hi, rim_r, t, ground)
+    relief = plan_relief(v.feature, seeded, lo, hi, top - 1.2 * t_rim, rim_r, t, joints)
     start = foot.start
     if v.feature == "step":     # the step takes back what the wall starts out by
         start = (start[0] - relief.outside(0.0), start[1])
@@ -305,7 +304,7 @@ def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
         n = math.hypot(dr, dz)
         q = (p[0] - dz / n * t, p[1] + dr / n * t)
         around = pts[max(0, i - 5):i + 6]
-        near = min(_from_segment(q, *s) for s in zip(around, around[1:]))
+        near = min(from_segment(q, *s) for s in zip(around, around[1:]))
         if near >= 0.985 * t and (not out or q[1] > out[-1][1] + LEAST_ROW / 2):
             out.append(q)
         elif i == len(pts) - 1:         # the rim's always stays
@@ -313,7 +312,7 @@ def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
     return out
 
 
-def _from_segment(p: RZ, a: RZ, b: RZ) -> float:
+def from_segment(p: RZ, a: RZ, b: RZ) -> float:
     dr, dz = b[0] - a[0], b[1] - a[1]
     f = min(1.0, max(0.0, ((p[0] - a[0]) * dr + (p[1] - a[1]) * dz) / (dr * dr + dz * dz)))
     return math.hypot(p[0] - a[0] - f * dr, p[1] - a[1] - f * dz)
@@ -387,7 +386,7 @@ def _thinned(points: Sequence[Point]) -> list[Point]:
     first, last = points[0], points[-1]
     if len(points) < 3:
         return list(points)
-    far, k = max((_from_segment((p.r, p.z), (first.r, first.z), (last.r, last.z)), i)
+    far, k = max((from_segment((p.r, p.z), (first.r, first.z), (last.r, last.z)), i)
                  for i, p in enumerate(points[1:-1], 1))
     if far <= THIN:
         return [first, last]

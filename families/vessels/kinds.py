@@ -156,10 +156,10 @@ class Form:
                 raise ValueError(f"form {self.label!r}: a {name} wall of {wall[0] * 1000:.1f} mm "
                                  f"is thinner than the {MATERIALS[name].min_rim * 1000:.1f} mm "
                                  f"rim {name} holds; raise the range")
-        if self.saucer > 0 and not 0 < self.saucer_diameter[0] <= self.saucer_diameter[1]:
-            raise ValueError(f"form {self.label!r}: a saucer needs a saucer_diameter range")
             if not self.features_in(name):
                 raise ValueError(f"form {self.label!r}: none of its features can be made in {name}")
+        if self.saucer > 0 and not 0 < self.saucer_diameter[0] <= self.saucer_diameter[1]:
+            raise ValueError(f"form {self.label!r}: a saucer needs a saucer_diameter range")
         if set(self.handles) != {"none"} and not 0 < self.handle_half[0] <= self.handle_past[0]:
             raise ValueError(f"form {self.label!r}: a handle needs handle_past and handle_half")
         if ("stem" in self.feet) != bool(self.stems):

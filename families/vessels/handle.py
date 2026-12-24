@@ -26,6 +26,7 @@ SPREAD: tuple[tuple[float, float], tuple[float, float]] = ((0.75, 0.4), (0.4, 0.
 #                                     by how much at the wall, in height and width: top, bottom
 FILLET: float = 0.7                 # its radius, in half thicknesses
 FILLET_STEPS: int = 4
+SETTLE: float = 2.0                 # a point moved onto the wall comes back over this many times its move
 APRON: float = 0.0009               # a last ring lies on the wall this far round the fillet, m
 JOIN_GAP: float = 0.0015            # and the body's rows leave this much round that, m
 LEAN: float = math.radians(12)
@@ -70,11 +71,13 @@ class Handle:
                 u, v = u * (1 + more / far), v * (1 + more / far)
                 ring.append((x + nx * u, v, z + nz * u))
             rings.append(ring)
-            near.append((end, 1.0 if off <= fillet else smooth(t * FLARE / (FLARE - FILLET))))
+            near.append((end, off))
         # each point of an end moves along X onto the wall, and those near it a part of the way
         moves = [[px - x for (px, _, _), (x, _, _) in zip(self._on_wall(ring), ring)] for ring in (rings[0], rings[-1])]
-        rings = [[(x + share * dx, y, z) for (x, y, z), dx in zip(ring, moves[end])]
-                 for ring, (end, share) in zip(rings, near)]
+        # the more of the way the steeper the wall is, so that no ring passes the one before it
+        over = [max((FLARE - FILLET) * a, SETTLE * max(map(abs, move))) for move in moves]
+        rings = [[(x + (1 - smooth((off - fillet) / over[end])) * dx, y, z)
+                  for (x, y, z), dx in zip(ring, moves[end])] for ring, (end, off) in zip(rings, near)]
         aprons = []
         for ring in (rings[0], rings[-1]):
             z0 = (min(p[2] for p in ring) + max(p[2] for p in ring)) / 2
@@ -85,6 +88,16 @@ class Handle:
     def _on_wall(self, ring: list[Vec3]) -> list[Vec3]:
         """The points moved along X onto the wall."""
         return [(math.sqrt(radius_at(self.wall, z) ** 2 - y * y), y, z) for _, y, z in ring]
+
+    def least_step(self) -> float:
+        """How far on along the handle's line the points of one ring stand from the last ring's,
+        where they gain least, as a share of the line's own step: at 0 the surface folds."""
+        least, rings = math.inf, self.rings()[1:-1]
+        for (p, q), one, two in zip(zip(self.path, self.path[1:]), rings, rings[1:]):
+            dx, dz = q[0] - p[0], q[1] - p[1]
+            step = min((v[0] - u[0]) * dx + (v[2] - u[2]) * dz for u, v in zip(one, two))
+            least = min(least, step / (dx * dx + dz * dz))
+        return least
 
     def joints(self) -> tuple[tuple[float, float], tuple[float, float]]:
         """The heights between which each end takes the wall: the top one's, the bottom one's."""
