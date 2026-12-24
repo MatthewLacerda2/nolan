@@ -381,9 +381,12 @@ class DecoTests(unittest.TestCase):
 
     def test_a_shaft_without_its_low_block_is_a_setback(self):
         """A lot where only the high step of a shaft fits, and the rule on a plan that hides it."""
-        plan = plan_building(BuildingSpec(STYLE, 9.46, 14.39, 29, 5919901))
+        st = STYLES[STYLE]
+        with mock.patch.dict(STYLES, {STYLE: replace(st, massing=("shaft",))}):
+            plans = [plan_building(BuildingSpec(STYLE, 9.46, 14.39, 29, seed)) for seed in range(24)]
+        plan = next(p for p in plans if p.variants.massing == "setbacks")
         self.assertIsNone(deco_problem(plan))
-        self.assertEqual((plan.variants.massing, plan.variants.setback_count), ("setbacks", 1))
+        self.assertEqual(plan.variants.setback_count, 1)
         said = replace(plan.variants, massing="shaft", setback_shift=round(plan.variants.setback_shift + 0.02, 3))
         self.assertIn("massing", _variant_problem(replace(plan, variants=said), _by_tag(plan)) or "")
 

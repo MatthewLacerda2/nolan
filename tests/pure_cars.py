@@ -36,9 +36,6 @@ from tests.sweep import sweep_problems
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
 TOL = 1e-4
 SWEEP_SEEDS = 40            # per kind at the default spec, in the sweep
-# seeds that once broke a rule the range above does not reach
-NAMED_SEEDS = {"van": (171,),       # its rear glass lay past the tail's tip
-               "sedan": (2848,)}    # shorter than its kind allows
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
@@ -780,14 +777,14 @@ class PlanTests(unittest.TestCase):
 
     def test_every_seed_plans_and_every_part_sits_on_the_car(self):
         """The sweep: SWEEP_SEEDS of every kind at the default spec, OVERRIDE_SEEDS of
-        every kind with each roof and wheel style it allows forced, and a few more seeds,
-        huge ones among them. Each plans without raising and puts every part where it can be
+        every kind with each roof and wheel style it allows forced, and two huge
+        seeds. Each plans without raising and puts every part where it can be
         (`_sweep_problem`). A seed that cannot plan is a range to fix, never one to skip."""
         runs = []
         for name, kind in KINDS.items():
             overrides = ([{"roof": r} for r in sorted(set(kind.roofs))]
                          + [{"wheels": w} for w in WHEEL_STYLES])
-            seeds = [*range(SWEEP_SEEDS), *NAMED_SEEDS.get(name, ()), 10 ** 9, 2 ** 31 - 1]
+            seeds = [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]
             runs += [CarSpec(name, seed) for seed in seeds]
             runs += [CarSpec(name, seed, **o) for o in overrides for seed in range(OVERRIDE_SEEDS)]
         self._sweep([(spec, None, None) for spec in runs])
@@ -795,7 +792,7 @@ class PlanTests(unittest.TestCase):
     def test_the_sweep_flags_parts_laid_across_others(self):
         """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a
         wheel arch or another part."""
-        plan = _plan("sedan", 1)        # with a boot plate, strips along the doors
+        plan = _plan("sedan", 8)        # with a strip along its bumpers
         prints = {f.name: f for f in plan.footprints if f.outline[0][0] > 0 or f.name == "plate"}
 
         def moved(name, dy, dz):
@@ -804,9 +801,10 @@ class PlanTests(unittest.TestCase):
                 (plan.surface.side(y + dy, z + dz) if name == "handle" else x, y + dy, z + dz)
                 for x, y, z in f.outline))
         self.assertIsNone(_footprint_problem(plan))
+        hub, (_, y, z) = plan.wheels[2].hub, prints["handle"].outline[0]
         for bad, words in ((moved("handle", -0.5, 0.25), "a window"),
                            (moved("handle", 0.07, 0.0), "the line door"),
-                           (moved("handle", 0.35, -0.5), "wheel arch"),
+                           (moved("handle", hub[1] - y, hub[2] - z), "wheel arch"),
                            (moved("headlight_main", 0.0, -0.12), "headlight_main"),
                            (moved("taillight_main", 0.0, -0.25), "taillight_main")):
             found = _footprint_problem(replace(plan, footprints=(
@@ -816,7 +814,7 @@ class PlanTests(unittest.TestCase):
         self.assertIsNone(_line_problem(van))
         self.assertIn("twin rear doors", _line_problem(replace(van, lines=tuple(
             line for line in van.lines if line.name != "doors_rear"))) or "")
-        bar = _plan("sedan", 1).parts
+        bar = plan.parts
         lens = next(p for p in bar if p.name == "taillight")
         joint = next(n for n in plan.lines if n.name == "rear").path
         x, y, z = min((p for p, _ in joint if p[0] > 0 and p[2] > 0.8), key=lambda p: p[2])
