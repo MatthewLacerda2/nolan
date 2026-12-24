@@ -1,8 +1,8 @@
 """Turns a car Plan into Blender objects. The only module that needs bpy for geometry.
 
-geometry.py makes the meshes; here the body shell is one closed mesh, the cutters (wheel arches, shut lines,
-lamps, grille, intakes, pickup bed) are subtracted one by one, and the result plus the
-parts is split into one object per material role: Body, Glass, Trim, Chrome, HeadLights,
+geometry.py makes the meshes. Here the body shell, one closed mesh, has the cutters (wheel
+arches, shut lines, lamps, grille, intakes, pickup bed) subtracted one by one, and the result
+plus the parts is split into one object per material role: Body, Glass, Trim, Chrome, HeadLights,
 TailLights, Indicators, ReverseLights, Plates, Underside (only the roles the car uses).
 The four wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
 (front/rear, the driver's left/right; left is +X), with the origin at the hub centre and
@@ -178,16 +178,16 @@ def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, wi
             f.material_index = slot
 
 
-def _glaze(body: bpy.types.Object, roles: Sequence[str], bright: bool) -> None:
+def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool) -> None:
     """Frame the glass and set it in from the body: one strip round all the side windows
     (or each, where the pillars between them are painted), of chrome where `bright`, a black
-    one round the screens. `roles` are those of the shell's faces."""
+    one round the screens. `shell_roles` are those of the shell's faces."""
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.faces.ensure_lookup_table()
 
     def having(*roles: str) -> list[bmesh.types.BMFace]:
-        return [f for f, role in zip(shell_faces, roles) if role in roles]
+        return [f for f, role in zip(shell_faces, shell_roles) if role in roles]
 
     shell_faces = bm.faces[:]
     trim = ROLES.index("trim")
