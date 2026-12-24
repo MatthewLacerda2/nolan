@@ -18,6 +18,7 @@ from families.buildings.curtain import CURTAINS
 from families.buildings.outline import cut_corners, inset, points, rectangle, ring
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules import building_problem
+from families.buildings.rules.lot import EPS
 from families.buildings.rules.planes import outline_area
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
