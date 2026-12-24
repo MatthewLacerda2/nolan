@@ -173,7 +173,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         stoop=seeded("stoop").pick(st.stoops),
         railing=seeded("railing").pick(st.railings),
         base_height=seeded("base height").pick(st.base_heights),
-        under_door=st.basement,
+        under_door=seeded("under door").chance(st.under_door_chance),
         shops=(), signs=(), awnings=(),
     )
 

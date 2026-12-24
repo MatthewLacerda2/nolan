@@ -16,9 +16,11 @@ from .kinds import KINDS
 from .laid import across
 from .parts import ARCH_SEGMENTS, WELD
 from .plan import plan_to_dict
+from .shape import RAKE_FADE
 
 TOL = 1e-4
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
+MAX_REAR_PILLAR = 0.38      # behind the last side glass, up to the rear one: more is a blank panel, m
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
@@ -636,7 +638,26 @@ def _sidecar_problem(plan, car):
     for light in plan.lights:       # a round one may turn away from the view, by a third
         if light.shape == "round" and max(light.size) > 1.5 * min(light.size):
             return Problem(f"{light.role} {light.kind}", "called round and is not", f"it measures {light.size}")
-    return _glass_problem(plan, car) or _screen_problem(plan, car, doc) or _door_problem(plan, car, doc)
+    return _pillar_problem(plan) or _glass_problem(plan, car) or _screen_problem(plan, car, doc) or _door_problem(plan, car, doc)
+
+
+def _pillar_problem(plan):
+    """A panel left blank behind the last side glass, or a front window shorter than the rear door's.
+    A van with a sliding door is blank there by design."""
+    zones, rake = plan.layout.zones, plan.layout.rake
+    if zones.doors[-1][0] == "sliding":
+        return None
+    glass, screen = zones.side_windows[-1][1], zones.rear_glass[0]
+    blank = screen - glass          # at the roof, or at the foot of glass that leans over a sloping screen
+    if rake.at(glass):
+        blank = zones.rear_glass[1] - rake.at(glass) / RAKE_FADE - glass
+    if blank > MAX_REAR_PILLAR:
+        return Problem("rear pillar", "a blank panel", f"{blank:.2f} m behind the last side glass")
+    long = {door: b - a for door, (a, b) in zip(zones.carried, zones.side_windows) if door}
+    if long["front"] < long.get("rear", 0.0) - 0.02:
+        return Problem("front door", "its window is shorter than the rear door's",
+                       f"{long['front']:.2f} m against {long['rear']:.2f}")
+    return None
 
 
 def _glass_problem(plan, car):

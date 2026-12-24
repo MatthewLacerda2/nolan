@@ -6,7 +6,7 @@ the shell when the part is made. The rest take points the plan measured: a line 
 (a shut line, a strip, a wiper's blade), or a foot on it.
 """
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 from core.mesh import Mesh, Vec3, add, norm, scale
@@ -82,7 +82,7 @@ class Draft:
     """A car being put together on its body: what dress.py's functions read and add to."""
 
     kind: Kind
-    v: Variants                 # what the body has no room for is taken out of it
+    v: Variants                 # what the body has no room for is taken out of it, what it needs put in
     k: Keys
     lay: Layout
     seeded: Streams
@@ -99,6 +99,7 @@ class Draft:
     points: dict[str, Vec3] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
+        self.v = replace(self.v, quarter_window=self.lay.zones.quarter)
         self.on = Surface(build_shell(self.lay))
         self.ends = {front: wrap_lines(self.lay, front) for front in (True, False)}
 

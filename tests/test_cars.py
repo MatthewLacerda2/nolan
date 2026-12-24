@@ -129,6 +129,34 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
+    def test_a_small_cut_that_takes_nothing_out_is_refused(self):
+        """The fuel flap's cutter is smaller than a body's rounding: one that is joined on, or that only
+        splits the faces, is still not taken for a cut."""
+        real = build._subtract
+
+        def union(body, tool):
+            mod = body.modifiers.new("cut", "BOOLEAN")
+            mod.operation, mod.solver, mod.object, mod.material_mode = "UNION", "MANIFOLD", tool, "TRANSFER"
+            made = bpy.data.meshes.new_from_object(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            body.modifiers.clear()
+            return made
+
+        def split(body, tool):
+            made, bm = body.data.copy(), bmesh.new()
+            bm.from_mesh(made)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:50])
+            bm.to_mesh(made)
+            bm.free()
+            return made
+        plan = plan_car(CarSpec("pickup", 1022))
+        for fake, skipped in ((real, ""), (union, "line_fuel_filler"), (split, "line_fuel_filler")):
+            _fresh_scene()
+            with self.subTest(fake=fake.__name__), mock.patch.object(
+                    build, "_subtract",
+                    lambda body, tool: (fake if tool.name == "cut_line_fuel_filler" else real)(body, tool)):
+                shell = build_shell(plan, plan.meshes(), bpy.context.scene.collection)
+                self.assertEqual(shell["skipped_cuts"], skipped)
+
     def test_the_needles_left_by_dissolving_are_closed(self):
         """Dissolving leaves each of these bodies two long needles; `_close_needles` takes both, and a
         car that kept one could be refused."""

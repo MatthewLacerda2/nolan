@@ -24,7 +24,11 @@ MIN_ROOF = 0.55         # least length of the roof between the two screens, m
 HEAD_BOW = 0.6          # the bow of a screen's head, as a share of its foot's
 SCREEN_ROUND = 0.045    # what the rounding at a windscreen's head and foot takes off its height, m
 DOOR_FRAME = 0.035      # from a door's line to the glass on either side of it, m
-PAST_AXLE = 0.14        # a rear door ends no further than this behind the rear axle, m
+PAST_AXLE = (-0.1, 0.2)  # how far behind the rear axle a rear door can end, m
+LONG_DOOR = 1.5         # the longest one door of two is, m
+PILLAR_MIN = 0.12       # the least a pillar takes behind the last side glass, m
+REAR_PILLAR = 0.24      # and the most, before a quarter window fills it, m
+LEANT_PILLAR = 0.36     # the most where the glass leans forward over a rear screen that slopes beside it, m
 QUARTER_MIN = 0.16      # least length of a window between the windscreen's pillar and the front door, m
 STEEP = 0.3             # a rear glass that runs less than this along the car is a steep one, m
 
@@ -214,30 +218,48 @@ def _last_glass(k: Keys) -> float:
     return k.y_rw - (0.12 if k.steep else -0.05)
 
 
+def _door_end(rear: float, wish: float, furthest: float, quarter: bool, seeded: Streams, *,
+              widest: float = REAR_PILLAR) -> tuple[float, bool]:
+    """Where the last side door ends, ahead of glass that can run to `rear`, and whether a quarter window
+    fills what is behind it. Without one the pillar takes it, as wide as it must be for the door to end by
+    `furthest`; past `widest` that is a blank panel, and gets the window all the same. A door ahead of a
+    quarter window ends at `wish`, or sooner where the window needs the room."""
+    least = max(PILLAR_MIN, rear - furthest)
+    if not quarter and least <= widest:
+        return rear - seeded("rear pillar").draw((least, widest)), False
+    return min(wish, rear - seeded("quarter window").draw((0.22, 0.32))), True
+
+
 def four_door_windows(k: Keys, start: float, quarter: bool, seeded: Streams, lean: Range = (0.0, 0.0)
                       ) -> Windows:
-    """Two doors a side, and a `quarter` window behind them, longer where the glass runs on far
-    behind the axle. `lean` is how far the last glass's rear edge leans forward."""
+    """Two doors a side, the front one's glass at least as long as the rear one's, and a `quarter` window
+    behind them (`_door_end`). `lean` is how far the last glass's rear edge leans forward."""
     slant = seeded("side window lean").draw(lean)
     pillar, rear = pillar_width(seeded), _last_glass(k)
     if slant:           # ends over the rear glass, whose foot the lean must not reach
         rear = k.y_rg1 - slant / RAKE_FADE
-    end = rear - (0.0 if quarter else seeded("rear pillar").draw((0.12, 0.24)))
-    y_b = k.door_edge + (k.yr - k.yf) * seeded("front door").draw((0.4, 0.44))
-    front, behind = (start, y_b - pillar / 2), y_b + pillar / 2
-    if not quarter:
-        end = min(end, k.yr + PAST_AXLE)
-        return Windows((front, (behind, end)), (("front", y_b), ("rear", end)), slant)
-    q0 = min(end - seeded("quarter window").draw((0.22, 0.32)), k.yr + PAST_AXLE)
-    return Windows((front, (behind, q0 - DOOR_FRAME), (q0 + DOOR_FRAME, end)), (("front", y_b), ("rear", q0)), slant)
+    end, quarter = _door_end(rear, k.yr + seeded("rear door").draw(PAST_AXLE), k.yr + PAST_AXLE[1], quarter,
+                             seeded, widest=LEANT_PILLAR if slant else REAR_PILLAR)
+    glass = end - DOOR_FRAME if quarter else end
+    y_b = between_doors(start, glass, seeded)
+    spans = (start, y_b - pillar / 2), (y_b + pillar / 2, glass)
+    if quarter:
+        spans += ((end + DOOR_FRAME, rear),)
+    return Windows(spans, (("front", y_b), ("rear", end)), slant)
+
+
+def between_doors(start: float, end: float, seeded: Streams) -> float:
+    """The middle of the pillar between two side doors, whose glass runs from `start` to `end`."""
+    return start + (end - start) * seeded("front door").draw((0.5, 0.53))
 
 
 def two_door_windows(k: Keys, start: float, quarter: bool, seeded: Streams) -> Windows:
-    """One long door a side, and a `quarter` window behind it."""
+    """One long door a side, and a `quarter` window behind it (`_door_end`)."""
     rear = _last_glass(k)
-    y_b = min(k.door_edge + seeded("front door").draw((1.22, 1.4)), rear - 0.25)
-    spans = ((start, y_b - 0.03), (y_b + 0.04, rear)) if quarter else ((start, y_b),)
-    return Windows(spans, (("front", y_b),))
+    end, quarter = _door_end(rear, k.door_edge + seeded("front door").draw((1.22, 1.4)),
+                             k.door_edge + LONG_DOOR, quarter, seeded)
+    spans = ((start, end - DOOR_FRAME), (end + DOOR_FRAME, rear)) if quarter else ((start, end),)
+    return Windows(spans, (("front", end),))
 
 
 # ---------- the whole body -------------------------------------------------

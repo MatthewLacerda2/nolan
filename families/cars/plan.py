@@ -219,6 +219,7 @@ def plan_to_dict(plan: Plan) -> dict:
             "windscreen": centre(zones.windscreen),
             "rear": centre(zones.rear_glass),
             "side": [r(s) for s in plan.layout.zones.side_windows],
+            "side_door": list(plan.layout.zones.carried),
             "side_lean": [[r(plan.layout.rake.at(y)) for y in s]
                           for s in plan.layout.zones.side_windows],
             "sunroof": centre(zones.sunroof),

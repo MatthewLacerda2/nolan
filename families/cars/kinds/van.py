@@ -73,7 +73,7 @@ MEASURED = {
 }
 
 KIND = Kind(
-    label="Van", description="Tall one-and-a-half-box van: short bonnet, steep windscreen",
+    label="Van", description="Tall one-and-a-half-box van: short bonnet, laid-back windscreen",
     design=Design(
         wheelbase=(2.95, 3.3), tall=(0.96, 1.025), cowl=(-0.24, 0.0), belt=(0.57, 0.595),
         width=(1.86, 2.0), overhangs=(0.585, 0.635), front_share=(0.42, 0.505), clearance=(0.15, 0.178),

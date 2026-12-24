@@ -68,6 +68,7 @@ Too thin for a span (one to three cars, taken as a point to move toward):
 | ground clearance of an SUV | 175, 200, 200 |
 | ground clearance of a hatchback | 120, 155, 155 |
 | windscreen foot over the ground, outside sedans and coupes | one or two each |
+| beltline of a van | 1075, 1082, 1211; ours come out at 1019 to 1190 |
 | bonnet height | four cars, none a coupe or a van |
 
 By eye, because nothing was found or it was found on another shape:

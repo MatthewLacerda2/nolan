@@ -50,14 +50,14 @@ MEASURED = {
     "height / width": (0.829, 0.91), "wheelbase / length": (0.605, 0.68),
     "front overhang / wheelbase": (0.281, 0.351), "rear overhang / wheelbase": (0.235, 0.311),
     "front share of the overhangs": (0.529, 0.571), "track / width": (0.827, 0.874),
-    "wheel / height": (0.383, 0.442), "tyre width / wheel": (0.247, 0.317),
+    "wheel / height": (0.383, 0.442), "tyre width / wheel": (0.247, 0.317), "beltline": (0.855, 0.975),
     "windscreen foot behind the front axle": (0.07, 0.3), "windscreen angle": (25.0, 31.7),
 }
 
 KIND = Kind(
     label="Hatchback", description="Short two-box car with a rear hatch; three or five doors",
     design=Design(
-        wheelbase=(2.42, 2.56), tall=(0.845, 0.885), cowl=(0.08, 0.28), belt=(0.615, 0.636),
+        wheelbase=(2.42, 2.56), tall=(0.845, 0.885), cowl=(0.08, 0.28), belt=(0.619, 0.636),
         width=(1.64, 1.73), overhangs=(0.56, 0.615), front_share=(0.531, 0.565), clearance=(0.135, 0.155),
         wheel=(0.395, 0.43), tyre=(0.285, 0.315), bonnet=(0.81, 0.86),
         screen=(26, 31), tumblehome=(19, 23)),

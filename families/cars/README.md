@@ -98,8 +98,9 @@ door outlines (side doors in (y, z) at their x; the rear opening in (x, z)), eve
 (role; main, fog or repeater; side, centre, size, shape), named points (fuel filler,
 exhaust, plate centres, mirror tips, pickup bed floor) and the glass: the screens and
 the sunroof by where they start and end (y) on the car's centreline, frame included, and
-in `side` each side window's ends at the beltline, with `side_lean`, how far each end
-leans forward at its top. A side door's outline follows the roof's edge and holds its
+in `side` each side window's ends at the beltline, front first, with `side_lean`, how far each end
+leans forward at its top, and `side_door`, the door the window is in (`front`, `rear` or `sliding`,
+as in `doors`; a sliding door is on the right only, so on the left its window is fixed too) or null for a fixed pane: a van's ahead of its front doors, a quarter window. A side door's outline follows the roof's edge and holds its
 window. The shut lines run along these outlines, and a van's two rear doors part down the
 middle of theirs, so a texture has no seam to draw. `variants` names what was built: a part
 the car has no room for reads `none`.

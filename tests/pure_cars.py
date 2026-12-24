@@ -36,7 +36,7 @@ from families.cars.lamps import UNITS, Shape, fog_lamp
 from families.cars.parts import wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _light_problem, _line_problem,
-                                 _measure_problem, _part_problem, _tail_problem, _variant_problem,
+                                 _measure_problem, _part_problem, _pillar_problem, _tail_problem, _variant_problem,
                                  _wheel_problem, _winding_problem, car_problem, size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
@@ -340,6 +340,29 @@ class PlanTests(unittest.TestCase):
                 fixed[kind] += zones.fixed_ahead
         self.assertEqual(fixed["van"], 16)
         self.assertEqual(fixed["pickup"], 0)
+
+    def test_the_sweep_flags_a_blank_panel_and_a_short_front_window(self):
+        """Behind the last side glass stands a pillar, and where there is more room a quarter window."""
+        for kind, seed in (("suv", 333), ("coupe", 342), ("sedan", 7)):
+            plan = _plan(kind, seed)
+            self.assertIsNone(_pillar_problem(plan))
+            zones = plan.layout.zones
+            self.assertTrue(zones.quarter and plan.variants.quarter_window)
+
+            def problem(**change):
+                return _pillar_problem(replace(plan, layout=replace(plan.layout, zones=replace(zones, **change))))
+            self.assertEqual(problem(side_windows=zones.side_windows[:-1]).rule, "a blank panel")
+            if len(zones.doors) > 1:
+                (a, b), (c, d), *rest = zones.side_windows
+                short = ((a, b - 0.2), (c - 0.2, d), *rest)
+                self.assertEqual(problem(side_windows=short).part, "front door")
+
+    def test_a_rear_door_ends_where_its_own_draw_says(self):
+        """No one place takes most of them."""
+        for kind in ("sedan", "suv", "hatchback"):
+            plans = [p for p in (_plan(kind, seed) for seed in range(48)) if p.layout.zones.doors[-1][0] == "rear"]
+            ends = Counter(round(p.layout.zones.doors[-1][1] - p.dims.wheelbase / 2, 2) for p in plans)
+            self.assertLess(max(ends.values()), len(plans) / 4, kind)
 
     def test_the_sweep_flags_a_piece_that_is_inside_out(self):
         plan, car = _plan("sedan", 1), _car("sedan", 1)
@@ -686,7 +709,11 @@ class PlanTests(unittest.TestCase):
         for key in ("fuel_filler", "exhaust", "plate_front", "plate_rear", "mirror_left"):
             self.assertEqual(len(doc["points"][key]), 3, key)
         self.assertIn(doc["variants"]["roof"], KINDS["suv"].roofs)
-        self.assertTrue(doc["glass"]["side"])
+        self.assertEqual(len(doc["glass"]["side"]), len(doc["glass"]["side_door"]))
+        for kind, carried in (("suv", ["front", "rear", None]), ("van", [None, "front", "sliding"])):
+            glazed = next(p for p in (_plan(kind, s) for s in range(16))
+                          if kind == "suv" or p.variants.roof == "van_windowed")
+            self.assertEqual(plan_to_dict(glazed)["glass"]["side_door"][:3], carried)
 
     def test_every_kind_declares_its_triangle_counts(self):
         """A suggestion below a ceiling, and the CLI reads the chosen kind's."""

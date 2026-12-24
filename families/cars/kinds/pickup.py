@@ -20,15 +20,15 @@ CABS = {"single_cab": (0.98, 1.1), "extended_cab": (1.32, 1.45), "crew_cab": (1.
 
 def _windows(k: shape.Keys, start: float, roof: str, seeded: Streams) -> shape.Windows:
     """A window per door, and a small one behind the door of an extended cab."""
-    half, door = shape.pillar_width(seeded) / 2, seeded("front door")
+    half = shape.pillar_width(seeded) / 2
     end = k.y_rw - seeded("rear pillar").draw((0.08, 0.12))
     if roof == "single_cab":
         return shape.Windows(((start, end),), (("front", end + 0.06),))
     if roof == "crew_cab":
-        y_b = k.door_edge + door.draw((1.08, 1.2))
+        y_b = shape.between_doors(start, end, seeded)
         doors = (("front", y_b), ("rear", end + 0.06))
     else:
-        y_b = end - door.draw((0.3, 0.38))
+        y_b = end - seeded("front door").draw((0.3, 0.38))
         doors = (("front", y_b),)
     return shape.Windows(((start, y_b - half), (y_b + half, end)), doors)
 

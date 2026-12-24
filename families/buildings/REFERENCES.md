@@ -272,7 +272,7 @@ Cornice / front height: 0.089 (65 Spring) and 0.041 (80 White, roof line up only
 
 ## Towers
 
-**1916 setback rule** ([biotech.law.lsu.edu](https://biotech.law.lsu.edu/cphl/history/laws/1916NYCode_clean.pdf%29:) the street wall rises to 1, 1 1/4, 1 1/2, 2 or 2 1/2 times the street's width by district; above it, for each 1 back the wall may rise 2, 2 1/2, 3, 4 or 5. Streets count as 15.2 to 30.5 wide. A tower on at most 25% of the lot may rise without limit if its setback plus half the street is at least 22.9. Dormers may take 60% of the front, less 1% per 0.30 above the limit. So on a 30.5 street in a 2x district the first setback is at 61 and the wall then climbs 4 up for 1 back.
+**1916 setback rule** ([biotech.law.lsu.edu](https://biotech.law.lsu.edu/cphl/history/laws/1916NYCode_clean.pdf) the street wall rises to 1, 1 1/4, 1 1/2, 2 or 2 1/2 times the street's width by district; above it, for each 1 back the wall may rise 2, 2 1/2, 3, 4 or 5. Streets count as 15.2 to 30.5 wide. A tower on at most 25% of the lot may rise without limit if its setback plus half the street is at least 22.9. Dormers may take 60% of the front, less 1% per 0.30 above the limit. So on a 30.5 street in a 2x district the first setback is at 61 and the wall then climbs 4 up for 1 back.
 
 | Tower | What | Value | Source |
 |---|---|---|---|
