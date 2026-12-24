@@ -8,9 +8,9 @@ from ..structure import Draft
 
 ROOFS = {
     "coupe_notch": Roof("Notchback coupe", 1, rear_run=(0.62, 0.76), deck=(0.28, 0.4),
-                        deck_rise=(0.04, 0.08), quarter=0.6),
+                        deck_rise=(0.04, 0.08), quarter=0.9),
     "coupe_fastback": Roof("Fastback coupe", 1, rear_run=(0.92, 1.1), deck=(0.06, 0.14),
-                           deck_rise=(0.03, 0.06), quarter=0.75),
+                           deck_rise=(0.03, 0.06), quarter=0.95),
 }
 
 
