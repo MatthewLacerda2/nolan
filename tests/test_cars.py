@@ -98,12 +98,18 @@ class EveryKindTests(unittest.TestCase):
                     with self.subTest(rule=rule.__name__, kind=kind, seed=seed):
                         rule(plan, objs, shell)
 
-    def test_no_cut_is_skipped_on_more_sedans(self):
-        """The sedan bears the most cuts, and each seed lays them elsewhere."""
-        for seed in range(9, 19):
+    def test_more_bodies_are_whole(self):
+        """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
+        where dissolving the slivers would open it (sedan 11 too)."""
+        for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
+                           ("pickup", 10), ("pickup", 24), ("pickup", 60006), ("hatchback", 60002)):
             _fresh_scene()
-            shell = build_shell(plan_car(CarSpec("sedan", seed)), bpy.context.scene.collection)
-            self.assertEqual(shell["skipped_cuts"], "", seed)
+            shell = build_shell(plan_car(CarSpec(kind, seed)), bpy.context.scene.collection)
+            with self.subTest(kind=kind, seed=seed):
+                facts = _shell_facts(shell)
+                self.assertEqual(facts["skipped"], "")
+                self.assertTrue(facts["closed"])
+                self.assertGreater(facts["volume"], 2.0)
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""

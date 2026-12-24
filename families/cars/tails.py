@@ -27,7 +27,7 @@ WIDE: dict[str, tuple[Cell, ...]] = {
     "stacked": (("taillight", 0, 1, 0.42, 1, "ribs"), ("reverse", 0, 0.46, 0, 0.42, "flutes"),
                 ("taillight", 0.46, 0.8, 0, 0.42, "smooth"),
                 ("indicator", 0.8, 1, 0, 0.42, "flutes")),
-    "columns": (("taillight", 0, 0.24, 0.46, 1, "smooth"), ("reverse", 0, 0.24, 0, 0.46, "flutes"),
+    "columns": (("taillight", 0, 0.24, 0.46, 1, "ribs"), ("reverse", 0, 0.24, 0, 0.46, "flutes"),
                 ("taillight", 0.24, 0.84, 0, 1, "ribs"),
                 ("indicator", 0.84, 1, 0, 1, "smooth")),
     "band": (("taillight", 0, 1, 0.64, 1, "smooth"), ("reverse", 0, 0.5, 0.36, 0.64, "flutes"),
