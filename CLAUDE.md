@@ -255,9 +255,8 @@ seed chose).
 - **Look at what you make.** Geometry that passes its tests can still look wrong: a
   branch that changes what a generator makes renders it, opens the images and fixes
   what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
-  proves nothing: about 50 of them, over as many sheets as it takes, show what is
-  broken or repeats. **No image
-  goes on GitHub**: the PR carries a `Looked at` line.
+  proves nothing: a sheet of 48, in grey and in colour, shows what is broken or repeats.
+  **No image goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;
   a part Claude models is kept as the script that makes it. Claude may model a one-off
