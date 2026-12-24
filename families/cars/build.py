@@ -14,6 +14,7 @@ material reads and the GLB exports.
 """
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 
 import bmesh
 import bpy
@@ -71,11 +72,12 @@ def _mesh_object(name: str, mesh: Mesh, roles: Sequence[str],
                  collection: bpy.types.Collection,
                  slot_of: dict[str, str] | None = None) -> bpy.types.Object:
     """A Blender object from a plan Mesh, one material slot per entry of `roles`.
-    `slot_of` sends other face roles to one of those slots."""
+    `slot_of` sends other face roles to one of those slots. A part's own UVs stay behind: a
+    boolean would hand a cutter's to the body, and `_finish` projects one set over the whole."""
     index = {r: i for i, r in enumerate(roles)}
     for extra, slot in (slot_of or {}).items():
         index[extra] = index[slot]
-    obj = mesh_object(name, mesh, collection, index)
+    obj = mesh_object(name, replace(mesh, uvs=()), collection, index)
     for role in roles:
         obj.data.materials.append(_material(role))
     return obj
