@@ -25,8 +25,8 @@ from families.cars.fittings import FILLS, FRAMES
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
 from families.cars.laid import across
 from families.cars.lamps import UNITS
-from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, lerp, norm, scale,
-                                signed_volume, sub)
+from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, face_normal,
+                                lerp, norm, scale, signed_volume, sub)
 from families.cars.parts import ARCH_SEGMENTS
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
@@ -74,6 +74,7 @@ def _sweep_problem(plan):
     blo, bhi = bounds([plan.shell, *(part.mesh for part in plan.parts)])
     if problem := (_frame_problem(plan.layout) or _part_problem(plan)
                    or _footprint_problem(plan) or _line_problem(plan)
+                   or _winding_problem(plan) or _tail_problem(plan)
                    or _variant_problem(plan) or _spoiler_problem(plan) or _sidecar_problem(plan)):
         return problem
     if blo[2] < 0.0:
@@ -436,12 +437,11 @@ def _built(plan):
         low, high = min(b[0][2] for b, _ in lenses), max(b[1][2] for b, _ in lenses)
         z0, z1 = ((v - low) / (high - low) for v in (min(b[0][2] for b in clear),
                                                      max(b[1][2] for b in clear)))
-        x = (clear[0][0][0] + clear[0][1][0]) / 2
-        roofed = any(roles == {"taillight"} and b[0][0] < x < b[1][0] and b[1][2] > clear[0][1][2]
-                     for b, roles in lenses)
         signal = [((b[0][2] + b[1][2]) / 2 - low) / (high - low) for b, roles in lenses
                   if roles == {"indicator"}]
-        seen["taillight_cells"] = ("columns" if not roofed and z0 < 0.2 or min(signal, default=0) > 0.8 else
+        upright = any(b[1][2] - b[0][2] > 0.7 * (high - low) for b, roles in lenses
+                      if roles == {"indicator"})        # the signal a column of its own
+        seen["taillight_cells"] = ("columns" if upright or min(signal, default=0) > 0.8 else
                                    "band" if (z0 + z1) / 2 > 0.4 else "stacked")
 
     # grille and intakes
@@ -516,6 +516,55 @@ def _fill(pieces):
 UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # held by tests of their own
 
 
+def _tail_problem(plan):
+    """A tail lamp whose clear section is larger than its red one, seen from behind."""
+    area = {"reverse": [0.0], "taillight": [0.0]}
+    for mesh in _halves(plan, "taillight"):
+        for faces in _pieces(mesh, lambda role: role in area):
+            role = mesh.roles[mesh.faces.index(faces[0])]
+            area[role].append(sum(max(0.0, face_normal(mesh, f)[1]) for f in faces) / 2)
+    for size in (sum, max):
+        if size(area["reverse"]) > size(area["taillight"]):
+            return "the reversing light is larger than the red one"
+    return None
+
+
+def _winding_problem(plan):
+    """The first piece of the car whose faces do not point outward: a neighbour wound the other
+    way, or no volume once the openings of an open one (a lens, a bowl) are closed; or an
+    open one on the body that looks into it."""
+    wheel, first = plan.wheel_mesh, {}      # the build welds its lathes, so they count as one
+    same = [first.setdefault(tuple(round(c, 5) for c in v), i) for i, v in enumerate(wheel.verts)]
+    wheel = replace(wheel, faces=tuple(tuple(same[i] for i in f) for f in wheel.faces))
+    inside = _Inside(plan.surface.rays)
+    for name, mesh in (("shell", plan.shell), ("wheel", wheel), *plan.cutters,
+                       *((p.name, p.mesh) for p in plan.parts)):
+        for faces in _pieces(mesh, lambda role: True):
+            edges = [(a, b) for f in faces for a, b in zip(f, (*f[1:], f[0]))]
+            once = set(edges)
+            if len(once) < len(edges):
+                return f"a piece of {name} has neighbours wound against each other"
+            rim = {a: b for a, b in edges if (b, a) not in once}
+            verts, caps, openings = list(mesh.verts), [], []
+            while rim:
+                loop = [next(iter(rim))]
+                while loop[-1] in rim:
+                    loop.append(rim.pop(loop[-1]))
+                points = [mesh.verts[i] for i in loop[1:]]
+                openings.append(tuple(sum(c) / len(points) for c in zip(*points)))
+                verts.append(openings[-1])
+                caps += [(len(verts) - 1, b, a) for a, b in zip(loop, loop[1:])]
+            at = verts[faces[0][0]]
+            near = replace(mesh, verts=tuple(sub(v, at) for v in verts), faces=(*faces, *caps))
+            if signed_volume(near) <= 0.0:
+                return f"a piece of {name} is inside out"
+            if len(openings) == 1 and name not in ("wheel", "mirror"):
+                out = norm(tuple(sum(c) for c in zip(*(face_normal(mesh, f) for f in faces))))
+                if inside(add(openings[0], scale(out, 0.15))):
+                    return f"a piece of {name} looks into the body"
+    return None
+
+
 def _variant_problem(plan):
     """A field of `variants` that is not what was built, or None."""
     seen = _built(plan)
@@ -578,6 +627,9 @@ def _outside(p, polygon):
 
 def _sidecar_problem(plan):
     doc = json.loads(json.dumps(plan_to_dict(plan)))
+    for light in plan.lights:       # a round one may turn away from the view, by a third
+        if light.shape == "round" and max(light.size) > 1.5 * min(light.size):
+            return f"the {light.kind} {light.role} is called round, and measures {light.size}"
     return _glass_problem(plan) or _screen_problem(plan, doc) or _door_problem(plan, doc)
 
 
@@ -781,6 +833,28 @@ class PlanTests(unittest.TestCase):
         verts = tuple(tuple(a + b for a, b in zip(v, shift)) for v in lens.mesh.verts[:half])
         bridge = replace(lens, mesh=replace(lens.mesh, verts=(*verts, *lens.mesh.verts[half:])))
         self.assertIn("bridges", _bridge_problem(replace(plan, parts=(*plan.parts, bridge))) or "")
+
+    def test_the_sweep_flags_a_piece_that_is_inside_out(self):
+        plan = _plan("sedan", 1)
+        self.assertIsNone(_winding_problem(plan))
+        for name in ("mirror", "badge", "taillight", "well_core"):
+            parts = [replace(p, mesh=replace(p.mesh, faces=tuple(f[::-1] for f in p.mesh.faces)))
+                     if p.name == name else p for p in plan.parts]
+            self.assertIn(f"a piece of {name}", _winding_problem(replace(plan, parts=parts)) or "")
+        one = next(i for i, p in enumerate(plan.parts) if p.name == "mirror")
+        mesh = plan.parts[one].mesh         # the housing's sides alone, as they once were
+        parts = list(plan.parts)
+        parts[one] = replace(parts[one], mesh=replace(mesh, faces=tuple(
+            f[::-1] if len(f) == 4 else f for f in mesh.faces)))
+        self.assertIn("a piece of mirror", _winding_problem(replace(plan, parts=parts)) or "")
+
+    def test_the_sweep_flags_a_large_reversing_light(self):
+        plan = _plan("sedan", 1)
+        swap = {"taillight": "reverse", "reverse": "taillight"}
+        parts = [replace(p, mesh=replace(p.mesh, roles=tuple(swap.get(r, r) for r in p.mesh.roles)))
+                 if p.name == "taillight" else p for p in plan.parts]
+        self.assertIsNone(_tail_problem(plan))
+        self.assertIsNotNone(_tail_problem(replace(plan, parts=parts)))
 
     def test_the_sweep_flags_a_variant_that_was_not_built(self):
         plan = _plan("sedan", 1)

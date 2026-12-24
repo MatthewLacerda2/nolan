@@ -27,7 +27,8 @@ WIDE: dict[str, tuple[Cell, ...]] = {
     "stacked": (("taillight", 0, 1, 0.42, 1, "ribs"), ("reverse", 0, 0.46, 0, 0.42, "flutes"),
                 ("taillight", 0.46, 0.8, 0, 0.42, "smooth"),
                 ("indicator", 0.8, 1, 0, 0.42, "flutes")),
-    "columns": (("reverse", 0, 0.24, 0, 1, "flutes"), ("taillight", 0.24, 0.84, 0, 1, "ribs"),
+    "columns": (("taillight", 0, 0.24, 0.46, 1, "smooth"), ("reverse", 0, 0.24, 0, 0.46, "flutes"),
+                ("taillight", 0.24, 0.84, 0, 1, "ribs"),
                 ("indicator", 0.84, 1, 0, 1, "smooth")),
     "band": (("taillight", 0, 1, 0.64, 1, "smooth"), ("reverse", 0, 0.5, 0.36, 0.64, "flutes"),
              ("taillight", 0.5, 0.8, 0.36, 0.64, "smooth"),
@@ -155,6 +156,11 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         placed += [[((a - spare * (k + 1)) * squeeze, b) for a, b in unit]
                    for k, unit in enumerate(row)]
     placed.sort(key=lambda unit: spread(unit)[0])
+    if len(placed) > 1:         # the unit for reversing is no larger than the red one beside it
+        size = [spread(unit)[3] - spread(unit)[2] for unit in placed]
+        if size[0] > size[1]:
+            (a, b), k = _middle(placed[0]), size[1] / size[0]
+            placed[0] = [(a + (p - a) * k, b + (q - b) * k) for p, q in placed[0]]
     for k, unit in enumerate(placed):
         meshes += _unit(face, unit, "reverse" if k == 0 and ends[0] else "taillight")
     return meshes

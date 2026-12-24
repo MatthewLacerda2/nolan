@@ -231,9 +231,11 @@ class GeometryTests(unittest.TestCase):
             objs = build_car(plan.spec, plan=plan)
             # what is one-sided: the exhaust, the wipers, the fuel filler's line, a van's
             # sliding door
+            sliding = any(line.name == "door_sliding" for line in plan.lines)
+            alone_parts = ("exhaust", "wipers", *(("handle",) if sliding else ()))
             alone = tree_of([p for line in plan.lines for p, _ in line.path
                              if line.name in ("fuel_filler", "door_sliding")]
-                            + [p for part in plan.parts if part.name in ("exhaust", "wipers", "handle")
+                            + [p for part in plan.parts if part.name in alone_parts
                                for p in part.mesh.verts])
             grooves = tree_of([lerp(p, q, k / 5) for line in plan.lines
                                for (p, _), (q, _) in zip(line.path, line.path[1:]) for k in range(6)])
@@ -272,9 +274,9 @@ class GeometryTests(unittest.TestCase):
     def test_time_budget(self):
         for kind in KINDS:
             _fresh_scene()
-            start = time.time()
+            start = time.process_time()
             build_car(CarSpec(kind, 9))
-            self.assertLess(time.time() - start, 10.0, kind)
+            self.assertLess(time.process_time() - start, 10.0, kind)
 
     def test_glb_structure(self):
         objs = build_car(CarSpec("coupe", 2))

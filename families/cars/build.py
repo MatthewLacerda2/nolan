@@ -122,8 +122,11 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     Each step is checked all the same: the body must stay closed, get other faces and lose
     volume, no more than the cutter's own. A cut that fails, on two faces all but touching, is
     tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
-    the skipped cutters."""
+    the skipped cutters. Slivers are dissolved last, and kept where dissolving them opens the
+    body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
+    if volume is None:
+        raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
     skipped = []
     for name, m in cutters:
         tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
@@ -144,14 +147,26 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         tool_mesh = tool.data
         bpy.data.objects.remove(tool, do_unlink=True)
         bpy.data.meshes.remove(tool_mesh)
-    bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
-    bm.from_mesh(body.data)
     for _ in range(2):    # what the first pass merges can leave a needle, which goes in the second
-        bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
-    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
-    bm.to_mesh(body.data)
-    bm.free()
+        if not _dissolve_slivers(body):
+            break
     return skipped
+
+
+def _dissolve_slivers(body: bpy.types.Object) -> bool:
+    """Drop the slivers a cut can leave where surfaces nearly touch, if the body stays closed."""
+    bm, tidy = bmesh.new(), body.data.copy()
+    bm.from_mesh(tidy)
+    bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bm.to_mesh(tidy)
+    bm.free()
+    closed = _closed_volume(tidy) is not None
+    old = body.data if closed else tidy
+    if closed:
+        body.data = tidy
+    bpy.data.meshes.remove(old)
+    return closed
 
 
 def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, width: float,

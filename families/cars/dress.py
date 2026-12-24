@@ -117,7 +117,8 @@ def _round(p: Sequence[float]) -> Vec3:
 
 def dress(kind, v, k, lay: Layout, on: Surface, doors: Sequence, spans: Sequence[Point2],
           deck: bool, twin: bool, stream: Callable[[str], random.Random]) -> Dressing:
-    """Everything the shell wears. `twin`: the tail opens as two doors. `stream` gives a random stream per concern."""
+    """Everything the shell wears. `twin`: the tail opens as two doors. `stream` gives a random
+    stream per concern."""
     out = Dressing(door_end=max(y for d in doors for y, z in d.outline if z < lay.belt.at(y)),
                    ends={at_front: wrap_lines(lay, at_front) for at_front in (True, False)})
     front(out, v, k, lay, on, stream("front"))
@@ -228,7 +229,8 @@ def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
     else:
         points = lamps.outline("round", min(0.045, hh), min(0.045, hh))
     if fogs:
-        out.lamp(lamps.fog_lamp(face, points), "headlight", "fog", "round")
+        out.lamp(lamps.fog_lamp(face, points), "headlight", "fog",
+                 "rect" if v.intake == "trio" else "round")
         return
     cutter, meshes = fittings.intake(face, points, v.intake_fill)
     out.cut("intake_side", cutter, both=True)
@@ -518,7 +520,7 @@ def sides(out: Dressing, v, k, lay: Layout, on: Surface, doors: Sequence, spans:
                                                           a, b))], both=True)
         x, y, z = face.at(a, b)
         out.lights += [Light("indicator", "repeater", side, _round((sx * x, y, z)), (0.052, 0.024),
-                             "round") for side, sx in (("left", 1.0), ("right", -1.0))]
+                             "oval") for side, sx in (("left", 1.0), ("right", -1.0))]
 
     # mirrors at the front corner of the front side window
     y = spans[0][0] + 0.09

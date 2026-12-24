@@ -141,7 +141,7 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
         base = (0.0, r * c, r * s)
         rings.append([add(base, (x, -s * sw * w / 2, c * sw * w / 2)) for sw, x in (
             (-1, x0), (1, x0), (1, x1 - 0.009), (0.7, x1), (-0.7, x1), (-1, x1 - 0.009))])
-    loft(mb, [ring[::-1] for ring in rings], "rim", cap_start=False, cap_end=False)
+    loft(mb, rings, "rim", cap_start=False, cap_end=False)
 
 
 # ---------- wheel arches and the bed ---------------------------------------

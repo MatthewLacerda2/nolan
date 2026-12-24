@@ -176,7 +176,7 @@ def loft(mb: MeshBuilder, rings: Sequence[Sequence[Vec3]], role: str,
     for a, b in zip(ids, ids[1:]):
         for s in range(n):
             t = (s + 1) % n
-            mb.face([a[s], b[s], b[t], a[t]], role)
+            mb.face([a[s], a[t], b[t], b[s]], role)
     for ring, end in ((ids[0], cap_start), (ids[-1], cap_end)):
         if not end:
             continue
@@ -200,7 +200,7 @@ def tube(mb: MeshBuilder, path: Sequence[Vec3], radius: float, sides: int, role:
         if dot(side, side) < 1e-8:
             side = cross(t, (1.0, 0.0, 0.0))
         side = norm(side)
-        up2 = cross(side, t)
+        up2 = cross(t, side)        # so that the ring runs counter-clockwise about t
         # mitre: widen the ring at a bend so the tube keeps its thickness
         k = 1.0
         if 0 < i < len(path) - 1:
