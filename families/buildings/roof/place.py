@@ -5,9 +5,8 @@ the head of the stairs; the chimneys, by the side walls; skylights, hatches, coo
 ducts, vent pipes. A part asks for a seeded spot and gets the nearest one that is free; one that
 finds none is left out. What is tall stands back from the street.
 """
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from itertools import product
 
 from core.mesh import Vec3, bounds, moved
 from core.streams import Stream, Streams
@@ -79,8 +78,11 @@ class Roof:
                        or abs(y - q.position[1]) >= hy + q.size[1] / 2 + GAP - 1e-9 for q in self.parts) and not any(
                 _over((x - hx, x + hx, y - hy, y + hy), kept) for kept in self.landings)
         wanted = across[0], along[0]
-        spot = wanted if free(wanted) else next(filter(free, sorted(
-            product(across, along), key=lambda p: abs(p[0] - wanted[0]) + abs(p[1] - wanted[1]))), None)
+        spot = wanted
+        if not free(wanted):
+            near = sorted((abs(x - wanted[0]) + abs(y - wanted[1]), i, j)
+                          for i, x in enumerate(across) for j, y in enumerate(along))
+            spot = next(filter(free, ((across[i], along[j]) for _, i, j in near)), None)
         if spot is None:
             return False
         x, y = spot
@@ -123,12 +125,14 @@ def _rounded(*xs: float) -> Vec3:
     return tuple(round(x, 4) for x in xs)
 
 
-def _lift_and_tank(roof: Roof, lifts: Sequence[dict[str, Meshes]], at: tuple[float, float],
+def _lift_and_tank(roof: Roof, built: Callable[[int | None], Meshes], sides: Sequence[int | None],
+                   at: tuple[float, float],
                    tanks: Sequence[tuple[dict[str, Meshes], tuple[float, float]]]) -> None:
-    """A lift, its door to the first of `lifts` that leaves room for the tank too. A small roof may
+    """A lift, its door to the first of `sides` that leaves room for the tank too. A small roof may
     have that only one way round; a lift stands without a tank, not the other way."""
     for wanted in (tanks, ()) if tanks else ((),):
-        for lift in lifts:
+        for side in sides:
+            lift = {"lift_bulkhead": built(side)}
             for order in ((((lift, at), *wanted), (*wanted, (lift, at)), ((lift, (at[0], 1.0)), *wanted)) if wanted
                           else (((lift, at),),)):
                 if all([roof.put(*part) for part in order]):
@@ -152,7 +156,7 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
             built, at = lift_bulkhead(seeded, (width, depth)), _spot(seeded("lift bulkhead place"))
             count = (1 + (area > 6 * AREA_EACH)) * tanks
             stands = [({"tank": tank(seeded, k)}, _spot(seeded("tank place", k))) for k in range(count)]
-            _lift_and_tank(roof, [{"lift_bulkhead": built(side)} for side in sides], at, stands[:1])
+            _lift_and_tank(roof, built, sides, at, stands[:1])
             for more in stands[1:]:
                 roof.put(*more)
     elif width > 1.7 and depth > 1.7:
