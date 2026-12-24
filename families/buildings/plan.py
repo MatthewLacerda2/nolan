@@ -403,7 +403,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         quads += drawn
         ground.append(door)
         if base + lift > 0:
-            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing,
+            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
                                       (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
             quads += drawn
     if shopfront:

@@ -22,7 +22,9 @@ EDGE_GAP = 0.05         # least distance between two window edges along the car,
 WINDOW_MIN = 0.09       # side glass starts where it is this tall, m
 MIN_ROOF = 0.55         # least length of the roof between the two screens, m
 HEAD_BOW = 0.6          # the bow of a screen's head, as a share of its foot's
+SCREEN_ROUND = 0.045    # what the rounding at a windscreen's head and foot takes off its height, m
 DOOR_FRAME = 0.035      # from a door's line to the glass on either side of it, m
+PAST_AXLE = 0.14        # a rear door ends no further than this behind the rear axle, m
 QUARTER_MIN = 0.16      # least length of a window between the windscreen's pillar and the front door, m
 STEEP = 0.3             # a rear glass that runs less than this along the car is a steep one, m
 
@@ -108,7 +110,7 @@ def bonnet(kind: Kind, k: Keys, seeded: Streams) -> Keys:
     d, bow = kind.design, seeded("screen bow").draw(kind.screen_bow)
     z_cowl = k.belt + seeded("cowl height").draw(kind.cowl_rise)
     foot = k.yf + seeded("cowl").draw(d.cowl)
-    run = (k.height - z_cowl) / math.tan(math.radians(seeded("windscreen").draw(d.screen)))
+    run = (k.height - z_cowl - SCREEN_ROUND) / math.tan(math.radians(seeded("windscreen").draw(d.screen)))
     return replace(k, bonnet=k.belt * seeded("bonnet height").draw(d.bonnet), z_cowl=z_cowl, bow=bow,
                    y_cowl=foot + bow, y_ws=foot + run + HEAD_BOW * bow)
 
@@ -214,19 +216,20 @@ def _last_glass(k: Keys) -> float:
 
 def four_door_windows(k: Keys, start: float, quarter: bool, seeded: Streams, lean: Range = (0.0, 0.0)
                       ) -> Windows:
-    """Two doors a side, and a `quarter` window behind them. `lean` is how far the last glass's
-    rear edge leans forward."""
+    """Two doors a side, and a `quarter` window behind them, longer where the glass runs on far
+    behind the axle. `lean` is how far the last glass's rear edge leans forward."""
     slant = seeded("side window lean").draw(lean)
     pillar, rear = pillar_width(seeded), _last_glass(k)
     if slant:           # ends over the rear glass, whose foot the lean must not reach
         rear = k.y_rg1 - slant / RAKE_FADE
     end = rear - (0.0 if quarter else seeded("rear pillar").draw((0.12, 0.24)))
     y_b = k.door_edge + (k.yr - k.yf) * seeded("front door").draw((0.4, 0.44))
-    front, back = (start, y_b - pillar / 2), (y_b + pillar / 2, end)
+    front, behind = (start, y_b - pillar / 2), y_b + pillar / 2
     if not quarter:
-        return Windows((front, back), (("front", y_b), ("rear", end)), slant)
-    q0 = end - seeded("quarter window").draw((0.22, 0.32))
-    return Windows((front, (back[0], q0 - DOOR_FRAME), (q0 + DOOR_FRAME, end)), (("front", y_b), ("rear", q0)), slant)
+        end = min(end, k.yr + PAST_AXLE)
+        return Windows((front, (behind, end)), (("front", y_b), ("rear", end)), slant)
+    q0 = min(end - seeded("quarter window").draw((0.22, 0.32)), k.yr + PAST_AXLE)
+    return Windows((front, (behind, q0 - DOOR_FRAME), (q0 + DOOR_FRAME, end)), (("front", y_b), ("rear", q0)), slant)
 
 
 def two_door_windows(k: Keys, start: float, quarter: bool, seeded: Streams) -> Windows:

@@ -40,14 +40,26 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.145, 5.47), "width": (1.639, 1.986), "height": (1.314, 1.534), "wheelbase": (2.37, 3.04),
+    "height / width": (0.727, 0.905), "wheelbase / length": (0.535, 0.619),
+    "front overhang / wheelbase": (0.279, 0.432), "rear overhang / wheelbase": (0.343, 0.487),
+    "front share of the overhangs": (0.413, 0.527), "track / width": (0.788, 0.884),
+    "wheel / height": (0.384, 0.515), "tyre width / wheel": (0.266, 0.376), "clearance": (0.12, 0.165),
+    "beltline": (0.855, 0.99), "windscreen foot / height": (0.645, 0.698),
+    "windscreen foot behind the front axle": (0.02, 0.6),
+    "windscreen angle": (22.5, 36.5), "side glass lean": (20.8, 29.0),
+}
+
 KIND = Kind(
     label="Sedan", description="Three-box saloon: bonnet, cabin, boot; notchback or fastback",
     design=Design(
-        wheelbase=(2.6, 2.8), tall=(0.78, 0.825), cowl=(0.15, 0.5), belt=(0.63, 0.665),
+        wheelbase=(2.6, 2.8), tall=(0.78, 0.825), cowl=(0.15, 0.5), belt=(0.638, 0.66),
         width=(1.73, 1.86), overhangs=(0.68, 0.77), front_share=(0.43, 0.485), clearance=(0.135, 0.165),
         wheel=(0.435, 0.47), tyre=(0.315, 0.36), bonnet=(0.82, 0.87),
         screen=(24.5, 32), tumblehome=(21, 27)),
-    cowl_rise=(0.02, 0.05), wedge=(0.03, 0.07), nose=(0.18, 0.26), nose_drop=(0.04, 0.07),
+    cowl_rise=(0.02, 0.035), wedge=(0.03, 0.07), nose=(0.18, 0.26), nose_drop=(0.04, 0.07),
     tail=(0.12, 0.18), tail_drop=(0.015, 0.04), nose_lean=(0.1, 0.25), wheel_gap=(0.03, 0.045),
     rim_ratio=(0.64, 0.73),
     roofs=("notchback", "notchback", "fastback"),
@@ -68,5 +80,5 @@ KIND = Kind(
     bumper_top=0.46, chin=(0.015, 0.04),
     headlight_units=("bowls", "projector", "quad", "fluted", "strip"),
     exhausts=("round", "round", "oval", "twin"),
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

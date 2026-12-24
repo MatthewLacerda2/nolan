@@ -71,8 +71,8 @@ SHOULDERS: dict[str, Shoulder] = {
 class Design:
     """How a car is proportioned. A few numbers lead: the size within the kind, the height, the place
     of the windscreen's foot and the beltline's share of the height. The rest are shares of those, so
-    a low roof cannot meet a high beltline. measured.py holds what real cars have of each, and
-    REFERENCES.md where that was read; one without a span there is judged by eye.
+    a low roof cannot meet a high beltline. `Kind.measured` holds what real cars have, and
+    REFERENCES.md where that was read; a range with no span there is judged by eye.
 
     A recipe reads all of it through its `Kind`, so a kind with several designs gives its recipe
     `replace(kind, design=...)`."""
@@ -137,6 +137,7 @@ class Kind:
     triangle_ceiling: int
     rooflines: dict[str, Roof]
     recipe: "Callable[[Kind, Variants, Streams], Draft]"    # structure.Draft: the car, put together
+    measured: dict[str, Range]  # what real ones have of each of measured.py's `ratios`, least and most
     options: dict[str, float] = field(default_factory=dict)
     paints: tuple[tuple[str, float], ...] = PAINTS      # (hex, weight)
     # surface: plan-view curvature and the lines pressed into the body

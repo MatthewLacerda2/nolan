@@ -26,7 +26,7 @@ from core.mesh import (FULL, Detail, add, cross, dot, face_area, moved, norm, sc
                        triangles)
 from core.rays import RayMesh
 from families import cars
-from families.cars import parts, shape
+from families.cars import measured, parts, shape
 from families.cars.body import J_CREASE, Surface, glass_columns, half_section
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kind import PAINTS, SHOULDERS
@@ -40,6 +40,7 @@ from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _l
                                  _wheel_problem, _winding_problem, car_problem, size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
+from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 
@@ -70,7 +71,7 @@ def _run_problem(run):
             plan = plan_car(spec)
         if option and option not in plan.variants.options:
             return f"{option} was not fitted"
-        return car_problem(plan)
+        return car_problem(plan) or span_problem(KINDS[spec.kind].measured, measured.ratios(plan))
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"does not plan: {e!r}"
 
@@ -120,14 +121,20 @@ def _edges(faces):
     return count
 
 
-DIMENSIONS = ("length", "width", "height", "wheelbase")     # what `car_problem` measures
+DIMENSIONS = ("width", "wheelbase")     # what `car_problem` measures
 
 
 def _ranges(kind):
-    """The names of a kind's plain ranges, less its overall dimensions."""
-    return [f.name for f in fields(kind) if f.name not in DIMENSIONS
-            and isinstance(getattr(kind, f.name), tuple) and len(getattr(kind, f.name)) == 2
-            and all(isinstance(x, (int, float)) for x in getattr(kind, f.name))]
+    """The plain ranges of a kind and of its design, by name, less its overall dimensions."""
+    found = {f.name: getattr(holder, f.name) for holder in (kind, kind.design) for f in fields(holder)}
+    return {name: r for name, r in found.items() if name not in DIMENSIONS and isinstance(r, tuple)
+            and len(r) == 2 and all(isinstance(x, (int, float)) for x in r)}
+
+
+def _held(kind, **values):
+    """The kind with these fields of its own and of its design."""
+    design = {name: values.pop(name) for name in list(values) if hasattr(kind.design, name)}
+    return replace(kind, design=replace(kind.design, **design), **values)
 
 
 def _choices(kind):
@@ -145,15 +152,14 @@ def drawn_runs(count, seed=0):
         rng = random.Random(f"{name}:{seed}")
         for _ in range(count):
             held = {}
-            for key in _ranges(base):
-                lo, hi = getattr(base, key)
+            for key, (lo, hi) in _ranges(base).items():
                 held[key] = (rng.choice((lo, hi, rng.uniform(lo, hi))),) * 2
             for key in _choices(base):
                 held[key] = (rng.choice(getattr(base, key)),)
             held["options"] = {o: float(rng.random() < 0.5) for o in base.options}
             spec = CarSpec(name, rng.randrange(10 ** 6), roof=held["roofs"][0],
                            wheels=rng.choice(WHEEL_STYLES))
-            runs.append((spec, replace(base, **held), None))
+            runs.append((spec, _held(base, **held), None))
     return runs
 
 
@@ -214,7 +220,7 @@ class PlanTests(unittest.TestCase):
         self._sweep([(spec, None, None) for spec in runs])
 
     def test_named_seeds_reach_the_rare_cases(self):
-        """Two cases no seed of the sweep reaches. A seed is held to reaching its case, so a
+        """A case no seed of the sweep reaches. A seed is held to reaching its case, so a
         change of its draws fails here instead of leaving the case untested."""
         lost = "{} no longer reaches {}: name another seed that does (try a few thousand)"
         with self.subTest("a short, square tail whose rear glass has no column of faces"):
@@ -226,12 +232,6 @@ class PlanTests(unittest.TestCase):
             with mock.patch.object(shape, "glass_columns", columns):
                 self.assertIsNone(_run_problem((spec, None, None)))
             self.assertIn([], found, lost.format(spec, "a rear glass with no columns"))
-        with self.subTest("a length drawn so short that the rounded ends would go below the kind's"):
-            spec = CarSpec("sedan", 41)
-            self.assertIsNone(_run_problem((spec, None, None)))
-            with mock.patch.object(shape, "END_SHORT", 0.0):
-                free = plan_car(spec).dims.length
-            self.assertLess(free, plan_car(spec).dims.length, lost.format(spec, "the least length"))
 
     def test_the_sweep_flags_parts_laid_across_others(self):
         """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a
@@ -306,6 +306,41 @@ class PlanTests(unittest.TestCase):
             wide = size_ranges(plan)[0]
             self.assertTrue(wide[0] < 2 * plan.points["mirror_left"][0] < wide[1] - 0.05, kind)
 
+    def test_the_sweep_flags_a_car_unlike_the_measured_ones(self):
+        """Each number a design leads or derives, moved out of the span its kind was measured in."""
+        for kind, ratio, change in (
+                ("sedan", "windscreen foot behind the front axle", {"cowl": (0.8, 0.8)}),
+                ("sedan", "beltline", {"belt": (0.72, 0.72)}),
+                ("suv", "windscreen angle", {"screen": (24.0, 24.0)}),
+                ("coupe", "wheel / height", {"wheel": (0.52, 0.52)}),
+                ("hatchback", "rear overhang / wheelbase", {"front_share": (0.7, 0.7)}),
+                ("pickup", "tyre width / wheel", {"tyre": (0.36, 0.36)}),
+                ("van", "clearance", {"clearance": (0.22, 0.22)})):
+            spec = CarSpec(kind, 1)
+            with mock.patch.dict(KINDS, {kind: _held(KINDS[kind], **change)}):
+                found = measured.ratios(plan_car(spec))
+            self.assertIn(ratio, str(span_problem({ratio: KINDS[kind].measured[ratio]}, found)), (kind, change))
+
+    def test_no_low_roof_meets_a_high_beltline(self):
+        """The beltline follows the height: the glass keeps its share of every car."""
+        for kind in KINDS:
+            shares = [_plan(kind, s).layout.belt.at(0.0) / _plan(kind, s).dims.height for s in range(16)]
+            self.assertLess(max(shares) - min(shares), 0.06, kind)
+
+    def test_the_front_door_clears_the_wheel_arch_with_its_glass_inside_it(self):
+        """Wherever the windscreen's foot is: a window ahead of the door is a fixed one."""
+        fixed = Counter()
+        for kind in KINDS:
+            for seed in range(16):
+                plan = _plan(kind, seed)
+                door = next(d for d in plan.doors if d.name == "front_right")
+                zones, arch = plan.layout.zones, plan.wheels[0].hub[1] + plan.dims.wheel_radius
+                self.assertGreater(min(y for y, _ in door.outline), arch + 0.05, (kind, seed))
+                self.assertGreater(zones.side_windows[zones.fixed_ahead][0], min(y for y, _ in door.outline))
+                fixed[kind] += zones.fixed_ahead
+        self.assertEqual(fixed["van"], 16)
+        self.assertEqual(fixed["pickup"], 0)
+
     def test_the_sweep_flags_a_piece_that_is_inside_out(self):
         plan, car = _plan("sedan", 1), _car("sedan", 1)
         self.assertIsNone(_winding_problem(plan, car))
@@ -354,9 +389,9 @@ class PlanTests(unittest.TestCase):
         forced = [replace(base, shoulders=(s,)) for s in SHOULDERS]
         forced += [replace(base, options={o: p for o in base.options}) for p in (0.0, 1.0)]
         for end in (0, 1):
-            forced.append(replace(
+            forced.append(_held(
                 base, shelf=tuple((r[end], r[end]) for r in base.shelf),
-                **{name: (getattr(base, name)[end],) * 2 for name in _ranges(base)}))
+                **{name: (r[end],) * 2 for name, r in _ranges(base).items()}))
         self._sweep([(CarSpec("sedan", seed, roof=roof), kind, None) for kind in forced
                      for roof in sorted(set(kind.roofs)) for seed in range(3)])
 

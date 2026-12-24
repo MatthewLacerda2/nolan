@@ -63,14 +63,25 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.681, 6.025), "width": (1.682, 2.024), "height": (1.592, 1.956), "wheelbase": (2.649, 3.886),
+    "height / width": (0.902, 1.016), "wheelbase / length": (0.566, 0.645),
+    "front overhang / wheelbase": (0.247, 0.327), "rear overhang / wheelbase": (0.312, 0.418),
+    "front share of the overhangs": (0.391, 0.471), "track / width": (0.806, 0.855),
+    "wheel / height": (0.39, 0.464), "tyre width / wheel": (0.279, 0.32), "clearance": (0.175, 0.241),
+    "beltline": (0.997, 1.265), "windscreen foot behind the front axle": (0.29, 0.43),
+    "windscreen angle": (33.0, 42.5),
+}
+
 KIND = Kind(
     label="Pickup",
     description="Cab and open bed on a ladder frame: single, extended or crew cab",
     design=Design(
-        wheelbase=(3.1, 3.65), tall=(0.925, 0.985), cowl=(0.3, 0.43), belt=(0.625, 0.648),
-        width=(1.8, 1.98), overhangs=(0.57, 0.7), front_share=(0.41, 0.46), clearance=(0.2, 0.24),
+        wheelbase=(3.1, 3.62), tall=(0.925, 0.985), cowl=(0.3, 0.43), belt=(0.625, 0.648),
+        width=(1.8, 1.98), overhangs=(0.59, 0.66), front_share=(0.43, 0.465), clearance=(0.2, 0.24),
         wheel=(0.405, 0.43), tyre=(0.3, 0.319), bonnet=(0.96, 1.0),
-        screen=(33, 41), tumblehome=(12, 17)),
+        screen=(34.5, 41.5), tumblehome=(12, 17)),
     cowl_rise=(0.02, 0.05), wedge=(0.0, 0.02), nose=(0.1, 0.16), nose_drop=(0.03, 0.05),
     tail=(0.08, 0.12), tail_drop=(0.03, 0.05), nose_lean=(0.03, 0.1), wheel_gap=(0.05, 0.07),
     rim_ratio=(0.56, 0.64),
@@ -84,5 +95,5 @@ KIND = Kind(
     triangle_suggestion=45500, triangle_ceiling=227500,
     options={"bull_bar": 0.2, "bed_cover": 0.15, "running_boards": 0.45,
              "arch_flares": 0.35, "mirror_black": 0.7, "fog_lights": 0.3},
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

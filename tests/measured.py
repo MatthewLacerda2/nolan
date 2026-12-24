@@ -1,10 +1,10 @@
 """The check that an asset keeps the proportions of real ones: `span_problem(spans, found)`.
 
-A family keeps its measured spans as data, in its module `measured.py`, with a function that takes
-the same ratios of a plan; its `REFERENCES.md` says what each span rests on. The family's seed
-sweep (tests/pure_<family>.py) holds one against the other:
+A family keeps its measured spans as data beside each kind, and its module `measured.py` reads the
+same ratios off a plan; its `REFERENCES.md` says what each span rests on. The family's seed sweep
+(tests/pure_<family>.py) holds one against the other:
 
-    span_problem(measured.SPANS[kind], measured.ratios(plan))
+    span_problem(KINDS[kind].measured, measured.ratios(plan))
 """
 from collections.abc import Mapping
 

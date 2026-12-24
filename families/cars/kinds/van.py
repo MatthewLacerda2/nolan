@@ -62,13 +62,23 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.65, 5.382), "width": (1.84, 2.014), "height": (1.75, 2.05), "wheelbase": (2.82, 3.505),
+    "height / width": (0.877, 1.054), "wheelbase / length": (0.592, 0.674),
+    "front overhang / wheelbase": (0.214, 0.325), "rear overhang / wheelbase": (0.277, 0.408),
+    "front share of the overhangs": (0.399, 0.54), "track / width": (0.802, 0.875),
+    "wheel / height": (0.337, 0.392), "tyre width / wheel": (0.295, 0.326), "clearance": (0.139, 0.18),
+    "windscreen foot behind the front axle": (-0.28, 0.05),
+}
+
 KIND = Kind(
     label="Van", description="Tall one-and-a-half-box van: short bonnet, steep windscreen",
     design=Design(
-        wheelbase=(2.86, 3.3), tall=(0.96, 1.025), cowl=(-0.22, 0.04), belt=(0.57, 0.595),
-        width=(1.86, 2.0), overhangs=(0.56, 0.65), front_share=(0.42, 0.52), clearance=(0.15, 0.178),
+        wheelbase=(2.95, 3.3), tall=(0.96, 1.025), cowl=(-0.22, 0.04), belt=(0.57, 0.595),
+        width=(1.86, 2.0), overhangs=(0.585, 0.64), front_share=(0.42, 0.505), clearance=(0.15, 0.178),
         wheel=(0.345, 0.38), tyre=(0.305, 0.325), bonnet=(0.84, 0.89),
-        screen=(35, 45), tumblehome=(9, 14)),
+        screen=(35, 44), tumblehome=(9, 14)),
     cowl_rise=(0.03, 0.06), wedge=(0.0, 0.02), nose=(0.16, 0.24), nose_drop=(0.05, 0.08),
     tail=(0.08, 0.14), tail_drop=(0.02, 0.04), nose_lean=(0.3, 0.5), wheel_gap=(0.04, 0.055),
     rim_ratio=(0.58, 0.64),
@@ -84,5 +94,5 @@ KIND = Kind(
              "fog_lights": 0.15},
     paints=PAINTS,
     rear_plates=("bumper",),        # a line down the middle is where it would be
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

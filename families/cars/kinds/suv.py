@@ -39,6 +39,17 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.23, 4.81), "width": (1.735, 1.958), "height": (1.59, 1.839), "wheelbase": (2.49, 2.89),
+    "height / width": (0.902, 1.0), "wheelbase / length": (0.567, 0.61),
+    "front overhang / wheelbase": (0.271, 0.361), "rear overhang / wheelbase": (0.341, 0.422),
+    "front share of the overhangs": (0.423, 0.48), "track / width": (0.812, 0.877),
+    "wheel / height": (0.399, 0.432), "tyre width / wheel": (0.304, 0.327),
+    "beltline": (0.966, 1.135), "windscreen foot behind the front axle": (0.09, 0.55),
+    "windscreen angle": (28.1, 61.3),
+}
+
 KIND = Kind(
     label="SUV", description="Tall two-box off-roader or crossover: high clearance, big wheels",
     design=Design(
@@ -60,5 +71,5 @@ KIND = Kind(
     options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,
              "running_boards": 0.3, "arch_flares": 0.4, "pillar_black": 0.5,
              "mirror_black": 0.5, "fog_lights": 0.5, "sunroof": 0.15},
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

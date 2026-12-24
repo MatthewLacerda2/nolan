@@ -613,13 +613,14 @@ def axles(car: Draft) -> None:
     width = 2 * k.r * seeded("tyre width").draw(kind.design.tyre)
     car.wheel = {"style": car.v.wheels, "radius": k.r, "width": width,
                  "rim_ratio": seeded("rim size").draw(kind.rim_ratio)}
-    inset, half = seeded("wheel inset").draw((0.015, 0.03)), k.width / 2
+    # a tyre's face stands this far inside the body just over its arch
+    inset, half = seeded("wheel inset").draw((0.016, 0.026)), k.width / 2
     for axle, y in (("front", k.yf), ("rear", k.yr)):
         car.arches.append(Part(f"arch_{axle}", parts.arch, size={
             "y": y, "z": k.r, "radius": k.ra, "half_span": half + 0.4}))
         car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra,
                  half=half - inset - width - WELL_CLEAR, z_low=lay.floor.at(y) + 0.01)
-        x = car.on.side(y, k.r) - inset - width / 2
+        x = car.on.side(y, k.r + k.ra + 0.035) - inset - width / 2
         for side, sx in (("left", 1.0), ("right", -1.0)):
             car.wheels.append(Wheel(f"Wheel_{axle[0].upper()}{side[0].upper()}",
                                     (round(sx * x, 5), round(y, 5), round(k.r, 5)),

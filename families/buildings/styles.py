@@ -91,6 +91,7 @@ class Style:
     transoms: tuple[str, ...] = ("none",)        # light over a street door: none light bars
     surrounds: tuple[str, ...] = ("none",)       # none architrave hood pilasters pediment
     stoops: tuple[str, ...] = ("none",)          # steps: straight side
+    landing: float = 0.45                        # depth of a straight flight's landing at the door, m
     railings: tuple[str, ...] = ("none",)        # iron balustrade solid
     shop_layouts: tuple[str, ...] = ("none",)    # splayed centre side flush window (shopfront.LAYOUTS)
     awnings: tuple[str, ...] = ("none",)         # none open closed shallow
@@ -108,7 +109,7 @@ STYLES = {
         label="Brownstone",
         description="Row house on a raised base, tall stoop to the parlor floor, bracketed cornice",
         bay_width=2.1, bays=(2, 3), window_ratio=0.5,
-        sill=0.85, ground_sill=0.35, head=0.5, taper=0.3, recess=0.3,
+        sill=0.62, ground_sill=0.35, head=0.5, taper=0.55, recess=0.3,
         storey_height=3.1, ground_height=3.8,
         base_heights=(1.75, 1.85, 1.9, 1.7, 0.74), base_storeys=0, basement=True, door=True,
         entrance="stoop", entrance_pos="side", shopfront=False,
@@ -126,9 +127,10 @@ STYLES = {
         trim_colors=("#9c8b76", "#b3a48e"),
         door_styles=("six_panel", "four_panel", "half_glass", "full_glass"),
         transoms=("light", "bars", "none"), surrounds=("hood", "pilasters", "pediment", "architrave"),
-        stoops=("straight", "straight", "straight", "side"), railings=("iron", "iron", "balustrade", "solid"),
+        stoops=("straight", "straight", "straight", "side"), landing=1.0,
+        railings=("iron", "iron", "balustrade", "solid"),
         door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
-        face_levels=ROW_LEVELS, allowance=3.3, max_width=40.0, max_floors=30, massing=("slab",),
+        face_levels=ROW_LEVELS, allowance=3.6, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=3000, triangle_ceiling=490000,
         glazing=True, blind_share=(0.2, 0.6),
     ),

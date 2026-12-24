@@ -39,14 +39,26 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.041, 4.765), "width": (1.71, 1.823), "height": (1.29, 1.415), "wheelbase": (2.422, 2.7),
+    "height / width": (0.691, 0.81), "wheelbase / length": (0.523, 0.609),
+    "front overhang / wheelbase": (0.278, 0.459), "rear overhang / wheelbase": (0.304, 0.465),
+    "front share of the overhangs": (0.429, 0.565), "track / width": (0.808, 0.872),
+    "wheel / height": (0.458, 0.482), "tyre width / wheel": (0.307, 0.335), "clearance": (0.112, 0.165),
+    "beltline": (0.85, 0.96), "windscreen foot / height": (0.678, 0.711),
+    "windscreen foot behind the front axle": (0.02, 0.5),
+    "windscreen angle": (22.0, 31.5), "side glass lean": (21.5, 32.0),
+}
+
 KIND = Kind(
     label="Coupe", description="Low two-door: long bonnet, fast roofline, short deck",
     design=Design(
-        wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.66, 0.68),
+        wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.66, 0.672),
         width=(1.72, 1.82), overhangs=(0.67, 0.77), front_share=(0.46, 0.53), clearance=(0.12, 0.15),
         wheel=(0.46, 0.48), tyre=(0.32, 0.335), bonnet=(0.83, 0.885),
         screen=(24, 30.5), tumblehome=(23, 30)),
-    cowl_rise=(0.02, 0.04), wedge=(0.03, 0.08), nose=(0.22, 0.32), nose_drop=(0.05, 0.09),
+    cowl_rise=(0.02, 0.035), wedge=(0.03, 0.08), nose=(0.22, 0.32), nose_drop=(0.05, 0.09),
     tail=(0.16, 0.26), tail_drop=(0.04, 0.07), nose_lean=(0.4, 0.6), wheel_gap=(0.025, 0.04),
     rim_ratio=(0.66, 0.74),
     roofs=("coupe_notch", "coupe_fastback", "coupe_fastback"),
@@ -59,5 +71,5 @@ KIND = Kind(
     triangle_suggestion=41500, triangle_ceiling=207500,
     options={"spoiler_lip": 0.35, "spoiler_wing": 0.2, "sunroof": 0.15,
              "mirror_black": 0.2, "fog_lights": 0.3},
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )
