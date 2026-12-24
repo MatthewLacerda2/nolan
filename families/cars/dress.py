@@ -56,6 +56,9 @@ def front(car: Draft) -> None:
     car.points["plate_front"] = rounded_off(fittings.plate_centre(face, plate))
 
 
+LAMP_LONG = 1.5         # a head lamp that is not round, its length over its height at least
+
+
 def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
     """A lamp or a pair a side, between two heights. Returns their inner end's x and the height
     of their middle."""
@@ -76,7 +79,8 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
         y = p[1] + 0.06 + wrap
         q = (on.side(y, hz), y, hz)
         at = Place(tuple((a + b) / 2 for a, b in zip(p, q)), (-0.5, 1.0, 0.0))
-        shapes = [Shape(shape, dot(sub(q, p), on.face(at).ua) / 2, hh)]
+        half = dot(sub(q, p), on.face(at).ua) / 2
+        shapes = [Shape(shape, half, min(hh, half / LAMP_LONG))]
     for one in shapes:
         car.lamp("headlight", "main", one.name, lamps.head_lamp, at, one.fitted(on.face(at)), shape=one,
                  units=v.headlight_units, housing=v.headlight_housing, corner=v.headlight_corner)
