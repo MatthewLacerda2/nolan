@@ -101,9 +101,9 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
 
 def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
            share: tuple[float, float]) -> list[Mesh]:
-    """Round units in the surround, in a red light guide round them where `hoop`. The one
-    nearest the middle of the car (the lowest of a tall lamp), or the next where that is much smaller, is for reversing, the outer end
-    (or the smallest unit) the turn signal."""
+    """Round units in the surround, in a red light guide round them where `hoop`: four in a lamp about as
+    wide as it is tall. The one nearest the middle of the car (the lowest of a tall lamp), or the next where
+    that is much smaller, is for reversing, the outer end (or the smallest unit) the turn signal."""
     meshes: list[Mesh] = []
     squeeze = abs(face.d[1])        # a circle on the tail is this narrow, seen from the corner
     ends = share[0] == 0.0, share[1] == 1.0         # which ends of the whole lamp are here
@@ -113,6 +113,8 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
             path = rounded(tidy(inset(room, 0.0125), 0.012), 0.022, step=0.05)
             meshes.append(bead(face, tidy(path, 0.006), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
+    if len(rooms) == 1 and all(ends) and (four := _four(face, rooms[0], squeeze)):
+        return meshes + four
     if tall and len(rooms) == 1:
         flat = [(a / squeeze, b) for a, b in rooms[-1]]
         a0, a1, b0, b1 = spread(flat)
@@ -170,6 +172,33 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
     return meshes
 
 
+def _four(face: Face, room: Outline, squeeze: float) -> list[Mesh]:
+    """Two red units over the turn signal and the reversing light, which fill a squarish lamp where one row of
+    units leaves half of it empty; none in a lamp of another shape or too small for them."""
+    flat = [(a / squeeze, b) for a, b in room]
+    a0, a1, b0, b1 = spread(flat)
+    wide, high = a1 - a0, b1 - b0
+    if not 0.7 < wide / high < 1.4:
+        return []
+    places = []
+    for b, eyes in ((b0 + 0.75 * high, ("taillight", "taillight")), (b0 + 0.25 * high, ("reverse", "indicator"))):
+        p, q = across(flat, 1, b)
+        places += [(p + t * (q - p), b, eye) for t, eye in zip((0.25, 0.75), eyes)]
+
+    def fits(r: float) -> bool:
+        levels = [(across(flat, 1, b + d * r), a, w * r) for a, b, _ in places
+                  for d, w in ((-0.7, 0.74), (0.0, 1.0), (0.7, 0.74))]
+        return all(at and at[0] <= a - w and a + w <= at[1] for at, a, w in levels)
+    r = min(wide, high) / 4 - 0.003
+    while r > FOUR_LEAST and not fits(r):
+        r -= 0.002
+    if r <= FOUR_LEAST:
+        return []
+    return [m for a, b, eye in places
+            for m in _unit(face, [(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28, face.detail), a, b)], eye)]
+
+
+FOUR_LEAST = 0.03       # smallest radius of the units of `_four`, m
 HOOP = ((-0.0115, DEPTH), (-0.0115, -0.001), (-0.008, -0.007), (0.0, -0.01), (0.008, -0.007),
         (0.0115, -0.001), (0.0115, DEPTH))
 

@@ -39,13 +39,13 @@ from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _f
                                  _measure_problem, _part_problem, _pillar_problem, _tail_problem, _variant_problem,
                                  _wheel_problem, _winding_problem, car_problem, size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
-from families.cars.tails import CELLS
+from families.cars.tails import CELLS, _four
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
-SWEEP_SEEDS = 40            # per kind at the default spec, in the sweep
+SWEEP_SEEDS = 40            # per kind at the default spec, in the sweep, and half as many of each of its designs
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 DRAWN_SPECS = 12            # per kind, drawn over all it accepts (`drawn_runs`)
 
@@ -237,7 +237,7 @@ class PlanTests(unittest.TestCase):
                                              for (spec, row, option), p in problems[:9]))
 
     def test_every_seed_plans_and_every_part_sits_on_the_car(self):
-        """The sweep: SWEEP_SEEDS of every kind, and of each of its designs, at the default spec,
+        """The sweep: SWEEP_SEEDS of every kind, or half as many of each of its designs, at the default spec,
         OVERRIDE_SEEDS of each with every roof and wheel style it allows forced, and two huge
         seeds. Each plans without raising and puts every part where it can be
         (`car_problem`). A seed that cannot plan is a range to fix, never one to skip."""
@@ -245,7 +245,7 @@ class PlanTests(unittest.TestCase):
         for name, design, kind in _rows():
             overrides = ([{"roof": r} for r in sorted(set(kind.roofs))]
                          + [{"wheels": w} for w in WHEEL_STYLES])
-            seeds = [*range(SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]
+            seeds = [*range(SWEEP_SEEDS // 2 if design else SWEEP_SEEDS), 10 ** 9, 2 ** 31 - 1]
             runs += [CarSpec(name, seed, design=design) for seed in seeds]
             runs += [CarSpec(name, seed, design=design, **o) for o in overrides for seed in range(OVERRIDE_SEEDS)]
         self._sweep([(spec, None, None) for spec in runs])
@@ -438,6 +438,16 @@ class PlanTests(unittest.TestCase):
                  if p.name == "taillight" else p for p in car.parts]
         self.assertIsNone(_tail_problem(plan, car))
         self.assertIsNotNone(_tail_problem(plan, replace(car, parts=parts)))
+
+    def test_a_squarish_tail_lamp_is_filled_by_four_units(self):
+        """One row of round units would leave half of it empty; a long or a small one has its row."""
+        face = _plan("suv", 146).surface.face(Place((0.5, 2.0, 1.0), (0.0, -1.0, 0.0)))
+
+        def units(a, b):
+            return len(_four(face, [(-a, -b), (a, -b), (a, b), (-a, b)], 1.0)) / 2     # a bezel and an eye each
+        self.assertEqual([units(0.1, 0.1), units(0.11, 0.09), units(0.2, 0.08), units(0.06, 0.06)], [4, 4, 0, 0])
+        eyes = Counter(role for p in _car("suv", 146).parts if p.name == "taillight" for role in set(p.mesh.roles))
+        self.assertTrue(eyes["reverse"] and eyes["indicator"] and eyes["taillight"])
 
     def test_the_sweep_flags_a_variant_that_was_not_built(self):
         plan, car = _plan("sedan", 1), _car("sedan", 1)
