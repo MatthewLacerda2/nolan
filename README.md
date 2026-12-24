@@ -41,7 +41,8 @@ Three families so far, each documented in its own folder:
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
   `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
   `temp.py` gives a test its temp folder, `sweep.py` runs a long seed sweep over processes.
-  `test_repeat.py` generates every family in two Blender processes and compares the bytes
+  `test_repeat.py` generates every family in one Blender process and again shared out over
+  others, and compares the bytes
 
 ## Generating an asset
 
@@ -75,26 +76,29 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
     --count 12 --seed 1 --out-dir out/cars/sedan_batch
 ```
 
-`--count N` builds N assets from consecutive seeds starting at `--seed`, in one Blender
-process, into `--out-dir`:
+`--count N` builds N assets from consecutive seeds starting at `--seed`, into `--out-dir`:
 
 - `<kind>_<seed>.glb` and its sidecar `<kind>_<seed>.json` per asset, byte-identical to
   the same asset built alone with `--seed` and `--out`.
-- `manifest.json`: the family, `argv` (the arguments as given, less `--out-dir`, so
-  `generate.py -- <argv> --out-dir <dir>` rebuilds the batch) and per asset its seed, file
-  names, total triangles and the `variants` its seed chose. Nothing from the machine.
+- `manifest.json`: the family, `argv` (the arguments as given, less `--out-dir` and
+  `--jobs`, so `generate.py -- <argv> --out-dir <dir>` rebuilds the batch) and per asset
+  its seed, file names, total triangles and the `variants` its seed chose. Nothing from the machine.
 - `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed,
   all from the same angle (`--view`, any of the above) at the same scale, so sizes
   compare. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
   `sheet_01.png`, `sheet_02.png`, ... `--plain` adds the same sheet in one grey,
-  `sheet_plain.png`, where sameness that colour hides shows. `--no-sheet` skips them.
+  `sheet_plain.png`, where sameness that colour hides shows. `--no-sheet` skips them,
+  `--sheet-only` writes them and nothing else.
 
-The sheet to review a kind by, about a minute of rendering per picture on top of building
-the batch:
+Each asset is built once, for its files and the sheet alike. `--jobs N` shares the builds out
+over N headless Blenders, 3 by default and fewer for a small batch; the files are the same
+whatever N is. A build that fails, or a process that dies, fails the command and names the seed.
+
+The sheets to review a kind by:
 
 ```sh
 blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
-    --count 48 --plain --view side --out-dir out/cars/sedan_review
+    --count 48 --sheet-only --plain --view side --out-dir out/cars/sedan_review
 ```
 
 A batch is one kind; the family's other options apply to every asset. `--out`,

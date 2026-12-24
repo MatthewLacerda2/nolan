@@ -106,6 +106,30 @@ def _write_pixels(path: str, pixels: np.ndarray) -> None:
     bpy.data.images.remove(image)
 
 
+def save_asset(path: str, objs: Sequence[bpy.types.Object]) -> None:
+    """Keep one asset's objects in a small .blend, for `load_asset` in another scene or
+    process."""
+    bpy.data.libraries.write(path, set(objs))
+
+
+def load_asset(path: str) -> list[bpy.types.Object]:
+    """Put the objects `save_asset` kept into this scene. A material that is already here
+    under its name (`core.materials.role_material`) is shared, not copied as `<name>.001`: a
+    preview tells glass and `see_through` by the name."""
+    with bpy.data.libraries.load(path, link=False) as (kept, here):
+        names = list(kept.materials)
+        # Blender puts the materials in place of the names in the list it is given
+        here.materials, here.objects = list(names), list(kept.objects)
+    for name, material in zip(names, here.materials):
+        shared = bpy.data.materials[name]
+        if material != shared:
+            material.user_remap(shared)
+            bpy.data.materials.remove(material)
+    for obj in here.objects:
+        bpy.context.scene.collection.objects.link(obj)
+    return list(here.objects)
+
+
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                  labels: Sequence[str], view: str = DEFAULT_VIEW, samples: int = 16,
                  device: str | None = None, see_through: Sequence[str] = (),

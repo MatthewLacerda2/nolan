@@ -16,7 +16,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 from core import sheet  # noqa: E402
-from core.materials import role_material  # noqa: E402
+from core.materials import COLOR_ATTR, paint, role_material  # noqa: E402
 from core.views import VIEWS  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
@@ -92,6 +92,25 @@ class SheetTests(unittest.TestCase):
             self.render(assets)
         self.assertEqual([o.hide_render for objs in assets for o in objs], [False, True])
         self.assertFalse(bpy.context.scene.render.use_stamp)
+
+    def test_a_kept_asset_comes_back_whole_and_shares_its_materials(self):
+        paths = [os.path.join(temp_dir(self), f"{i}.blend") for i in range(2)]
+        for path in paths:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs = _block(1, 2, 3)
+            paint(objs[0].data, [(0.25, 0.5, 0.75)])
+            objs[0].location.x = 4.0
+            sheet.save_asset(path, objs)
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        assets = [sheet.load_asset(path) for path in paths]
+        self.assertEqual([m.name for m in bpy.data.materials], ["T_paint"])
+        for (obj,) in assets:
+            self.assertIs(obj.data.materials[0], bpy.data.materials["T_paint"])
+            self.assertEqual(tuple(obj.location), (4.0, 0.0, 0.0))
+            self.assertEqual(tuple(obj.dimensions), (1.0, 2.0, 3.0))
+            self.assertEqual(tuple(obj.data.color_attributes[COLOR_ATTR].data[0].color),
+                             (0.25, 0.5, 0.75, 1.0))
+            self.assertIn(obj, list(bpy.context.scene.objects))
 
     def test_assets_and_labels_must_match(self):
         for assets, labels in (([], []), ([_block(1, 1, 1)], ["1", "2"])):
