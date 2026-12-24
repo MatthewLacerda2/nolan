@@ -104,7 +104,7 @@ def zones_of(profile: Profile, height: float, band: float, foot_top: float) -> t
     out = []
     for k in range(len(pts) - 1):
         a, b = pts[k], pts[k + 1]
-        if min(a.z, b.z) >= height - band:
+        if min(a.z, b.z) >= height - band - 1e-7:
             out.append("rim")
         elif k < top and max(a.z, b.z) <= foot_top + 0.0005:
             out.append("foot")
@@ -187,10 +187,7 @@ def plan_vessel(spec: VesselSpec) -> Plan:
         handle = plan_handle(v, body, spec)
     if handle:              # again, with rows of points where the handle joins it
         body = plan_body(v, spec, body.scale, tuple(z for ends in handle.joints() for z in ends))
-    band = paint_of(spec)("rim band").draw((0.003, 0.007)) \
-        if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
-    if handle:              # the band ends over the wall the handle takes, so nothing breaks it
-        band = min(band, body.height - handle.joints()[0][1])
+    band = body.band if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
     zones = zones_of(body.profile, body.height, band, body.base_top if v.foot != "stem" else 0.0)
     outline = body.profile.outline
     max_r = max(p.r for p in outline)

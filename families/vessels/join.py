@@ -41,11 +41,12 @@ def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mes
 
     def wall_uv(p: Vec3) -> tuple[float, float]:
         turn = (math.atan2(p[1], p[0]) / (2 * math.pi) - 0.25) % 1.0
-        k = next(k for k in range(1, len(heights) - 1) if heights[k + 1] > heights[k] and heights[k + 1] >= p[2])
+        k = next(k for k in range(first, len(heights) - 1) if heights[k + 1] >= p[2])
         return around * turn, run[k] + (run[k + 1] - run[k]) * (p[2] - heights[k]) / (heights[k + 1] - heights[k])
 
     patches = [_patch(ring, heights, n) for ring in (rings[0], rings[-1])]
-    _run_out(verts, heights, n, patches, handle)
+    first = _first_row(heights, handle)
+    _run_out(verts, heights, first, n, patches, handle)
     ids = []
     for ring in rings:
         ids.append(list(range(len(verts), len(verts) + len(ring))))
@@ -89,12 +90,18 @@ def _patch(ring: list[Vec3], heights: list[float], n: int) -> tuple[int, int, in
     return below, above, math.ceil(wide / (2 * math.pi / n) + (0.75 * n) % 1.0)
 
 
-def _run_out(verts: list[Vec3], heights: list[float], n: int, patches, handle: Handle) -> None:
+def _first_row(heights: list[float], handle: Handle) -> int:
+    """The row where the wall starts, over the foot and the round of its corner. The underside may be
+    recessed higher than that, so the row is looked for from the rim down."""
+    return next(k for k in range(len(heights) - 1, 0, -1) if heights[k - 1] < handle.wall[1][1] - 1e-9)
+
+
+def _run_out(verts: list[Vec3], heights: list[float], first: int, n: int, patches, handle: Handle) -> None:
     """Bands and grooves that meet a patch ease into the plain wall beside it, over RUN_OUT;
     those that pass over, under or between the patches go round unbroken."""
     front, wall = round(0.75 * n), handle.wall
     for k, z in enumerate(heights):
-        if k == 0 or not wall[1][1] <= z <= wall[-2][1]:
+        if k < first or z > wall[-2][1]:
             continue            # the foot, and the rim's round
         plain = radius_at(wall, z)
         for s in range(n):

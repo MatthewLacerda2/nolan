@@ -31,7 +31,8 @@ JOIN_GAP: float = 0.0015            # and the body's rows leave this much round 
 LEAN: float = math.radians(12)
 BEND: float = 1.6                   # the line bends no tighter than this many half thicknesses
 SLENDER: float = 1.1                # how much wider than high half of a round handle curves; its tip pinches else
-SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3)     # sizes tried over a saucer, largest first
+ROOMIER: int = 16                   # steps in which a handle grows wider and thinner, for the fingers
+SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0)     # sizes tried over a saucer, largest first
 
 RZ = tuple[float, float]
 
@@ -183,7 +184,7 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
     path = spaced(path, RING_TURN, ((FILLET * a, close), (FLARE * a, 2.5 * close), (math.inf, RING)))
     handle = Handle(tuple(path), round(top, 6), round(bottom, 6), max(p[0] for p in path) + a, (2 * a, 2 * b),
                     3.2 if v.handle == "angular" else 2.3 if v.handle == "d" else 2.0, wall)
-    if roomier < 8 and opening(handle) < form.opening:
+    if roomier < ROOMIER and opening(handle) < form.opening:
         return plan_handle(v, body, spec, lowest, shrink, roomier + 1)
     return handle
 

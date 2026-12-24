@@ -23,6 +23,7 @@ ROW: float = 0.006                  # the most height between two rows of a wall
 THIN: float = 3e-5                 # a point this near the line between its neighbours is dropped, m
 LEAST_ROW: float = 4e-4             # and the least, m
 FIRST_ROW: float = 1.15             # a wall's first row stands this many rounds over its corner
+BAND: tuple[float, float] = (0.003, 0.0065)     # how tall a rim's painted band is, m
 SHOULDER: float = 0.004             # a heavy base runs into the wall in this height, m
 
 RZ = tuple[float, float]
@@ -39,6 +40,7 @@ class Body:
     base_top: float             # top of the foot: the floor's thickness counts from here
     floor_z: float
     clear: tuple[float, float]  # the heights between which a handle may join the wall
+    band: float                 # how tall the painted band is where the rim has one; a row of points ends it
     rim_thickness: float
     wall_thickness: float
     scale: float                # applied to the drawn height and rim
@@ -63,6 +65,9 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
     t_rim = min(max(mat.min_rim, t * seeded("rim thickness").draw(mat.rim_taper)), mat.max_rim)
     if v.wall in BOWLS and v.stem:
         height, rim_r, foot, wall, floor_from = _stemmed(v, spec, scale, t)
+        band = seeded("rim band").draw(BAND)
+        wall = [p for p in wall if abs(p[1] - height + band) > LEAST_ROW] + [(radius_at(wall, height - band), height - band)]
+        wall.sort(key=lambda p: p[1])
         relief, outer_wall = Relief(), wall
         core, bead, flat_top = wall, 0.0, height
     else:
@@ -70,7 +75,8 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
         bead = max(t_rim * seeded("rolled rim").draw((0.62, 0.8)), 0.0011) if v.rim == "rolled" else 0.0
         flat_top = height - 2.6 * bead          # where the wall meets the bead
         foot = _foot(v, spec, height, rim_r)
-        relief, outer_wall, core, wall = _wall(v, spec, foot, rim_r, height, flat_top, t, t_rim, bead, rows)
+        band = _band(seeded("rim band").draw(BAND), height, flat_top, 1.2 * t_rim, rows)
+        relief, outer_wall, core, wall = _wall(v, spec, foot, rim_r, height, flat_top, t, t_rim, bead, rows, height - band)
         floor_from = foot.top
     floor = seeded("floor")
     floor_z = floor_from + max(floor.draw(form.floor), 0.85 * foot.bulge[1])
@@ -99,7 +105,19 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
     inner += [Point(radius_at(offs, floor_z), floor_z, round=floor.draw(mat.floor_round)), Point(0.0, floor_z)]
     return Body(Profile(outer=tuple(outer), inner=tuple(inner)), relief.cut, tuple(wall), height, out_r,
                 foot.radius, foot.top, floor_z,
-                (foot.start[1] + FIRST_ROW * foot.round + 0.0005, flat_top - 1.2 * t_rim - 0.0005), 2 * bead or t_rim, t, scale)
+                (foot.start[1] + FIRST_ROW * foot.round + 0.0005, min(flat_top - 1.2 * t_rim - 0.0005, height - BAND[0] - 1e-4)),
+                band, 2 * bead or t_rim, t, scale)
+
+
+def _band(drawn: float, height: float, top: float, lip: float, joints: tuple[float, ...]) -> float:
+    """How tall the band under the rim is: as `drawn`, or to the handle's end where that is nearer, or
+    to a rolled rim's bead, which starts at `top`; it never ends in the `lip`, which takes the rim's round."""
+    edge, end = height - drawn, max(joints, default=0.0)
+    if edge < end + LEAST_ROW:
+        edge = end
+    if edge <= top - lip:
+        return height - edge
+    return height - (top if BAND[0] <= height - top else top - lip)
 
 
 def _size(form, seeded, scale: float) -> RZ:
@@ -168,10 +186,10 @@ def _corner(foot: _Foot, wall: list[Point]) -> list[Point]:
 # ---------- the wall -------------------------------------------------------
 
 def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: float, top: float, t: float,
-          t_rim: float, bead: float, joints: tuple[float, ...]
+          t_rim: float, bead: float, joints: tuple[float, ...], band: float
           ) -> tuple[Relief, list[RZ], list[RZ], list[RZ]]:
     """What the wall carries, its outer face, the line its inside is offset from, and the outer
-    face as a handle meets it, without bands or grooves."""
+    face as a handle meets it, without bands or grooves. `band` is the height a painted one ends at."""
     seeded = seeded_by(spec)
     flare = lip = 0.0
     if v.rim == "flared":
@@ -196,7 +214,7 @@ def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: floa
     bulge, tall = foot.bulge
     extra = [*relief.rows, *([tall + SHOULDER * f for f in (0.0, 0.25, 0.5, 0.75, 1.0)] if bulge else [])]
     first, last = start[1] + FIRST_ROW * foot.round, top - 1.2 * t_rim
-    rows = _rows(coarse, [z for z in extra if first < z < last], first, last, joints)
+    rows = _rows(coarse, [z for z in extra if first < z < last], first, last, (*joints, *([band] if band <= last else [])))
 
     def shifted(shift, z: float) -> float:
         return radius_at(fine, z) + shift(z)
