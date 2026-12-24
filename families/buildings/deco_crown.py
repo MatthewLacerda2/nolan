@@ -9,8 +9,9 @@
 A block is walled like the tower under it (`deco_wall.clad`), on a closer grid of its own.
 Its glass and louvres are not openings: there is no floor behind them.
 """
-import random
 from dataclasses import dataclass
+
+from core.streams import Streams
 
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad
 from .face import OUT_ONLY, Box, Quad, Tier
@@ -159,13 +160,13 @@ class _Builder:
 
 
 def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: Look,
-               rng: random.Random) -> Crown:
+               seeded: Streams) -> Crown:
     """The crown `settle` allowed, on the roof of `shape` at height z."""
     b = _Builder(look)
     fp = room(shape, g)
     small = _least(fp)
     # a taller building wears a taller crown
-    scale = min(1.7, max(0.85, (z / 70.0) ** 0.5)) * rng.uniform(0.9, 1.15)
+    scale = min(1.7, max(0.85, (z / 70.0) ** 0.5)) * seeded("crown height").draw((0.9, 1.15))
     if kind == "ziggurat":
         inset = max(1.5, 0.15 * small)
         for k in range(3):
@@ -189,7 +190,7 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: 
         fp = _middle(fp, 1.35 * small, 1.35 * small)
         z = b.block(fp, z, 1.2 * storey, "glass", 1.0)
         fp = _shrunk(fp, 0.7)
-        b.spire(fp, z, _least(fp) * rng.uniform(1.15, 1.6))
+        b.spire(fp, z, _least(fp) * seeded("spire").draw((1.15, 1.6)))
     elif small >= 2.6:
         fp = _middle(fp, 3.2, 4.4)
         b.boxes.append(Box("facade", (fp[0], fp[2], z), (fp[1], fp[3], z + 2.6),

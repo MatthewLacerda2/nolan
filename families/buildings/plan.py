@@ -16,10 +16,14 @@ Order of work in plan_building for a row style:
   storeys -> bay grids -> fire escapes -> shops and their openings -> tiers (a raised base,
   clad base storeys, the rest) -> openings and their parts per face level -> courses ->
   entrance and stoop -> cornice, raised parapet, bulkhead -> what was built (`Variants`).
+
+Every part and every choice draws from a stream of its own (`core.streams`); one that
+repeats (a window's blind, a shop) has its place in the stream's name.
 """
-import random
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
+
+from core.streams import Stream, streams
 
 from .art import Art, building, facade, run
 from .cornice import COURSE_OUT, UNDER_ESCAPE, WATER_TABLE, course, plan_cornice, shop_cornice
@@ -64,6 +68,15 @@ LOBBY_GROUND: float = LOBBY_MIN + 0.8  # lowest ground storey with a lobby
 OVER_DOOR: dict[str, float] = {        # least wall from a door's hole to the storey's top
     "stoop": 0.6, "surround": 0.55, "shop_side": SIGN_ZONE, "lobby": 0.75}
 
+# where a style has no colours of its own: a tower's frames, and its bronze or nickel doors
+FRAME_COLORS: dict[str, tuple[str, ...]] = {
+    "row": ("#e6e0d2", "#23262a", "#3e5247", "#6b2f28"),
+    "glass": ("#2b2f33",),
+    "deco": ("#2e3130", "#3d4a42", "#4a4038", "#8f8f88")}      # painted steel
+DOOR_COLORS: dict[str, tuple[str, ...]] = {
+    "row": ("#4a3020",),
+    "glass": ("#8d9296", "#57452f", "#3a3f45"),
+    "deco": ("#4f4230", "#42382b", "#85888a")}
 
 BayRow = tuple[int, str, tuple[tuple[float, float], ...]]   # (tier index, face, bays)
 
@@ -92,85 +105,74 @@ class Plan:
 
 # ---------- seeded choices -------------------------------------------------
 
-def _stream(spec: BuildingSpec, concern: str) -> random.Random:
-    """One random stream per concern, so the archetypes and concerns don't share draws."""
-    return random.Random(f"{spec.archetype}:{concern}:{spec.seed}")
-
-
 def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
-    trim, dims, mass = _stream(spec, "trim"), _stream(spec, "dims"), _stream(spec, "massing")
-    extra, tower = _stream(spec, "extra"), _stream(spec, "tower_variants")
-    deco, street = _stream(spec, "deco_variants"), _stream(spec, "street")
+    seeded = streams("buildings", spec.archetype, spec.seed)
 
-    def jitter(base: float, amount: float) -> float:
-        return round(base + dims.uniform(-amount, amount), 3)
+    def jitter(size: Stream, base: float, amount: float) -> float:
+        return round(base + size.draw((-amount, amount)), 3)
 
-    def chance(p: float) -> bool:
-        return mass.random() < p
-
-    pier = st.piers[int(trim.random() * len(st.piers))]
-    courses = trim.choice(st.courses) if st.courses else "none"
-    ground_shops = chance(st.shops_chance)
+    ground_shops = seeded("ground shops").chance(st.shops_chance)
+    at, notch, mast = seeded("bulkhead place"), seeded("notch size"), seeded("mast")
     return Variants(
-        window=trim.choice(st.windows),
-        lintel=trim.choice(st.lintels),
-        cornice=trim.choice(st.cornices),
-        door=trim.choice(st.doors),
-        courses=courses,
-        shopfront_panes=trim.randint(2, 4),
-        pier=pier,
-        rhythm=mass.choice(st.rhythms),
-        bulkhead=chance(st.bulkhead_chance),
-        bulkhead_pos=(round(mass.random(), 3), round(mass.random(), 3)),
-        raised_parapet=chance(st.parapet_chance),
-        attic=chance(st.attic_chance),
+        window=seeded("window").pick(st.windows),
+        lintel=seeded("lintel").pick(st.lintels),
+        cornice=seeded("cornice").pick(st.cornices),
+        door=seeded("door").pick(st.doors),
+        courses=seeded("courses").pick(st.courses) if st.courses else "none",
+        shopfront_panes=seeded("shopfront panes").pick((2, 3, 4)),
+        pier=seeded("pier").pick(st.piers),
+        rhythm=seeded("rhythm").pick(st.rhythms),
+        bulkhead=seeded("bulkhead").chance(st.bulkhead_chance),
+        bulkhead_pos=(round(at.share(), 3), round(at.share(), 3)),
+        raised_parapet=seeded("raised parapet").chance(st.parapet_chance),
+        attic=seeded("attic").chance(st.attic_chance),
         ground_shops=ground_shops,
-        entrance_side=mass.randint(0, 1),
-        paired=bool(mass.randint(0, 1)),
-        crown=mass.choice(st.crowns),
-        rear_flat=chance(st.rear_flat_chance),
-        setback_shift=round(mass.uniform(-st.setback_jitter, st.setback_jitter), 3),
-        bay_width=jitter(st.bay_width, 0.12 * st.bay_width),
-        window_ratio=jitter(st.window_ratio, 0.06),
-        sill=jitter(st.sill, 0.1),
-        head=round(st.head + dims.uniform(0.0, 0.15), 3),
-        storey_height=jitter(st.storey_height, 0.15),
-        ground_height=jitter(st.ground_height, 0.2) + (0.6 if ground_shops else 0.0),
-        massing=extra.choice(st.massing),
-        setback_count=extra.randint(min(st.setbacks_min, len(st.setbacks)), len(st.setbacks))
-        if st.setbacks else 0,
-        podium=extra.randint(2, 5),
-        notch=(extra.randint(2, 3), extra.randint(2, 3)),
-        notch_corner=extra.randint(0, 3),
-        slot_pick=round(extra.random(), 3),
-        slot_width=extra.randint(2, 4),
-        slot_depth=extra.randint(2, 3),
-        curtain=extra.choice(st.curtains),
-        fin_step=extra.randint(1, 2),
-        loft_triple=extra.random() < st.loft_triple_chance,
-        escape_front=extra.random() < st.escape_chance,
-        escape_rear=extra.random() < st.escape_rear_chance,
-        escape_bays=extra.randint(1, 2),
-        escape_pick=round(extra.random(), 3),
-        escape_dir=extra.randint(0, 1),
-        corner=tower.choice(st.corners),
-        corner_size=round(tower.uniform(0.08, 0.2), 3),
-        ground=tower.choice(st.grounds),
-        column=tower.choice(("round", "square")),
-        lobby_doors=tower.choice(("revolving", "revolving", "swing")),
-        lobby_stone=round(tower.uniform(0.1, 0.5), 3),
-        mechanical_shift=round(tower.uniform(-1.0, 1.0), 3),
-        mast=round(tower.uniform(0.12, 0.25), 3) if tower.random() < 0.5 else 0.0,
-        lean=tower.randint(0, 3),
-        spandrel=deco.choice(st.spandrels),
-        portal=deco.choice(st.portals),
-        window_width=round(deco.uniform(1.15, 1.4), 3),
-        door_style=street.choice(st.door_styles),
-        transom=street.choice(st.transoms),
-        surround=street.choice(st.surrounds),
-        stoop=street.choice(st.stoops),
-        railing=street.choice(st.railings),
-        base_height=street.choice(st.base_heights),
+        entrance_side=seeded("entrance side").pick((0, 1)),
+        paired=seeded("paired brackets").chance(0.5),
+        crown=seeded("crown").pick(st.crowns),
+        rear_flat=seeded("flat rear").chance(st.rear_flat_chance),
+        setback_shift=round(seeded("setback shift").draw((-st.setback_jitter, st.setback_jitter)), 3),
+        bay_width=jitter(seeded("bay width"), st.bay_width, 0.12 * st.bay_width),
+        window_ratio=jitter(seeded("window ratio"), st.window_ratio, 0.06),
+        sill=jitter(seeded("sill"), st.sill, 0.1),
+        head=round(st.head + seeded("head").draw((0.0, 0.15)), 3),
+        storey_height=jitter(seeded("storey height"), st.storey_height, 0.15),
+        ground_height=jitter(seeded("ground height"), st.ground_height, 0.2) + (0.6 if ground_shops else 0.0),
+        massing=seeded("massing").pick(st.massing),
+        setback_count=seeded("setback count").pick(
+            range(min(st.setbacks_min, len(st.setbacks)), len(st.setbacks) + 1)),
+        podium=seeded("podium").pick((2, 3, 4, 5)),
+        notch=(notch.pick((2, 3)), notch.pick((2, 3))),
+        notch_corner=seeded("notch corner").pick((0, 1, 2, 3)),
+        slot_pick=round(seeded("slot face").share(), 3),
+        slot_width=seeded("slot width").pick((2, 3, 4)),
+        slot_depth=seeded("slot depth").pick((2, 3)),
+        curtain=seeded("curtain").pick(st.curtains),
+        fin_step=seeded("fin step").pick((1, 2)),
+        loft_triple=seeded("loft triple").chance(st.loft_triple_chance),
+        escape_front=seeded("front escape").chance(st.escape_chance),
+        escape_rear=seeded("rear escape").chance(st.escape_rear_chance),
+        escape_bays=seeded("escape bays").pick((1, 2)),
+        escape_pick=round(seeded("escape place").share(), 3),
+        escape_dir=seeded("escape direction").pick((0, 1)),
+        corner=seeded("corner").pick(st.corners),
+        corner_size=round(seeded("corner size").draw((0.08, 0.2)), 3),
+        ground=seeded("lobby columns").pick(st.grounds),
+        column=seeded("column shape").pick(("round", "square")),
+        lobby_doors=seeded("lobby doors").pick(("revolving", "revolving", "swing")),
+        lobby_stone=round(seeded("lobby stone").draw((0.1, 0.5)), 3),
+        mechanical_shift=round(seeded("mechanical shift").draw((-1.0, 1.0)), 3),
+        mast=round(mast.draw((0.12, 0.25)), 3) if mast.chance(0.5) else 0.0,
+        lean=seeded("wedge side").pick((0, 1, 2, 3)),
+        spandrel=seeded("spandrel").pick(st.spandrels),
+        portal=seeded("portal").pick(st.portals),
+        window_width=round(seeded("window width").draw((1.15, 1.4)), 3),
+        door_style=seeded("door style").pick(st.door_styles),
+        transom=seeded("transom").pick(st.transoms),
+        surround=seeded("surround").pick(st.surrounds),
+        stoop=seeded("stoop").pick(st.stoops),
+        railing=seeded("railing").pick(st.railings),
+        base_height=seeded("base height").pick(st.base_heights),
         under_door=st.basement,
         shops=(), signs=(), awnings=(),
     )
@@ -178,32 +180,24 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
 
 def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     """The palette comes from color_seed (default: seed), so geometry and paint vary apart."""
-    cs = spec.seed if spec.color_seed is None else spec.color_seed
-    rng = random.Random(f"{spec.archetype}:colors:{cs}")
+    paint = streams("buildings", spec.archetype,
+                    spec.seed if spec.color_seed is None else spec.color_seed)
     colors = {
-        "facade": rng.choice(st.facade_colors),
-        "trim": rng.choice(st.trim_colors),
-        "base": rng.choice(st.base_colors or st.trim_colors),
+        "facade": paint("facade colour").pick(st.facade_colors),
+        "trim": paint("trim colour").pick(st.trim_colors),
+        "base": paint("base colour").pick(st.base_colors or st.trim_colors),
         "roof": "#3b3a38",
-        "frame": rng.choice(("#e6e0d2", "#23262a", "#3e5247", "#6b2f28")),
+        "frame": paint("frame colour").pick(FRAME_COLORS[st.layout]),
         "glass": "#20282e",
-        "door": "#4a3020",
+        "door": paint("door colour").pick(st.door_colors or DOOR_COLORS[st.layout]),
         "metal": "#26292c",
-        "curtain": rng.choice(st.curtain_colors) if st.curtain_colors else "#5d7385",
+        "curtain": paint("curtain colour").pick(st.curtain_colors or ("#5d7385",)),
+        "blind": paint("blind colour").pick(("#b9b09c", "#c4c1b8", "#a08c6c", "#8d9088")),
+        "ac": paint("air conditioner colour").pick(("#b8b3a4", "#a3a6a6", "#c6c1b4")),
     }
-    colors["blind"] = rng.choice(("#b9b09c", "#c4c1b8", "#a08c6c", "#8d9088"))
-    colors["ac"] = rng.choice(("#b8b3a4", "#a3a6a6", "#c6c1b4"))
-    if st.door_colors:
-        colors["door"] = rng.choice(st.door_colors)
     if st.awning_colors:
-        colors["awning"] = rng.choice(st.awning_colors)
-        colors["shutter"] = rng.choice(("#8d9092", "#6f7476", "#5b6163"))
-    if st.layout == "glass":
-        colors["frame"] = "#2b2f33"
-        colors["door"] = rng.choice(("#8d9296", "#57452f", "#3a3f45"))
-    elif st.layout == "deco":      # painted steel windows; bronze or nickel at the door
-        colors["frame"] = rng.choice(("#2e3130", "#3d4a42", "#4a4038", "#8f8f88"))
-        colors["door"] = rng.choice(("#4f4230", "#42382b", "#85888a"))
+        colors["awning"] = paint("awning colour").pick(st.awning_colors)
+        colors["shutter"] = paint("shutter colour").pick(("#8d9092", "#6f7476", "#5b6163"))
     return colors
 
 
@@ -313,6 +307,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     "lobby" if any(o.kind == "door" for o in t.openings) else "",
                     tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
                     t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical)
+    seeded = streams("buildings", spec.archetype, spec.seed)
     full = tuple(f for f in FACES if levels[f] == "full")
     n = spec.floors
     w2, d2 = spec.width / 2, spec.depth / 2
@@ -415,27 +410,27 @@ def plan_building(spec: BuildingSpec) -> Plan:
         under = runs.get("front")
         drawn, found_openings, shops = plan_shops(
             street, grid_x, shop_bays, heights[0] - drop, st, v.pier if st.shopfront else "none", v.door_style,
-            _stream(spec, "shops"), (under[0].u0, under[-1].u1) if under else None, (-w2, w2), ends)
+            seeded, (under[0].u0, under[-1].u1) if under else None, (-w2, w2), ends)
         quads += drawn
         ground += found_openings
 
-    dress_rng = _stream(spec, "windows")
-    blind_share, ac_share = dress_rng.uniform(*st.blind_share), dress_rng.uniform(*st.ac_share)
+    blind_share = seeded("blind share").draw(st.blind_share)
+    ac_share = seeded("air conditioner share").draw(st.ac_share)
 
-    def dressed(o: Opening) -> Opening:
-        """The window with its seeded blind and air conditioner. Every window takes the
-        same number of draws, so one window's outcome never shifts the next one's."""
-        blind, ac, height = dress_rng.random(), dress_rng.random(), dress_rng.choice(BLINDS)
+    def dressed(o: Opening, storey: int, bay: int, k: int) -> Opening:
+        """The window, the `k`th of its bay, with its seeded blind and air conditioner. A
+        storey -1 is the basement."""
+        if not st.glazing or levels[o.face] != "full":
+            return o
+        blind, ac = (seeded(name, o.face, storey, bay, k) for name in ("blind", "air conditioner"))
         under = any(b.u0 < o.u1 and o.u0 < b.u1 for b in runs.get(o.face, ()))
-        return replace(o, blind=height if blind < blind_share else 0.0,
-                       air_conditioner=ac < ac_share and not under
+        return replace(o, blind=blind.pick(BLINDS) if blind.chance(blind_share) else 0.0,
+                       air_conditioner=ac.chance(ac_share) and not under
                        and air_conditioner_fits(o, v.window))
 
     def add_opening(lo: Vec3, hi: Vec3, o: Opening, cutters: list[Box]) -> None:
         if o.kind == "window":
-            glazing = st.glazing and levels[o.face] == "full"
-            o = dressed(o) if glazing else o
-            parts.extend(_window_parts(lo, hi, o, v, glazing))
+            parts.extend(_window_parts(lo, hi, o, v, st.glazing and levels[o.face] == "full"))
         openings.append(o)
         # a hole down to its tier's foot is cut through it: its floor is the tier below
         z0 = o.z0 - 0.2 if o.z0 < lo[2] + 1e-6 else o.z0
@@ -460,13 +455,15 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     ww = min(c - a - 0.6, 4.2)
                     m = (a + c) / 2
                     triples.append(m)
-                    out.append(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
-                                       st.recess, m, dress))
+                    out.append(dressed(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
+                                               st.recess, m, dress), storey, i, 0))
             elif storey > 0 or face != "front" or b in shopless and not (b.entrance and entrance):
                 if storey == 0 and face == "front" and st.shopfront:       # between the piers
                     b = replace(b, u0=b.u0 + PIER / 2, u1=b.u1 - PIER / 2)
-                for a, c in _window_spans(b, v, ratio, ends if face in ("front", "back") else (-d2, d2)):
-                    out.append(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress))
+                spans = _window_spans(b, v, ratio, ends if face in ("front", "back") else (-d2, d2))
+                for k, (a, c) in enumerate(spans):
+                    out.append(dressed(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress),
+                                       storey, i, k))
         return out
 
     # raised stone base (brownstone), with garden-level windows where it is high enough
@@ -477,15 +474,16 @@ def plan_building(spec: BuildingSpec) -> Plan:
         for face in FACES:
             if levels[face] == "blank" or base < BASEMENT_WINDOWS:
                 continue
-            for b in tb[face]:
+            for i, b in enumerate(tb[face]):
                 for a, c in _window_spans(replace(b, windows=1), v, v.window_ratio,
                                           ends if face in ("front", "back") else (-d2, d2)):
                     # none behind the steps, nor where a flight comes down along the wall
                     if b.entrance or (face == "front" and steps and steps.u0 < c + DRESS_REACH
                                       and a - DRESS_REACH < steps.u1):
                         continue
-                    add_opening(lo, hi, Opening("window", face, a, c, 0.3, base - 0.3, st.recess, (a + c) / 2,
-                                                "plain" if levels[face] == "plain" else "sill_only"), cutters)
+                    o = Opening("window", face, a, c, 0.3, base - 0.3, st.recess, (a + c) / 2,
+                                "plain" if levels[face] == "plain" else "sill_only")
+                    add_opening(lo, hi, dressed(o, -1, i, 0), cutters)
         record(len(tiers), tb)
         tiers.append(Tier(lo=lo, hi=hi, role="base", cutters=tuple(cutters)))
 

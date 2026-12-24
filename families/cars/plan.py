@@ -9,10 +9,13 @@ Order of work in plan_car:
   variants (seeded choices) -> dimensions and key stations -> side- and plan-view
   curves -> zones -> body shell -> its dressing (dress.py: lamps, grille, plates, shut
   lines, fittings) and the optional parts, both laid on the shell -> wheels -> sidecar.
+
+Every part and every choice draws from a stream of its own (`core.streams`).
 """
 import math
-import random
 from dataclasses import asdict, dataclass, field, replace
+
+from core.streams import Streams, streams
 
 from . import dress, parts
 from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout, Surface, Zones,
@@ -132,78 +135,77 @@ class Plan:
 
 # ---------- seeded choices -------------------------------------------------
 
-def _stream(spec: CarSpec, concern: str) -> random.Random:
-    """One random stream per concern, so the kinds and concerns don't share draws."""
-    return random.Random(f"{spec.kind}:{concern}:{spec.seed}")
-
-
-def _draw(rng: random.Random, r: Range, t: float | None = None) -> float:
-    return r[0] + (r[1] - r[0]) * (rng.random() if t is None else t)
+def _along(r: Range, t: float) -> float:
+    return r[0] + (r[1] - r[0]) * t
 
 
 def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
-    shape, style, extra = _stream(spec, "shape"), _stream(spec, "style"), _stream(spec, "extra")
-    roof_name = spec.roof or shape.choice(kind.roofs)
+    seeded = streams("cars", spec.kind, spec.seed)
+    roof_name = spec.roof or seeded("roof").pick(kind.roofs)
     roof = ROOFS[roof_name]
-    wheels = spec.wheels or style.choice(kind.wheels)
-    options = tuple(name for name, p in kind.options.items() if extra.random() < p)
+    wheels = spec.wheels or seeded("wheel style").pick(kind.wheels)
+    options = tuple(name for name, p in kind.options.items() if seeded("option", name).chance(p))
     if "roof_rack" in options and "roof_rails" in options:
         options = tuple(o for o in options if o != "roof_rails")
     if "window_chrome" in options and "pillar_black" not in options:
         options += ("pillar_black",)        # one bright frame round all the side windows
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
-    rim = "steel" if wheels == "steel" else style.choice(("silver", "silver", "silver", "dark",
-                                                         "black"))
-    face = _stream(spec, "face")
-    units = face.choice(kind.headlight_units)
-    plate = face.choice(kind.rear_plates)
+    rim = "steel" if wheels == "steel" else seeded("rim finish").pick(
+        ("silver", "silver", "silver", "dark", "black"))
+    units = seeded("headlight units").pick(kind.headlight_units)
+    plate = seeded("rear plate place").pick(kind.rear_plates)
     if "spare_wheel" in options or roof.side_windows.startswith("van"):
         plate = "bumper"            # a wheel or a line down the middle is where it would be
-    headlights, taillights = style.choice(kind.headlights), style.choice(kind.taillights)
-    cells, surround = face.choice(kind.taillight_cells), face.choice(("trim", "trim", "chrome"))
+    headlights = seeded("headlight shape").pick(kind.headlights)
+    taillights = seeded("taillight shape").pick(kind.taillights)
+    cells = seeded("taillight cells").pick(kind.taillight_cells)
     if headlights == "round_pair" and units != "projector":
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
-    grille = style.choice(kind.grilles)
-    fill, frame = face.choice(kind.grille_fills), face.choice(kind.grille_frames)
+    grille = seeded("grille shape").pick(kind.grilles)
+    fill = seeded("grille fill").pick(kind.grille_fills)
+    frame = seeded("grille frame").pick(kind.grille_frames)
     if grille == "none":
         fill = frame = "none"
-    corner = "none" if headlights == "round_pair" else face.choice(
+    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(
         # an oval's end is too low for an amber foot
         ("clear", "clear", "stripe" if headlights == "oval" else "amber", "stripe"))
     return Variants(
         roof=roof_name, doors=roof.doors,
-        quarter_window=shape.random() < roof.quarter,
-        shoulder=_stream(spec, "crease").choice(kind.shoulders),
+        quarter_window=seeded("has a quarter window").chance(roof.quarter),
+        shoulder=seeded("shoulder").pick(kind.shoulders),
         headlights=headlights, taillights=taillights,
         grille=grille,
-        intake=style.choice(kind.intakes),
-        bumper=style.choice(kind.bumpers),
+        intake=seeded("intake shape").pick(kind.intakes),
+        bumper=seeded("bumper").pick(kind.bumpers),
         wheels=wheels, options=options,
-        exhaust_side=extra.choice(("left", "right")),
+        exhaust_side=seeded("exhaust side").pick(("left", "right")),
         rim_finish=rim,
         headlight_units=units,
-        headlight_housing={"fluted": "chrome", "bowls": face.choice(("chrome", "trim"))}.get(
+        headlight_housing={"fluted": "chrome",
+                           "bowls": seeded("headlight housing").pick(("chrome", "trim"))}.get(
             units, "trim"),
-        headlight_corner=corner, taillight_cells=cells, taillight_surround=surround,
+        headlight_corner=corner, taillight_cells=cells,
+        taillight_surround=seeded("taillight surround").pick(("trim", "trim", "chrome")),
         grille_fill=fill, grille_frame=frame,
-        intake_fill=face.choice(("slats", "blades", "mesh")),
+        intake_fill=seeded("intake fill").pick(("slats", "blades", "mesh")),
         rear_plate=plate,
-        handles=face.choice(kind.handles), handle_finish=face.choice(kind.handle_finishes),
-        sill=face.choice(("body", "trim")), repeater=face.choice(kind.repeaters), exhaust=face.choice(kind.exhausts),
+        handles=seeded("door handles").pick(kind.handles),
+        handle_finish=seeded("handle finish").pick(kind.handle_finishes),
+        sill=seeded("sill").pick(("body", "trim")),
+        repeater=seeded("repeater").pick(kind.repeaters),
+        exhaust=seeded("exhaust tip").pick(kind.exhausts),
     )
 
 
 def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
     """Paint comes from color_seed (default: seed), so shape and paint vary apart."""
-    cs = spec.seed if spec.color_seed is None else spec.color_seed
-    rng = random.Random(f"{spec.kind}:colors:{cs}")
-    names, weights = zip(*PALETTES[kind.paints])
-    body = spec.paint or rng.choices(names, weights)[0]
+    paint = streams("cars", spec.kind, spec.seed if spec.color_seed is None else spec.color_seed)
+    body = spec.paint or paint("body paint").pick(dict(PALETTES[kind.paints]))
     rims = {"silver": "#b4b8bc", "dark": "#4a4d51", "black": "#1e1f21",
-            "steel": rng.choice(("#6c7074", "#85898d", "#9a9ea2"))}
+            "steel": paint("steel wheel colour").pick(("#6c7074", "#85898d", "#9a9ea2"))}
     return {
         "body": body,
         "glass": "#10161b",
@@ -236,42 +238,44 @@ class _Keys:
     y_bed: float                # pickup: bed front wall
 
 
-def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Keys, dict]:
-    size = rng.uniform(*roof.size)
+def _keys(kind: Kind, roof: Roof, v: Variants, seeded: Streams) -> tuple[_Keys, dict]:
+    size = seeded("size").draw(roof.size)
     # length and width are overall: a bull bar, spare wheel, flares or strips take their share
     ahead = 0.14 if "bull_bar" in v.options else 0.0
     behind = 0.19 if "spare_wheel" in v.options else 0.0
     # the rounded ends stop short of the length drawn, by up to END_SHORT
-    length = max(_draw(rng, (kind.length[0] + 0.045, kind.length[1] - 0.02), size),
+    length = max(_along((kind.length[0] + 0.045, kind.length[1] - 0.02), size),
                  kind.length[0] + END_SHORT) - ahead - behind
-    wb_t = min(1.0, max(0.0, size + rng.uniform(-0.25, 0.25)))
-    wheelbase = _draw(rng, (kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
+    wb_t = min(1.0, max(0.0, size + seeded("wheelbase").draw((-0.25, 0.25))))
+    wheelbase = _along((kind.wheelbase[0] + 0.01, kind.wheelbase[1] - 0.01), wb_t)
     proud = 0.012       # what a sill, a strip or a lamp may stand out besides
-    width = _draw(rng, (kind.width[0] + 2 * parts.LIP_OUT + 0.005 + proud, kind.width[1] - 0.005))
+    width = seeded("width").draw((kind.width[0] + 2 * parts.LIP_OUT + 0.005 + proud,
+                                   kind.width[1] - 0.005))
     width -= 2 * (FLARE_OUT if "arch_flares" in v.options else parts.LIP_OUT)
     width -= proud
     extra = max([ROOF_EXTRA.get(o, 0.0) for o in v.options] + [0.0])
-    height = _draw(rng, (kind.height[0] + 0.005, kind.height[1] - 0.005)) - extra
-    r = _draw(rng, kind.wheel_diameter) / 2
+    height = seeded("height").draw((kind.height[0] + 0.005, kind.height[1] - 0.005)) - extra
+    r = seeded("wheel diameter").draw(kind.wheel_diameter) / 2
     over = length - wheelbase
-    fo = over * _draw(rng, kind.front_share)
+    fo = over * seeded("front overhang").draw(kind.front_share)
     y0, yf, yr = -wheelbase / 2 - fo, -wheelbase / 2, wheelbase / 2
     y1 = yr + over - fo
-    ra = r + _draw(rng, kind.wheel_gap)
-    clear = _draw(rng, kind.clearance)
-    belt = _draw(rng, kind.belt)
-    bonnet = _draw(rng, kind.bonnet)
-    y_cowl = yf + _draw(rng, kind.cowl)
-    y_ws = y_cowl + _draw(rng, kind.windscreen_run)
-    tail_r = _draw(rng, kind.tail)
+    ra = r + seeded("wheel arch").draw(kind.wheel_gap)
+    clear = seeded("clearance").draw(kind.clearance)
+    belt = seeded("belt").draw(kind.belt)
+    bonnet = seeded("bonnet height").draw(kind.bonnet)
+    y_cowl = yf + seeded("cowl").draw(kind.cowl)
+    y_ws = y_cowl + seeded("windscreen").draw(kind.windscreen_run)
+    tail_r = seeded("tail corners").draw(kind.tail)
     pickup = roof.cab[1] > 0
     if pickup:
-        y_rw = y_ws + _draw(rng, roof.cab)
+        y_rw = y_ws + seeded("cab").draw(roof.cab)
         y_rg1 = y_rw + 0.12
         deck = belt + 0.02
         y_bed = y_rg1 + 0.05
     else:
-        run, deck_len = _draw(rng, roof.rear_run), _draw(rng, roof.deck)
+        run = seeded("rear glass").draw(roof.rear_run)
+        deck_len = seeded("deck").draw(roof.deck)
         # a hatch's glass runs on into the rounded tail, so the tailgate stays one face
         y_rg1 = y1 - tail_r - deck_len if deck_len > 0 else y1 - 0.3 * tail_r
         y_rw = y_rg1 - run
@@ -280,26 +284,27 @@ def _keys(kind: Kind, roof: Roof, v: Variants, rng: random.Random) -> tuple[_Key
             short = min_roof - (y_rw - y_ws)
             y_rw += short
             y_rg1 = min(y1 - tail_r * 0.5, y_rw + run * 0.7)
-        deck = belt + _draw(rng, roof.deck_rise) if roof.deck[1] > 0 else belt + 0.06
+        deck = belt + seeded("deck height").draw(roof.deck_rise) if roof.deck[1] > 0 else belt + 0.06
         y_bed = 0.0
     extras = {"length": length, "wheelbase": wheelbase, "width": width, "tail_r": tail_r,
-              "fo": fo, "chin": _draw(rng, kind.chin), "heel": _draw(rng, kind.heel)}
+              "fo": fo, "chin": seeded("chin").draw(kind.chin), "heel": seeded("heel").draw(kind.heel)}
     return _Keys(y0, y1, yf, yr, y_cowl, y_ws, y_rw, y_rg1, r, ra, clear, belt, bonnet,
                  height, deck, pickup, y_bed), extras
 
 
-def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, rng: random.Random
+def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, seeded: Streams
                   ) -> tuple[list[tuple[float, float]], list[tuple[float, float]], list[float],
                              float]:
     """Side window spans from y_win0 on, pillar spans between them, door break stations and
     how far the last window's rear edge leans forward."""
-    lean = _draw(rng, roof.window_lean)
-    pillar = rng.uniform(0.08, 0.11)
+    lean = seeded("side window lean").draw(roof.window_lean)
+    pillar = seeded("door pillar").draw((0.08, 0.11))
+    door = seeded("front door")
     if roof.side_windows.startswith("van"):
-        y_b = k.y_ws + rng.uniform(0.35, 0.5)
+        y_b = k.y_ws + door.draw((0.35, 0.5))
         spans = [(y_win0, y_b - pillar / 2)]
         if roof.side_windows == "van_windowed":
-            end = k.y_rw - rng.uniform(0.15, 0.25)
+            end = k.y_rw - seeded("rear pillar").draw((0.15, 0.25))
             n = 3 if end - y_b > 2.0 else 2
             step = (end - (y_b + pillar / 2)) / n
             for i in range(n):
@@ -309,13 +314,13 @@ def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, rng: random.
         # the sliding door ends on the pillar behind its window
         doors = [y_b, y_b + 1.0 if len(spans) == 1 else 0.5 * (spans[1][1] + spans[2][0])]
     elif k.pickup:
-        end = k.y_rw - rng.uniform(0.08, 0.12)
+        end = k.y_rw - seeded("rear pillar").draw((0.08, 0.12))
         if roof.doors == 2:
-            y_b = y_win0 + (end - y_win0) * rng.uniform(0.5, 0.55)
+            y_b = y_win0 + (end - y_win0) * door.draw((0.5, 0.55))
             spans = [(y_win0, y_b - pillar / 2), (y_b + pillar / 2, end)]
             doors = [y_b, end + 0.06]
         elif roof.quarter:   # extended cab: small rear window behind the door
-            y_b = end - rng.uniform(0.3, 0.38)
+            y_b = end - door.draw((0.3, 0.38))
             spans = [(y_win0, y_b - pillar / 2), (y_b + pillar / 2, end)]
             doors = [y_b]
         else:
@@ -327,18 +332,17 @@ def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, rng: random.
         if roof.doors == 2:
             if lean:        # ends over the rear glass, whose foot the lean must not reach
                 rear = k.y_rg1 - lean / RAKE_FADE
-            end = rear - (0.0 if v.quarter_window else rng.uniform(0.12, 0.24))
-            y_b = y_win0 + (end - y_win0) * rng.uniform(0.48, 0.54)
+            end = rear - (0.0 if v.quarter_window else seeded("rear pillar").draw((0.12, 0.24)))
+            y_b = y_win0 + (end - y_win0) * door.draw((0.48, 0.54))
             spans = [(y_win0, y_b - pillar / 2), (y_b + pillar / 2, end)]
             doors = [y_b, end]
             if v.quarter_window:
-                q0 = end - rng.uniform(0.22, 0.32)
+                q0 = end - seeded("quarter window").draw((0.22, 0.32))
                 spans[-1] = (spans[-1][0], q0 - 0.035)
                 spans.append((q0 + 0.035, end))
                 doors[-1] = q0
         else:
-            door = rng.uniform(1.0, 1.2)
-            y_b = min(y_win0 + door, rear - 0.25)
+            y_b = min(y_win0 + door.draw((1.0, 1.2)), rear - 0.25)
             if v.quarter_window:
                 spans = [(y_win0, y_b - 0.03), (y_b + 0.04, rear)]
             else:
@@ -348,17 +352,18 @@ def _side_windows(k: _Keys, roof: Roof, v: Variants, y_win0: float, rng: random.
     return spans, pillars, doors, lean
 
 
-def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, rng: random.Random) -> Creases:
+def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, seeded: Streams) -> Creases:
     """The lines of the body: shoulder, low door crease, bonnet edge and ridge."""
     style = SHOULDERS[v.shoulder]
-    z_mid = k.belt + 0.4 * wedge - rng.uniform(0.1, 0.14)
-    rise = _draw(rng, style.rise)
+    shoulder, sill = seeded("shoulder line"), seeded("sill line")
+    z_mid = k.belt + 0.4 * wedge - shoulder.draw((0.1, 0.14))
+    rise = shoulder.draw(style.rise)
     nose, door, tail = style.sharp
-    low = rng.uniform(0.75, 1.0) if "door_crease" in v.options else 0.0
-    z_sill, climb = k.clear + rng.uniform(0.13, 0.17), rng.uniform(0.01, 0.06)
+    low = seeded("door crease").draw((0.75, 1.0)) if "door_crease" in v.options else 0.0
+    z_sill, climb = k.clear + sill.draw((0.13, 0.17)), sill.draw((0.01, 0.06))
     a, b = k.yf + k.ra, k.yr - k.ra             # the door crease runs between the arches
-    lift = _draw(rng, kind.bonnet_lift)
-    ridge = rng.uniform(0.01, 0.016) if "bonnet_ridge" in v.options else 0.0
+    lift = seeded("bonnet lift").draw(kind.bonnet_lift)
+    ridge = seeded("bonnet ridge").draw((0.01, 0.016)) if "bonnet_ridge" in v.options else 0.0
 
     def on_bonnet(height: float) -> Curve:
         return Curve(((k.y0, 0.3 * height), (k.y0 + 0.3, height), (k.y_cowl - 0.25, height),
@@ -367,7 +372,7 @@ def _creases(kind: Kind, v: Variants, k: _Keys, wedge: float, rng: random.Random
     return Creases(
         shoulder=Curve(((k.y0, z_mid - 0.6 * rise), (k.y1, z_mid + 0.4 * rise))),
         sharp=Curve(((k.y0, nose), (k.y_cowl + 0.3, door), (k.yr, tail), (k.y1, tail)), 0.2),
-        turn=_draw(rng, kind.crease_turn), undercut=_draw(rng, kind.undercut),
+        turn=shoulder.draw(kind.crease_turn), undercut=shoulder.draw(kind.undercut),
         sill=Curve(((k.y0, z_sill), (k.y1, z_sill + climb))),
         sill_sharp=Curve(((k.y0, 0.0), (a, 0.0), (a + 0.35, low), (b - 0.2, low), (b, 0.0),
                           (k.y1, 0.0)), 0.1),
@@ -383,11 +388,11 @@ def _apart(s: float, edges: list[float]) -> float:
 
 
 def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
-            rng: random.Random) -> tuple[Layout, dict]:
+            seeded: Streams) -> tuple[Layout, dict]:
     hw = ex["width"] / 2
     h = k.height
-    cowl_z = k.belt + _draw(rng, kind.cowl_rise)
-    roof_drop = _draw(rng, kind.roof_drop) if not roof.side_windows.startswith("van") else 0.01
+    cowl_z = k.belt + seeded("cowl height").draw(kind.cowl_rise)
+    roof_drop = seeded("roof fall").draw(kind.roof_drop) if not roof.side_windows.startswith("van") else 0.01
     mid = 0.5 * (k.y_ws + k.y_rw)
     # the bonnet is highest above the straight line to the windscreen over the front wheels
     bonnet_mid = k.bonnet + (cowl_z - k.bonnet) * (0.1 + 0.9 * (k.yf - k.y0) / (k.y_cowl - k.y0))
@@ -404,36 +409,42 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     peak = max(top.at(k.y_ws + (k.y_rw - k.y_ws) * i / 40) for i in range(41))
     top_pts[4] = (mid, h + (h - peak))      # the rounding cuts the peak: lift it back
     top = Curve(tuple(top_pts), tuple(rounds))
-    wedge = _draw(rng, kind.wedge)
+    wedge = seeded("belt rise").draw(kind.wedge)
     belt = Curve(((k.y0, k.bonnet - 0.03), (k.y_cowl, k.belt), (k.y1, k.belt + wedge)), (0.4,))
     floor = Curve(((k.y0, k.clear + ex["chin"]), (k.yf - k.ra, k.clear + 0.01), (k.yf, k.clear),
                    (k.yr, k.clear), (k.yr + k.ra, k.clear + 0.01), (k.y1, k.clear + ex["heel"])),
                   (0.3, 0.2, 0.2, 0.2))
-    taper_f, taper_r = _draw(rng, kind.front_taper), _draw(rng, kind.rear_taper)
+    taper_f = seeded("front taper").draw(kind.front_taper)
+    taper_r = seeded("rear taper").draw(kind.rear_taper)
     half_width = Curve(((k.y0, hw - taper_f), (k.yf, hw), (k.yr, hw), (k.y1, hw - taper_r)),
                        (0.8, 0.8))
-    crown_roof = rng.uniform(0.035, 0.06)
+    crown_roof = seeded("roof crown").draw((0.035, 0.06))
     crown = Curve(((k.y0, 0.025), (k.y_cowl, 0.03), (k.y_ws, crown_roof), (k.y_rw, crown_roof),
                    (k.y1, 0.025)), (0.2, 0.2, 0.2))
     z_wide = k.clear + 0.55 * (k.belt - k.clear)
     z_bt = k.clear + kind.bumper_top * (k.belt - k.clear)
     z_bumper = (z_bt - 0.1, z_bt)
-    bulge_f = rng.uniform(0.015, 0.035)
-    front = End(y=k.y0 + bulge_f + BUMPER_OUT, radius=_draw(rng, kind.nose),
-                drop=_draw(rng, kind.nose_drop),
-                lift=ex["chin"], lean=_draw(rng, kind.nose_lean), z_ref=z_bt, bulge=bulge_f,
-                bow=_draw(rng, kind.nose_bow))
+    nose, tail_end = seeded("nose"), seeded("tail")
+    bulge_f = nose.draw((0.015, 0.035))
+    front = End(y=k.y0 + bulge_f + BUMPER_OUT, radius=nose.draw(kind.nose),
+                drop=nose.draw(kind.nose_drop),
+                lift=ex["chin"], lean=nose.draw(kind.nose_lean), z_ref=z_bt, bulge=bulge_f,
+                bow=nose.draw(kind.nose_bow))
     hatch = not k.pickup and roof.deck[1] == 0
-    bulge_r = 0.0 if k.pickup else rng.uniform(0.02, 0.04)
+    # drawn whether the car has a use for them or not, so its bow stays the same
+    bulge_r, drop_r = tail_end.draw((0.02, 0.04)), tail_end.draw(kind.tail_drop)
+    lean_r, bow_r = tail_end.draw((0.05, 0.2)), tail_end.draw(kind.tail_bow)
+    if k.pickup:
+        bulge_r = lean_r = 0.0
     rear = End(y=k.y1 - bulge_r - BUMPER_OUT, radius=ex["tail_r"],
-               drop=0.01 if hatch else _draw(rng, kind.tail_drop), lift=ex["heel"] / 1.5,
-               lean=0.0 if k.pickup else rng.uniform(0.05, 0.2), z_ref=z_bt, bulge=bulge_r,
-               bow=_draw(rng, kind.tail_bow))
-    rail = rng.uniform(0.045, 0.07)
+               drop=0.01 if hatch else drop_r, lift=ex["heel"] / 1.5,
+               lean=lean_r, z_ref=z_bt, bulge=bulge_r,
+               bow=bow_r)
+    rail = seeded("roof rail").draw((0.045, 0.07))
     y_win0 = k.y_cowl + 0.05            # the glass starts where it is tall enough for a frame
     while top.at(y_win0) - crown.at(y_win0) - rail - belt.at(y_win0) < WINDOW_MIN:
         y_win0 += 0.01
-    spans, pillars, door_breaks, lean = _side_windows(k, roof, v, y_win0, rng)
+    spans, pillars, door_breaks, lean = _side_windows(k, roof, v, y_win0, seeded)
     rake = Curve(((k.y0, 0.0), (door_breaks[0], 0.0), (spans[-1][1], lean), (k.y_rg1, 0.0),
                   (k.y1, 0.0))) if lean else Curve(((k.y0, 0.0), (k.y1, 0.0)))
     edges = [y for s in spans for y in s]
@@ -444,7 +455,7 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
         y = k.y_ws + 0.2
         sunroof = tuple(_apart(s, edges) for s in (y, y + min(0.75, k.y_rw - k.y_ws - 0.5)))
     rear_glass = (s_rw, k.y_rg1)
-    bow = _draw(rng, kind.screen_bow)
+    bow = seeded("screen bow").draw(kind.screen_bow)
     bow_rear = -0.7 * bow if roof.deck[1] > 0 else 0.0
     screen_bow = Curve(((k.y0, 0.0), (k.y_cowl - 0.7, 0.0), (k.y_cowl, bow), (k.y_ws, 0.6 * bow),
                         (mid, 0.0), (k.y_rw, 0.6 * bow_rear), (k.y_rg1, bow_rear),
@@ -452,11 +463,12 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     tail = ((edges[-1] + 0.04, 1.0), (k.y_rg1 + (0.3 if roof.deck[1] > 0 else 0.0), 0.0),
             (k.y1, 0.0)) if k.pickup or roof.deck[1] > 0 else ((k.y1, 1.0),)
     cabin = Curve(((k.y0, 0.0), (k.y_cowl - 0.45, 0.0), (y_win0 - 0.04, 1.0), *tail))
-    pillar = rng.uniform(0.08, 0.11)
+    pillar = seeded("windscreen pillar").draw((0.08, 0.11))
     line = Curve(((k.y0, 0.24), (k.y_cowl - 0.09, pillar + 0.03), (k.y_cowl, pillar),
                   (k.y1, pillar)))
-    shelf = Curve(((k.y0, 0.06), (k.y_cowl, _draw(rng, kind.shelf[0])),
-                   (k.y_rg1, _draw(rng, kind.shelf[1])), (k.y1, 0.07)), 0.2)
+    ledge = seeded("window ledge")
+    shelf = Curve(((k.y0, 0.06), (k.y_cowl, ledge.draw(kind.shelf[0])),
+                   (k.y_rg1, ledge.draw(kind.shelf[1])), (k.y1, 0.07)), 0.2)
     zones = Zones(
         windscreen=(k.y_cowl, s_ws), rear_glass=rear_glass, cowl=(k.y_cowl - 0.08, k.y_cowl),
         side_windows=tuple(spans),
@@ -469,9 +481,9 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
     turns = [roof_station(rake, c + o) for c in (k.y_ws, k.y_rw) for o in (-0.07, 0.07)]
     lay = Layout(top=top, belt=belt, floor=floor, half_width=half_width, crown=crown,
                  z_wide=z_wide, z_bumper=z_bumper,
-                 tumble=math.tan(math.radians(_draw(rng, kind.tumblehome))),
+                 tumble=math.tan(math.radians(seeded("tumblehome").draw(kind.tumblehome))),
                  shelf=shelf, rake=rake, screen_bow=screen_bow, cabin=cabin,
-                 creases=_creases(kind, v, k, wedge, rng), rail=rail, line=line,
+                 creases=_creases(kind, v, k, wedge, seeded), rail=rail, line=line,
                  front=front, rear=rear, zones=zones, stations=tuple(forced),
                  soft_stations=tuple(turns))
     return lay, {"door_breaks": door_breaks, "spans": spans}
@@ -479,7 +491,7 @@ def _layout(kind: Kind, roof: Roof, v: Variants, k: _Keys, ex: dict,
 
 # ---------- parts ----------------------------------------------------------
 
-def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
+def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, seeded: Streams
             ) -> tuple[list[Part], list[Mesh], dict]:
     """The optional parts, arch lips and the pickup bed. Returns (parts, cutters, points)."""
     made: list[Part] = []
@@ -501,7 +513,7 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
         ys = [ya, ya + 0.07, ya + 0.16, yb - 0.16, yb - 0.07, yb]
         hs = [on.top(x, ya) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
               on.top(x, yb) - 0.01]
-        rr = "chrome" if rng.random() < 0.4 else "trim"
+        rr = "chrome" if seeded("roof rails").chance(0.4) else "trim"
         wear("rails", parts.rails(x, ys, hs, 0.017, rr))
         if "roof_rack" in opts:
             for yy in (ya + 0.35, yb - 0.35, 0.5 * (ya + yb)):
@@ -512,7 +524,7 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
         x = lay.half_width.at(k.y0 + 0.3) - lay.front.radius * 0.5
         zt = k.bonnet - lay.front.drop - 0.02
         zb_ = k.clear + 0.12
-        rb = "chrome" if rng.random() < 0.4 else "trim"
+        rb = "chrome" if seeded("bull bar").chance(0.4) else "trim"
         for p, q, radius in (((x * 0.45, y, zb_), (x * 0.45, y, zt), 0.03),
                              ((x * 0.45, y, zb_ + 0.05), (x * 0.45, y + 0.22, zb_ + 0.05), 0.025)):
             wear("bull_bar", parts.bar(p, q, radius, rb), both=True)
@@ -523,7 +535,8 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, rng: random.Random
         r = dress.SPARE * k.r
         z = lay.z_bumper[1] + 0.03 + r
         wear("spare_wheel", parts.cylinder_y((0.0, k.y1 - 0.06, z), r, 0.24,
-                                             rng.choice(("body", "trim")), 32, dish=0.02))
+                                             seeded("spare wheel cover").pick(("body", "trim")),
+                                             32, dish=0.02))
     if "running_boards" in opts:
         y0, y1 = k.yf + k.ra + 0.08, k.yr - k.ra - 0.08
         x = on.side(0.5 * (y0 + y1), k.clear + 0.05)
@@ -625,33 +638,32 @@ def plan_car(spec: CarSpec) -> Plan:
     kind = KINDS[spec.kind]
     v = pick_variants(kind, spec)
     roof = ROOFS[v.roof]
-    dims_rng, shape_rng, part_rng = (_stream(spec, "dims"), _stream(spec, "body"),
-                                     _stream(spec, "parts"))
-    keys, ex = _keys(kind, roof, v, dims_rng)
-    lay, info = _layout(kind, roof, v, keys, ex, shape_rng)
+    seeded = streams("cars", spec.kind, spec.seed)
+    keys, ex = _keys(kind, roof, v, seeded)
+    lay, info = _layout(kind, roof, v, keys, ex, seeded)
     if not glass_columns(lay, lay.zones.rear_glass):
         # a short, square tail: the roof comes down behind its tip, and the rear glass with
         # it. Bring both in, to end at the tip
         ahead = keys.y_rg1 - lay.rear.y
         keys = replace(keys, y_rw=keys.y_rw - ahead, y_rg1=lay.rear.y)
-        lay, info = _layout(kind, roof, v, keys, ex, _stream(spec, "body"))
+        lay, info = _layout(kind, roof, v, keys, ex, seeded)
     if not dress.boot_plate_fits(lay, keys):
         v = replace(v, rear_plate="bumper")
     shell = build_shell(lay)
     on = Surface(shell)
-    extras, extra_cutters, points = _extras(v, keys, lay, on, part_rng)
+    extras, extra_cutters, points = _extras(v, keys, lay, on, seeded)
     doors = _doors(keys, lay, on, info["spans"], info["door_breaks"], roof)
     dressing = dress.dress(kind, v, keys, lay, on, doors, info["spans"], roof.deck[1] > 0,
-                           roof.side_windows.startswith("van"), lambda concern: _stream(spec, concern))
+                           roof.side_windows.startswith("van"), seeded)
     fitted = {part.name for part in dressing.parts}
     if "intake" not in fitted:          # a low bumper has no room for one
         v = replace(v, intake="none")
     if not fitted & {"intake", "intake_side"}:
         v = replace(v, intake_fill="none")
-    tyre_w = _draw(part_rng, kind.tyre_width)
-    rim_ratio = _draw(part_rng, kind.rim_ratio)
+    tyre_w = seeded("tyre width").draw(kind.tyre_width)
+    rim_ratio = seeded("rim size").draw(kind.rim_ratio)
     wheel = parts.wheel_mesh(v.wheels, keys.r, tyre_w, rim_ratio)
-    inset = part_rng.uniform(0.015, 0.03)
+    inset = seeded("wheel inset").draw((0.015, 0.03))
     half = ex["width"] / 2
     cores = [parts.well_core(y, keys.r, keys.ra, half - inset - tyre_w - WELL_CLEAR,
                              lay.floor.at(y) + 0.01) for y in (keys.yf, keys.yr)]

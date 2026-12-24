@@ -8,9 +8,10 @@ of the grid dominate is a row of CURTAINS (curtain.py).
 A shaft tier is an outline (outline.py) pushed upward, not a box with holes cut in it, so
 a stepped, cut or notched corner and a slot are walls like any other and carry the grid.
 """
-import random
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
+
+from core.streams import streams
 
 from . import lobby, tower_top
 from .curtain import CURTAINS, Curtain, louvres, upright_lines
@@ -179,7 +180,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     bx, by = bounds(grid_x), bounds(grid_y)
     mx, my = bx[1] - bx[0], by[1] - by[0]
     full = tuple(levels[f] == "full" for f in ("front", "right", "back", "left"))
-    rng = random.Random(f"{spec.archetype}:tower:{spec.seed}")
+    seeded = streams("buildings", spec.archetype, spec.seed)
 
     if (v.massing == "podium" and n < v.podium + 3) or (v.massing in ("notch", "slot") and n < 3):
         v = replace(v, massing="slab")
@@ -217,7 +218,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     v = tower_top.settle(v, shape(n - 1), last, voids.slot, mx, my, n)
     whole = footprints[0][1]
     soffit = floors[1] - SLAB
-    hall = lobby.plan_lobby(lot, spec, v, soffit, rng)
+    hall = lobby.plan_lobby(lot, spec, v, soffit, seeded)
     add(prism(hall.outline, 0.0, soffit, "base"), whole)
     add(prism(lot, soffit, floors[1], "facade"), whole)
     parts += hall.parts
@@ -251,7 +252,7 @@ def plan_tower(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, s
     if n == 1 and v.crown == "screen":       # no shaft to carry its mullions up the screen
         quads += _uprights(lot, top, crown_z, cur, v.fin_step)
 
-    cap = tower_top.plan_top(under, footprints[-1][1], voids.slot, v, top, mx, my, cur, rng)
+    cap = tower_top.plan_top(under, footprints[-1][1], voids.slot, v, top, mx, my, cur, seeded)
     for tier, fp in cap.tiers:
         add(tier, fp)
     parts += cap.parts
