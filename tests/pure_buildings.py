@@ -20,7 +20,7 @@ from families import buildings
 from families.buildings.fire_escape import ESC_RAIL
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.rules import size_ranges
-from families.buildings.rules.lot import extents, lot_problem, projection, quad_problem
+from families.buildings.rules.lot import EPS, extents, lot_problem, projection, quad_problem
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.sweep import sweep_problems
