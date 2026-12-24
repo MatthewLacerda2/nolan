@@ -9,13 +9,17 @@ import filecmp
 import json
 import os
 import struct
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
+
+import bpy  # noqa: E402
 
 from core.sheet import CELL_MAX  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -84,6 +88,9 @@ class BatchTests(unittest.TestCase):
                      ["--count", "2", "--out-dir", out, "--no-sheet", "--view", "side"],
                      ["--count", "2", "--out-dir", out, "--no-sheet", "--plain"],
                      ["--view", "side"], ["--plain"], ["--preview", out + ".png", "--view", "top"],
+                     ["--jobs", "2"], ["--sheet-only"],
+                     ["--count", "2", "--out-dir", out, "--jobs", "0"],
+                     ["--count", "2", "--out-dir", out, "--no-sheet", "--sheet-only"],
                      ["--count", "2"], ["--count", "0", "--out-dir", out],
                      ["--out-dir", out]):
             with self.assertRaises(SystemExit, msg=argv):
@@ -113,6 +120,25 @@ class BatchTests(unittest.TestCase):
                                  ("sheet.png", 2, ["7", "8"], "eye-level", False),
                                  ("sheet_plain.png", 2, ["7", "8"], "eye-level", True)])
 
+    def test_sheet_only_writes_the_pictures_alone(self):
+        out = os.path.join(self.tmp, "looks")
+        self.run_tool(*VESSELS, "--count", "2", "--out-dir", out, "--sheet-only", "--plain",
+                      "--preview-device", "CPU")
+        self.assertEqual(sorted(os.listdir(out)), ["sheet.png", "sheet_plain.png"])
+
+    def test_a_sheet_builds_each_asset_once(self):
+        built = []
+        real = generate._build
+
+        def counted(family, args):
+            built.append(args.seed)
+            return real(family, args)
+        with mock.patch.object(generate, "_build", counted), \
+                mock.patch.object(generate, "render_sheet", lambda *_, **__: "CPU"):
+            self.run_tool(*VESSELS, "--count", "3", "--plain", "--out-dir",
+                          os.path.join(self.tmp, "once"))
+        self.assertEqual(built, [0, 1, 2])
+
     def test_abbreviated_options_are_refused(self):
         """`--out-d` must not pass for `--out-dir` and leak its path into the manifest."""
         out = os.path.join(self.tmp, "abbrev")
@@ -138,6 +164,81 @@ class BatchTests(unittest.TestCase):
         width, height = struct.unpack(">II", head[16:24])
         self.assertEqual(width, 2 * CELL_MAX[0])    # two cars side by side
         self.assertTrue(100 < height <= CELL_MAX[1], height)
+
+
+class ProcessTests(unittest.TestCase):
+    """A batch shared out over processes; that its files are the same is in test_repeat.py."""
+
+    def setUp(self):
+        self.out = os.path.join(temp_dir(self), "out")
+        self.temp = temp_dir(self)      # where the tool's own temporary folder goes
+        patched = mock.patch.object(tempfile, "tempdir", self.temp)
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def run_tool(self, family: list[str], *argv: str, count: int = 4) -> None:
+        generate.main([*family, "--count", str(count), "--out-dir", self.out, *argv])
+
+    def test_the_sheet_shows_what_the_processes_built(self):
+        shown = {}
+
+        def fake(path, assets, labels, **kw):
+            shown.update({label: sum(len(o.data.polygons) for o in objs)
+                          for label, objs in zip(labels, assets)})
+            return "CPU"
+        with mock.patch.object(generate, "render_sheet", fake):
+            self.run_tool(VESSELS, "--jobs", "2", "--sheet-only")
+        parser = generate._parser(contract.families())
+        alone = {}
+        for seed in range(4):
+            args = parser.parse_args([*VESSELS, "--seed", str(seed)])
+            objs, _doc = generate._build(contract.families()["vessels"], args)
+            alone[str(seed)] = sum(len(o.data.polygons) for o in objs)
+        self.assertEqual(shown, alone)
+        self.assertEqual(os.listdir(self.out), [])
+        self.assertEqual(os.listdir(self.temp), [])
+
+    def test_a_killed_process_fails_the_run_and_names_its_seed(self):
+        started = []
+        real = subprocess.Popen
+
+        def start(*args, **kwargs):
+            started.append(real(*args, **kwargs))
+            if len(started) == 2:
+                started[1].kill()
+            return started[-1]
+        # seeds enough that the living process would still be building
+        with mock.patch.object(subprocess, "Popen", start), \
+                self.assertRaisesRegex(SystemExit, "seed 1 failed"):
+            self.run_tool(CARS, "--jobs", "2", "--no-sheet", count=100)
+        self.assertEqual(len(started), 2)
+        self.assertTrue(all(p.returncode for p in started))     # none is left running
+        self.assertFalse(os.path.exists(os.path.join(self.out, "manifest.json")))
+        self.assertEqual(os.listdir(self.temp), [])
+
+    def test_a_build_that_raises_fails_the_command_and_names_its_seed(self):
+        for jobs in ("1", "2"):
+            run = subprocess.run(
+                [bpy.app.binary_path, "-b", "--factory-startup", "-P", generate.__file__, "--",
+                 "buildings", "--width", "-1", "--count", "2", "--jobs", jobs, "--no-sheet",
+                 "--out-dir", self.out],
+                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            self.assertNotEqual(run.returncode, 0, run.stdout)
+            self.assertRegex(run.stdout, r"buildings: seed [01] failed")
+            self.assertIn("ValueError", run.stdout)             # the reason is shown
+
+    def test_small_batches_stay_in_one_process(self):
+        asked = []
+
+        def fake(args, argv, seeds, tmp, jobs):
+            asked.append((len(seeds), jobs))
+            return []
+        with mock.patch.object(generate, "_build_in_processes", fake), \
+                mock.patch.object(generate, "_batch_asset", lambda *_: {}):
+            for count, jobs in ((7, None), (8, None), (48, None), (2, "5"), (48, "1")):
+                self.run_tool(VESSELS, "--no-sheet", *(["--jobs", jobs] if jobs else []),
+                              count=count)
+        self.assertEqual(asked, [(8, 2), (48, 3), (2, 2)])
 
 
 class ContractTests(unittest.TestCase):

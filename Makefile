@@ -7,8 +7,8 @@
 
 BLENDER ?= blender
 # Test files run at once. Two, no more: the render tests share one GPU and the time budgets
-# must hold beside another coder's work. (test_repeat.py starts a second Blender of its own
-# for a few seconds; it renders nothing.)
+# must hold beside another coder's work. (test_repeat.py and test_generate.py start two
+# Blenders of their own for a few seconds; those render nothing.)
 JOBS ?= 2
 PURE_JOBS ?= 4
 # The gates outside Blender run on CI's Python version, stated once, in .python-version (the
