@@ -107,15 +107,15 @@ class EveryKindTests(unittest.TestCase):
                         rule(plan, objs, shell)
 
     def test_more_bodies_are_whole(self):
-        """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
-        where dissolving all the slivers would open it (the last six)."""
+        """No cut skipped and the body closed: on more sedans, which bear the most cuts, on a
+        pickup whose flap takes less volume than rounding does, and where dissolving all the slivers would open it (the last six)."""
         real_dissolve, kept = build._dissolve_slivers, []
 
         def dissolve(body, thin):
             done = real_dissolve(body, thin)
             kept.extend([] if done else [(kind, seed)])
             return done
-        for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
+        for kind, seed in (*(("sedan", seed) for seed in range(9, 19)), ("pickup", 1022),
                            ("pickup", 38), ("pickup", 51), ("van", 15), ("suv", 52), ("coupe", 36),
                            ("hatchback", 47)):
             _fresh_scene()
