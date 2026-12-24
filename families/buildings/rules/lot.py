@@ -13,14 +13,14 @@ _U = {"front": 0, "back": 0, "left": 1, "right": 1}
 
 def extents(plan):
     """Every box and quad of a plan as (role, lo, hi); tier solids have role "tier", metal that is
-    not a fire escape's "iron"."""
+    not a fire escape's "iron", a solid of several roles "solid"."""
     out = [("tier", t.lo, t.hi) for t in plan.tiers]
     out += [(b.role, b.lo, b.hi) for b in plan.parts]
     for q in plan.quads:
         a, b, c, d = q.pts
         role = "iron" if q.role == "metal" and q.tag != "escape" else q.role
         out.append((role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
-    return out
+    return out + [("solid", *box_of(s.mesh.verts)) for s in plan.solids]
 
 
 def _role_bounds(found):

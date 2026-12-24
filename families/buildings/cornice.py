@@ -85,11 +85,11 @@ def _corbels(lo: Vec3, hi: Vec3, top: float, full: tuple[str, ...]) -> list[Box]
     return parts
 
 
-def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, full: tuple[str, ...]
-                 ) -> tuple[list[Box], list[Quad]]:
+def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, full: tuple[str, ...],
+                 walled: tuple[str, ...]) -> tuple[list[Box], list[Quad]]:
     """The cornice on the box lo..hi. It wraps a corner where two full faces meet and stops at a
     face that is not full, so nothing pokes past a party wall. The `parapet` alone has a wall on
-    every face; `raised` lifts it over the middle of the front."""
+    every face in `walled`; `raised` lifts it over the middle of the front."""
     top, walls = hi[2], building(lo, hi, full)
     line = _up(PROFILES[style], top)
     crest = line[-1][1]
@@ -100,8 +100,8 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
                  + face_ring(lo, hi, top + 0.5, crest - 0.004, 0.0, WALL, "facade", full)
                  + _corbels(lo, hi, top, full))
     elif style == "parapet":
-        # a wall on every face: a hair lower on the ones without a coping, whose plane it would share
-        boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade")
+        # a wall on these faces: a hair lower on the ones without a coping, whose plane it would share
+        boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", walled)
         quads += run(walls, _up(COURSE, top + 0.08), -0.05, "trim", "cornice")
     else:
         boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", full)

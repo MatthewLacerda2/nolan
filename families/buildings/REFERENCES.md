@@ -20,6 +20,9 @@ for rowhouses (4.3 to 4.5 where surveyed storeys are 2.6 to 3.8).
   1901; a brownstone's storeys, and its stoop's risers, treads and landing; a glass tower's storeys.
 - **Points, not ranges**: stoops, entrances, windows, shopfronts and cornices rest on one to four buildings each. A
   brownstone's windows get shorter going up because the one surveyed on two floors does (2.13, then 1.52).
+- **What stands on a roof** is held to *Rooftops and side walls*: a tank's size and stand, a bulkhead's, a chimney's and a
+  hatch's. Skylights, vent pipes and ducts were not found and are judged by eye. A tank comes over 6 floors, where street
+  pressure ends, though a building of today needs none up to 12.
 - **A stoop's landing** has 1.00 at the least, judged by eye (a person beside an open door); the one found has 2.43.
 
 ### Known differences

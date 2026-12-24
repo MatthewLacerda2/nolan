@@ -15,26 +15,29 @@ run along full faces only. Each face has one bay grid, shared by every storey.
 Order of work in plan_building for a row style:
   storeys -> bay grids -> fire escapes -> shops and their openings -> tiers (a raised base,
   clad base storeys, the rest) -> openings and their parts per face level -> courses ->
-  entrance and stoop -> cornice, raised parapet, bulkhead -> what was built (`Variants`).
+  entrance and stoop -> cornice, raised parapet -> the roof, the blank side walls -> what was built (`Variants`).
 
 Every part and every choice draws from a stream of its own (`core.streams`); one that
 repeats (a window's blind, a shop) has its place in the stream's name.
 """
+import math
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from core.streams import Stream, streams
+from core.streams import Stream, Streams, streams
 
 from .art import Art, building, facade, run
-from .cornice import COURSE_OUT, UNDER_ESCAPE, WATER_TABLE, course, plan_cornice, shop_cornice
+from .cornice import COURSE_OUT, PROFILES, UNDER_ESCAPE, WALL, WATER_TABLE, course, plan_cornice, shop_cornice
 from .deco import plan_deco
 from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
-from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, Tier, Vec3, face_box, face_ring
+from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, RoofPart, Solid, Tier, Vec3, face_box
 from .fire_escape import IRON, Escape, escape_run, fire_escape
 from .glazing import air_conditioner_fits, glaze
 from .grid import bays_between
 from .outline import Wall
+from .roof.place import Roof, kinds_on, plan_roof
 from .shopfront import PIER, SIGN_ZONE, STEP, Shop, plan_shops, shop_runs
+from .side_wall import COPING_IN, THICK, end_wall, side_wall
 from .spec import BuildingSpec
 from .stoop import Stoop, plan_stoop
 from .styles import STYLES, Style
@@ -78,6 +81,11 @@ DOOR_COLORS: dict[str, tuple[str, ...]] = {
     "glass": ("#8d9296", "#57452f", "#3a3f45"),
     "deco": ("#4f4230", "#42382b", "#85888a")}
 
+# a tank's staves: new cedar goes from brown to silver grey
+WOOD_COLORS: tuple[str, ...] = ("#6e5340", "#7d6a55", "#5a4636", "#857a6c", "#6b6259", "#8a6a48")
+MOST_OFF: float = 20.0                 # of 255: between a wall and the trace of its old neighbour
+CLEAR: float = 0.18                    # between a parapet and what stands on the roof
+
 BayRow = tuple[int, str, tuple[tuple[float, float], ...]]   # (tier index, face, bays)
 
 
@@ -101,6 +109,8 @@ class Plan:
     mechanical: tuple[int, ...] = ()  # storeys that are louvred plant floors (glass towers)
     shops: tuple[Shop, ...] = ()
     stoop: Stoop | None = None        # the steps up to the door
+    solids: tuple[Solid, ...] = ()    # closed meshes: what stands on the roof, and traces on a side wall
+    rooftop: tuple[RoofPart, ...] = ()
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -112,7 +122,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         return round(base + size.draw((-amount, amount)), 3)
 
     ground_shops = seeded("ground shops").chance(st.shops_chance)
-    at, mast = seeded("bulkhead place"), seeded("mast")
+    mast = seeded("mast")
     return Variants(
         window=seeded("window").pick(st.windows),
         lintel=seeded("lintel").pick(st.lintels),
@@ -122,8 +132,6 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         shopfront_panes=seeded("shopfront panes").pick((2, 3, 4)),
         pier=seeded("pier").pick(st.piers),
         rhythm=seeded("rhythm").pick(st.rhythms),
-        bulkhead=seeded("bulkhead").chance(st.bulkhead_chance),
-        bulkhead_pos=(round(at.share(), 3), round(at.share(), 3)),
         raised_parapet=seeded("raised parapet").chance(st.parapet_chance),
         attic=seeded("attic").chance(st.attic_chance),
         ground_shops=ground_shops,
@@ -174,8 +182,18 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         railing=seeded("railing").pick(st.railings),
         base_height=seeded("base height").pick(st.base_heights),
         under_door=seeded("under door").chance(st.under_door_chance),
-        shops=(), signs=(), awnings=(),
+        shops=(), signs=(), awnings=(), rooftop=(),
     )
+
+
+def _shade(color: str, way: str, share: float) -> str:
+    """A colour a little off `color`: by no more than MOST_OFF in any channel."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    grey, by = sum(rgb) / 3, 0.6 + 0.4 * share
+    aim = {"darker": [0.82 * c for c in rgb], "lighter": [1.16 * c for c in rgb],
+           "duller": [0.94 * (c + 0.25 * (grey - c)) for c in rgb]}[way]
+    off = [max(-MOST_OFF, min(MOST_OFF, by * (a - c))) for a, c in zip(aim, rgb)]
+    return "#" + "".join(f"{max(0, min(255, round(c + d))):02x}" for c, d in zip(rgb, off))
 
 
 def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
@@ -193,8 +211,12 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
         "metal": "#26292c",
         "curtain": paint("curtain colour").pick(st.curtain_colors or ("#5d7385",)),
         "blind": paint("blind colour").pick(("#b9b09c", "#c4c1b8", "#a08c6c", "#8d9088")),
+        "brick": paint("brick colour").pick(st.brick_colors),
+        "wood": paint("wood colour").pick(WOOD_COLORS),
         "ac": paint("air conditioner colour").pick(("#b8b3a4", "#a3a6a6", "#c6c1b4")),
     }
+    old = paint("old wall colour")
+    colors["old_wall"] = _shade(colors["facade"], old.pick(("darker", "lighter", "duller")), old.share())
     if st.awning_colors:
         colors["awning"] = paint("awning colour").pick(st.awning_colors)
         colors["shutter"] = paint("shutter colour").pick(("#8d9092", "#6f7476", "#5b6163"))
@@ -306,7 +328,8 @@ def plan_building(spec: BuildingSpec) -> Plan:
         return Plan(spec, t.tiers, t.parts, t.quads, t.openings, colors, t.variants, t.storeys,
                     "lobby" if any(o.kind == "door" for o in t.openings) else "",
                     tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
-                    t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical)
+                    t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical,
+                    solids=t.solids, rooftop=t.rooftop)
     seeded = streams("buildings", spec.archetype, spec.seed)
     full = tuple(f for f in FACES if levels[f] == "full")
     n = spec.floors
@@ -522,21 +545,14 @@ def plan_building(spec: BuildingSpec) -> Plan:
         quads += shop_cornice(walls, z, low) if k == 0 and shopfront else course(walls, z)
     plain_courses = any(k > 0 or not shopfront for k in courses)
     raised = v.raised_parapet and levels["front"] == "full"
-    boxes, drawn = plan_cornice(tlo, thi, v.cornice, v.paired, raised, full)
+    boxes, drawn = plan_cornice(tlo, thi, v.cornice, v.paired, raised, full,
+                                tuple(f for f in FACES if levels[f] != "blank"))
     parts += boxes
     quads += drawn
 
-    # stair bulkhead on the roof
-    bw, bd = min(2.6, 0.4 * spec.width), min(3.2, 0.3 * spec.depth)
-    bulkhead = v.bulkhead and bw >= 1.6 and bd >= 2.0
-    if bulkhead:
-        fx, fy = v.bulkhead_pos
-        x0 = tlo[0] + 0.8 + fx * max(0.0, spec.width - 1.6 - bw)
-        y0 = fy * max(0.0, d2 - 0.8 - bd)
-        blo, bhi = (x0, y0, top), (x0 + bw, y0 + bd, top + 2.5)
-        parts.append(Box("facade", blo, bhi, None, "bulkhead"))
-        parts += [replace(b, tag="bulkhead") for b in face_ring(blo, bhi, bhi[2], bhi[2] + 0.18, 0.08, 0.1)]
-        roof_levels.append(bhi[2])
+    roof, sides, relief = _top(st, v, n, tlo, thi, levels, raised, storey_z[1] if n > 1 else None, seeded)
+    parts += sides
+    tiers[-1] = replace(tiers[-1], cutters=(*tiers[-1].cutters, *relief))
 
     for face, bays in runs.items():
         dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
@@ -556,7 +572,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         openings=tuple(openings),
         colors=colors,
         variants=_built(st, v, n, heights, grid_x, grid_y, openings, levels, courses, shops, steps,
-                        door, runs, bulkhead, raised, bool(triples), base + lift),
+                        door, runs, kinds_on(roof.parts), raised, bool(triples), base + lift),
         storeys=tuple(zip(storey_z, heights)),
         entrance=entrance,
         roof_levels=tuple(sorted(set(round(z, 6) for z in roof_levels))),
@@ -567,7 +583,45 @@ def plan_building(spec: BuildingSpec) -> Plan:
         modules={},
         shops=tuple(shops),
         stoop=steps,
+        solids=tuple(roof.solids),
+        rooftop=tuple(roof.parts),
     )
+
+
+def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[str, str], raised: bool,
+         second: float | None, seeded: Streams) -> tuple[Roof, list[Box], list[Box]]:
+    """What is over the roof of a row building whose top tier is lo..hi: the parts on it, the parapets
+    of its blank faces, and what is cut from that tier for their relief, which begins over the floor at `second`
+    but where an old neighbour stood."""
+    crest = PROFILES[v.cornice][-1][1]
+    walled = {f: level == "full" or level == "plain" and v.cornice == "parapet" for f, level in levels.items()}
+    # how far each face's parapet reaches in
+    inside = {f: WALL + 0.03 if walled[f] else THICK + COPING_IN if levels[f] == "blank" else 0.0 for f in FACES}
+    if raised:
+        inside["front"] = 0.36
+    clear = {f: at + CLEAR for f, at in inside.items()}
+    roof = Roof((lo[0] + clear["left"], hi[0] - clear["right"], lo[1] + clear["front"], hi[1] - clear["back"]),
+                lo[1], hi[1] - lo[1], hi[2])
+    chimneys = {f: (at, seeded("chimney", f).chance(st.chimney_chance)) for f, at in (
+        ("left", lo[0] if levels["left"] == "blank" else roof.clear[0]),
+        ("right", hi[0] if levels["right"] == "blank" else roof.clear[1]))}     # a blank face has it in its plane
+    plan_roof(roof, floors, dict(st.rooftop), chimneys, seeded)
+
+    boxes: list[Box] = []
+    relief: list[Box] = []
+    wall = {f: WALL if walled[f] else THICK if levels[f] == "blank" else 0.0 for f in FACES}
+    for face in (f for f in FACES if levels[f] == "blank"):
+        if face in ("front", "back"):       # between the parapets of full and plain sides, before those of blank ones
+            ends = lo[0] + WALL * walled["left"], hi[0] - WALL * walled["right"]
+            boxes += end_wall(lo, hi, face, ends)
+            continue
+        stacks = [p for p in roof.parts if p.kind == "chimney" and (p.position[0] < (lo[0] + hi[0]) / 2) == (face == "left")]
+        side = side_wall(lo, hi, face, (lo[1] + wall["front"], hi[1] - wall["back"]), crest, stacks,
+                         lo[2] + 1.2 if second is None else second, v.storey_height if floors > 1 else math.inf, seeded)
+        boxes += side.boxes
+        relief += side.cutters
+        roof.solids += side.solids
+    return roof, boxes, relief
 
 
 def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float
@@ -590,7 +644,7 @@ def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float
 
 def _built(st: Style, v: Variants, n: int, heights: list[float], grid_x: list[Bay], grid_y: list[Bay],
            openings: list[Opening], levels: dict[str, str], courses: list[int], shops: list[Shop],
-           steps: Stoop | None, door: Opening | None, runs: dict[str, list[Bay]], bulkhead: bool,
+           steps: Stoop | None, door: Opening | None, runs: dict[str, list[Bay]], rooftop: tuple[str, ...],
            raised: bool, triple: bool, base: float) -> Variants:
     """The variants of a row building as it was built."""
     windows = [o for o in openings if o.kind == "window"]
@@ -622,12 +676,11 @@ def _built(st: Style, v: Variants, n: int, heights: list[float], grid_x: list[Ba
             v.rhythm != "wide_center" or len(grid_x) >= 3 and len(grid_x) % 2) else "uniform",
         window=v.window if full else "none",
         lintel=v.lintel if any(o.z0 > base for o in full) else "none",
-        cornice=v.cornice if some or v.cornice == "parapet" else "none",
+        cornice=v.cornice if some or v.cornice == "parapet" and "plain" in levels.values() else "none",
         paired=v.paired and v.cornice == "bracketed" and some,
         courses="none" if not courses else "ground" if courses == [0] else "every" if len(courses) == n - 1
         else "alternate",
-        raised_parapet=raised, loft_triple=triple, bulkhead=bulkhead,
-        bulkhead_pos=v.bulkhead_pos if bulkhead else (0.0, 0.0))
+        raised_parapet=raised, loft_triple=triple, rooftop=rooftop)
 
 
 def _tier_to_dict(t: Tier) -> dict:
@@ -661,6 +714,7 @@ def plan_to_dict(plan: Plan) -> dict:
                           for k, x in asdict(e).items()} for e in plan.escapes],
         "shops": [asdict(shop) for shop in plan.shops],
         "stoop": asdict(plan.stoop) if plan.stoop else None,
+        "rooftop": [asdict(part) for part in plan.rooftop],
     }
     if plan.modules:   # curtain wall: one texture panel per module
         doc["curtain"] = {"module_width": dict(plan.modules),

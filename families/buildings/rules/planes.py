@@ -23,7 +23,7 @@ _SIDES = {"-z": ((0.0, 0.0, -1.0), ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0)))
 
 
 def _faces(plan):
-    """(role, corners) of every face of a plan's tiers and quads, a tier's top as the roof."""
+    """(role, corners) of every face of a plan's tiers, quads and solids, a tier's top as the roof."""
     for t in plan.tiers:
         for a, b in edges(t.outline):
             yield t.role, ((*a, t.lo[2]), (*b, t.lo[2]), (*b, t.hi[2]), (*a, t.hi[2]))
@@ -32,6 +32,19 @@ def _faces(plan):
         yield t.role, tuple((*p, t.lo[2]) for p in reversed(t.outline))
     for q in plan.quads:
         yield q.role, q.pts
+    for solid in plan.solids:
+        for role, face in zip(solid.mesh.roles, solid.mesh.faces):
+            yield role, tuple(solid.mesh.verts[i] for i in face)
+
+
+def _area_vector(pts):
+    """The normal of a flat outline, as long as its area."""
+    x = y = z = 0.0
+    for a, b in edges(tuple(pts)):
+        x += (a[1] - b[1]) * (a[2] + b[2]) / 2
+        y += (a[2] - b[2]) * (a[0] + b[0]) / 2
+        z += (a[0] - b[0]) * (a[1] + b[1]) / 2
+    return x, y, z
 
 
 def _shared_area(subject, clip):
@@ -56,6 +69,7 @@ def _shared_area(subject, clip):
 def plane_problem(plan):
     """Two faces of different materials in one plane, facing the same way, that overlap: they
     would flicker. Or None."""
+    floors = {0.0, *(p.position[2] for p in plan.rooftop)}      # the ground, and the roof that parts stand on
     planes = {}         # (normal, offset) -> role -> its faces there: corners, or a side of a box
     for b in plan.parts:
         for side in b.faces or _SIDES:
@@ -67,8 +81,8 @@ def plane_problem(plan):
         if len(pts) == 4:
             a, b, c, d = pts
             n = cross(c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2])
-        else:               # a tier's flat top or bottom
-            n = (0.0, 0.0, outline_area([p[:2] for p in pts]))
+        else:               # any other flat outline
+            n = _area_vector(pts)
         size = (n[0] ** 2 + n[1] ** 2 + n[2] ** 2) ** 0.5
         if size < 1e-6:
             continue
@@ -77,7 +91,7 @@ def plane_problem(plan):
         key = (*(round(x, 3) + 0.0 for x in n), round(p[0] * n[0] + p[1] * n[1] + p[2] * n[2], 3) + 0.0)
         planes.setdefault(key, {}).setdefault(role, []).append(pts)
     for (nx, ny, nz, offset), roles in planes.items():
-        if len(roles) < 2 or (nz < -0.5 and abs(offset) < EPS):      # the underside, on the ground
+        if len(roles) < 2 or (nz < -0.5 and any(abs(offset + z) < 1e-3 for z in floors)):      # an underside
             continue
         k = max(range(3), key=lambda i: abs((nx, ny, nz)[i]))
         i, j = ((1, 2), (2, 0), (0, 1))[k]

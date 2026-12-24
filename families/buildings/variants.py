@@ -28,8 +28,7 @@ class Variants:
     pier: str            # flat | ribbed | fluted | prow (deco tower), flat | panelled | fluted (shops)
     rhythm: str          # uniform | wide_center | paired_outer, or a deco tower's single | pair |
                          # triple, the windows between two piers
-    bulkhead: bool
-    bulkhead_pos: tuple[float, float]
+    rooftop: tuple[str, ...]   # the kinds of part on the roof, by name; none on a glass tower
     raised_parapet: bool
     attic: bool
     ground_shops: bool

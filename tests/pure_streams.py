@@ -36,7 +36,7 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-SHARE = 8           # a seed moves one in so many of its streams, so each is moved a few times
+SHARE = 6           # a seed moves one in so many of its streams, so each is moved a few times
 
 
 def _car(kind, seed):
@@ -217,6 +217,14 @@ class PlaceTests(unittest.TestCase):
                 if kind == "glass_tower":
                     self.assertTrue(lobby(low))
                     self.assertEqual(lobby(low), lobby(high), low.spec)
+
+    def test_other_storeys_leave_the_roof_alone(self):
+        """While the building stays a walk-up: over that it has a lift and a tank."""
+        for kind in ("brownstone", "tenement", "storefront"):
+            for low, high in self._pairs(kind):
+                self.assertTrue(low.rooftop)
+                self.assertEqual(*([(p.kind, p.position[:2], p.size) for p in plan.rooftop] for plan in (low, high)),
+                                 low.spec)
 
     def test_a_smaller_roof_leaves_the_cooling_units_that_stay_alone(self):
         def units(cols, rows, seed):
