@@ -9,9 +9,11 @@ Every floor plan is symmetrical about the middle of the front, where the entranc
 front has an odd number of bays, and a step takes as many from its left as from its right.
 """
 import math
-import random
 from dataclasses import replace
+from functools import partial
 from typing import TYPE_CHECKING
+
+from core.streams import Streams, streams
 
 from .deco_crown import plan_crown, settle
 from .deco_entrance import portal
@@ -174,18 +176,19 @@ class _Windows:
     """Draws the windows of the storeys and keeps their openings. Windows of one size, face
     and blind are the same boxes moved along, so each kind is worked out once."""
 
-    def __init__(self, spec: BuildingSpec, st: Style, v: "Variants", cl: Cladding) -> None:
+    def __init__(self, seeded: Streams, st: Style, v: "Variants", cl: Cladding) -> None:
         self.pattern, self.panes, self.cl = v.window, v.shopfront_panes, cl
-        self.rng = random.Random(f"{spec.archetype}:windows:{spec.seed}")
-        self.blinds = self.rng.uniform(*st.blind_share)
+        self.seeded = seeded
+        self.blinds = seeded("blind share").draw(st.blind_share)
         self.openings: list[Opening] = []
         self.shop_panes: list[int] = []         # of each shop window
         self.known: dict[tuple, tuple[Vec3, list[Box]]] = {}
 
-    def window(self, s: Side, u0: float, u1: float, z0: float, z1: float) -> None:
+    def window(self, storey: int, s: Side, u0: float, u1: float, z0: float, z1: float) -> None:
         full = s.level == "full"
-        roll, height = self.rng.random(), self.rng.choice(BLINDS)
-        blind = height if full and roll < self.blinds else 0.0
+        place = s.face, storey, round(50 * (u0 + u1))       # its middle, cm: a count would move with a setback
+        blind = (self.seeded("blind length", *place).pick(BLINDS)
+                 if self.seeded("blind", *place).chance(self.blinds) and full else 0.0)
         o = Opening("window", s.face, u0, u1, z0, z1, 0.5 if full else 0.25, (u0 + u1) / 2,
                     "none" if full else "plain", blind=blind)
         self.openings.append(o)
@@ -228,7 +231,7 @@ def _corner_size(spec: BuildingSpec, g: Grid, shape: Shape) -> float:
 
 def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, str]) -> Tower:
     n = spec.floors
-    rng = random.Random(f"{spec.archetype}:deco:{spec.seed}")
+    seeded = streams("buildings", spec.archetype, spec.seed)
     heights = [v.ground_height] + [v.storey_height] * (n - 1)
     floors = [0.0]
     for h in heights:
@@ -238,14 +241,14 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
     order = ("front", "right", "back", "left")
     full = [levels[f] == "full" for f in order]
     free = tuple(i for i in range(4) if full[i] and full[i - 1])
-    tall = rng.random() < 0.5
+    tall = seeded("tall base").chance(0.5)
     base = min(st.base_storeys + (tall and n >= TALL_BASE), max(1, n - 1))
     steps, v = _massing(spec, st, v, g, base, free)
     top_shape = steps[-1][1]
     v = replace(v, crown=settle(v.crown, top_shape, g, n))
     look = Look(v.pier, v.spandrel)
     cl = Cladding(g, levels, look)
-    windows = _Windows(spec, st, v, cl)
+    windows = _Windows(seeded, st, v, cl)
 
     def rows(first: int, end: int, s: Side) -> list[Row]:
         out = []
@@ -255,15 +258,15 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
                 out.append(Row(SHOP_SILL, h - SHOP_HEAD, windows.shop, whole=True))
                 continue
             head = max(v.head, SPANDREL_HEAD) if k == base - 1 else v.head
-            out.append(Row(z + v.sill, z + h - head, windows.window))
+            out.append(Row(z + v.sill, z + h - head, partial(windows.window, k)))
         return out
 
     def shape_at(storey: int) -> Shape:
         return [shape for s, shape in steps if s <= storey][-1]
 
     lot = steps[0][1]
-    finial = rng.uniform(0.7, 1.5)
-    raised = 1.25 * finial * rng.choice((0.0, 0.75, 1.15))     # of the middle bay's parapet, at the roof
+    finial = seeded("finial").draw((0.7, 1.5))
+    raised = 1.25 * finial * seeded("raised middle").pick((0.0, 0.75, 1.15))     # of the middle bay's parapet, at the roof
 
     # the entrance takes the middle bay, or three where one is too narrow for a portal
     skip = door = None
@@ -291,7 +294,7 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
     if skip:
         front = sides(lot, g, levels)[0]
         boxes, quads, door, built = portal(front, core(lot, g, levels), skip[0] + g.pier / 2, skip[1] - g.pier / 2,
-                                    floors[base] - (BELT if base < n else 0.0), v.portal, rng)
+                                    floors[base] - (BELT if base < n else 0.0), v.portal, seeded("canopy"))
         v = replace(v, portal=built)
         if base < n:        # behind the belt
             cl.boxes.append(front.box(skip[0] + g.pier / 2, skip[1] - g.pier / 2, floors[base] - BELT,
@@ -305,7 +308,7 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
             cl.quads += ring(outline(lot, g, levels), lambda w: ((inner, z0), (out, z0), (out, z1), (inner, z1))
                              if w.full else None, "base", "belt")
 
-    crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, look, rng)
+    crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, look, seeded)
     roofs = {t.hi[2] for t in (*tiers, *crown.tiers)}
     mast = [b for b in crown.boxes if b.tag == "mast"]
     boxes, quads = [*cl.boxes, *crown.boxes], [*cl.quads, *crown.quads]

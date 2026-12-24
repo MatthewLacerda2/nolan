@@ -11,8 +11,9 @@ skirt at most 12 in (New York's landmark and building rules); a sign board about
 recess about 3 ft deep (estimates).
 """
 import math
-import random
 from dataclasses import dataclass, replace
+
+from core.streams import Streams
 
 from .art import Art, Line
 from .doors import door_unit
@@ -83,36 +84,41 @@ def shop_runs(bays: list[Bay], ends: tuple[float, float]) -> tuple[list[list[Bay
     return fits, rest
 
 
-def group(runs: list[list[Bay]], ends: tuple[float, float], rng: random.Random) -> list[tuple[float, float]]:
+def group(runs: list[list[Bay]], ends: tuple[float, float], seeded: Streams
+          ) -> dict[tuple[int, int], tuple[float, float]]:
     """The bays of one shop each: one to three neighbours of a run, or what is left of it where the
-    rest has no room for another."""
-    out: list[tuple[float, float]] = []
-    for left in runs:
+    rest has no room for another. Each under its place: its run, and its number in that."""
+    out: dict[tuple[int, int], tuple[float, float]] = {}
+    for run, left in enumerate(runs):
+        number = 0
         while left:
             whole = 1
             while whole < min(3, len(left)) and left[whole].u1 - left[0].u0 <= WIDEST:
                 whole += 1
-            n = rng.randint(1, whole)
+            n = seeded("shop bays", run, number).pick(range(1, whole + 1))
             # a narrow bay has no room for a shop of its own
             while n < whole and left[n - 1].u1 - left[0].u0 < LAYOUTS["side"] + PIER:
                 n += 1
             if left[n:]:
                 a, b = _hole(left[n].u0, left[-1].u1, ends)
                 n = n if b - a >= NARROWEST else len(left)
-            out.append((left[0].u0, left[n - 1].u1))
-            left = left[n:]
+            out[run, number] = left[0].u0, left[n - 1].u1
+            left, number = left[n:], number + 1
     return out
 
 
-def _pick(hole: tuple[float, float], h: float, st: Style, rng: random.Random, under: bool) -> Shop:
+def _pick(hole: tuple[float, float], h: float, st: Style, seeded: Streams, place: tuple[int, int], under: bool
+          ) -> Shop:
     """What the seed asks for, less what this hole has no room for."""
     u0, u1 = hole
     head = h - SIGN_ZONE
     width = u1 - u0
-    layout, riser = rng.choice(st.shop_layouts), rng.choice(("panelled", "panelled", "stone", "stone", "low"))
-    transom = rng.choice(("lights", "lights", "grid", "none"))
-    sign, awning = rng.choice(("board", "board", "box", "lamps")), rng.choice(st.awnings)
-    shut = rng.random() < st.shutter_chance
+    layout = seeded("shop layout", *place).pick(st.shop_layouts)
+    riser = seeded("stall riser", *place).pick(("panelled", "panelled", "stone", "stone", "low"))
+    transom = seeded("shop transom", *place).pick(("lights", "lights", "grid", "none"))
+    sign = seeded("sign", *place).pick(("board", "board", "box", "lamps"))
+    awning = seeded("awning", *place).pick(st.awnings)
+    shut = seeded("shutter", *place).chance(st.shutter_chance)
     names = list(LAYOUTS)
     layout = next(n for n in names[names.index(layout):] if width >= LAYOUTS[n])
     if head - TRANSOM < 2.35:
@@ -338,7 +344,7 @@ def _pier(art: Art, a: float, b: float, top: float, kind: str) -> None:
 
 
 def plan_shops(front: Wall, bays: list[Bay], runs: list[list[Bay]], h: float, st: Style, pier: str, style: str,
-               rng: random.Random, escape: tuple[float, float] | None, lot: tuple[float, float],
+               seeded: Streams, escape: tuple[float, float] | None, lot: tuple[float, float],
                ends: tuple[float, float]) -> tuple[list[Quad], list[Opening], list[Shop]]:
     """The shops along a front with `h` for them and their cornice, in the `runs` of its bays that have
     room (`shop_runs`).
@@ -347,23 +353,23 @@ def plan_shops(front: Wall, bays: list[Bay], runs: list[list[Bay]], h: float, st
     art = Art(front, "shop")
     openings, shops = [], []
     lines = set()
-    for bay in group(runs, ends, rng):
+    for place, bay in group(runs, ends, seeded).items():
         under = escape is not None and bay[0] < escape[1] - 1e-6 and escape[0] < bay[1] - 1e-6
-        shop = _pick(_hole(*bay, ends), h, st, rng, under)
-        height, flip, scallops = rng.uniform(0.46, 0.72), rng.random() < 0.5, rng.random() < 0.5
+        shop = _pick(_hole(*bay, ends), h, st, seeded, place, under)
         lines |= {round(u, 6) for u in bay}
         if shop.layout == "shutter":
             _shutter(art, shop)
             depth = HOLE[0]
         else:
-            shop = _Front(art, shop, height, style, flip).build()
+            shop = _Front(art, shop, seeded("riser height", *place).draw((0.46, 0.72)), style,
+                          seeded("shop side", *place).chance(0.5)).build()
             depth = HOLE[1] if shop.door_depth > GLASS_AT + 0.1 else HOLE[0]
         openings.append(Opening("shopfront", "front", shop.u0, shop.u1, STEP, shop.head, depth,
                                 (shop.u0 + shop.u1) / 2, shop.layout))
         u0, u1 = bay[0] + PIER / 2 + 0.005, bay[1] - PIER / 2 - 0.005
         _sign(art.on(front, "sign"), shop, u0, u1, h - 0.16)
         if shop.awning != "none":
-            _awning(art.on(front, "awning"), shop, u0 + 0.02, u1 - 0.02, scallops)
+            _awning(art.on(front, "awning"), shop, u0 + 0.02, u1 - 0.02, seeded("scallops", *place).chance(0.5))
         shops.append(replace(shop, **{f: round(getattr(shop, f), 4)
                                       for f in ("u0", "u1", "head", "door_u0", "door_u1", "door_depth")}))
     if pier != "none":

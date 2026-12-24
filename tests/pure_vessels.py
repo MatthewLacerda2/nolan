@@ -15,7 +15,6 @@ import unittest
 from dataclasses import replace
 
 from families import vessels
-from families.vessels import plan as plan_module
 from families.vessels.kinds import FORMS, KINDS, MATERIALS, Form
 from families.vessels.plan import (SAUCER_CLEARANCE, clearance, pick_variants, plan_to_dict,
                                    plan_vessel, radius_at, surface_height)
@@ -182,27 +181,6 @@ class PlanTests(unittest.TestCase):
                 self.assertTrue(all(abs(y) <= h.section[1] for _, y, _ in h.mesh().verts))
                 self.assertLess(h.top_z, plan.dims.height)
 
-    def test_each_stream_serves_one_concern(self):
-        """No two draws of different concerns open the same (seed, name) stream: every
-        name `_stream` is opened with while planning a cup comes from one place."""
-        opened = {}
-        real = plan_module._stream
-
-        def spy(spec, concern, seed=None):
-            where = sys._getframe(1).f_code.co_name
-            opened.setdefault(concern, set()).add(where)
-            return real(spec, concern, seed)
-
-        plan_module._stream = spy
-        try:
-            for name in FORMS:
-                for seed in range(20):
-                    plan_vessel(VesselSpec(form=name, seed=seed))
-        finally:
-            plan_module._stream = real
-        shared = {c: w for c, w in opened.items() if len(w) > 1}
-        self.assertEqual(shared, {}, "give each concern a stream name of its own")
-
     def test_every_handle_shape_comes_thin_and_thick(self):
         """The handle's section is drawn apart from its shape: every shape reaches the
         thin and the thick third of its section range."""
@@ -219,9 +197,12 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual(thirds, {0, 1, 2}, (name, shape))
 
     def test_a_rounded_bottom_is_not_read_as_capped(self):
-        """A teacup ear handle that clears the saucer at full size keeps that size."""
-        plan = plan_vessel(VesselSpec(form="teacup", seed=2112, handle="ear", saucer=True))
-        self.assertAlmostEqual(plan.handle.section[0], 0.00706, places=5)
+        """A teacup's ear handle is raised over its saucer, never shrunk: it clears one at
+        full size, whatever its bottom rounds to."""
+        for seed in range(300):
+            bare, over = (plan_vessel(VesselSpec(form="teacup", seed=seed, handle="ear", saucer=s))
+                          for s in (False, True))
+            self.assertEqual(over.handle.section, bare.handle.section, seed)
 
     def test_a_handle_too_big_for_the_saucer_is_raised_or_shrunk(self):
         """An angular espresso handle on a saucer: fitted, not left in the dish."""

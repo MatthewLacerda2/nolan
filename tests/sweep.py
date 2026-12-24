@@ -9,8 +9,9 @@ from concurrent.futures import ProcessPoolExecutor
 PROCESSES = 4
 
 
-def sweep_problems(check, runs: list) -> list[tuple]:
+def sweep_problems(check, runs: list, chunk: int = 8) -> list[tuple]:
     """(run, problem) of every run that `check` finds a problem in, in order. `check` is a
-    module's own function, so that a worker can import it; it returns the problem or None."""
+    module's own function, so that a worker can import it; it returns the problem or None. A
+    worker takes `chunk` runs at a time: 1 where each takes long."""
     with ProcessPoolExecutor(PROCESSES) as pool:
-        return [(run, p) for run, p in zip(runs, pool.map(check, runs, chunksize=8)) if p]
+        return [(run, p) for run, p in zip(runs, pool.map(check, runs, chunksize=chunk)) if p]

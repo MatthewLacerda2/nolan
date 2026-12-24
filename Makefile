@@ -28,7 +28,7 @@ help:
 	@echo "make python   which Python the gates outside Blender run on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
-	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep; no test leaves a temp folder"
+	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
 	@echo "make test-pure every tests/pure_*.py in plain Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"

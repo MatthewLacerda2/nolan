@@ -23,7 +23,7 @@ from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.uv import box_uvs
 
 from .mesh import Mesh
-from .parts import mirror_x
+from .parts import WELD, mirror_x
 from .plan import ROLES, Plan, plan_car
 from .spec import CarSpec
 
@@ -316,7 +316,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     for me in meshes.values():      # weld the parts of the rim, so it shades as one piece
         bm = bmesh.new()
         bm.from_mesh(me)
-        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-5)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=WELD)
         bm.to_mesh(me)
         bm.free()
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)

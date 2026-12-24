@@ -6,10 +6,11 @@ upper transom, stone panels, or a service bay with steel doors under louvres. Th
 all glass and has the entrance in its middle bay. A face that is not full is flat stone.
 """
 import math
-import random
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import TYPE_CHECKING
+
+from core.streams import Streams
 
 from .face import Box, BoxRole, Opening, Quad
 from .outline import HAIR, Outline, Profile, Wall, band, inset, sweep
@@ -290,7 +291,7 @@ def _entrance(art: WallArt, a: float, b: float, way: tuple[float, float], c: _Co
 # ---------- the lobby ------------------------------------------------------
 
 def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
-               rng: random.Random) -> Lobby:
+               seeded: Streams) -> Lobby:
     """The hall under a slab with the outline `lot`, whose underside is at `top`."""
     c = _columns(spec, v)
     hall = inset(lot, lambda w: c.behind if w.full else 0.0)
@@ -330,9 +331,8 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
         centre = w.length / 2 - shift
         middle = next((k for k, (a, b) in enumerate(ways) if a < centre < b), 0)
         wide = [k for k, (a, b) in enumerate(bays) if b - a >= SERVICE_MIN]
-        service = rng.choice(wide) if wide and len(bays) > 1 and not front else -1
+        service = seeded("service door", i).pick(wide) if wide and len(bays) > 1 and not front else -1
         for k, (a, b) in enumerate(bays):
-            fill = rng.random()
             if front:
                 clear = None
                 if k == middle:
@@ -341,7 +341,7 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
                 glass_bay(art, a, b, 0.0, head, w.module, clear)
             elif k == service:
                 _service_bay(art, a, b, head)
-            elif fill < v.lobby_stone or b - a < GLASS_MIN:
+            elif seeded("lobby bay", i, k).chance(v.lobby_stone) or b - a < GLASS_MIN:
                 _stone_bay(art, a, b, head)
             else:
                 art.strip(a, b, band(0.18, 0.0, PLINTH), "base", "hall")

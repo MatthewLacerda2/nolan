@@ -22,6 +22,8 @@ Three families so far, each documented in its own folder:
   - `materials.py` shared per-role materials and the `COLOR_0` colour attribute
   - `uv.py` box-projected UVs in metres
   - `shapes.py` axis-aligned boxes built into a BMesh
+  - `streams.py` the seeded random streams: one per part and per choice, the only source of
+    random numbers
   - `revolve.py` a profile spun around Z into a closed, thick-walled solid (vessels)
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
@@ -29,7 +31,7 @@ Three families so far, each documented in its own folder:
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
-  no test leaves a temp folder)
+  no test leaves a temp folder and only `core/streams.py` draws random numbers)
 - `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
@@ -225,6 +227,15 @@ ranges, no part where it cannot be. `make contract` fails a family without one; 
 sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/sweep.py`) shares a
 long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
+
+**Random numbers** come from `core/streams.py` and nowhere else (`make contract`). Every part
+and every design choice opens a stream of its own, by a literal name that says what it decides
+(`seeded("grille shape").pick(kind.grilles)`), so that a part that later draws one number more
+changes itself alone. A part that repeats and varies has its place in the name
+(`seeded("blind", face, storey, bay)`), where it stands and never a running count, and colours
+open theirs from the colour seed. Add the family to `FAMILIES` in `tests/pure_streams.py`, which
+holds what it can of this (its docstring says what it cannot see), and give each part that
+repeats a case in its `PlaceTests`.
 
 ## Files
 

@@ -4,7 +4,7 @@ Frames of stone step inward to tall glass behind a metal grille, with the doors 
 foot; a crest climbs over them to the belt course. `stepped` has three equal frames,
 `fluted` two with ribs up the outer one, `corbelled` steps in at the head of the opening.
 """
-import random
+from core.streams import Stream
 
 from .deco_wall import RELIEFS, Side
 from .face import NO_BACK, Box, Opening, Quad
@@ -26,7 +26,7 @@ POSTS: float = 1.2               # between two uprights of the glass
 
 
 def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
-           rng: random.Random) -> tuple[list[Box], list[Quad], Opening, str]:
+           canopy: Stream) -> tuple[list[Box], list[Quad], Opening, str]:
     """The portal between two piers, u0 to u1 of the front `s`, from the ground to `top`.
     `hall` is the outline of the core behind it, the front its first wall. Returns the kind
     built too: a low head has no room for corbels and is stepped."""
@@ -94,7 +94,7 @@ def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
         swing(art, u, u + w)
         u += w + DOOR_GAP
     low = DOOR_HEAD + 0.1
-    if rng.random() < 0.6:
+    if canopy.chance(0.6):
         boxes.append(s.box(a + 0.03, b - 0.03, low, low + 0.26, CANOPY_OUT, core, "door", NO_BACK, "canopy"))
         boxes.append(s.box(a + 0.15, b - 0.15, low + 0.26, low + 0.34, CANOPY_OUT - 0.12, core, "frame",
                            NO_BACK, "canopy"))

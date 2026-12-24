@@ -6,9 +6,10 @@ above it, plate, intakes and fog lamps below. Every pocket's outline is kept as 
 so the seed sweep can hold that no two of them cross.
 """
 import math
-import random
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+
+from core.streams import Stream, Streams
 
 from . import fittings, lamps, lines, tails
 from .body import (J_BUMPER_LO, J_ROCKER, LEDGE, ROWS, Layout, Surface, glass_ends, row_line,
@@ -116,32 +117,31 @@ def _round(p: Sequence[float]) -> Vec3:
 
 
 def dress(kind, v, k, lay: Layout, on: Surface, doors: Sequence, spans: Sequence[Point2],
-          deck: bool, twin: bool, stream: Callable[[str], random.Random]) -> Dressing:
-    """Everything the shell wears. `twin`: the tail opens as two doors. `stream` gives a random
-    stream per concern."""
+          deck: bool, twin: bool, seeded: Streams) -> Dressing:
+    """Everything the shell wears. `twin`: the tail opens as two doors."""
     out = Dressing(door_end=max(y for d in doors for y, z in d.outline if z < lay.belt.at(y)),
                    ends={at_front: wrap_lines(lay, at_front) for at_front in (True, False)})
-    front(out, v, k, lay, on, stream("front"))
-    rear(out, v, k, lay, on, deck, twin, stream("rear"))
+    front(out, v, k, lay, on, seeded)
+    rear(out, v, k, lay, on, deck, twin, seeded)
     sides(out, v, k, lay, on, doors, spans, kind.label == "Van")
     return out
 
 
 # ---------- the front ------------------------------------------------------
 
-def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> None:
+def front(out: Dressing, v, k, lay: Layout, on: Surface, seeded: Streams) -> None:
     """Head lamps, grille, bumper intakes, fog lamps and plate."""
     w = lay.half_width.at(k.y0 + 0.3)
     ledge = lay.z_bumper[1] + LEDGE
     top = k.bonnet - lay.front.drop - NOSE_LINE - 0.006     # under the bonnet's line
     room = max(0.08, top - ledge) / 2 - MARGIN      # half the height free for a lamp
 
-    shape = v.headlights
-    hh = min(room, 0.105, {"slim": rng.uniform(0.045, 0.055), "round_pair": 0.085}.get(
-        shape, room * rng.uniform(0.8, 1.0)))
-    hz = ledge + MARGIN + hh + 2 * (room - hh) * rng.uniform(0.5, 1.0)
-    inner = w * rng.uniform(0.46, 0.56)
-    wrap = rng.uniform(*{"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, (0.08, 0.2)))
+    shape, lamp = v.headlights, seeded("head lamp")
+    hh = min(room, 0.105, {"slim": lamp.draw((0.045, 0.055)), "round_pair": 0.085}.get(
+        shape, room * lamp.draw((0.8, 1.0))))
+    hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
+    inner = w * lamp.draw((0.46, 0.56))
+    wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, (0.08, 0.2)))
     if shape == "round_pair":
         face = Face(on.rays, (w - 0.045 - hh, k.y0, hz), (-0.2, 1.0, 0.0))
         places = [(0.0, hh, hh), (-(1.9 * hh + 0.02), 0.85 * hh, 0.85 * hh)]
@@ -165,11 +165,11 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, rng: random.Random) -> 
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
     if v.grille != "none":
-        _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, rng)
+        _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, seeded)
     else:
         out.badge(middle, min(hz + 0.02, top - 0.045))
     _intakes(out, v, on, k, middle, w, (lip, ceiling),
-             foot - 0.035 if v.grille == "tall" else ceiling, rng)
+             foot - 0.035 if v.grille == "tall" else ceiling, seeded("intake"))
     meshes, centre = fittings.plate(middle, plate)
     out.add("plate_front", meshes)
     out.footprint("plate", middle, fittings.plate_outline(plate, 0.008))
@@ -181,7 +181,7 @@ GRILLE_WIDTH = {"arch": (0.7, 0.95), "oval": (0.75, 0.95), "tall": (0.65, 0.85)}
 
 
 def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float], level: float,
-            foot: float, rng: random.Random) -> None:
+            foot: float, seeded: Streams) -> None:
     """The grille between the lamps, `half` the gap's half-width, in the `band` over the
     bumper; a slot stays `level` with the lamps, a `tall` one goes down to `foot`."""
     rim = fittings.FRAMES[v.grille_frame][0]
@@ -190,9 +190,9 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
     middle = level if v.grille in ("slot", "split") else hi - tall / 2
     middle = min(hi - tall / 2, max(lo + tall / 2, middle))
     b0, b1 = foot if v.grille == "tall" else middle - tall / 2, middle + tall / 2
-    half = max(0.12, (half - rim) * rng.uniform(*GRILLE_WIDTH.get(v.grille, (1.0, 1.0))))
+    half = max(0.12, (half - rim) * seeded("grille").draw(GRILLE_WIDTH.get(v.grille, (1.0, 1.0))))
     points = fittings.grille_outline(v.grille, half, b0, b1)
-    bars = {"chrome": "chrome", "slim": rng.choice(("trim", "chrome"))}.get(v.grille_frame, "trim")
+    bars = {"chrome": "chrome", "slim": seeded("grille bars").pick(("trim", "chrome"))}.get(v.grille_frame, "trim")
     cutter, meshes = fittings.grille(face, points, v.grille_fill,
                                      "trim" if v.grille_fill == "mesh" else bars, v.grille_frame,
                                      v.grille == "split", v.grille == "tall")
@@ -202,12 +202,12 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
 
 
 def _intakes(out: Dressing, v, on: Surface, k, middle: Face, w: float,
-             heights: tuple[float, float], under: float, rng: random.Random) -> None:
+             heights: tuple[float, float], under: float, made: Stream) -> None:
     """The bumper's openings between two heights: one in the middle, no higher than `under`,
     one a side, fog lamps."""
     b0, b1 = heights
     fogs = "fog_lights" in v.options
-    tall = min(under - b0, rng.uniform(0.07, 0.11))
+    tall = min(under - b0, made.draw((0.07, 0.11)))
     side = 0.76 * w                     # x of what is at the corners
     if v.intake != "none" and tall > 0.035:
         hw = {"slot": 0.42, "wide": 0.62, "trio": 0.46}[v.intake] * w
@@ -256,7 +256,7 @@ class _Tail:
 
 
 def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
-         rng: random.Random) -> None:
+         seeded: Streams) -> None:
     """Tail lamps, the line of the boot or the doors, plate and exhaust."""
     ledge = lay.z_bumper[1] + LEDGE
     top = k.deck - lay.crown.at(k.y1) - lay.rear.drop       # the boot's edge at the tip
@@ -278,7 +278,7 @@ def rear(out: Dressing, v, k, lay: Layout, on: Surface, deck: bool, twin: bool,
     if v.taillights == "round":
         _round_tails(out, v, k, on, line, w, ledge, top)
     else:
-        for t in _tails(v, k, lay, line, w, ledge, top, rng):
+        for t in _tails(v, k, lay, line, w, ledge, top, seeded("tail lamp")):
             _tail(out, v, k, on, line, t)
     if v.taillights == "bar":           # the end lamps are joined by one across the lid
         low, high = min(p[2] for p in _tail_prints(out)[0]), max(p[2] for p in _tail_prints(out)[0])
@@ -393,7 +393,7 @@ def _tail(out: Dressing, v, k, on: Surface, line: lines.Line, t: _Tail) -> None:
 
 
 def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: float,
-           rng: random.Random) -> list[_Tail]:
+           lamp: Stream) -> list[_Tail]:
     """Where the corner lamps go, over the bumper and under the boot's edge; `w` is the
     tail's half width."""
     low, high = ledge + MARGIN, top - 0.02
@@ -404,15 +404,15 @@ def _tails(v, k, lay: Layout, line: lines.Line, w: float, ledge: float, top: flo
         return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
     share = {"rect": (0.6, 0.8), "wrap": (0.65, 0.9), "fin": (0.9, 1.0), "block": (0.9, 1.0),
              "split": (0.6, 0.85), "bar": (0.4, 0.55)}[v.taillights]
-    tall = min(room, max(0.085, min(0.26, room * rng.uniform(*share))))
+    tall = min(room, max(0.085, min(0.26, room * lamp.draw(share))))
     base = high - tall
     wrap = {"rect": (0.07, 0.11), "wrap": (0.16, 0.24), "fin": (0.14, 0.2), "block": (0.1, 0.15),
             "split": (0.1, 0.18), "bar": (0.1, 0.16)}[v.taillights]
-    inner = w * rng.uniform(*{"rect": (0.48, 0.58), "wrap": (0.44, 0.56), "fin": (0.5, 0.6),
+    inner = w * lamp.draw({"rect": (0.48, 0.58), "wrap": (0.44, 0.56), "fin": (0.5, 0.6),
                               "block": (0.6, 0.68), "split": (0.42, 0.5), "bar": (0.6, 0.68)}[
                                   v.taillights])
     inner = max(inner, least)
-    wrap = rng.uniform(*wrap)
+    wrap = lamp.draw(wrap)
     near, far = _line_x(line, base, high)
     beside = False
     if v.taillights == "split":         # its inner part sits on the boot lid

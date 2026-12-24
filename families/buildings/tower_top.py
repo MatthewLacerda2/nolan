@@ -10,9 +10,10 @@
 Cooling units, and a mast on some tall towers, stand on the highest flat roof.
 """
 import math
-import random
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
+
+from core.streams import Streams
 
 from .curtain import Curtain, louvres, upright_lines
 from .face import Box, Quad, Tier, Vec3
@@ -222,7 +223,7 @@ def mast_boxes(x: float, y: float, z: float, height: float, foot: float = MAST_F
     return out
 
 
-def _plant(fp: Footprint, z: float, rng: random.Random, mast: float) -> tuple[list[Box], list[Quad]]:
+def _plant(fp: Footprint, z: float, seeded: Streams, mast: float) -> tuple[list[Box], list[Quad]]:
     """Cooling units in rows on the flat roof `fp`, and a mast in the middle if it has a
     height, with no unit near it."""
     x0, x1, y0, y1 = fp
@@ -232,12 +233,12 @@ def _plant(fp: Footprint, z: float, rng: random.Random, mast: float) -> tuple[li
     if mast > 0:
         boxes += mast_boxes(cx, cy, z, mast)
     cols, rows = (int((s - 1.2) / UNIT_PITCH) for s in (x1 - x0, y1 - y0))
-    keep = rng.uniform(0.35, 0.8)
-    for i in range(min(cols, 6)):
-        for j in range(min(rows, 4)):
-            wanted = rng.random() < keep
-            ux = cx + (i - (min(cols, 6) - 1) / 2) * UNIT_PITCH
-            uy = cy + (j - (min(rows, 4) - 1) / 2) * UNIT_PITCH
+    keep = seeded("cooling share").draw((0.35, 0.8))
+    cols, rows = min(cols, 6), min(rows, 4)
+    for i in range(1 - cols, cols, 2):      # in half pitches from the middle, which a
+        for j in range(1 - rows, rows, 2):  # smaller roof leaves alone
+            wanted = seeded("cooling unit", i, j).chance(keep)
+            ux, uy = cx + i / 2 * UNIT_PITCH, cy + j / 2 * UNIT_PITCH
             if not wanted or (mast > 0 and max(abs(ux - cx), abs(uy - cy)) < 2.2):
                 continue
             b, q = _unit(ux, uy, z)
@@ -274,7 +275,7 @@ def _unit(x: float, y: float, z: float) -> tuple[list[Box], list[Quad]]:
 
 
 def plan_top(outline: Outline, fp: Footprint, slot: Slot | None, v: "Variants", top: float,
-             mx: float, my: float, cur: Curtain, rng: random.Random) -> Top:
+             mx: float, my: float, cur: Curtain, seeded: Streams) -> Top:
     """The top `settle` left in `v`, on the roof `outline` at height `top`."""
     if v.crown == "wedge":
         tier, quads = _wedge(outline, fp, v, top, cur)
@@ -307,6 +308,6 @@ def plan_top(outline: Outline, fp: Footprint, slot: Slot | None, v: "Variants", 
         quads += _wall_ring(walls, z + h, z + h + 0.25, 0.0, "facade")
         z += h
     if blocks:
-        boxes, more = _plant(blocks[-1], z, rng, v.mast * top)
+        boxes, more = _plant(blocks[-1], z, seeded, v.mast * top)
         quads += more
     return Top(tuple(tiers), tuple(boxes), tuple(quads))

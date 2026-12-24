@@ -11,17 +11,17 @@ Order of work in plan_vessel:
   foot, wall, rim, inner wall and floor -> the handle's path and tube -> the saucer ->
   colours -> sidecar.
 
-Every random choice comes from a stream of its own concern (`_stream`), so changing
-how one concern draws leaves the others alone, and `color_seed` changes colours only.
+Every part and every choice draws from a stream of its own (`core.streams`), so changing
+how one draws leaves the others alone, and `color_seed` changes colours only.
 """
 import math
-import random
 from dataclasses import asdict, dataclass, replace
 
 from core.revolve import DEFAULT_SEGMENTS, Point, Profile, curve, solid_volume
+from core.streams import Stream, Streams, streams
 
 from . import tube
-from .kinds import FORMS, MATERIALS, Form, Range
+from .kinds import FORMS, MATERIALS, Form
 from .spec import VesselSpec
 
 PLAN_VERSION: int = 1
@@ -108,65 +108,56 @@ class Plan:
 
 # ---------- seeded choices -------------------------------------------------
 
-def _stream(spec: VesselSpec, concern: str, seed: int | None = None) -> random.Random:
-    return random.Random(f"{spec.kind}:{concern}:{spec.seed if seed is None else seed}")
+def _seeded(spec: VesselSpec) -> Streams:
+    return streams("vessels", spec.kind, spec.seed)
 
 
-def _draw(rng: random.Random, r: Range) -> float:
-    return r[0] + (r[1] - r[0]) * rng.random()
-
-
-def _weighted(rng: random.Random, options: dict[str, float]) -> str:
-    names = list(options)
-    return rng.choices(names, weights=[options[n] for n in names])[0]
+def _paint(spec: VesselSpec) -> Streams:
+    """The streams of the colours, which `color_seed` picks alone."""
+    return streams("vessels", spec.kind,
+                   spec.seed if spec.color_seed is None else spec.color_seed)
 
 
 def pick_variants(spec: VesselSpec) -> Variants:
-    """The seed's structure. Each part draws from a stream of its own, so forcing one
-    (`--material`, `--handle`, `--saucer`) changes that part and nothing else."""
-    form_name = _stream(spec, "form").choice(spec.forms())
+    """The seed's structure. Forcing one choice (`--material`, `--handle`, `--saucer`)
+    changes that part and nothing else."""
+    seeded = _seeded(spec)
+    form_name = seeded("form").pick(spec.forms())
     form = FORMS[form_name]
-    pick = lambda concern, options: _stream(spec, concern).choice(options)   # noqa: E731
-    material = spec.material or _weighted(_stream(spec, "material"),
-                                          {m: o for m, (o, _) in form.materials.items()})
-    wall, foot, rim = pick("wall", form.walls), pick("foot", form.feet), pick("rim", form.rims)
+    material = spec.material or seeded("material").pick(
+        {m: odds for m, (odds, _) in form.materials.items()})
+    wall = seeded("wall shape").pick(form.walls)
+    rim = seeded("rim shape").pick(form.rims)
     if wall == "tulip" and rim == "flared":
         rim = "plain"               # a tulip's wall already flares at the rim
-    handle = spec.handle or pick("handle?", form.handles)
-    saucer = _stream(spec, "saucer?").random() < form.saucer if spec.saucer is None \
-        else spec.saucer
-    stem = pick("stem", form.stems) if form.stems else None
-    return Variants(form_name, material, wall, foot, rim, handle, saucer, stem,
-                    _color_scheme(spec, material))
-
-
-def _color_scheme(spec: VesselSpec, material: str) -> str:
-    rng = _stream(spec, "scheme", spec.color_seed)
-    return _weighted(rng, {
-        "ceramic": {"solid": 4, "two_tone": 3, "rim_band": 1.5, "bare_foot": 2},
-        "glass": {"solid": 10, "rim_band": 1},
-        "metal": {"solid": 1},
-        "plastic": {"solid": 7, "two_tone": 3},
-    }[material])
+    return Variants(
+        form_name, material, wall, seeded("foot shape").pick(form.feet), rim,
+        handle=spec.handle or seeded("handle shape").pick(form.handles),
+        saucer=seeded("has a saucer").chance(form.saucer) if spec.saucer is None else spec.saucer,
+        stem=seeded("stem shape").pick(form.stems) if form.stems else None,
+        colors=_paint(spec)("colour scheme").pick({
+            "ceramic": {"solid": 4, "two_tone": 3, "rim_band": 1.5, "bare_foot": 2},
+            "glass": {"solid": 10, "rim_band": 1},
+            "metal": {"solid": 1},
+            "plastic": {"solid": 7, "two_tone": 3},
+        }[material]))
 
 
 def pick_colors(spec: VesselSpec, v: Variants) -> dict[str, str]:
-    rng = _stream(spec, "colors", spec.color_seed)
-    palette = MATERIALS[v.material].palette
-    pick = lambda: rng.choices([h for h, _ in palette], weights=[w for _, w in palette])[0]  # noqa: E731
-    outer = pick()
+    paint = _paint(spec)
+    outer = paint("outside colour").pick(dict(MATERIALS[v.material].palette))
     colors = {"outer": outer, "inner": outer, "rim": outer, "foot": outer}
     if v.colors == "two_tone":
-        colors["inner"] = rng.choice(("#f4f2ec", "#ece4d2", "#f2f2ee"))
+        colors["inner"] = paint("inside colour").pick(("#f4f2ec", "#ece4d2", "#f2f2ee"))
         if colors["inner"] == outer:
             colors["inner"] = "#1d1d1f"
         colors["rim"] = colors["inner"]
     elif v.colors == "rim_band":
-        colors["rim"] = rng.choice(("#1d1d1f", "#26354f", "#b8573a", "#c9a45c"))
+        colors["rim"] = paint("rim colour").pick(("#1d1d1f", "#26354f", "#b8573a", "#c9a45c"))
         if colors["rim"] == outer:
             colors["rim"] = "#f4f2ec"
     elif v.colors == "bare_foot":
-        colors["foot"] = rng.choice(("#c8b49a", "#a88b6c", "#d8cbb5", "#8a6f57"))
+        colors["foot"] = paint("clay colour").pick(("#c8b49a", "#a88b6c", "#d8cbb5", "#8a6f57"))
     return colors
 
 
@@ -186,40 +177,42 @@ class _Body:
     scale: float                # applied to the drawn height and rim
 
 
-def _foot(v: Variants, form: Form, rng: random.Random, height: float, base_r: float,
-          rim_r: float) -> tuple[list[Point], RZ, float, float, float]:
+def _foot(v: Variants, seeded: Streams, height: float, base_r: float, rim_r: float
+          ) -> tuple[list[Point], RZ, float, float, float]:
     """The outer points before the wall, the wall's first point, the top of the foot,
     the radius the vessel stands on, and the base corner's round."""
     mat = MATERIALS[v.material]
-    base_round = _draw(rng, mat.base_round)
+    foot = seeded("foot")
+    base_round = foot.draw(mat.base_round)
     if v.foot == "flat":
         return [Point(0.0, 0.0)], (base_r, 0.0), 0.0, base_r, base_round
     if v.foot == "ring":
-        recess, width = _draw(rng, (0.0015, 0.003)), _draw(rng, (0.004, 0.007))
+        recess, width = foot.draw((0.0015, 0.003)), foot.draw((0.004, 0.007))
         inner_r = base_r - width
         pts = [Point(0.0, recess), Point(inner_r, recess, round=0.0008),
                Point(inner_r + 0.0012, 0.0, round=0.0006)]
         return pts, (base_r, 0.0), recess, base_r, min(base_round, width / 3)
     if v.foot == "pedestal":
-        recess, foot_h = _draw(rng, (0.0015, 0.0025)), _draw(rng, (0.004, 0.008))
-        width, lean = _draw(rng, (0.0035, 0.005)), _draw(rng, (0.0005, 0.0025))
+        recess, foot_h = foot.draw((0.0015, 0.0025)), foot.draw((0.004, 0.008))
+        width, lean = foot.draw((0.0035, 0.005)), foot.draw((0.0005, 0.0025))
         foot_r = base_r + lean
         pts = [Point(0.0, recess), Point(foot_r - width, recess, round=0.0008),
                Point(foot_r - width + 0.0012, 0.0, round=0.0006),
                Point(foot_r, 0.0, round=0.0008)]
         return pts, (base_r, foot_h), foot_h, foot_r, 0.0025
     # stem: a goblet's foot disc, stem and the bowl's start
-    stem_r = _draw(rng, (0.0035, 0.0055))
-    foot_r = max(rim_r * _draw(rng, (0.85, 1.05)), 0.03)    # a wine glass: about the bowl's
-    edge, dome = _draw(rng, (0.0025, 0.004)), _draw(rng, (0.004, 0.012))
-    bowl_z = height - _bowl_height(v, height, rng)
+    stem_r = seeded("stem").draw((0.0035, 0.0055))
+    foot_r = max(rim_r * foot.draw((0.85, 1.05)), 0.03)    # a wine glass: about the bowl's
+    edge, dome = foot.draw((0.0025, 0.004)), foot.draw((0.004, 0.012))
+    bowl_z = height - _bowl_height(v, height, seeded("bowl height"))
     pts = [Point(0.0, 0.0), Point(foot_r, 0.0, round=0.0008),
            Point(foot_r - 0.0006, edge, round=0.0008),
            Point(stem_r * 1.6, edge + dome, round=0.006)]
     stem_lo, stem_hi = edge + dome + 0.004, bowl_z
     if v.stem == "knop":
-        mid = stem_lo + (stem_hi - stem_lo) * _draw(rng, (0.35, 0.6))
-        knop_r, knop_h = stem_r * _draw(rng, (1.6, 2.2)), _draw(rng, (0.004, 0.007))
+        knop = seeded("knop")
+        mid = stem_lo + (stem_hi - stem_lo) * knop.draw((0.35, 0.6))
+        knop_r, knop_h = stem_r * knop.draw((1.6, 2.2)), knop.draw((0.004, 0.007))
         pts += [Point(stem_r, stem_lo, round=0.004)]
         pts += [replace(p, smooth=True) for p in curve(
             ((stem_r, mid - knop_h * 2), (knop_r, mid), (stem_r, mid + knop_h * 2)), 4)]
@@ -228,14 +221,14 @@ def _foot(v: Variants, form: Form, rng: random.Random, height: float, base_r: fl
     return pts, (stem_r, bowl_z), bowl_z, foot_r, 0.006
 
 
-def _bowl_height(v: Variants, height: float, rng: random.Random) -> float:
+def _bowl_height(v: Variants, height: float, bowl: Stream) -> float:
     share = {"u": (0.42, 0.52), "tulip": (0.45, 0.55), "flute": (0.55, 0.65),
              "coupe": (0.25, 0.33)}[v.wall]
-    return height * _draw(rng, share)
+    return height * bowl.draw(share)
 
 
 def _wall_controls(v: Variants, start: RZ, height: float, rim_r: float,
-                   rng: random.Random) -> list[RZ]:
+                   bend: Stream) -> list[RZ]:
     """Control points of the outer wall's curve, from its foot to the rim."""
     r0, z0 = start
     h = height - z0
@@ -244,19 +237,19 @@ def _wall_controls(v: Variants, start: RZ, height: float, rim_r: float,
     if w in ("straight", "tapered", "wide_base"):
         return [start, (rim_r, height)]
     if w == "bowl":     # convex, rounding into the foot: a teacup
-        return [start, (r0 + (rim_r - r0) * _draw(rng, (0.65, 0.8)), at(0.4)), (rim_r, height)]
+        return [start, (r0 + (rim_r - r0) * bend.draw((0.65, 0.8)), at(0.4)), (rim_r, height)]
     if w == "flared":
-        return [start, (r0 + (rim_r - r0) * _draw(rng, (0.15, 0.3)), at(0.5)), (rim_r, height)]
+        return [start, (r0 + (rim_r - r0) * bend.draw((0.15, 0.3)), at(0.5)), (rim_r, height)]
     if w == "bellied":
-        belly = max(r0, rim_r) * _draw(rng, (1.06, 1.14))
-        return [start, (belly, at(_draw(rng, (0.4, 0.55)))), (rim_r, height)]
+        belly = max(r0, rim_r) * bend.draw((1.06, 1.14))
+        return [start, (belly, at(bend.draw((0.4, 0.55)))), (rim_r, height)]
     if w == "tulip":
-        belly = rim_r * _draw(rng, (1.04, 1.1))
-        neck = rim_r * _draw(rng, (0.9, 0.95))
+        belly = rim_r * bend.draw((1.04, 1.1))
+        neck = rim_r * bend.draw((0.9, 0.95))
         return [start, (belly, at(0.35)), (neck, at(0.75)), (rim_r, height)]
     # goblet bowls, rising from the stem
     if w == "u":
-        return [start, (rim_r * 0.75, at(0.12)), (rim_r * _draw(rng, (1.0, 1.06)), at(0.5)),
+        return [start, (rim_r * 0.75, at(0.12)), (rim_r * bend.draw((1.0, 1.06)), at(0.5)),
                 (rim_r, height)]
     if w == "flute":
         return [start, (rim_r * 0.6, at(0.1)), (rim_r * 0.95, at(0.45)), (rim_r, height)]
@@ -337,31 +330,33 @@ def radius_at(pts: list[RZ], z: float) -> float:
 
 def plan_body(v: Variants, form: Form, spec: VesselSpec, scale: float = 1.0) -> _Body:
     """The body's profile. `scale` multiplies the drawn height and rim (plan_vessel
-    uses it to bring the capacity into the form's range); every other draw is the same."""
-    rng = _stream(spec, "size")
+    uses it to bring the capacity into the form's range); every draw is the same."""
+    seeded = _seeded(spec)
     mat = MATERIALS[v.material]
-    height = _draw(rng, form.height)
-    rim_d = _draw(rng, form.rim_diameter)
+    height = seeded("height").draw(form.height)
+    rim_d = seeded("rim diameter").draw(form.rim_diameter)
     rim_d = scale * min(max(rim_d, height / form.aspect[1]), height / form.aspect[0])
     height *= scale
     rim_r = rim_d / 2
     ratio = {"straight": (0.97, 1.0), "wide_base": (1.05, 1.14)}.get(v.wall, form.base_ratio)
-    base_r = rim_r * _draw(rng, ratio)
-    t = _draw(rng, form.materials[v.material][1])
+    base_r = rim_r * seeded("base diameter").draw(ratio)
+    t = seeded("wall thickness").draw(form.materials[v.material][1])
     t_rim = max(mat.min_rim, t * mat.rim_taper)
 
-    prefix, start, base_top, resting_r, base_round = _foot(v, form, rng, height, base_r, rim_r)
-    floor_z = base_top + _draw(rng, form.floor)
+    prefix, start, base_top, resting_r, base_round = _foot(v, seeded, height, base_r, rim_r)
+    floor = seeded("floor")
+    floor_z = base_top + floor.draw(form.floor)
 
     rim_top = height
     if v.rim == "rolled":
-        bead = max(t * _draw(rng, (0.7, 0.95)), 0.0011)
+        bead = max(t * seeded("rolled rim").draw((0.7, 0.95)), 0.0011)
         height = rim_top - 2.6 * bead           # where the wall meets the bead
-    controls = _wall_controls(v, start, height, rim_r, rng)
+    controls = _wall_controls(v, start, height, rim_r, seeded("wall curve"))
     if v.rim == "flared":
-        lip = min((rim_top - start[1]) * _draw(rng, (0.12, 0.2)),
+        lips = seeded("flared rim")
+        lip = min((rim_top - start[1]) * lips.draw((0.12, 0.2)),
                   0.6 * (rim_top - controls[-2][1]))
-        flare = rim_r * _draw(rng, (0.03, 0.06))
+        flare = rim_r * lips.draw((0.03, 0.06))
         controls = controls[:-1] + [(controls[-1][0], rim_top - lip), (rim_r + flare, rim_top)]
         rim_r += flare
     wall = _bounded_wall(controls, t)
@@ -388,7 +383,7 @@ def plan_body(v: Variants, form: Form, spec: VesselSpec, scale: float = 1.0) -> 
     chain = [p for p in reversed(offs) if floor_z < p[1] < inner_top]
     floor_r = radius_at(offs, floor_z)
     inner += [Point(r, z, smooth=True) for r, z in chain]
-    inner += [Point(floor_r, floor_z, round=_draw(rng, mat.floor_round)), Point(0.0, floor_z)]
+    inner += [Point(floor_r, floor_z, round=floor.draw(mat.floor_round)), Point(0.0, floor_z)]
     profile = Profile(outer=tuple(outer), inner=tuple(inner))
     return _Body(profile, tuple(wall_rz), rim_top, out_r, resting_r, base_top, floor_z,
                  t_rim, t, scale)
@@ -446,20 +441,20 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
     times `shrink` (plan_vessel shrinks it to fit above a saucer)."""
     if v.handle == "none":
         return None
-    rng = _stream(spec, "handle")
+    grip = _seeded(spec)("handle")
     s, mat = form.handle_scale * shrink, MATERIALS[v.material]
-    a = _draw(rng, (0.004, 0.0052)) * max(form.handle_scale, 0.62) * mat.handle_section \
+    a = grip.draw((0.004, 0.0052)) * max(form.handle_scale, 0.62) * mat.handle_section \
         * (0.5 + 0.5 * shrink)
-    b = a * _draw(rng, (1.25, 1.6))
-    reach = _draw(rng, (0.024, 0.032)) * s + a
+    b = a * grip.draw((1.25, 1.6))
+    reach = grip.draw((0.024, 0.032)) * s + a
     wall = body.wall
     top = wall[-1][1] - max(0.18 * (wall[-1][1] - wall[0][1]), 1.6 * a + 0.002)
     bottom_min = max(lowest, wall[0][1] + 2.2 * a + 0.004, body.floor_z * 0.5)
     if v.handle == "loop":
-        rho = _draw(rng, (0.42, 0.55)) * (reach - a)
+        rho = grip.draw((0.42, 0.55)) * (reach - a)
         bottom = top - 2.0 * rho
     else:
-        bottom = body.height * _draw(rng, (0.2, 0.32))
+        bottom = body.height * grip.draw((0.2, 0.32))
     bottom = max(bottom, bottom_min)
     if bottom > top - 2.5 * a - 0.006:
         bottom = top - 2.5 * a - 0.006
@@ -479,7 +474,7 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
         lt, lb = out(pt, nt, 1.5 * a), out(pb, nb, 1.5 * a)
         kt, kb = (far, lt[1]), (far, lb[1])
         if v.handle == "angular":
-            kb = (kb[0] - reach * _draw(rng, (0.15, 0.3)), kb[1])
+            kb = (kb[0] - reach * grip.draw((0.15, 0.3)), kb[1])
             radius = max(1.4 * a, 0.14 * reach)
         else:
             radius = max(1.4 * a, min(0.45 * reach, 0.3 * span))
@@ -490,7 +485,7 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
         if v.handle == "loop":      # a ring for one finger
             mid_z, k_top, k_bottom = (top + bottom) / 2, 0.9, 0.9
         else:                       # ear: widest high up, narrowing to the bottom
-            mid_z = top - span * _draw(rng, (0.3, 0.42))
+            mid_z = top - span * grip.draw((0.3, 0.42))
             k_top, k_bottom = 0.75, 0.5
         mid = (far, mid_z)
         first = tube.bezier(pt, out(pt, nt, k_top * (far - pt[0])),
@@ -507,13 +502,13 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
 # ---------- the saucer -----------------------------------------------------
 
 def plan_saucer(form: Form, body: _Body, spec: VesselSpec, v: Variants) -> Saucer:
-    rng = _stream(spec, "saucer")
-    radius = _draw(rng, form.saucer_diameter) / 2
-    height = _draw(rng, (0.013, 0.02))
-    t = _draw(rng, (0.0035, 0.0048))
-    flat = body.resting_radius + _draw(rng, (0.004, 0.008))
+    dish = _seeded(spec)("saucer")
+    radius = dish.draw(form.saucer_diameter) / 2
+    height = dish.draw((0.013, 0.02))
+    t = dish.draw((0.0035, 0.0048))
+    flat = body.resting_radius + dish.draw((0.004, 0.008))
     radius = max(radius, flat + SAUCER_DISH)    # a wide foot gets a wider saucer
-    lift = _draw(rng, (0.25, 0.45))     # how far up the dish has risen by halfway out
+    lift = dish.draw((0.25, 0.45))     # how far up the dish has risen by halfway out
     outer = (Point(0.0, 0.0), Point(flat, 0.0, round=0.004),
              *curve(((flat + 0.004, 0.0004), (flat + (radius - flat) * 0.55, height * lift),
                      (radius, height)), 4)[1:-1],
@@ -578,7 +573,7 @@ def plan_vessel(spec: VesselSpec) -> Plan:
     handle = plan_handle(v, form, body, spec)
     if handle and saucer:
         handle = _fit_above(v, form, body, spec, saucer)
-    band = _stream(spec, "band", spec.color_seed).uniform(0.003, 0.007) \
+    band = _paint(spec)("rim band").draw((0.003, 0.007)) \
         if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
     zones = zones_of(body.profile, body.height, band, body.base_top if v.foot != "stem" else 0.0)
     outline = body.profile.outline
