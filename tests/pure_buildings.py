@@ -387,6 +387,22 @@ class LotTests(unittest.TestCase):
             for seed in range(20):
                 self.assertFalse(plan_building(BuildingSpec(name, 12, 18, 10, seed)).escapes, name)
 
+    def test_a_fire_escape_keeps_off_the_sills_and_heads_of_the_windows(self):
+        """Under every lintel and beside a triple window."""
+        for name in ("tenement", "storefront"):
+            for lintel in ("flat", "hood", "keystone", "surround"):
+                forced = replace(STYLES[name], lintels=(lintel,), escape_chance=1.0, escape_rear_chance=1.0,
+                                 shops_chance=0.0)
+                with mock.patch.dict(STYLES, {name: forced}):
+                    for seed in range(24):
+                        plan = plan_building(BuildingSpec(name, 5.5 + seed % 8, 12.0, 3 + seed % 4, seed, back="full"))
+                        self.assertIsNone(lot_problem(plan), (lintel, seed))
+        # a stair that knows nothing of the hoods goes through them
+        with mock.patch("families.buildings.plan.DRESS_OUT", {}), \
+                mock.patch.dict(STYLES, tenement=replace(STYLES["tenement"], lintels=("hood",), escape_chance=1.0)):
+            found = [lot_problem(plan_building(BuildingSpec("tenement", 8.0, 12.0, 5, seed))) for seed in range(8)]
+        self.assertIn("runs through the dressing of a window", {p.rule for p in found if p})
+
     def test_fire_escape_railing_is_open(self):
         """The strips of the front railing cover a small share of it, so the wall shows."""
         seen = 0

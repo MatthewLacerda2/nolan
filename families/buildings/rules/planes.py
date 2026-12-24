@@ -13,22 +13,23 @@ def outline_area(outline):
     return sum(a[0] * b[1] - a[1] * b[0] for a, b in edges(outline)) / 2
 
 
+# a side of a box: its normal, and its corners as (0 low or 1 high along X, Y, Z)
+_SIDES = {"-z": ((0.0, 0.0, -1.0), ((0, 0, 0), (0, 1, 0), (1, 1, 0), (1, 0, 0))),
+          "+z": ((0.0, 0.0, 1.0), ((0, 0, 1), (1, 0, 1), (1, 1, 1), (0, 1, 1))),
+          "-y": ((0.0, -1.0, 0.0), ((0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1))),
+          "+x": ((1.0, 0.0, 0.0), ((1, 0, 0), (1, 1, 0), (1, 1, 1), (1, 0, 1))),
+          "+y": ((0.0, 1.0, 0.0), ((1, 1, 0), (0, 1, 0), (0, 1, 1), (1, 1, 1))),
+          "-x": ((-1.0, 0.0, 0.0), ((0, 1, 0), (0, 0, 0), (0, 0, 1), (0, 1, 1)))}
+
+
 def _faces(plan):
-    """(role, normal, corners) of every face a plan builds, a tier's top as the roof."""
+    """(role, corners) of every face of a plan's tiers and quads, a tier's top as the roof."""
     for t in plan.tiers:
         for a, b in edges(t.outline):
             yield t.role, ((*a, t.lo[2]), (*b, t.lo[2]), (*b, t.hi[2]), (*a, t.hi[2]))
         if not t.slope:
             yield "roof", tuple((*p, t.hi[2]) for p in t.outline)
         yield t.role, tuple((*p, t.lo[2]) for p in reversed(t.outline))
-    corners = {"-z": (0, 3, 2, 1), "+z": (4, 5, 6, 7), "-y": (0, 1, 5, 4), "+x": (1, 2, 6, 5),
-               "+y": (2, 3, 7, 6), "-x": (3, 0, 4, 7)}
-    for b in plan.parts:
-        (x0, y0, z0), (x1, y1, z1) = b.lo, b.hi
-        pts = ((x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0),
-               (x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1))
-        for f in b.faces or corners:
-            yield b.role, tuple(pts[i] for i in corners[f])
     for q in plan.quads:
         yield q.role, q.pts
 
@@ -55,7 +56,13 @@ def _shared_area(subject, clip):
 def plane_problem(plan):
     """Two faces of different materials in one plane, facing the same way, that overlap: they
     would flicker. Or None."""
-    planes = {}
+    planes = {}         # (normal, offset) -> role -> its faces there: corners, or a side of a box
+    for b in plan.parts:
+        for side in b.faces or _SIDES:
+            axis = "xyz".index(side[1])
+            offset = b.hi[axis] if side[0] == "+" else -b.lo[axis]
+            planes.setdefault((*_SIDES[side][0], round(offset, 3) + 0.0), {}).setdefault(b.role, []).append(
+                (side, b.lo, b.hi))
     for role, pts in _faces(plan):
         if len(pts) == 4:
             a, b, c, d = pts
@@ -67,7 +74,7 @@ def plane_problem(plan):
             continue
         n = [x / size for x in n]
         p = pts[0]
-        key = (*(round(x, 3) + 0.0 for x in n), round(p[0] * n[0] + p[1] * n[1] + p[2] * n[2], 3))
+        key = (*(round(x, 3) + 0.0 for x in n), round(p[0] * n[0] + p[1] * n[1] + p[2] * n[2], 3) + 0.0)
         planes.setdefault(key, {}).setdefault(role, []).append(pts)
     for (nx, ny, nz, offset), roles in planes.items():
         if len(roles) < 2 or (nz < -0.5 and abs(offset) < EPS):      # the underside, on the ground
@@ -78,6 +85,9 @@ def plane_problem(plan):
         flat = []
         for role, polygons in roles.items():
             for pts in polygons:
+                if isinstance(pts[0], str):
+                    side, *ends = pts
+                    pts = [(ends[a][0], ends[b][1], ends[c][2]) for a, b, c in _SIDES[side][1]]
                 f = [(p[i], p[j]) for p in (reversed(pts) if flip else pts)]
                 us, vs = [p[0] for p in f], [p[1] for p in f]
                 flat.append((min(us), max(us), min(vs), max(vs), role, f))

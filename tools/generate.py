@@ -24,12 +24,13 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --out-dir         the batch folder: <kind>_<seed>.glb and .json, manifest.json and
                       sheet.png, its assets in rows of 8 with their seeds (sheet_01.png,
                       ... past SHEET_CELLS assets)
-    An asset that breaks a rule or fails to build is refused: nothing of it is written, a batch
-    goes on without it, and the exit code is 1.
     --no-sheet        a batch without the contact sheet
     --sheet-only      a batch's sheets and nothing else: no GLB, sidecar or manifest
     --jobs N          Blender processes that share out a batch's builds (default: JOBS, fewer
                       for a small batch); the files are the same whatever it is
+
+An asset that breaks a rule or fails to build is refused: nothing of it is written, a batch goes
+on without it, and the exit code is 1.
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
 and optionally PREVIEW_SEE_THROUGH; its sidecar carries top-level `family`, `kind` and

@@ -3,8 +3,7 @@ stoops and cornices, their own rules and seed sweep.
 
     make test-pure T=tests/pure_street.py
 
-The lot rules every building keeps come from tests/pure_buildings.py, the rule on two materials in
-one plane from tests/pure_glass_towers.py. A wide run by hand:
+The rules are in families/buildings/rules/. A wide run by hand:
 
     python3 -m tests.pure_street 3000     # that many drawn specs of the row styles, on every core
 """

@@ -50,10 +50,9 @@ def _standing_problem(plan, parts):
                 continue
             if z not in at:
                 at[z] = [s for s in solids if s.lo[2] < z - EPS and s.hi[2] >= z - EPS]
-            under = max((_shared(b, s) for s in at[z]), default=0.0)
-            if tag == "pier" and under < 0.3 * area:      # a rib hangs on the pier behind it
-                under = max((_shared(b, s) for s in _grown(parts["pier"] + parts["corner"], b)), default=0.0)
-            if under < (0.999 if tag == "mast" else 0.3) * area:        # a mast is open underneath
+            least = (0.999 if tag == "mast" else 0.3) * area        # a mast is open underneath
+            if not (any(_shared(b, s) >= least for s in at[z]) or tag == "pier" and any(    # a rib hangs on the
+                    _shared(b, s) >= least for s in _grown(parts["pier"] + parts["corner"], b))):   # pier behind it
                 return Problem(tag, "stands on nothing", f"at {b.lo} {b.hi}")
     for q in plan.quads:
         if q.tag == "spire" and any(p[2] < plan.tiers[-1].hi[2] - EPS or (
@@ -76,14 +75,16 @@ def _open_problem(parts):
 
 def _gap_problem(plan, parts):
     """A parapet that stops short of what it should run into, or None."""
-    solids = [b for tag in ("pier", "corner", "parapet") for b in parts.get(tag, ())] + list(plan.tiers)
+    solids = [(*b.lo, *b.hi) for tag in ("pier", "corner", "parapet") for b in parts.get(tag, ())]
+    solids += [(*t.lo, *t.hi) for t in plan.tiers]
     for b in parts.get("parapet", ()):
         k = 0 if b.hi[0] - b.lo[0] > b.hi[1] - b.lo[1] else 1
         z = b.lo[2] + 0.4
         for end in (b.lo[k] - 0.02, b.hi[k] + 0.02):
             p = [(b.lo[0] + b.hi[0]) / 2, (b.lo[1] + b.hi[1]) / 2, z]
             p[k] = end
-            if any(all(s.lo[i] <= p[i] <= s.hi[i] for i in range(3)) for s in solids):
+            x, y, z = p
+            if any(x0 <= x <= x1 and y0 <= y <= y1 and z0 <= z <= z1 for x0, y0, z0, x1, y1, z1 in solids):
                 continue
             if any(t.hi[2] >= b.lo[2] - EPS and depth_inside(p, t.outline) > 0.0
                    for t in plan.tiers if t.lo[2] < b.lo[2] - EPS):

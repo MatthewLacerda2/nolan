@@ -1,5 +1,5 @@
 """The rules of the glass tower: `glass_problem` gives the first one a plan breaks."""
-from core.rules import Problem, bound, boxes_meet, depth_inside
+from core.rules import Problem, bound, box_of, boxes_meet, depth_inside
 
 from ..lobby import DRUM_HEIGHT
 from ..tower import KERB
@@ -86,12 +86,13 @@ def _tower_problem(plan, found):
         own = [i for i, t in enumerate(shaft) if t.lo[2] - EPS <= z0
                and (z1 <= t.hi[2] + EPS or abs(t.hi[2] - roof) < EPS)]
         off = 1e9
+        spots = {(round(p[0], 4), round(p[1], 4)): p for p in q.pts}
         for i in own:
-            for p in q.pts:
-                key = (i, round(p[0], 4), round(p[1], 4))
-                if key not in seen:
-                    seen[key] = depth_inside(p, shaft[i].outline)
-            depths = [seen[i, round(p[0], 4), round(p[1], 4)] for p in q.pts]
+            depths = []
+            for spot, p in spots.items():
+                if (i, spot) not in seen:
+                    seen[i, spot] = depth_inside(p, shaft[i].outline)
+                depths.append(seen[i, spot])
             off = min(off, max(max(depths), -min(depths) - WALL_REACH))
         if off > 1e-4:
             return Problem(q.tag, "off the wall", f"{q.pts} is on none of the tiers it could be")
@@ -123,11 +124,6 @@ def _plant_problem(plan, parts, top):
     return None
 
 
-def _touch(a, b):
-    return all(max(min(p[i] for p in a), min(p[i] for p in b))
-               < min(max(p[i] for p in a), max(p[i] for p in b)) for i in (0, 1))
-
-
 def _upright_problem(plan, shaft, roof):
     """An upright or a post of the crown that starts in mid-air, or None: where a tier starts, each
     of its uprights goes on from one below or stands over the tier below."""
@@ -153,12 +149,12 @@ def _upright_problem(plan, shaft, roof):
         def out(spot):          # how far it stands out from the tier below
             return -min(depth_inside(p, ground) for p in spot)
 
-        for spot in feet[z]:
+        boxes = [box_of((*p, z) for p in spot for z in (0.0, 1.0)) for spot in feet[z]]
+        for spot, box in zip(feet[z], boxes) if below else ():
             deep = out(spot)
-            if below and deep > 1e-4 and not any(
-                    _touch(b, spot) and out(b) > deep - 1e-3 for b in below):
+            if deep > 1e-4 and not any(boxes_meet(b, box, 0.0) and out(s) > deep - 1e-3 for s, b in below):
                 return Problem("mullion", "starts in mid-air", f"over {spot} at {z}")
-        below = feet[z]
+        below = list(zip(feet[z], boxes))
     return None
 
 
