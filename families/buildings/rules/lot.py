@@ -151,8 +151,8 @@ def _cuts(pts, box):
 
 def _bracket_problem(plan, escape, side):
     """A bracket under a hatch or through a flight, or None. A bracket carries the floor,
-    so every row of slats runs unbroken over its bearer, or it stands under the platform's end; and no sloping bar (a stair's
-    string or handrail) passes it between the brace's foot and the floor."""
+    so every row of slats runs unbroken over its bearer, or it stands under the platform's end; and
+    no sloping bar (a stair's string or handrail) passes it between the brace's foot and the floor."""
     iron = [q.pts for q in plan.quads if q.tag == "escape" and q.pts[0][1] * side > 0]
     level = [p for p in iron if len({c[2] for c in p}) == 1]
     sloping = [p for p in iron if p[0][1] == p[1][1] and p[0][2] != p[1][2]]

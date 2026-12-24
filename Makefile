@@ -50,19 +50,16 @@ syntax: python
 # where there is no bpy. A failure here means one of them started importing Blender.
 pure: python
 	@$(PYTHON) -c "import importlib, pkgutil, families; \
-	fams = [m.name for m in pkgutil.iter_modules(families.__path__) if m.ispkg]; \
-	names = [f'families.{f}' for f in fams] + [f'families.{f}.{m.name}' for f in fams \
-	    for m in pkgutil.iter_modules(importlib.import_module(f'families.{f}').__path__) \
-	    if not m.ispkg and m.name not in ('build', 'addon')]; \
+	names = [m.name for m in pkgutil.walk_packages(families.__path__, 'families.') \
+	    if m.name.rpartition('.')[2] not in ('build', 'addon')]; \
 	[importlib.import_module(n) for n in names]; \
 	print('pure: ok (' + ', '.join(names) + ')')" \
 	|| { echo "pure: a family module other than build.py or addon.py does not import without Blender; keep bpy in build.py and import it inside generate()"; exit 1; }
 
 # The family contract (tools/contract.py): every family defines the names the tool
 # uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, validates its
-# default asset without Blender, and has a
-# seed sweep (a test_every_seed_* test in tests/pure_<family>.py). No test file makes a temp
-# folder that it leaves behind (tests/temp.py).
+# default asset without Blender, and has a seed sweep (a test_every_seed_* test in
+# tests/pure_<family>.py). No test file makes a temp folder that it leaves behind (tests/temp.py).
 contract: python
 	@$(PYTHON) tools/contract.py
 

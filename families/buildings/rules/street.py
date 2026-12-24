@@ -30,6 +30,7 @@ JOINED = {
     "dressing": ("awning", "awning_frame", "escape"),       # the escape's bars slope: lot.py has their test
 }
 APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
+FRAMING = ("surround", "pier", "sign", "course", "water_table")      # what may not cover a hole
 WINDOW_MIN = 0.5
 
 
@@ -104,7 +105,7 @@ def _view_problem(plan, boxes):
         if not near:
             continue
         around = bound(near)
-        for what, spots in (("window", windows), ("hole", holes if tag in ("surround", "pier", "sign", "course", "water_table") else ())):
+        for what, spots in (("window", windows), ("hole", holes if tag in FRAMING else ())):
             for spot in spots:
                 for b in near if _into(around, spot) else ():
                     if _into(b, spot):
