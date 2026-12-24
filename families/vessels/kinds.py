@@ -6,10 +6,10 @@ among (a mug, a teacup, a goblet), each a row below with its own dimension range
 the structural options it draws from. Later kinds (vase, bottle, bowl) are rows of
 KINDS beside `cup`, with forms of their own.
 
-Dimensions are metres, measured on real vessels (REFERENCES.md, which says what is judged by
-eye; `ratios.py` holds the proportions). A (lo, hi) pair is a range the seed draws from. A tuple of names
-is the options the seed picks among; repeat a name to make it more likely. `materials`
-maps each material the form comes in to (odds, wall thickness range).
+Dimensions are metres, measured on real vessels (REFERENCES.md, which says what is judged
+by eye; `ratios.py` holds the proportions). A (lo, hi) pair is a range the seed draws from.
+A tuple of names is the options the seed picks among; repeat a name to make it more likely.
+`materials` maps each material the form comes in to (odds, wall thickness range).
 
 Every kind declares two triangle counts: `triangle_suggestion`, what a typical seed
 takes (a signal, printed beside the actual count), and `triangle_ceiling`, a hard limit

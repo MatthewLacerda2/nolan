@@ -52,7 +52,7 @@ what a real one of its form holds (the capacity column above, brim-full, compute
 inner profile). **Its proportions are those of real ones**: `REFERENCES.md` lists the
 products measured and what is judged by eye, `ratios.py` holds the spans, and a cup outside
 them is refused like one with a floating part. The kind's two triangle counts are in
-`kinds.py`: `triangle_suggestion`, the median of 200 seeds, and `triangle_ceiling`, five
+`kinds.py`: `triangle_suggestion`, about the median seed, and `triangle_ceiling`, five
 times that, which the tests hold for every form with every handle, every feature and a saucer.
 
 **Glass is opaque, so it reads as glass by form and reflection**: a thin rim, a thick base, a
