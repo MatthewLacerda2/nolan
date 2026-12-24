@@ -199,11 +199,13 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_base` | the raised base, the clad lowest storeys, a glass tower's lobby walls and columns, a deco tower's portal and copings | cut stone; on `storefront`, smooth paint |
 | `CityGen_trim` | sills, lintels, cornices, courses, the stoop, door surrounds, shop piers and sign frames; a glass tower's mullions, floor lines, louvres and canopy; a deco tower's spandrels and metal roof | smooth stone; on `storefront` and both towers, painted metal |
 | `CityGen_frame`, `CityGen_door` | window and door frames, shop fronts, signs, door leaves | plain paint |
-| `CityGen_metal` | fire escapes, railings, handles, lamps and awning frames, in single strips: keep it double-sided | plain dark metal |
+| `CityGen_metal` | fire escapes, railings, handles, lamps and awning frames; on roofs a tank's frame and hoops, vent pipes and hatch lids; some of it single strips: keep it double-sided | plain dark metal |
 | `CityGen_awning` | the cloth of a shop's awning, one sheet: keep it double-sided | canvas |
 | `CityGen_shutter` | a shop's closed roll-down shutter, its slats modelled | plain painted metal |
 | `CityGen_blind` | a drawn blind, in the plane of the pane | none needed; keep the glass's low roughness |
-| `CityGen_ac` | window air conditioners, a glass tower's rooftop cooling units | plain painted metal |
+| `CityGen_ac` | window air conditioners, rooftop units and their ducts, a glass tower's cooling plant | plain painted metal |
+| `CityGen_brick` | what is brick whatever the front is made of: chimneys, bulkheads, the outline of a gone neighbour on a side wall | brick |
+| `CityGen_wood` | the staves, and some roofs, of a water tank | weathered planks |
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |

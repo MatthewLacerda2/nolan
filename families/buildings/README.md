@@ -42,13 +42,37 @@ blank. No awning or lamp hangs under a fire escape, and every field of `variants
 the towers. The recess at a shop door has a floor, sides and a ceiling of its own; nothing is behind the glass.
 Options and odds are in `styles.py`, sizes in the module that draws the part.
 
+### Roofs and side walls
+
+What stands on the roof of a row building is a list, `rooftop` in the sidecar: each part's `kind`, `position` (the middle
+of its foot) and `size` (its width along the street, depth and height).
+
+| `kind` | What it is, and where |
+|---|---|
+| `stair_bulkhead` | a brick or plastered stair head with a door, `flat`, wedge or stepped: on every building of up to 6 floors |
+| `lift_bulkhead`, `tank` | over 6 floors: the lift's machine room, sometimes with the stair head against it, and a wooden water tank on a steel frame, a low trestle or brick walls |
+| `chimney` | a brick stack at a side wall, with pots, a hood or a plain cap |
+| `skylight`, `hatch`, `pipe` | ridged, lean-to or flat glass on a kerb; a scuttle; vent pipes in a row |
+| `unit`, `duct` | an air-conditioning unit and the duct it feeds: storefronts and deco towers |
+
+A row building has at least two kinds. Which it has, their form, size and place each come from the seed; all stand clear
+of the parapets and of each other, and what is over 1.5 m high stands back from the street. A deco tower has such a roof
+under its `parapet` and `tank` crowns. A glass tower's plant belongs to its crown, and its `rooftop` is empty.
+
+A `blank` side of a row building is where a lower neighbour stands, or stood. It has a coped parapet, stepped on some
+seeds, and shallow relief in the wall: a chimney's breast runs down it, and some walls keep the outline of a neighbour
+that is gone, in another brick. All of it is inside the lot.
+
+**On a corner, set the side that faces the street to `full`** (`--left full` or `--right full`): a `blank` side has no
+windows.
+
 ### Deco towers
 
 | Seeded choice | Options |
 |---|---|
 | `massing` | `setbacks`: every side steps in, by turns where bays are wide. `shaft`: a tall tower on a low block. `shoulders`: the corners step in deeper as it rises. `slab`: none of them, where the lot has no room |
 | `corner` | `square`, `stepped` (one bay cut out from the base to the roof, or the shoulders) |
-| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal; `parapet` under 6 floors and on a roof too small |
+| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal, `tank` (a flat roof with a water tank and the lift's machine room, over 6 floors); `parapet` under 6 floors and on a roof too small |
 | `rhythm` | windows between two main piers: `single`, `pair`, `triple`, slim piers between them |
 | `pier` | its front: `flat`, `ribbed`, `fluted`, `prow` |
 | `spandrel` | what is cast in the panel under a window: `plain`, `ribbed`, `panel`, `chevron` |
@@ -88,10 +112,11 @@ Each face (front, back, left, right) has a level, set in the spec:
 |---------|-------------------------------------------------------|
 | `full`  | Openings, frames, trim, cornice, entrance             |
 | `plain` | Openings with a flush sill only, no trim or cornice   |
-| `blank` | A flat wall, no openings and no cutters               |
+| `blank` | A flat wall with no openings; on a row style, relief and a parapet inside the lot (*Roofs and side walls*) |
 
 Defaults: row styles front `full`, rear `plain`, sides `blank`; towers all `full`. A
-corner building is two adjacent `full` faces (the entrance stays on the front). Cornices,
+corner building is two adjacent `full` faces (the entrance stays on the front): whoever places
+buildings sets it, a building does not know it is on a corner. Cornices,
 string courses and copings run along `full` faces and stop flush at any other face;
 roofs are always built. No face is left open, because the walls are closed solids.
 
@@ -123,8 +148,9 @@ are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 Output is one object per material: `Facade`, `Base` (stone base or clad ground floor,
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
 `Ironwork` (fire escapes, stoop railings, door handles, sign lamps, awning frames), `Awning` and
-`Shutter` (shops, some seeds), `Blind` (all but the glass tower) and
-`AirConditioner` (tenement), where the seed put any. `Facade` and `Curtain` have a
+`Shutter` (shops, some seeds), `Blind` (all but the glass tower), `AirConditioner` (in a tenement's
+windows, on a storefront's or a deco tower's roof), `Brick` (chimneys, bulkheads, a gone neighbour's outline) and
+`Wood` (water tanks), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
 the roof. Every object carries the custom property
 `city_gen = True`. Detail meshes (every other object) only build faces
@@ -177,7 +203,7 @@ archetype), the spec, the glazing pattern the seed chose
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder), the `shops` (each one's hole, layout, door, stall riser,
-transom, sign and awning), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one) and, for glass towers, a
+transom, sign and awning), the parts on the roof (`rooftop`: kind, position, size), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
 A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
@@ -188,7 +214,7 @@ the outermost wall of its face at that height and place. The glass in its crown 
 
 ## Seed variation
 
-The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
+The seed picks the roof (which parts, their form, size and place) and the side walls (stepped parapet, breasts, outline), massing (raised parapet, attic storey, ground shops,
 setback heights, flush rear, bay rhythm, tower podium/notch/slot/shaft/shoulders, tower corners and top), components
 (lintel, cornice, door, surround, stoop, shops, signs and awnings, string courses, piers, spandrels and portal, glazing
 pattern, blinds, air conditioners, fire escape, tower facade, lobby columns and doors), colours, and small changes to bay width, window size and storey heights.
@@ -214,6 +240,7 @@ deco and glass towers:
 ```sh
 blender -b --factory-startup -P families/buildings/tools/street.py -- --out street.png   # street_pavement.png, street_roof.png
 blender -b --factory-startup -P families/buildings/tools/street.py -- --mode skyline --out skyline.png
+blender -b --factory-startup -P families/buildings/tools/street.py -- --mode roofs --out roofs.png       # a dozen neighbours: roofs_level.png, roofs_air.png
 ```
 
 ## Previews
@@ -242,6 +269,7 @@ make test-pure T=tests/pure_buildings.py   # the plans and the seed sweep, witho
 make test-pure T=tests/pure_glass_towers.py   # the same for the glass tower
 make test-pure T=tests/pure_deco.py           # and for the deco tower
 make test-pure T=tests/pure_street.py         # shops, awnings, doors, stoops and cornices of the row styles
+make test-pure T=tests/pure_roofs.py          # rooftops and side walls: every form of every part on every size of roof
 python3 -m tests.pure_deco 3000            # by hand: that many drawn specs, on every core (or pure_glass_towers, pure_street)
 make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
 ```
@@ -263,7 +291,8 @@ never in one plane where they overlap and `variants` that match the parts (`glas
 line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), the street side of the row
 styles (`street_problem`: held up, no two kinds of part through each other, a door in every shop, no slit windows, the stoop's
 footprint as the sidecar gives it, doors usable, steps climbable, awnings over head height, no open
-end, `variants` that match), openings that do not meet behind a corner, swept rings that close and face out, each archetype's largest spec under its
+end, `variants` that match), the roof (`roof_problem`, `side_wall_problem`: parts that stand on it, clear of the parapets and of each
+other, tall ones back from the street, listed as built, side parapets without a gap), openings that do not meet behind a corner, swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
 
@@ -277,8 +306,11 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, JSON summary
 - `variants.py` the seeded choices, as they are in the sidecar
 - `shopfront.py`, `doors.py`, `stoop.py`, `cornice.py` the street side of a row building: shops with signs and awnings, street doors and surrounds, steps, cornices and courses
+- `roof/` a module per kind of part on a roof (`tank.py`, `bulkhead.py`, `chimney.py`, `light.py`, `plant.py`), and `place.py`,
+  which chooses them and finds each a free spot
+- `side_wall.py` the parapet and relief of a blank side
 - `art.py` blocks and mouldings placed on a wall
-- `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
+- `face.py` what the plan is made of (openings, bays, boxes, quads, solids, rooftop parts) and how a part is placed on a face
 - `deco.py` the deco tower: bay grid, massing, tiers, windows
 - `deco_wall.py` its walls: shapes on the bay grid, piers, spandrels, parapets, finials (`clad`)
 - `deco_entrance.py`, `deco_crown.py` its portal and its top
@@ -293,12 +325,12 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `measured.py` what real buildings have of a number (`SPANS`) and the same read off a plan; the seed sweeps
   hold one to the other. `REFERENCES.md` has the buildings, the laws and their sources, and the known differences
 - `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on
-  top of the ones for all (`lot.py`, `planes.py`). A new kind of part on a row building names in
+  top of the ones for all (`lot.py`, `planes.py`) and of the roof's (`roof.py`). A new kind of part on a row building names in
   `street.JOINED` what it may be joined with, as any two others may not run through each other, and in
   `street.HELD` what it hangs on or stands on, as no part may float
 - `build.py` the only module that builds geometry with bpy (boxes and UVs come from `core/`)
 - `__init__.py` the family's CLI options, `generate` and `validate` for `tools/generate.py`
 - `addon.py` add-on registration, panel and operators
-- `tools/` `lineup.py` (seeds side by side), `street.py` (street and skyline), `examples.py`
+- `tools/` `lineup.py` (seeds side by side), `street.py` (street, skyline and roofs), `examples.py`
 - GLB and sidecar export, triangle counts and preview renders are in `core/export.py` and
   `core/preview.py`; one building from the command line is the repository's `tools/generate.py`

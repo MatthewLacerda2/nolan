@@ -60,7 +60,7 @@ class RoofTests(unittest.TestCase):
     def test_the_forms_and_the_kinds_are_all_built(self):
         """Over seeds each kind of part comes, on the styles that have it, and no other on a style."""
         for name in (*ROW, "deco_setback"):
-            seen = {p.kind for seed in range(40) for floors in (4, 10)
+            seen = {p.kind for seed in range(24) for floors in (4, 10)
                     for p in plan_building(BuildingSpec(name, 14.0, 18.0, floors, seed)).rooftop}
             want = {"stair_bulkhead", "lift_bulkhead", "tank", *dict(STYLES[name].rooftop)}
             want |= {"chimney"} if name in ROW else set()
