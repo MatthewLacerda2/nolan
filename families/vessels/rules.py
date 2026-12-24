@@ -1,6 +1,8 @@
 """The rules a vessel's plan keeps: `vessel_problem` gives the first one it breaks. Pure Python;
 the ones on the finished mesh are in core/built.py.
 """
+import math
+
 from core.rules import Problem, Range
 
 from .body import from_segment, radius_at
@@ -97,12 +99,13 @@ def _wall_problem(plan: Plan) -> Problem | None:
 def rim_measured(plan: Plan) -> float:
     """How thick the made rim is where its round ends, square to the wall; a rolled one's bead across."""
     top, outline = plan.profile.top, [(p.r, p.z) for p in plan.profile.outline]
-    outer, inner, rim = outline[1:top + 1], outline[top:-1], plan.dims.rim_thickness
-    low = plan.dims.height - rim * (0.5 if plan.variants.rim == "rolled" else 1.0)
+    outer, inner, rim = outline[1:top + 1], outline[top:-1][::-1], plan.dims.rim_thickness
     if plan.variants.rim == "rolled":
-        return radius_at(outer, low) - radius_at(inner[::-1], low)
-    at = radius_at(outer, low), low
-    return min(from_segment(at, p, q) for p, q in zip(inner, inner[1:]))
+        low, lean = plan.dims.height - rim / 2, 0.0
+    else:
+        low = plan.dims.height - rim
+        lean = (radius_at(outer, low) - radius_at(outer, low - 0.002)) / 0.002
+    return (radius_at(outer, low) - radius_at(inner, low)) * math.cos(math.atan(lean))
 
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
