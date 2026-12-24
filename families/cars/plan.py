@@ -168,8 +168,9 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
 # ---------- the plan -------------------------------------------------------
 
 def plan_car(spec: CarSpec) -> Plan:
-    _, kind = pick_design(spec)
-    car = kind.recipe(kind, pick_variants(spec), streams("cars", spec.kind, spec.seed))
+    variants = pick_variants(spec)
+    kind = KINDS[spec.kind].rows[variants.design]
+    car = kind.recipe(kind, variants, streams("cars", spec.kind, spec.seed))
     made = car.all_parts()
     full = geometry.make(car.on, made, car.wheel)
     return Plan(spec=spec, variants=car.v, kind=car.kind, colors=pick_colors(kind, spec, car.v),
