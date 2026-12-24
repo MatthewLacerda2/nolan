@@ -176,7 +176,7 @@ class EveryKindTests(unittest.TestCase):
             before = needles(body)
             close(body)
             seen.append((before, needles(body)))
-        for kind, seed in (("van", 2021), ("coupe", 3018)):
+        for kind, seed in (("sedan", 25), ("coupe", 3018)):
             _fresh_scene()
             plan = plan_car(CarSpec(kind, seed))
             seen.clear()
