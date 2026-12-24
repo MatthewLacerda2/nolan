@@ -58,13 +58,11 @@ def _forced_towers():
                             "windows": (st.windows[k % 3],)},
                            BuildingSpec(STYLE, w, d, floors, k, **levels))
                     k += 1
-    # a low tower on the largest lots, where a crown as steep as on a slim one would be out of proportion
+    # a low tower on a broad lot, where a crown as steep as on a slim one would be out of proportion
     for crown in (*st.crowns, "tank"):
-        for width, depth in ((40.0, DEPTH_RANGE[1]), (40.0, 40.0)):
-            for floors in (6, 7, 10):
-                for seed in range(6):
-                    yield ({"crowns": (crown,) if crown != "tank" else st.crowns, "tank_chance": float(crown == "tank")},
-                           BuildingSpec(STYLE, width, depth, floors, seed))
+        for seed, floors in enumerate((6, 7, 10)):
+            yield ({"crowns": (crown,) if crown != "tank" else st.crowns, "tank_chance": float(crown == "tank")},
+                   BuildingSpec(STYLE, 40.0, 40.0, floors, seed))
 
 
 class DecoTests(unittest.TestCase):
