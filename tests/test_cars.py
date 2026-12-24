@@ -129,18 +129,21 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
-    def test_a_needle_between_two_others_is_closed(self):
-        """Dissolving leaves this body two long needles side by side; `_close_needles` takes both, and
-        would leave the car refused if it took neither."""
-        plan = plan_car(CarSpec("sedan", 500025))
+    def test_a_needle_left_by_dissolving_is_closed(self):
+        """Dissolving leaves each of these bodies a long needle; `_close_needles` takes it, and the car
+        would be refused with it."""
+        for kind, seed in (("van", 1005), ("suv", 2006)):
+            plan = plan_car(CarSpec(kind, seed))
 
-        def problem():
-            _fresh_scene()
-            return built_problem(build_car(plan.spec, plan=plan), Validation("sedan", None, size_ranges(plan), OPEN),
-                                 KINDS["sedan"].triangle_ceiling)
-        self.assertIsNone(problem())
-        with mock.patch.object(build, "_close_needles", lambda body: None):
-            self.assertIn("without area", str(problem()), "this body has no needle now: name a seed whose has")
+            def problem():
+                _fresh_scene()
+                return built_problem(build_car(plan.spec, plan=plan),
+                                     Validation(kind, None, size_ranges(plan), OPEN), KINDS[kind].triangle_ceiling)
+            with self.subTest(kind=kind, seed=seed):
+                self.assertIsNone(problem())
+                with mock.patch.object(build, "_close_needles", lambda body: None):
+                    self.assertIn("without area", str(problem()),
+                                  "this body has no needle now: name a seed whose has")
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
@@ -252,8 +255,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(fingerprint(), fingerprint())
 
     def test_built_body_is_symmetric(self):
-        """To 2 mm, and at a shut line to twice the bevel of its edges, which the boolean may
-        triangulate or merge in another way on each side where the line crosses a crease."""
+        """To 2 mm, and at a shut line to less than its width, a bevel at each side of a groove at least as
+        wide, as the boolean may merge a corner across it on one side where the line crosses a crease."""
         def tree_of(points):
             points = [Vector((sx * p[0], p[1], p[2])) for p in points for sx in (1, -1)]
             tree = KDTree(len(points))
@@ -281,7 +284,7 @@ class GeometryTests(unittest.TestCase):
                 for v in verts:
                     if alone.find(v)[2] > 0.2:
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
-                        self.assertLess(off, 2 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
+                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
                                         (kind, o.name, tuple(v)))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
