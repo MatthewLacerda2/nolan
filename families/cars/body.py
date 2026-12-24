@@ -55,6 +55,8 @@ BUMPER_ROWS = {J_ROCKER + 1: 0.35, J_SILL: 0.65, J_SILL + 1: 0.9, J_BUMPER_LO: 1
 BUMPER_ASIDE = 0.022    # the most a bumper stands out to the side, m
 BUMPER_FADE = 0.25  # behind the rounded corner it closes in to the body over this length, m
 LEDGE = 0.012       # height of the ledge on top of a bumper, m
+LEAN_ROOM = 0.25    # a column of faces beside a window edge is this much wider per m the edge leans: the frame reaches
+                    # further into a sharp corner
 BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
 BONNET_RAMP = 0.1   # the bonnet rises off the wings over this width, m
 CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
@@ -411,7 +413,7 @@ def stations(lay: Layout) -> list[float]:
     n = max(1, round((b - a) / lay.spacing))
     regular = [a + (b - a) * k / n for k in range(1, n)]
     for s in (*lay.soft_stations, *regular):    # none so close that a window frame folds over
-        if a < s < b and all(abs(s - f) > 0.45 * lay.spacing for f in forced):
+        if a < s < b and all(abs(s - f) > 0.45 * lay.spacing + LEAN_ROOM * lay.rake.at(f) for f in forced):
             forced.append(s)
     merged = sorted(set(ends) | set(forced))
     out = [merged[0]]

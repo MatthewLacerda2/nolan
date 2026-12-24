@@ -27,7 +27,7 @@ from core.mesh import (FULL, Detail, add, cross, dot, face_area, moved, norm, sc
 from core.rays import RayMesh
 from families import cars
 from families.cars import measured, parts, shape
-from families.cars.body import J_CREASE, Surface, glass_columns, half_section
+from families.cars.body import J_CREASE, Curve, Surface, glass_columns, half_section
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kind import PAINTS, SHOULDERS
 from families.cars.kinds import KINDS
@@ -35,7 +35,7 @@ from families.cars.laid import Place
 from families.cars.lamps import UNITS, Shape, fog_lamp
 from families.cars.parts import wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
-from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _light_problem, _line_problem,
+from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _frame_problem, _light_problem, _line_problem,
                                  _measure_problem, _part_problem, _pillar_problem, _tail_problem, _variant_problem,
                                  _wheel_problem, _winding_problem, car_problem, size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
@@ -387,6 +387,20 @@ class PlanTests(unittest.TestCase):
                 (a, b), (c, d), *rest = zones.side_windows
                 short = ((a, b - 0.2), (c - 0.2, d), *rest)
                 self.assertEqual(problem(side_windows=short).part, "front door")
+                (front, middle), (rear, end) = zones.doors
+                late = (front, middle + 0.25), (rear, end)
+                self.assertIn("longer", problem(doors=late).rule)
+
+    def test_the_sweep_flags_a_leaning_window_without_room_for_its_frame(self):
+        """A column of faces where the frame reaches into a sharp corner folds there; beside an upright edge
+        the same column has room."""
+        plan = plan_car(CarSpec("sedan", 1, design="streamline"))
+        self.assertIsNone(_frame_problem(plan))
+        edge = plan.layout.zones.side_windows[-1][1]
+        close = replace(plan.layout, stations=(*plan.layout.stations, edge - 0.04))
+        self.assertIn("leaning", _frame_problem(replace(plan, layout=close)).detail)
+        upright = replace(close, rake=Curve(((-3.0, 0.0), (3.0, 0.0))))
+        self.assertIsNone(_frame_problem(replace(plan, layout=upright)))
 
     def test_a_rear_door_ends_where_its_own_draw_says(self):
         """No one place takes most of them."""

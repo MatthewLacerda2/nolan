@@ -11,7 +11,7 @@ from dataclasses import fields, replace
 from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale, sub
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
-from .body import roof_y, stations
+from .body import LEAN_ROOM, roof_y, stations
 from .laid import across
 from .parts import ARCH_SEGMENTS, WELD, arch_reach
 from .plan import plan_to_dict
@@ -131,6 +131,12 @@ def _frame_problem(plan):
         if near < MIN_COLUMN:
             return Problem("window", "no room for its frame",
                            f"a column of faces {near:.4f} m wide beside the edge at y = {edge:.3f}")
+    for span in zones.side_windows:         # a leaning edge makes a sharp corner, where the frame reaches further
+        for y in ys:
+            for edge in span:
+                if span[0] < y < span[1] and abs(y - edge) < MIN_COLUMN + LEAN_ROOM * lay.rake.at(edge):
+                    return Problem("window", "no room for its frame",
+                                   f"a station {abs(y - edge):.4f} m from the leaning edge at y = {edge:.3f}")
     return None
 
 

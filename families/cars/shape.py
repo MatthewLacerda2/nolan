@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from core.streams import Streams
 
 from . import parts
-from .body import (Creases, Curve, End, Layout, Zones, glass_columns, roof_station)
+from .body import (LEAN_ROOM, Creases, Curve, End, Layout, Zones, glass_columns, roof_station)
 from .kind import SHOULDERS, Kind, Range, Roof, Variants
 
 RAKE_FADE = 0.8         # steepest change of a window's lean along the car, m per m
@@ -273,11 +273,12 @@ def two_door_windows(k: Keys, start: float, seeded: Streams) -> Windows:
 
 # ---------- the whole body -------------------------------------------------
 
-def _apart(s: float, edges: Sequence[float]) -> float:
-    """The nearest place to `s` that is EDGE_GAP away from every one of `edges`, so that no
-    window frame folds over a column of faces narrower than itself."""
-    places = [s, *(e + side * EDGE_GAP for e in edges for side in (-1, 1))]
-    free = [p for p in places if all(abs(p - e) > EDGE_GAP - 1e-9 for e in edges)]
+def _apart(s: float, edges: Sequence[float], rake: Curve) -> float:
+    """The nearest place to `s` that is EDGE_GAP away from every one of `edges`, and more from one that
+    leans, so that no window frame folds over a column of faces narrower than itself."""
+    gaps = [(e, EDGE_GAP + LEAN_ROOM * rake.at(e)) for e in edges]
+    places = [s, *(e + side * gap for e, gap in gaps for side in (-1, 1))]
+    free = [p for p in places if all(abs(p - e) > gap - 1e-9 for e, gap in gaps)]
     return min(free, key=lambda p: abs(p - s))
 
 
@@ -320,12 +321,12 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     edges = [y for s in spans for y in s]
     rake = Curve(((k.y0, 0.0), (glass.doors[0][1], 0.0), (edges[-1], lean), (k.y_rg1, 0.0),
                   (k.y1, 0.0))) if lean else Curve(((k.y0, 0.0), (k.y1, 0.0)))
-    s_ws = _apart(k.y_ws, edges)
-    s_rw = _apart(roof_station(rake, k.y_rw), edges)
+    s_ws = _apart(k.y_ws, edges, rake)
+    s_rw = _apart(roof_station(rake, k.y_rw), edges, rake)
     sunroof = None
     if "sunroof" in v.options and k.y_rw - k.y_ws > 0.9:
         y = k.y_ws + 0.2
-        sunroof = tuple(_apart(s, edges) for s in (y, y + min(0.75, k.y_rw - k.y_ws - 0.5)))
+        sunroof = tuple(_apart(s, edges, rake) for s in (y, y + min(0.75, k.y_rw - k.y_ws - 0.5)))
     screen_bow = Curve(((k.y0, 0.0), (max(k.y0 + 0.1, k.y_cowl - 0.7), 0.0), (k.y_cowl, k.bow),
                         (k.y_ws, HEAD_BOW * k.bow), (0.5 * (k.y_ws + k.y_rw), 0.0),
                         (k.y_rw, HEAD_BOW * rear_bow * k.bow), (k.y_rg1, rear_bow * k.bow), (k.y1 - 0.05, 0.0), (k.y1, 0.0)), 0.1)
@@ -339,7 +340,7 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
         black_pillars=tuple((a[1], b[0]) for a, b in zip(spans, spans[1:]))
         if "pillar_black" in v.options else (),
         sunroof=sunroof, bumper_front=k.yf - k.ra - 0.03,
-        bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, s_rw, k.y_rg1]), bumper=v.bumper)
+        bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, s_rw, k.y_rg1], rake), bumper=v.bumper)
     return Layout(
         top=top, belt=belt, floor=floor, half_width=half_width, crown=crown,
         z_wide=k.clear + 0.55 * (k.belt - k.clear), z_bumper=k.z_bumper,
