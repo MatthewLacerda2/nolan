@@ -47,7 +47,7 @@ Within a form the seed picks the structure first, then the sizes:
   form, rim (glass 1.0 to 1.5 mm; a form row thinner than its material holds raises on
   import), edge rounding and palette;
 - **colours** (`--color-seed` picks them alone): solid, two-tone (a white or cream
-  inside), a rim band, or a bare clay foot.
+  inside), a rim band (3 to 6.5 mm tall, or the whole bead of a rolled rim), or a bare clay foot.
 
 The sizes are drawn from the form's ranges and then scaled, if needed, so the cup holds
 what a real one of its form holds (the capacity column above, brim-full, computed from the
@@ -85,6 +85,8 @@ Objects: `Cup`, one closed mesh. The handle keeps its section through every bend
 near the wall (more at the top) and ends in a fillet on it; `join.py` leaves a patch out of the
 body's grid there and stitches the handle's end into the gap, so the join is moulded and has no
 slivers. Grooves fade out beside the handle's ends; bands keep clear of them where there is room.
+A handle that leaves the fingers no room, or hangs in its saucer, is made wider, thinner or smaller
+until it fits: a handle its form takes is never refused.
 With a saucer, `Saucer` is its own object, origin at its centre on z = 0, and the cup stands on it: its
 origin (on the axis at its underside) is at `rest_height`. The inside of the cup is
 modelled (it is seen); glass is an opaque surface, as everywhere in Nolan.
