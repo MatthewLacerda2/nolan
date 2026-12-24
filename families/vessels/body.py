@@ -207,11 +207,11 @@ def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: floa
 
 def _rows(coarse: list[float], extra: list[float], first: float, last: float,
           fixed: tuple[float, ...]) -> list[float]:
-    """The heights of a wall's points: its ends, those `fixed`, every one of `extra` that stands clear
-    of the others, and those of `coarse` between `first` and `last` where there is room, filled up so
+    """The heights of a wall's points: its ends, those `fixed` and of `extra` that stand clear of the
+    others, and those of `coarse` between `first` and `last` where there is room, filled up so
     that none are more than ROW apart."""
-    kept = [coarse[0], *fixed]
-    for z in sorted(extra):
+    kept = [coarse[0]]
+    for z in (*sorted(fixed), *sorted(extra)):
         if min(abs(z - k) for k in kept) >= LEAST_ROW:
             kept.append(z)
     for z in (first, *coarse[1:-1], last):
@@ -350,6 +350,7 @@ def _stemmed(v: Variants, spec: VesselSpec, scale: float, t: float
     if v.stem == "knop":
         knop = seeded("knop")
         at, out, tall = knop.draw((0.4, 0.62)), stem_r * knop.draw((1.6, 2.2)), knop.draw((0.0045, 0.007))
+        tall = min(tall, (high - low) / 4.6)        # a short stem has a flatter one
         z = low + 2 * tall + (high - low - 4 * tall) * at
         middle = [(stem_r, z - 2 * tall), (stem_r * 1.12, z - 1.15 * tall), (out, z),
                   (stem_r * 1.12, z + 1.15 * tall), (stem_r, z + 2 * tall)]

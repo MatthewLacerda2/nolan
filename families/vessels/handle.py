@@ -112,15 +112,17 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
     form, mat = FORMS[v.form], MATERIALS[v.material]
     grip, wall, rim_d = seeded_by(spec)("handle"), body.wall, 2 * body.rim_radius
     a = grip.draw(form.handle_half) * mat.handle_section * (0.5 + 0.5 * shrink) * (1 - 0.035 * roomier)
+    a = min(a, (body.clear[1] - body.clear[0] - 0.0048) / 10.4)     # a low cup has room for a thin one
     b = a * grip.draw((1.25, 1.6))
     past = grip.draw(form.handle_past)
     least, most = SPANS[v.form]["handle past the rim / rim"]
     past = min(max(past * (1 + 0.03 * roomier), 1.02 * least * rim_d), 0.98 * most * rim_d)
     far = body.rim_radius + past - a        # the line's outermost x
     half_t, half_b = _joint_half(a, 0), _joint_half(a, 1)
-    top = min(wall[-1][1] - 0.17 * (wall[-1][1] - wall[0][1]), body.clear[1] - half_t)
-    arm = far - a - radius_at(wall, top)    # the room for a finger, across
     least_tall = max(5.7 * a, half_t + half_b)
+    top = min(max(wall[-1][1] - 0.17 * (wall[-1][1] - wall[0][1]), body.clear[0] + half_b + least_tall),
+              body.clear[1] - half_t)
+    arm = far - a - radius_at(wall, top)    # the room for a finger, across
     if v.handle == "loop":                  # a ring for one finger, or two
         tall = shrink * grip.draw((1.05, 1.3)) * (arm + a)
     else:
@@ -128,7 +130,7 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
     fill = 0.58 if v.handle in ("loop", "ear") else 0.74        # of the hole, of the box round it
     tall = max(tall, 1.08 * form.opening / (fill * arm) + 2 * a, least_tall)
     bottom = min(max(top - tall, lowest, body.clear[0] + half_b), top - least_tall)
-    (pt, nt), (pb, nb) = (_surface(wall, z, (top - bottom) / (8 * arm)) for z in (top, bottom))
+    (pt, nt), (pb, nb) = (_surface(wall, z, (top - bottom) / (16 * arm)) for z in (top, bottom))
     if v.handle in ("d", "angular"):
         kt, kb = (far, top), (far, bottom)      # level arms, and a bar between them
         if v.handle == "angular":

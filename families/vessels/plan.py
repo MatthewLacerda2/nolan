@@ -119,7 +119,7 @@ def plan_saucer(v: Variants, body: Body, spec: VesselSpec) -> Saucer:
     dish = seeded_by(spec)("saucer")
     least, most = (body.rim_radius * share for share in SPANS[v.form]["saucer / rim"])
     radius = min(max(dish.draw(FORMS[v.form].saucer_diameter) / 2, least), most)
-    height = dish.draw((0.013, 0.02))
+    height = min(dish.draw((0.013, 0.02)), 0.33 * body.height)      # a low cup's is flatter
     t = dish.draw((0.0035, 0.0048))
     flat = body.foot_radius + dish.draw((0.004, 0.008))
     radius = max(radius, flat + SAUCER_DISH)    # a wide foot gets a wider saucer
@@ -176,7 +176,7 @@ def plan_vessel(spec: VesselSpec) -> Plan:
     lo, hi = FORMS[v.form].capacity
     for _ in range(4):      # sized so it holds what a real one of its form holds
         ml = capacity(body.profile) * 1e6
-        if lo <= ml <= hi:
+        if lo * 1.005 <= ml <= hi * 0.995:      # with room for the points a handle's join adds
             break
         target = min(max(ml, lo * 1.04), hi * 0.96)
         body = plan_body(v, spec, body.scale * (target / ml) ** (1 / 3))

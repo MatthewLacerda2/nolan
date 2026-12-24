@@ -46,11 +46,6 @@ def vessel_problem(plan: Plan) -> Problem | None:
         if plan.saucer and clearance(h, plan.saucer) < SAUCER_CLEARANCE - 1e-9:
             return Problem("handle", "too near the saucer", f"{clearance(h, plan.saucer) * 1000:.2f} mm")
         a = h.section[0] / 2
-        if tightest_bend(h.path) < BEND * a:
-            return Problem("handle", "pinched in a bend",
-                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
-        if opening(h) < form.opening:
-            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
         lowest = plan.rest_height + min(z for _, z in h.path) - a * 1.3
         if lowest < 0:
             return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
@@ -58,6 +53,11 @@ def vessel_problem(plan: Plan) -> Problem | None:
         for x, z in (h.path[0], h.path[-1]):
             if not outer[0][1] <= z <= outer[-1][1] or abs(x - radius_at(h.wall, z)) > ROOT:
                 return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
+        if opening(h) < form.opening:
+            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
+        if tightest_bend(h.path) < BEND * a:
+            return Problem("handle", "pinched in a bend",
+                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
         for x, z in h.path:
             if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
                 continue        # where it joins the wall

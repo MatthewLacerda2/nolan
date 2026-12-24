@@ -68,8 +68,8 @@ class BuildTests(unittest.TestCase):
         _fresh_scene()
 
     def test_every_handle_on_every_form_joins_as_one_closed_surface(self):
-        """The MANIFOLD union and the seam's bevel leave one closed, outward mesh that
-        holds more than the body alone, and the handle never reaches into the cup."""
+        """One closed, outward mesh that holds more than the body alone, and the handle never
+        reaches into the cup."""
         for form, shape in handled():
             for seed in range(4):
                 _fresh_scene()
@@ -113,7 +113,7 @@ class BuildTests(unittest.TestCase):
         self.assertAlmostEqual(top, plan.rest_height, places=5)
 
     def test_sharp_rings_survive_the_join(self):
-        """A rolled rim's crease is a sharp ring; the union and bevel must keep it."""
+        """A rolled rim's crease is a sharp ring; joining the handle must keep it."""
         for seed in range(200):
             spec = VesselSpec(form="mug", seed=seed)
             if pick_variants(spec).rim == "rolled":
