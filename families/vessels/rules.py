@@ -17,7 +17,7 @@ FITTED = 1.12                   # a height or a saucer fitted to the rest
 HANDLE_REACH = 0.055            # of a handle past the body, m
 STANDS = 5e-4                   # a cup stands at most this far off its saucer, m
 ROOT = 3e-4                     # a handle's ends lie at most this far off the wall it is stitched to, m
-FOLDED = 0.01                   # a ring of a handle's points gains at least this share of its line's step
+FOLDED = 0.1                    # a handle's surface faces at least this much out, 1 for straight out
 NEAR = 0.012                    # the inside is as near as this, up or down, to the outside across it, m
 THINNED = 0.97                  # of a material's thinnest rim: a turned wall is made of straight steps
 RIM_OFF = (3e-4, 0.15)          # a made rim may be this much off the sidecar's: m, or a share of it
@@ -69,8 +69,8 @@ def vessel_problem(plan: Plan) -> Problem | None:
         if tightest_bend(h.path) < BEND * a:
             return Problem("handle", "pinched in a bend",
                            f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
-        if h.least_step() < FOLDED:
-            return Problem("handle", "folds where it joins the body", f"a ring steps {h.least_step():.2f} of its line's step")
+        if h.least_facing() < FOLDED:
+            return Problem("handle", "folds where it joins the body", f"its surface faces {h.least_facing():.2f} out")
     return None
 
 

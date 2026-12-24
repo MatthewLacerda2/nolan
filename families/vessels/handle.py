@@ -26,7 +26,6 @@ SPREAD: tuple[tuple[float, float], tuple[float, float]] = ((0.75, 0.4), (0.4, 0.
 #                                     by how much at the wall, in height and width: top, bottom
 FILLET: float = 0.7                 # its radius, in half thicknesses
 FILLET_STEPS: int = 4
-SETTLE: float = 2.0                 # a point moved onto the wall comes back over this many times its move
 APRON: float = 0.0009               # a last ring lies on the wall this far round the fillet, m
 JOIN_GAP: float = 0.0015            # and the body's rows leave this much round that, m
 LEAN: float = math.radians(12)
@@ -72,12 +71,12 @@ class Handle:
                 ring.append((x + nx * u, v, z + nz * u))
             rings.append(ring)
             near.append((end, off))
-        # each point of an end moves along X onto the wall, and those near it a part of the way
-        moves = [[px - x for (px, _, _), (x, _, _) in zip(self._on_wall(ring), ring)] for ring in (rings[0], rings[-1])]
-        # the more of the way the steeper the wall is, so that no ring passes the one before it
-        over = [max((FLARE - FILLET) * a, SETTLE * max(map(abs, move))) for move in moves]
-        rings = [[(x + (1 - smooth((off - fillet) / over[end])) * dx, y, z)
-                  for (x, y, z), dx in zip(ring, moves[end])] for ring, (end, off) in zip(rings, near)]
+        # each point near an end moves along X by what the wall leans at its own height, all of it in
+        # the fillet and less and less after, to nothing where the section no longer spreads
+        ends = ([p[0] for p in rings[0]], [p[0] for p in rings[-1]])
+        leans = [[w[0] - x for w, x in zip(self._on_wall(ring), ends[end])] for ring, (end, _) in zip(rings, near)]
+        rings = [[(x + (1 - smooth((off - fillet) / ((FLARE - FILLET) * a))) * dx, y, z)
+                  for (x, y, z), dx in zip(ring, lean)] for ring, lean, (_, off) in zip(rings, leans, near)]
         aprons = []
         for ring in (rings[0], rings[-1]):
             z0 = (min(p[2] for p in ring) + max(p[2] for p in ring)) / 2
@@ -89,14 +88,26 @@ class Handle:
         """The points moved along X onto the wall."""
         return [(math.sqrt(radius_at(self.wall, z) ** 2 - y * y), y, z) for _, y, z in ring]
 
-    def least_step(self) -> float:
-        """How far on along the handle's line the points of one ring stand from the last ring's,
-        where they gain least, as a share of the line's own step: at 0 the surface folds."""
-        least, rings = math.inf, self.rings()[1:-1]
-        for (p, q), one, two in zip(zip(self.path, self.path[1:]), rings, rings[1:]):
-            dx, dz = q[0] - p[0], q[1] - p[1]
-            step = min((v[0] - u[0]) * dx + (v[2] - u[2]) * dz for u, v in zip(one, two))
-            least = min(least, step / (dx * dx + dz * dz))
+    def least_facing(self) -> float:
+        """How far the surface faces out where it does so least, 1 for straight out and under 0 where
+        it folds: out from the handle's own line, or from the wall, whose face its fillet starts on."""
+        least, rings = 1.0, self.rings()[1:-1]
+        for i, (one, two) in enumerate(zip(rings, rings[1:])):
+            (x0, z0), (x1, z1) = self.path[i], self.path[i + 1]
+            x, z = (x0 + x1) / 2, (z0 + z1) / 2
+            for k in range(len(one)):
+                p, q, r, s = one[k - 1], one[k], two[k], two[k - 1]
+                ax, ay, az, bx, by, bz = r[0] - p[0], r[1] - p[1], r[2] - p[2], s[0] - q[0], s[1] - q[1], s[2] - q[2]
+                nx, ny, nz = ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
+                n = math.sqrt(nx * nx + ny * ny + nz * nz)
+                ux, uy, uz = (p[0] + r[0]) / 2 - x, (p[1] + r[1]) / 2, (p[2] + r[2]) / 2 - z
+                along = (ux * (x1 - x0) + uz * (z1 - z0)) / ((x1 - x0) ** 2 + (z1 - z0) ** 2)
+                ux, uz = ux - along * (x1 - x0), uz - along * (z1 - z0)
+                facing = (nx * ux + ny * uy + nz * uz) / n / math.sqrt(ux * ux + uy * uy + uz * uz)
+                if facing < least:
+                    lean = _slope(self.wall, p[2])
+                    wx, wy = p[0] / math.hypot(p[0], p[1]), p[1] / math.hypot(p[0], p[1])
+                    least = min(least, max(facing, (nx * wx + ny * wy - nz * lean) / n / math.sqrt(1 + lean * lean)))
         return least
 
     def joints(self) -> tuple[tuple[float, float], tuple[float, float]]:
