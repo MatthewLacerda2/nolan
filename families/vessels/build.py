@@ -31,7 +31,7 @@ TAG: str = "vessel_gen"         # custom property set on every generated object
 PART: str = "nolan_part"        # face attribute telling body from handle through the boolean
 SEAM_FILLET: float = 0.35       # the seam's bevel width, as a share of the handle's thickness
 SEAM_SEGMENTS: int = 2
-NEEDLE: float = 1e-5            # m: a face or an edge thinner than this is dissolved after the join
+NEEDLE: float = 3e-5            # m: a face or an edge thinner than this is dissolved after the join
 UV_MERGE: float = 1e-3          # metres: a vertex's corner UVs closer than this are one point
 
 

@@ -291,7 +291,7 @@ def batch(family, args, argv: list[str]) -> None:
         manifest = {"family": args.family, "argv": _manifest_argv(argv), "assets": assets, "rejected": rejected}
         with open(manifest_path, "w") as f:
             json.dump(manifest, f, indent=1)
-        print(f"[nolan] wrote {len(assets)} assets and manifest.json to {args.out_dir}")
+        print(f"[nolan] wrote {len(assets)} assets and manifest.json to {args.out_dir}", flush=True)
     if rejected:
         raise SystemExit(f"[nolan] {len(rejected)} of {len(entries)} {args.family} refused, seeds "
                          f"{', '.join(str(e['seed']) for e in rejected)}")
