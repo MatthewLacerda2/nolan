@@ -4,6 +4,7 @@ This module is the family's CLI contract for tools/generate.py. It imports bpy o
 inside `generate`, so `import families.vessels.plan` works outside Blender.
 """
 import argparse
+import functools
 
 DESCRIPTION = "Vessels spun from a profile: cups (mug, teacup, espresso, tumbler, goblet, beaker)"
 
@@ -40,11 +41,26 @@ def spec_from_args(args: argparse.Namespace):
                       saucer=saucer)
 
 
+@functools.lru_cache(maxsize=1)
+def _plan(spec):
+    """The plan of a spec, made once for `generate` and `validate`."""
+    from .plan import plan_vessel
+    return plan_vessel(spec)
+
+
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
     """Build one vessel from the parsed args. Returns (objects, sidecar dict)."""
     from .build import build_vessel
-    from .plan import plan_to_dict, plan_vessel
+    from .plan import plan_to_dict
 
-    spec = spec_from_args(args)
-    plan = plan_vessel(spec)
-    return build_vessel(spec, plan=plan), plan_to_dict(plan)
+    plan = _plan(spec_from_args(args))
+    return build_vessel(plan.spec, plan=plan), plan_to_dict(plan)
+
+
+def validate(args: argparse.Namespace):
+    """What the plan of these args says of its asset (core/rules.py). Every mesh is closed."""
+    from core.rules import Validation
+
+    from .rules import size_ranges, vessel_problem
+    plan = _plan(spec_from_args(args))
+    return Validation(vessel_problem(plan), size_ranges(plan))
