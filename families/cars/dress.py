@@ -15,7 +15,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from core.mesh import Vec3, add, dot, lerp, norm, sub
+from core.mesh import Vec3, dot, lerp, norm, sub
 
 from . import fittings, lamps, lines, parts, tails
 from .body import (J_BELT, J_BUMPER_LO, J_EDGE, LEDGE, ROWS, glass_ends, row_line, station_line)

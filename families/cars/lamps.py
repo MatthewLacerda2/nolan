@@ -5,7 +5,6 @@ clear cover would hide what is behind it: each unit wears its own lens instead (
 eye, a bulb's cap, a fluted or pillowed pane), just under the body's surface, and between the
 units the housing shows, with a gap all round.
 """
-from collections.abc import Sequence
 from dataclasses import dataclass
 
 from core.mesh import Mesh, ellipse

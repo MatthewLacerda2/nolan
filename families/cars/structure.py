@@ -12,7 +12,7 @@ from typing import Any
 from core.mesh import Mesh, Vec3, add, norm, scale
 from core.streams import Streams
 
-from . import fittings, lamps
+from . import fittings
 from .body import J_ROCKER, Layout, Surface, build_shell, wrap_lines
 from .kind import Kind, Variants
 from .laid import Face, Path, Place, Point2, spread

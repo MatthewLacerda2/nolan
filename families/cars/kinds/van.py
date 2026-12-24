@@ -38,8 +38,7 @@ def _windows(k: shape.Keys, start: float, glazed: bool, seeded: Streams) -> shap
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), 0.01,
-                         shape.tail_line(k))
+    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), 0.01, shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
