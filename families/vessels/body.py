@@ -9,7 +9,7 @@ import math
 from dataclasses import dataclass, replace
 
 from .kinds import BOWLS, FORMS, MATERIALS
-from .profile import Point, Profile, curve, solid_volume
+from .profile import ARC_STEP, Point, Profile, curve, fillet, solid_volume
 from .ratios import SPANS
 from .relief import Cut, Relief, plan_relief, smooth
 from .spec import VesselSpec
@@ -20,6 +20,7 @@ CURVE_SPAN: int = 6                 # points per span of a curved wall
 FINE_SPAN: int = 24                 # and of the curve that points between those are read from
 ROW: float = 0.006                  # the most height between two rows of a wall's points, m
 LEAST_ROW: float = 4e-4             # and the least, m
+FIRST_ROW: float = 1.15             # a wall's first row stands this many rounds over its corner
 SHOULDER: float = 0.004             # a heavy base runs into the wall in this height, m
 
 RZ = tuple[float, float]
@@ -35,6 +36,7 @@ class Body:
     foot_radius: float          # the widest of what it stands on
     base_top: float             # top of the foot: the floor's thickness counts from here
     floor_z: float
+    clear: tuple[float, float]  # the heights between which a handle may join the wall
     rim_thickness: float
     wall_thickness: float
     scale: float                # applied to the drawn height and rim
@@ -50,9 +52,10 @@ class _Foot:
     bulge: tuple[float, float] = (0.0, 0.0)     # a heavy base: how far out, how high
 
 
-def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0) -> Body:
+def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[float, ...] = ()) -> Body:
     """`scale` multiplies the drawn height and rim (`plan_vessel` uses it to bring the capacity
-    into the form's range); every draw is the same."""
+    into the form's range); every draw is the same. The wall gets points
+    at the heights `rows`, where a handle joins it."""
     seeded, form, mat = seeded_by(spec), FORMS[v.form], MATERIALS[v.material]
     t = seeded("wall thickness").draw(form.materials[v.material][1])
     t_rim = min(max(mat.min_rim, t * seeded("rim thickness").draw(mat.rim_taper)), mat.max_rim)
@@ -65,14 +68,14 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0) -> Body:
         bead = max(t_rim * seeded("rolled rim").draw((0.62, 0.8)), 0.0011) if v.rim == "rolled" else 0.0
         flat_top = height - 2.6 * bead          # where the wall meets the bead
         foot = _foot(v, spec, height, rim_r)
-        relief, outer_wall, core = _wall(v, spec, foot, rim_r, height, flat_top, t, t_rim, bead)
-        wall, floor_from = outer_wall, foot.top
+        relief, outer_wall, core, wall = _wall(v, spec, foot, rim_r, height, flat_top, t, t_rim, bead, rows)
+        floor_from = foot.top
     floor = seeded("floor")
     floor_z = floor_from + max(floor.draw(form.floor), 0.85 * foot.bulge[1])
 
     creases = relief.creases
     points = [Point(r, z, smooth=not any(abs(z - c) < 1e-7 for c in creases)) for r, z in outer_wall]
-    outer = [*foot.under, replace(points[0], round=foot.round, smooth=foot.round == 0.0), *points[1:-1]]
+    outer = [*foot.under, *_corner(foot, points), *points[1:-1]]
     low, high = core[0][1], core[-1][1]
     thick = [t_rim + (t - t_rim) * (1 - max(0.0, (z - low) / (high - low)) ** 2) for _, z in core]
     offs = _offset(core, thick)
@@ -92,7 +95,8 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0) -> Body:
     inner += [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
     inner += [Point(radius_at(offs, floor_z), floor_z, round=floor.draw(mat.floor_round)), Point(0.0, floor_z)]
     return Body(Profile(outer=tuple(outer), inner=tuple(inner)), relief.cut, tuple(wall), height, out_r,
-                foot.radius, foot.top, floor_z, 2 * bead or t_rim, t, scale)
+                foot.radius, foot.top, floor_z,
+                (foot.start[1] + FIRST_ROW * foot.round + 0.0005, flat_top - 1.2 * t_rim - 0.0005), 2 * bead or t_rim, t, scale)
 
 
 def _size(form, seeded, scale: float) -> RZ:
@@ -116,14 +120,14 @@ def _foot(v: Variants, spec: VesselSpec, height: float, rim_r: float) -> _Foot:
     base_r = rim_r * (seeded("straight base").draw((0.96, 0.995)) if straight else base) \
         + (0.0 if straight or v.foot == "pedestal" else corner)
     if v.foot == "flat":
-        return _Foot((Point(0.0, 0.0),), (min(base_r, most + base_round), 0.0), 0.0, base_r, base_round)
+        return _Foot((Point(0.0, 0.0),), (min(base_r, most + 0.2 * base_round), 0.0), 0.0, base_r, base_round)
     if v.foot == "heavy":
         bulge, tall = foot.draw((0.0014, 0.0026)), min(foot.draw((0.011, 0.018)), 0.17 * height)
-        base_r = min(base_r, most + base_round)
+        base_r = min(base_r, most + 0.2 * base_round)
         return _Foot((Point(0.0, 0.0),), (base_r - bulge, 0.0), 0.0, base_r, base_round, (bulge, tall))
     if v.foot == "ring":
         recess, width = foot.draw((0.0015, 0.003)), foot.draw((0.004, 0.007))
-        base_r = min(base_r, most + corner)
+        base_r = min(base_r, most + 0.5 * corner)
         return _Foot((Point(0.0, recess), *_ring(base_r - width, recess)), (base_r, 0.0), recess, base_r,
                      corner)
     if v.foot == "set_in":      # a narrower ring under a wall that turns in to it
@@ -147,11 +151,24 @@ def _ring(inner_r: float, recess: float) -> tuple[Point, Point]:
     return Point(inner_r, recess, round=0.0008), Point(inner_r + 0.0012, 0.0, round=0.0006)
 
 
+def _corner(foot: _Foot, wall: list[Point]) -> list[Point]:
+    """The corner where the wall starts, as the points of its round: it may take most of the way
+    from the foot to it and from it to the wall's first row, where a `Point`'s would take half."""
+    if not foot.round:
+        return [wall[0]]
+    before, at, after = ((p.r, p.z) for p in (foot.under[-1], wall[0], wall[1]))
+    share = 0.8 if foot.under[-1].round < 0.001 else 0.5
+    arc = fillet(before, at, after, foot.round, share * math.dist(before, at), 0.95 * math.dist(at, after), ARC_STEP)
+    return [Point(r, max(0.0, z), smooth=True) for r, z in arc]
+
+
 # ---------- the wall -------------------------------------------------------
 
 def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: float, top: float, t: float,
-          t_rim: float, bead: float) -> tuple[Relief, list[RZ], list[RZ]]:
-    """What the wall carries, its outer face, and the line its inside is offset from."""
+          t_rim: float, bead: float, joints: tuple[float, ...]
+          ) -> tuple[Relief, list[RZ], list[RZ], list[RZ]]:
+    """What the wall carries, its outer face, the line its inside is offset from, and the outer
+    face as a handle meets it, without bands or grooves."""
     seeded = seeded_by(spec)
     flare = lip = 0.0
     if v.rim == "flared":
@@ -174,24 +191,26 @@ def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: floa
     coarse = [p.z for p in curve(controls, CURVE_SPAN)] if len(controls) > 2 else [start[1], top]
     bulge, tall = foot.bulge
     extra = [*relief.rows, *([tall + SHOULDER * f for f in (0.0, 0.25, 0.5, 0.75, 1.0)] if bulge else [])]
-    first, last = start[1] + 2.05 * foot.round, top - 1.2 * t_rim
-    rows = _rows(coarse, [z for z in extra if first < z < last], first, last)
+    first, last = start[1] + FIRST_ROW * foot.round, top - 1.2 * t_rim
+    rows = _rows(coarse, [z for z in extra if first < z < last], first, last, joints)
 
     def shifted(shift, z: float) -> float:
         return radius_at(fine, z) + shift(z)
     heavy = lambda z: bulge * (1 - smooth((z - tall) / SHOULDER))   # noqa: E731
     outer = [(shifted(relief.outside, z) + heavy(z), z) for z in rows]
     core = [(shifted(relief.inside, z), z) for z in rows]
-    return relief, outer, core
+    plain = relief.outside if v.feature in ("waist", "step") else lambda z: 0.0
+    return relief, outer, core, [(shifted(plain, z), z) for z in rows]
 
 
-def _rows(coarse: list[float], extra: list[float], first: float, last: float) -> list[float]:
-    """The heights of a wall's points: its ends, every one of `extra` that stands clear of the one
-    before, and those of `coarse` between `first` and `last` where there is room, filled up so
+def _rows(coarse: list[float], extra: list[float], first: float, last: float,
+          fixed: tuple[float, ...]) -> list[float]:
+    """The heights of a wall's points: its ends, those `fixed`, every one of `extra` that stands clear
+    of the others, and those of `coarse` between `first` and `last` where there is room, filled up so
     that none are more than ROW apart."""
-    kept = [coarse[0]]
+    kept = [coarse[0], *fixed]
     for z in sorted(extra):
-        if z - kept[-1] >= LEAST_ROW:
+        if min(abs(z - k) for k in kept) >= LEAST_ROW:
             kept.append(z)
     for z in (first, *coarse[1:-1], last):
         if first <= z <= last and min(abs(z - k) for k in kept) > 4 * LEAST_ROW:

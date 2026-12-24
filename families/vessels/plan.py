@@ -16,10 +16,12 @@ how one draws leaves the others alone, and `color_seed` changes colours only.
 """
 from dataclasses import asdict, dataclass
 
+from core.mesh import FULL, Detail, Mesh
 from core.mesh import triangles as count
 
 from .body import Body, capacity, plan_body
 from .handle import SHRINK, Handle, plan_handle
+from .join import cup_mesh
 from .kinds import FORMS, MATERIALS
 from .profile import Point, Profile, curve, solid
 from .ratios import SPANS
@@ -68,6 +70,10 @@ class Plan:
     colors: dict[str, str]          # zone -> hex
     capacity_ml: float              # brim-full, from the inner profile
     rest_height: float              # the cup's underside above z = 0 (0 without a saucer)
+
+    def mesh(self, detail: Detail = FULL) -> Mesh:
+        """The cup's solid, its handle joined to it, made on demand."""
+        return cup_mesh(self.profile, self.zones, self.cut, self.handle, detail)
 
 
 # ---------- colours --------------------------------------------------------
@@ -179,6 +185,8 @@ def plan_vessel(spec: VesselSpec) -> Plan:
         handle = _fit_above(v, body, spec, saucer)
     else:
         handle = plan_handle(v, body, spec)
+    if handle:              # again, with rows of points where the handle joins it
+        body = plan_body(v, spec, body.scale, tuple(z for ends in handle.joints() for z in ends))
     band = paint_of(spec)("rim band").draw((0.003, 0.007)) \
         if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
     zones = zones_of(body.profile, body.height, band, body.base_top if v.foot != "stem" else 0.0)
@@ -194,10 +202,8 @@ def plan_vessel(spec: VesselSpec) -> Plan:
 
 
 def triangles(plan: Plan) -> int:
-    """The plan's triangles before the boolean join: the body, the handle and the saucer. The
-    join trims the handle's ends and adds a few at the seam."""
-    return sum(map(count, (solid(plan.profile, cut=plan.cut), *([plan.handle.mesh()] if plan.handle else []),
-                           *([solid(plan.saucer.profile)] if plan.saucer else []))))
+    """What the built vessel has."""
+    return count(plan.mesh()) + (count(solid(plan.saucer.profile)) if plan.saucer else 0)
 
 
 # ---------- sidecar --------------------------------------------------------

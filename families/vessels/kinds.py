@@ -175,7 +175,7 @@ FORMS: dict[str, Form] = {
         rims=("plain", "plain", "plain", "rolled", "flared"),
         handles=("ear", "ear", "d", "d", "loop", "angular"),
         features={"none": 5, "waist": 1, "step": 1, "bands": 1, "grooves": 1.5},
-        materials={"ceramic": (0.8, (0.0038, 0.0055)), "metal": (0.1, (0.0008, 0.0012)),
+        materials={"ceramic": (0.8, (0.0038, 0.0055)), "metal": (0.1, (0.0009, 0.0013)),
                    "glass": (0.07, (0.003, 0.004)), "plastic": (0.03, (0.0022, 0.003))},
         handle_past=(0.029, 0.037), handle_half=(0.004, 0.0052), opening=650e-6),
     "teacup": Form(
@@ -226,7 +226,7 @@ FORMS: dict[str, Form] = {
         rims=("plain", "plain", "rolled"), handles=("none",),
         features={"waist": 1.5, "step": 1.5, "bands": 1.5, "grooves": 2, "facets": 1.5,
                   "flutes": 1, "ribs": 1, "swirl": 1.5},
-        materials={"ceramic": (0.5, (0.0038, 0.0052)), "metal": (0.25, (0.0006, 0.001)),
+        materials={"ceramic": (0.5, (0.0038, 0.0052)), "metal": (0.25, (0.0008, 0.0012)),
                    "plastic": (0.25, (0.0022, 0.003))}),
 }
 

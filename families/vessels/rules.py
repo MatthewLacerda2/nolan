@@ -14,7 +14,7 @@ BELLY = (0.94, 1.5)            # the body's widest over its rim, one fitted to i
 FITTED = 1.12                   # a height or a saucer fitted to the rest
 HANDLE_REACH = 0.055            # of a handle past the body, m
 STANDS = 5e-4                   # a cup stands at most this far off its saucer, m
-ROOT = 2e-4                     # a handle's ends start at least this far inside the wall's outer face, m
+ROOT = 3e-4                     # a handle's ends lie at most this far off the wall it is stitched to, m
 REST = 0.01                     # a cup stands at most this far over the foot of its saucer, m
 
 
@@ -56,7 +56,7 @@ def vessel_problem(plan: Plan) -> Problem | None:
             return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
         outer = [(p.r, p.z) for p in outline[1:top + 1]]
         for x, z in (h.path[0], h.path[-1]):
-            if not outer[0][1] <= z <= outer[-1][1] or x > radius_at(outer, z) - ROOT:
+            if not outer[0][1] <= z <= outer[-1][1] or abs(x - radius_at(h.wall, z)) > ROOT:
                 return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
         for x, z in h.path:
             if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:

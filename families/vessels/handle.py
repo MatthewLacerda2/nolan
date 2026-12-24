@@ -1,98 +1,100 @@
-"""A cup's handle: the line it follows, on +X, and its solid. Pure Python, no bpy.
+"""A cup's handle: the line it follows, on +X, and the rings of its surface. Pure Python, no bpy.
 
 Its section is square to the line and the same size all along it, so it neither pinches nor
-flattens in a bend; within `flare` of the wall it spreads, ever faster, as a moulded handle runs
-into its cup, more at the top, which carries the weight. Its two ends lie inside the wall and
-follow its curve, so a thin wall hides them too.
+flattens in a bend. Near the wall it spreads, ever faster, as a moulded handle runs into its
+cup, more at the top, which carries the weight; the last of it is a fillet, level with the wall
+where it ends on it. `join.py` stitches those ends into the body.
 """
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
-from core.mesh import FULL, Detail, Mesh, Vec3, ellipse, loft
+from core.mesh import FULL, Detail, Vec3, ellipse
 
 from .body import Body, radius_at
 from .kinds import FORMS, MATERIALS
 from .path import bezier, rounded_path, spaced
 from .ratios import SPANS
+from .relief import smooth
 from .spec import VesselSpec
 from .structure import Variants, seeded_by
 
 SIDES: int = 16                     # around the section
 RING: float = 0.0045                # the most between two rings on a straight, m
 RING_TURN: float = math.radians(10)     # and the most the line turns between two
+RING_FLARE: float = 3.2                  # how far from the wall the section spreads, in half thicknesses
 FLARE: float = 3.2                  # how far from the wall the section spreads, in half thicknesses
-SPREAD: tuple[tuple[float, float], tuple[float, float]] = ((1.1, 0.55), (0.6, 0.35))
+SPREAD: tuple[tuple[float, float], tuple[float, float]] = ((0.75, 0.4), (0.4, 0.25))
 #                                     by how much at the wall, in height and width: top, bottom
+FILLET: float = 0.7                 # its radius, in half thicknesses
+FILLET_STEPS: int = 4
+APRON: float = 0.0009               # a last ring lies on the wall this far round the fillet, m
+JOIN_GAP: float = 0.0015            # and the body's rows leave this much round that, m
 LEAN: float = math.radians(12)
 BEND: float = 1.6                   # the line bends no tighter than this many half thicknesses
-SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5)   # sizes tried over a saucer, largest first
+SLENDER: float = 1.2                # how much wider than high half of a round handle curves; its tip pinches else
+SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3)     # sizes tried over a saucer, largest first
 
 RZ = tuple[float, float]
 
 
 @dataclass(frozen=True)
 class Handle:
-    path: tuple[RZ, ...]    # (x, z) at y = 0, the centre line, both ends inside the wall
+    path: tuple[RZ, ...]    # (x, z) at y = 0, the centre line, from wall to wall
     top_z: float            # where the handle meets the wall
     bottom_z: float
     reach: float            # its outermost x
     section: tuple[float, float]    # thickness in the path's plane, width along Y
     squareness: float       # of the section: 2 an ellipse, more a rounded rectangle
-    depth: float            # how far inside the wall's outer face its ends lie
     wall: tuple[RZ, ...]    # the wall it stands on, foot to rim
 
-    def mesh(self, detail: Detail = FULL) -> Mesh:
-        """The handle's solid, made on demand (planning needs only the path)."""
+    def rings(self, detail: Detail = FULL) -> list[list[Vec3]]:
+        """The rings of its surface, from the wall at the top to the wall at the bottom, each
+        anticlockwise seen from the next. The first and the last lie on the wall."""
         path, a = self.path, self.section[0] / 2
         section = ellipse(a, self.section[1] / 2, SIDES, detail, self.squareness)
         walk = [0.0]
         for p, q in zip(path, path[1:]):
             walk.append(walk[-1] + math.dist(p, q))
-        rings: list[list[Vec3]] = []
-        spread = []
+        fillet, rings, near = FILLET * a, [], []
         for i, (x, z) in enumerate(path):
             before, after = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
             tx, tz = after[0] - before[0], after[1] - before[1]
             n = math.hypot(tx, tz)
             nx, nz = tz / n, -tx / n        # square to the line, toward the hole
-            end = 0 if walk[i] < walk[-1] / 2 else 1
-            near = min(1.0, max(0.0, 1.0 - (min(walk[i], walk[-1] - walk[i]) - self.depth) / (FLARE * a)))
-            high, wide = (1.0 + by * near ** 3 for by in SPREAD[end])
-            ring = [(x + nx * u * high, v * wide, z + nz * u * high) for u, v in section]
+            end, off = (0, walk[i]) if walk[i] < walk[-1] / 2 else (1, walk[-1] - walk[i])
+            t = max(0.0, 1.0 - off / (FLARE * a))
+            more = fillet - math.sqrt(fillet ** 2 - max(0.0, fillet - off) ** 2)
+            ring = []
+            for u, v in section:
+                u, v = u * (1 + SPREAD[end][0] * t ** 3), v * (1 + SPREAD[end][1] * t ** 3)
+                far = math.hypot(u, v)
+                u, v = u * (1 + more / far), v * (1 + more / far)
+                ring.append((x + nx * u, v, z + nz * u))
             rings.append(ring)
-            spread.append((near, end))
+            near.append((end, 1.0 if off <= fillet else smooth(t * FLARE / (FLARE - FILLET))))
         # each point of an end moves along X onto the wall, and those near it a part of the way
-        moves = [self._onto_wall(rings[0]), self._onto_wall(rings[-1])]
-        rings = [[(x + near ** 2 * dx, y, z) for (x, y, z), dx in zip(ring, moves[end])]
-                 for ring, (near, end) in zip(rings, spread)]
-        rings = [self._cap(rings[0]), *rings, self._cap(rings[-1])]
-        solid = loft(rings, "outer", fan=True)
-        return replace(solid, uvs=self._uvs(solid, rings, section, walk))
+        moves = [[px - x for (px, _, _), (x, _, _) in zip(self._on_wall(ring), ring)] for ring in (rings[0], rings[-1])]
+        rings = [[(x + share * dx, y, z) for (x, y, z), dx in zip(ring, moves[end])]
+                 for ring, (end, share) in zip(rings, near)]
+        aprons = []
+        for ring in (rings[0], rings[-1]):
+            z0 = (min(p[2] for p in ring) + max(p[2] for p in ring)) / 2
+            aprons.append(self._on_wall([(x, y * (1 + APRON / math.hypot(y, z - z0)),
+                                          z0 + (z - z0) * (1 + APRON / math.hypot(y, z - z0))) for x, y, z in ring]))
+        return [aprons[0], *rings, aprons[1]]
 
-    def _onto_wall(self, ring: list[Vec3]) -> list[float]:
-        """How far each point lies along X from the wall's face, `depth` inside it."""
-        return [math.sqrt((radius_at(self.wall, z) - self.depth) ** 2 - y * y) - x for x, y, z in ring]
+    def _on_wall(self, ring: list[Vec3]) -> list[Vec3]:
+        """The points moved along X onto the wall."""
+        return [(math.sqrt(radius_at(self.wall, z) ** 2 - y * y), y, z) for _, y, z in ring]
 
-    def _cap(self, ring: list[Vec3]) -> list[Vec3]:
-        """A ring half as large on the same curved face, so that the end keeps to the wall."""
-        x, _, z = (sum(c) / len(ring) for c in zip(*ring))
-        r = max(px for px, _, _ in ring)
-        bow = lambda y: r - math.sqrt(r * r - y * y)        # noqa: E731
-        return [(x + (px - x + bow(py)) / 2 - bow(py / 2), py / 2, z + (pz - z) / 2) for px, py, pz in ring]
+    def joints(self) -> tuple[tuple[float, float], tuple[float, float]]:
+        """The heights between which each end takes the wall: the top one's, the bottom one's."""
+        half_t, half_b = (_joint_half(self.section[0] / 2, end) for end in (0, 1))
+        return ((self.top_z - half_t, self.top_z + half_t), (self.bottom_z - half_b, self.bottom_z + half_b))
 
-    @staticmethod
-    def _uvs(solid: Mesh, rings, section, walk) -> tuple:
-        """U round the section, V along the line, in metres; the ends, out of sight, seen square."""
-        n = len(section)
-        around = [0.0]
-        for p, q in zip(section, (*section[1:], section[0])):
-            around.append(around[-1] + math.dist(p, q))
-        along = [walk[0] - 0.002, *walk, walk[-1] + 0.002]
-        uvs = [((around[k], v0), (around[k], v1), (around[k + 1], v1), (around[k + 1], v0))
-               for v0, v1 in zip(along, along[1:]) for k in range(n)]
-        flipped = solid.faces[0][0] != 0        # `loft` turns a solid whose faces point inward
-        uvs = [c[::-1] for c in uvs] if flipped else uvs
-        return (*uvs, *(tuple((solid.verts[i][1], solid.verts[i][2]) for i in f) for f in solid.faces[len(uvs):]))
+
+def _joint_half(a: float, end: int) -> float:
+    return a * (1 + SPREAD[end][0] + FILLET) + APRON + JOIN_GAP
 
 
 def _slope(wall, z: float) -> float:
@@ -109,24 +111,24 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
         return None
     form, mat = FORMS[v.form], MATERIALS[v.material]
     grip, wall, rim_d = seeded_by(spec)("handle"), body.wall, 2 * body.rim_radius
-    a = grip.draw(form.handle_half) * mat.handle_section * (0.5 + 0.5 * shrink)
+    a = grip.draw(form.handle_half) * mat.handle_section * (0.5 + 0.5 * shrink) * (1 - 0.035 * roomier)
     b = a * grip.draw((1.25, 1.6))
     past = grip.draw(form.handle_past)
     least, most = SPANS[v.form]["handle past the rim / rim"]
     past = min(max(past * (1 + 0.03 * roomier), 1.02 * least * rim_d), 0.98 * most * rim_d)
     far = body.rim_radius + past - a        # the line's outermost x
-    top = wall[-1][1] - max(0.17 * (wall[-1][1] - wall[0][1]), 2.2 * a + 0.003)
+    half_t, half_b = _joint_half(a, 0), _joint_half(a, 1)
+    top = min(wall[-1][1] - 0.17 * (wall[-1][1] - wall[0][1]), body.clear[1] - half_t)
     arm = far - a - radius_at(wall, top)    # the room for a finger, across
+    least_tall = max(5.2 * a, half_t + half_b)
     if v.handle == "loop":                  # a ring for one finger, or two
         tall = shrink * grip.draw((1.05, 1.3)) * (arm + a)
     else:
         tall = top - body.height * grip.draw((0.2, 0.3))
     fill = 0.58 if v.handle in ("loop", "ear") else 0.74        # of the hole, of the box round it
-    tall = max(tall, 1.04 * form.opening / (fill * arm) + 2 * a, 5.2 * a + 0.004)
-    bottom = max(top - tall, lowest, wall[0][1] + 2.2 * a + 0.004, body.floor_z * 0.5)
-    bottom = min(bottom, top - 5.2 * a)
-    depth = min(body.wall_thickness * 0.5, 0.002)
-    (pt, nt), (pb, nb) = (_surface(wall, z) for z in (top, bottom))
+    tall = max(tall, 1.08 * form.opening / (fill * arm) + 2 * a, least_tall)
+    bottom = min(max(top - tall, lowest, body.clear[0] + half_b), top - least_tall)
+    (pt, nt), (pb, nb) = (_surface(wall, z, (top - bottom) / (8 * arm)) for z in (top, bottom))
     if v.handle in ("d", "angular"):
         kt, kb = (far, top), (far, bottom)      # level arms, and a bar between them
         if v.handle == "angular":
@@ -134,7 +136,7 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
             radius = max(2.1 * a, 0.17 * past)
         else:
             radius = max(2.3 * a, min(0.45 * past, 0.3 * (kt[1] - kb[1])))
-        path = rounded_path([(pt[0] - depth, top), kt, kb, (pb[0] - depth, bottom)], [radius, radius], math.radians(4))
+        path = rounded_path([(pt[0], top), kt, kb, (pb[0], bottom)], [radius, radius], math.radians(4))
     else:
         # two cubic Beziers meeting at the outermost point, where the handle runs
         # straight down; each leaves the wall between square to it and level
@@ -142,16 +144,20 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
         if v.handle == "loop":
             mid_z, k_top, k_bottom = (top + bottom) / 2, 0.72, 0.72
         else:                       # ear: widest high up, narrowing to the bottom
-            mid_z, k_top, k_bottom = top - max(tall * grip.draw((0.34, 0.45)), min(2.4 * a, tall / 2)), 0.68, 0.5
+            mid_z, k_top, k_bottom = top - max(tall * grip.draw((0.34, 0.45)), min(2.6 * a, tall / 2)), 0.68, 0.5
         mid = (far, mid_z)
-        first = bezier(pt, _along(pt, nt, k_top * (far - pt[0])),
-                       (far, mid_z + 0.6 * (top - mid_z)), mid, 40)
-        second = bezier(mid, (far, mid_z - 0.6 * (mid_z - bottom)),
-                        _along(pb, nb, k_bottom * (far - pb[0])), pb, 40)
-        path = [_along(pt, nt, -depth), *first, *second[1:], _along(pb, nb, -depth)]
-    path = spaced(path, RING, RING_TURN, FLARE * a + depth, 0.13 * FLARE * a)
+        halves = []
+        for (p, n), k in (((pt, nt), k_top), ((pb, nb), k_bottom)):
+            wide = far - p[0]
+            rise, closer = abs(p[1] - mid_z), -n[1] if p[1] > mid_z else n[1]
+            run = max(0.0, (wide - SLENDER * rise) / (1 - SLENDER * closer))     # a longer arm starts straight
+            q, k, up = _along(p, n, run), 0.5523 if run else k, 0.5523 if run else 0.6
+            halves.append([p] * (run > 0) + bezier(q, _along(q, n, k * (wide - run)), (far, mid_z + up * (q[1] - mid_z)), mid, 40))
+        path = [*halves[0], *halves[1][-2::-1]]
+    close = FILLET * a / FILLET_STEPS
+    path = spaced(path, RING_TURN, ((FILLET * a, close), (FLARE * a, 2.5 * close), (math.inf, RING)))
     handle = Handle(tuple(path), round(top, 6), round(bottom, 6), max(p[0] for p in path) + a, (2 * a, 2 * b),
-                    3.2 if v.handle == "angular" else 2.3 if v.handle == "d" else 2.0, depth, wall)
+                    3.2 if v.handle == "angular" else 2.3 if v.handle == "d" else 2.0, wall)
     if roomier < 8 and opening(handle) < form.opening:
         return plan_handle(v, body, spec, lowest, shrink, roomier + 1)
     return handle
@@ -161,10 +167,11 @@ def _along(p: RZ, n: RZ, d: float) -> RZ:
     return p[0] + n[0] * d, p[1] + n[1] * d
 
 
-def _surface(wall: tuple[RZ, ...], z: float) -> tuple[RZ, RZ]:
+def _surface(wall: tuple[RZ, ...], z: float, most: float) -> tuple[RZ, RZ]:
     """The outer wall's point at height z, and which way a round handle leaves it: half as steeply
-    as the wall leans, and never steeper than LEAN."""
-    lean = min(LEAN, max(-LEAN, -math.atan(_slope(wall, z)) / 2))
+    as the wall leans, and never steeper than LEAN or `most` radians."""
+    most = min(LEAN, most)
+    lean = min(most, max(-most, -math.atan(_slope(wall, z)) / 2))
     return (radius_at(wall, z), z), (math.cos(lean), math.sin(lean))
 
 

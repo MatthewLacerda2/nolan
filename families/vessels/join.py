@@ -1,0 +1,113 @@
+"""A cup and its handle as one closed mesh. Pure Python, no bpy.
+
+The turned body is a grid of rows and columns. Where the handle meets it, a patch of that grid
+is left out and the gap is stitched to the handle's end, which lies on the wall and leaves it
+along a fillet. So the join has no seam to clean, and no face thinner than those round it.
+"""
+import math
+from dataclasses import replace
+
+from core.mesh import FULL, Detail, Mesh, Vec3
+
+from .handle import Handle
+from .profile import Profile, solid
+from .relief import Cut
+
+CLEAR: float = 0.001        # the least gap between a patch's edge and the handle's end, m
+
+
+def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, detail: Detail = FULL) -> Mesh:
+    """The body, with its handle joined to it."""
+    body = solid(profile, zones, detail, cut)
+    return body if handle is None else _joined(body, profile, handle, detail)
+
+
+def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mesh:
+    outline = profile.outline
+    n = (len(body.verts) - 2) // (len(outline) - 2)
+    rings = handle.rings(detail)
+    heights = [p.z for p in outline[:profile.top + 1]]
+    front = round(0.75 * n)         # the column at +X, as the seam is at +Y
+
+    verts, faces, roles, uvs = list(body.verts), [], [], []
+    left_out: set[int] = set()
+    around = max(u for f in body.uvs[n:2 * n] for u, _ in f)
+    run = [0.0]                     # the UVs' V of each row
+    for p, q in zip(outline, outline[1:]):
+        run.append(run[-1] + math.dist((p.r, p.z), (q.r, q.z)))
+
+    def wall_uv(p: Vec3) -> tuple[float, float]:
+        turn = (math.atan2(p[1], p[0]) / (2 * math.pi) - 0.25) % 1.0
+        k = next(k for k in range(1, len(heights) - 1) if heights[k + 1] > heights[k] and heights[k + 1] >= p[2])
+        return around * turn, run[k] + (run[k + 1] - run[k]) * (p[2] - heights[k]) / (heights[k + 1] - heights[k])
+
+    ids = []
+    for ring in rings:
+        ids.append(list(range(len(verts), len(verts) + len(ring))))
+        verts += ring
+    for ring, loop in ((rings[0], ids[0]), (rings[-1][::-1], ids[-1][::-1])):
+        low, high = min(p[2] for p in ring) - CLEAR, max(p[2] for p in ring) + CLEAR
+        below = max(k for k in range(1, len(heights)) if heights[k] <= low + 1e-6)
+        above = min(k for k in range(below, len(heights)) if heights[k] >= high - 1e-6)
+        wide = max(math.atan2(abs(p[1]) + CLEAR, p[0]) for p in ring)
+        half = math.ceil(wide / (2 * math.pi / n) + (0.75 * n) % 1.0)
+        s0, s1 = front - half, front + half
+        left_out |= {k * n + s % n for k in range(below, above) for s in range(s0, s1)}
+        # the patch's edge, anticlockwise seen from outside: below, up the +Y side, above, down
+        edge = ([(below, s) for s in range(s0, s1)] + [(k, s1) for k in range(below, above)]
+                + [(above, s) for s in range(s1, s0, -1)] + [(k, s0) for k in range(above, below, -1)])
+        outer = [1 + (k - 1) * n + s % n for k, s in edge]
+        made = _stitched(outer, loop, verts)
+        faces += made
+        uvs += [tuple(wall_uv(verts[i]) for i in f) for f in made]
+
+    walk = [0.0]
+    for p, q in zip(handle.path, handle.path[1:]):
+        walk.append(walk[-1] + math.dist(p, q))
+    walk = [walk[0] - 0.001, *walk, walk[-1] + 0.001]
+    middle = rings[len(rings) // 2]
+    girth = [0.0]
+    for p, q in zip(middle, (*middle[1:], middle[0])):
+        girth.append(girth[-1] + math.dist(p, q))
+    for i, (one, two) in enumerate(zip(ids, ids[1:])):
+        for k in range(len(one)):
+            j = (k + 1) % len(one)
+            faces.append((one[k], one[j], two[j], two[k]))
+            uvs.append(((girth[k], walk[i]), (girth[k + 1], walk[i]), (girth[k + 1], walk[i + 1]), (girth[k], walk[i + 1])))
+    kept = [i for i in range(len(body.faces)) if i not in left_out]
+    roles = [body.roles[i] for i in kept] + ["outer"] * len(faces)
+    return _without_loose(replace(body, verts=tuple(verts), faces=(*(body.faces[i] for i in kept), *faces),
+                                  roles=tuple(roles), uvs=(*(body.uvs[i] for i in kept), *uvs)))
+
+
+def _stitched(outer: list[int], inner: list[int], verts: list[Vec3]) -> list[tuple[int, int, int]]:
+    """Triangles between two rings of points on the wall, one inside the other, both anticlockwise
+    seen from outside: each step goes on along the ring whose next point is less far round."""
+    ys, zs = zip(*(verts[i][1:] for i in inner))
+    y, z = (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2
+    a, b = max(ys) - min(ys), max(zs) - min(zs)     # round is round for the inner one
+
+    def turned(ring: list[int]) -> tuple[list[int], list[float]]:
+        turns = [math.atan2((verts[i][2] - z) / b, (verts[i][1] - y) / a) % (2 * math.pi) for i in ring]
+        first = turns.index(min(turns))
+        return ring[first:] + ring[:first], turns[first:] + turns[:first] + [turns[first] + 2 * math.pi]
+    (outer, far), (inner, near) = turned(outer), turned(inner)
+    faces, i, j = [], 0, 0
+    while i < len(outer) or j < len(inner):
+        o, r = outer[i % len(outer)], inner[j % len(inner)]
+        if j == len(inner) or (i < len(outer) and far[i] + far[i + 1] <= near[j] + near[j + 1]):
+            i += 1
+            faces.append((o, outer[i % len(outer)], r))
+        else:
+            j += 1
+            faces.append((o, inner[j % len(inner)], r))
+    return faces
+
+
+def _without_loose(mesh: Mesh) -> Mesh:
+    """The mesh less the points no face uses, and the hard edges that went with them."""
+    used = sorted({i for f in mesh.faces for i in f})
+    place = {old: new for new, old in enumerate(used)}
+    return replace(mesh, verts=tuple(mesh.verts[i] for i in used),
+                   faces=tuple(tuple(place[i] for i in f) for f in mesh.faces),
+                   sharp=tuple((place[a], place[b]) for a, b in mesh.sharp if a in place and b in place))
