@@ -164,12 +164,25 @@ class Zones:
     rear_glass: tuple[float, float] | None
     cowl: tuple[float, float]                       # black cowl panel below the windscreen
     side_windows: tuple[tuple[float, float], ...]
+    fixed_ahead: int                                # of them ahead of the front door
     doors: tuple[tuple[str, float], ...]            # each side door, front first: where it ends
     black_pillars: tuple[tuple[float, float], ...]  # pillars clad in black trim
     sunroof: tuple[float, float] | None
     bumper_front: float                             # front bumper ends at this station
     bumper_rear: float                              # rear bumper starts here
     bumper: str                                     # painted | strip | strip_side | black | chrome
+
+    @property
+    def carried(self) -> tuple[str | None, ...]:
+        """Of each side window, the door it is in, or None where it is fixed to the body."""
+        doors = [name for name, _ in self.doors]
+        behind = len(self.side_windows) - self.fixed_ahead
+        return (*[None] * self.fixed_ahead, *doors[:behind], *[None] * (behind - len(doors)))
+
+    @property
+    def quarter(self) -> bool:
+        """A small window stands behind the last door, on the pillar."""
+        return self.doors[-1][0] != "sliding" and self.carried[-1] is None
 
 
 @dataclass(frozen=True)

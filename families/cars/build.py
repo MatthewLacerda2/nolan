@@ -14,7 +14,7 @@ material reads and the GLB exports.
 """
 import itertools
 import math
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import replace
 
 import bmesh
@@ -60,8 +60,9 @@ SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # s
 FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
-VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
+VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by up to this, as bent faces are split anew
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
+WALLS_MIN: float = 2e-5      # m2: a cut leaves at least this much of its cutter's lining
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
@@ -117,13 +118,22 @@ def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
     return result
 
 
+def _walls(mesh: bpy.types.Mesh, roles: Collection[str]) -> float:
+    """The area of the faces of these roles, m2: a cut's volume can drown in rounding, its walls do not."""
+    slots, areas = np.empty(len(mesh.polygons), dtype=np.int32), np.empty(len(mesh.polygons), dtype=np.float32)
+    mesh.polygons.foreach_get("material_index", slots)
+    mesh.polygons.foreach_get("area", areas)
+    found = [i for i, m in enumerate(mesh.materials) if m.name.removeprefix(PREFIX) in roles]
+    return float(areas[np.isin(slots, found)].sum(dtype=np.float64))
+
+
 def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
          collection: bpy.types.Collection) -> list[str]:
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
-    Each step is checked all the same: the body must stay closed, get other faces and lose
-    volume, no more than the cutter's own. A cut that fails, on two faces all but touching, is
-    tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
+    Each step is checked all the same: the body must stay closed, get more of what lines the cutter's
+    inside (a cutter all in the body's paint, a plate's recess, must take volume out) and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none. A cut that fails, on two
+    faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
     the skipped cutters. Slivers are dissolved last, only the thinner ones where that would open the
     body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
@@ -133,12 +143,14 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     for name, m in cutters:
         tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
         most = _closed_volume(tool.data) or 0.0
+        inner = {role for role in m.roles if role != "body"}
         for dz in CUT_NUDGES:
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
-            if (new_volume is not None and 0.0 < volume - new_volume <= most + VOLUME_NOISE
-                    and len(result.polygons) != len(body.data.polygons)):
+            if (new_volume is not None and -VOLUME_NOISE < volume - new_volume <= most + VOLUME_NOISE
+                    and (_walls(result, inner) > _walls(body.data, inner) + WALLS_MIN if inner
+                         else new_volume < volume)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break

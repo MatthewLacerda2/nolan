@@ -2,7 +2,7 @@
 quads are sound, its windows glazed and its fire escapes whole."""
 from core.rules import Problem, bound, box_of, boxes_meet
 
-from ..fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB, IRON
+from ..fire_escape import BRACE_DROP, BRACKET_GAP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB, IRON
 from ..glazing import AC_OUT, glaze
 from ..styles import STYLES
 
@@ -165,6 +165,9 @@ def _bracket_problem(plan, escape, side):
         return Problem("escape", "too few brackets",
                        f"{len(bearers)} under the {len(escape.platforms)} platforms of {escape}")
     for z in escape.platforms:
+        at = sorted(b.lo[0] for b in bearers if abs(b.hi[2] + ESC_SLAB - z) < 1e-3)
+        if (gap := max(b - a for a, b in zip(at, at[1:]))) > BRACKET_GAP + 1e-3:
+            return Problem("escape", "brackets too far apart", f"{gap:.2f} m under the platform at {z:.2f}")
         rows = {}
         for p in level:
             if abs(p[0][2] - (z - 0.01)) < 1e-3:
@@ -180,7 +183,9 @@ def _bracket_problem(plan, escape, side):
                     if min(a[0], e[0]) <= u <= c[0] or c[0] <= u <= max(a[0], e[0]):
                         low, high = (p[2] + (q[2] - p[2]) * (u - p[0]) / (q[0] - p[0])
                                      for p, q in ((a, c), (e, d)))
-                        if low < z and high > z - BRACE_DROP:
+                        if (u - a[0]) * (c[0] - a[0]) < 0:      # its foot, cut off level on the floor
+                            low = max(low, a[2])
+                        if low < z - 1e-3 and high > z - BRACE_DROP:
                             return Problem("escape", "a stair passes through a bracket", f"{b}")
     return None
 

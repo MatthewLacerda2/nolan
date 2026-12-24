@@ -173,7 +173,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         stoop=seeded("stoop").pick(st.stoops),
         railing=seeded("railing").pick(st.railings),
         base_height=seeded("base height").pick(st.base_heights),
-        under_door=st.basement,
+        under_door=seeded("under door").chance(st.under_door_chance),
         shops=(), signs=(), awnings=(),
     )
 
@@ -403,7 +403,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
         quads += drawn
         ground.append(door)
         if base + lift > 0:
-            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing,
+            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
                                       (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
             quads += drawn
     if shopfront:

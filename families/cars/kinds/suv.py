@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import ALLOY, Kind, Roof, Variants
+from ..kind import ALLOY, Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -15,7 +15,7 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), seeded("roof fall").draw(kind.roof_drop),
+    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
@@ -39,14 +39,26 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.23, 4.81), "width": (1.735, 1.958), "height": (1.59, 1.839), "wheelbase": (2.49, 2.89),
+    "height / width": (0.902, 1.0), "wheelbase / length": (0.567, 0.61),
+    "front overhang / wheelbase": (0.271, 0.361), "rear overhang / wheelbase": (0.341, 0.422),
+    "front share of the overhangs": (0.423, 0.48), "track / width": (0.812, 0.877),
+    "wheel / height": (0.399, 0.432), "tyre width / wheel": (0.304, 0.327),
+    "beltline": (0.966, 1.135), "windscreen foot behind the front axle": (0.09, 0.55),
+    "windscreen angle": (28.1, 61.3),
+}
+
 KIND = Kind(
     label="SUV", description="Tall two-box off-roader or crossover: high clearance, big wheels",
-    length=(4.4, 4.9), width=(1.82, 1.95), height=(1.65, 1.82), wheelbase=(2.65, 2.9),
-    wheel_diameter=(0.70, 0.78), front_share=(0.48, 0.56), clearance=(0.21, 0.25),
-    belt=(1.08, 1.16), bonnet=(1.04, 1.12), cowl_rise=(0.03, 0.06), cowl=(0.62, 0.78),
-    windscreen_run=(0.5, 0.62), wedge=(0.0, 0.06), tumblehome=(7, 11),
-    nose=(0.14, 0.22), nose_drop=(0.04, 0.07), tail=(0.12, 0.18), tail_drop=(0.04, 0.07),
-    nose_lean=(0.1, 0.22), wheel_gap=(0.045, 0.065), tyre_width=(0.235, 0.265),
+    design=Design(
+        wheelbase=(2.56, 2.78), tall=(0.91, 0.96), cowl=(0.14, 0.5), belt=(0.61, 0.629),
+        width=(1.76, 1.88), overhangs=(0.662, 0.735), front_share=(0.43, 0.475), clearance=(0.18, 0.205),
+        wheel=(0.405, 0.426), tyre=(0.31, 0.32), bonnet=(0.95, 0.99),
+        screen=(30, 40), tumblehome=(12, 16)),
+    cowl_rise=(0.03, 0.06), wedge=(0.0, 0.06), nose=(0.14, 0.22), nose_drop=(0.04, 0.07),
+    tail=(0.12, 0.18), tail_drop=(0.04, 0.07), nose_lean=(0.1, 0.22), wheel_gap=(0.045, 0.065),
     rim_ratio=(0.56, 0.64),
     roofs=("suv_boxy", "suv_crossover", "suv_crossover"),
     wheels=(*ALLOY, "spoke5", "spoke6", "steel"),
@@ -59,5 +71,5 @@ KIND = Kind(
     options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,
              "running_boards": 0.3, "arch_flares": 0.4, "pillar_black": 0.5,
              "mirror_black": 0.5, "fog_lights": 0.5, "sunroof": 0.15},
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

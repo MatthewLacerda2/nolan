@@ -11,8 +11,8 @@ DESCRIPTION = "NYC-style buildings: brownstone, tenement, storefront, deco tower
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the buildings options to the family's subparser."""
-    parser.add_argument("--archetype", dest="kind", default="brownstone",
-                        help="brownstone | tenement | storefront | deco_setback | glass_tower")
+    from .styles import STYLES
+    parser.add_argument("--archetype", dest="kind", default="brownstone", choices=sorted(STYLES))
     parser.add_argument("--width", type=float, default=6.5, help="frontage, metres")
     parser.add_argument("--depth", type=float, default=14.0, help="side to side, metres")
     parser.add_argument("--floors", type=int, default=4, help="storeys above the street")

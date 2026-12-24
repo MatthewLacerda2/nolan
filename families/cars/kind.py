@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 
 Range = tuple[float, float]
 
+END_SHORT = 0.05        # the most a car's built length falls short of the one drawn, m
+
 ALLOY = ("spoke5", "spoke6", "spoke7", "spoke10", "split5")
 
 # Paint: (hex, weight). Weights follow the world fleet: white, black, grey and
@@ -44,7 +46,7 @@ class Roof:
     deck_rise: Range = (0.0, 0.0)   # boot deck height above the beltline
     quarter: float = 0.0        # chance of a quarter window behind the last door window
     window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
-    size: Range = (0.0, 1.0)    # part of the kind's length and wheelbase ranges it uses
+    size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 
 @dataclass(frozen=True)
@@ -66,34 +68,61 @@ SHOULDERS: dict[str, Shoulder] = {
 
 
 @dataclass(frozen=True)
+class Design:
+    """How a car is proportioned. A few numbers lead: the size within the kind, the height, the place
+    of the windscreen's foot and the beltline's share of the height. The rest are shares of those, so
+    a low roof cannot meet a high beltline. `Kind.measured` holds what real cars have, and
+    REFERENCES.md where that was read; a range with no span there is judged by eye.
+
+    A recipe reads all of it through its `Kind`, so a kind with several designs gives its recipe
+    `replace(kind, design=...)`."""
+
+    # these lead
+    wheelbase: Range            # m, by the car's size
+    tall: Range                 # height / width
+    cowl: Range                 # the windscreen's foot behind the front axle, m, on the centreline
+    belt: Range                 # beltline (bottom of the side glass) / height
+    # these follow
+    width: Range                # m, by the car's size too
+    overhangs: Range            # both together / wheelbase
+    front_share: Range          # of the front one in them
+    clearance: Range            # underside above the ground, m
+    wheel: Range                # a wheel's diameter / height
+    tyre: Range                 # a tyre's width / a wheel's diameter
+    bonnet: Range               # bonnet height at the front, before the nose rounding / beltline
+    screen: Range               # the windscreen, degrees from horizontal
+    tumblehome: Range           # side-glass lean, degrees from vertical
+
+    @property
+    def height(self) -> Range:
+        """The least and the most it comes to, m; as `length`."""
+        return self.width[0] * self.tall[0], self.width[1] * self.tall[1]
+
+    @property
+    def length(self) -> Range:
+        return self.wheelbase[0] * (1 + self.overhangs[0]) - END_SHORT, self.wheelbase[1] * (1 + self.overhangs[1])
+
+    @property
+    def wheel_diameter(self) -> Range:
+        return self.height[0] * self.wheel[0], self.height[1] * self.wheel[1]
+
+
+@dataclass(frozen=True)
 class Kind:
     """One body type: its ranges, what a seed picks from, and the recipe that makes a car of them."""
 
     label: str
     description: str
-    # overall proportions
-    length: Range
-    width: Range
-    height: Range
-    wheelbase: Range
-    wheel_diameter: Range
-    front_share: Range          # front overhang as a share of (length - wheelbase)
-    clearance: Range            # underside above the ground
+    design: Design
     # side view
-    belt: Range                 # beltline (bottom of the side glass)
-    bonnet: Range               # bonnet height at the front, before the nose rounding
     cowl_rise: Range            # windscreen base above the beltline
-    cowl: Range                 # windscreen base behind the front axle
-    windscreen_run: Range       # horizontal run of the windscreen
     wedge: Range                # beltline rise from front to back
-    tumblehome: Range           # side-glass lean, degrees from vertical
     nose: Range                 # front plan-view corner radius
     nose_drop: Range            # bonnet edge rounding, down to the front face
     tail: Range                 # rear plan-view corner radius
     tail_drop: Range
     nose_lean: Range            # front face lean (m back per m up)
     wheel_gap: Range            # tyre to wheel-arch gap
-    tyre_width: Range
     rim_ratio: Range            # rim radius / tyre radius
     # seeded options
     roofs: tuple[str, ...]      # of `rooflines`, repeated where likelier
@@ -108,6 +137,7 @@ class Kind:
     triangle_ceiling: int
     rooflines: dict[str, Roof]
     recipe: "Callable[[Kind, Variants, Streams], Draft]"    # structure.Draft: the car, put together
+    measured: dict[str, Range]  # what real ones have of each of measured.py's `ratios`, least and most
     options: dict[str, float] = field(default_factory=dict)
     paints: tuple[tuple[str, float], ...] = PAINTS      # (hex, weight)
     # surface: plan-view curvature and the lines pressed into the body

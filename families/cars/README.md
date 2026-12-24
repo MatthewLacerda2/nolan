@@ -12,19 +12,19 @@ Commands below run from the repository root.
 
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
-| `sedan`     | Three-box saloon, 4.5-4.9 m                                    | `notchback`, `fastback`                    |
-| `hatchback` | Short two-box car with a rear hatch, 3.8-4.3 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
-| `coupe`     | Low two-door, long bonnet, short deck, 1.27-1.38 m tall        | `coupe_notch`, `coupe_fastback`            |
+| `sedan`     | Three-box saloon, 4.4-4.9 m                                    | `notchback`, `fastback`                    |
+| `hatchback` | Short two-box car with a rear hatch, 3.8-4.1 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
+| `coupe`     | Low two-door, fast roofline, short deck, 1.3-1.4 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
-| `pickup`    | Cab and open bed, 5.2-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
-| `van`       | Tall van, short bonnet, steep windscreen                       | `van_panel`, `van_windowed`                |
+| `pickup`    | Cab and open bed, 5.0-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
+| `van`       | Tall van, short bonnet, windscreen foot at the front axle      | `van_panel`, `van_windowed`                |
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
 tests hold for every roofline with the heaviest wheel style. Besides proportions, the
-seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
-window), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
+seed picks: the roofline (rear glass, deck, cab length, doors, a quarter window, which a car
+also gets where a pillar would leave a blank panel), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
 `swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
@@ -98,8 +98,9 @@ door outlines (side doors in (y, z) at their x; the rear opening in (x, z)), eve
 (role; main, fog or repeater; side, centre, size, shape), named points (fuel filler,
 exhaust, plate centres, mirror tips, pickup bed floor) and the glass: the screens and
 the sunroof by where they start and end (y) on the car's centreline, frame included, and
-in `side` each side window's ends at the beltline, with `side_lean`, how far each end
-leans forward at its top. A side door's outline follows the roof's edge and holds its
+in `side` each side window's ends at the beltline, front first, with `side_lean`, how far each end
+leans forward at its top, and `side_door`, the door the window is in (`front`, `rear` or `sliding`,
+as in `doors`; a sliding door is on the right only, so on the left its window is fixed too) or null for a fixed pane: a van's ahead of its front doors, a quarter window. A side door's outline follows the roof's edge and holds its
 window. The shut lines run along these outlines, and a van's two rear doors part down the
 middle of theirs, so a texture has no seam to draw. `variants` names what was built: a part
 the car has no room for reads `none`.
@@ -114,12 +115,22 @@ function that puts a car together. The recipe picks tools from `shape.py` for th
 `dress.py` for what the body wears, and does itself what only its kind has (a van's windows, a
 pickup's cab). To give one kind another nose, tail or part, change the call in its recipe, or
 write the new piece there; it moves to `shape.py` or `dress.py` once a second kind wants it.
+
+**A kind's proportions are its `Design`** (`kind.py`): four numbers lead (the wheelbase, the height over the
+width, how far the windscreen's foot is behind the front axle, the beltline over the height) and the rest are
+shares of them, so no seed puts a low roof over a high beltline. The front door starts past the wheel arch;
+where the pillar's foot is ahead of that, a fixed pane fills the corner. A recipe takes any design:
+`replace(kind, design=...)`.
+
 **No module outside `kinds/` asks which kind or roofline a car is**: `tests/pure_cars.py` holds
 that (`kind_tests`).
 
 - `shape.py`: the tools for a body: its key stations and heights (`stance`, `bonnet`, `boot` or
   `hatch`), the line over the car, the nose and the tail, the side windows, and `body`, which draws
   the `Layout` round them.
+- `measured.py`: the numbers a car is compared with real ones by, read off its plan. `REFERENCES.md` has
+  the real cars and their sources, and what is judged by eye; `MEASURED` in a kind's module is the span
+  of each number, and the seed sweep holds every car inside them, whatever the design's ranges say.
 - `body.py`: the body is one closed shell lofted along the length. Every station has the
   same half cross-section (`ROWS` points), driven by side-view curves (top centreline,
   beltline, floor), a plan-view half-width curve and the side-glass lean. The ends are

@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import BUMPER_OUT, Layout
-from ..kind import Kind, Roof, Variants
+from ..kind import Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -20,22 +20,22 @@ CABS = {"single_cab": (0.98, 1.1), "extended_cab": (1.32, 1.45), "crew_cab": (1.
 
 def _windows(k: shape.Keys, start: float, roof: str, seeded: Streams) -> shape.Windows:
     """A window per door, and a small one behind the door of an extended cab."""
-    half, door = shape.pillar_width(seeded) / 2, seeded("front door")
+    half = shape.pillar_width(seeded) / 2
     end = k.y_rw - seeded("rear pillar").draw((0.08, 0.12))
     if roof == "single_cab":
         return shape.Windows(((start, end),), (("front", end + 0.06),))
     if roof == "crew_cab":
-        y_b = start + (end - start) * door.draw((0.5, 0.55))
+        y_b = shape.between_doors(start, end, seeded)
         doors = (("front", y_b), ("rear", end + 0.06))
     else:
-        y_b = end - door.draw((0.3, 0.38))
+        y_b = end - seeded("front door").draw((0.3, 0.38))
         doors = (("front", y_b),)
     return shape.Windows(((start, y_b - half), (y_b + half, end)), doors)
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     bed = (k.y_rg1, k.deck, 0.06), (k.y1, k.deck, 0.0)
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded),
+    top = shape.top_line(k, shape.bonnet_line(k),
                          seeded("roof fall").draw(kind.roof_drop), bed)
     gate = replace(shape.tail(kind, k, seeded), y=k.y1 - BUMPER_OUT, bulge=0.0, lean=0.0)
     return shape.body(
@@ -63,15 +63,27 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     return car
 
 
+# the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
+MEASURED = {
+    "length": (4.681, 6.025), "width": (1.682, 2.024), "height": (1.592, 1.956), "wheelbase": (2.649, 3.886),
+    "height / width": (0.902, 1.016), "wheelbase / length": (0.566, 0.645),
+    "front overhang / wheelbase": (0.247, 0.327), "rear overhang / wheelbase": (0.312, 0.418),
+    "front share of the overhangs": (0.391, 0.471), "track / width": (0.806, 0.855),
+    "wheel / height": (0.39, 0.464), "tyre width / wheel": (0.279, 0.32), "clearance": (0.175, 0.241),
+    "beltline": (0.997, 1.265), "windscreen foot behind the front axle": (0.29, 0.43),
+    "windscreen angle": (33.0, 42.5),
+}
+
 KIND = Kind(
     label="Pickup",
     description="Cab and open bed on a ladder frame: single, extended or crew cab",
-    length=(5.2, 5.9), width=(1.90, 2.02), height=(1.80, 1.95), wheelbase=(3.2, 3.7),
-    wheel_diameter=(0.74, 0.82), front_share=(0.42, 0.5), clearance=(0.22, 0.26),
-    belt=(1.14, 1.24), bonnet=(1.12, 1.2), cowl_rise=(0.02, 0.05), cowl=(0.85, 1.0),
-    windscreen_run=(0.52, 0.64), wedge=(0.0, 0.02), tumblehome=(8, 12),
-    nose=(0.1, 0.16), nose_drop=(0.03, 0.05), tail=(0.08, 0.12), tail_drop=(0.03, 0.05),
-    nose_lean=(0.03, 0.1), wheel_gap=(0.05, 0.07), tyre_width=(0.255, 0.275),
+    design=Design(
+        wheelbase=(3.1, 3.62), tall=(0.925, 0.985), cowl=(0.3, 0.43), belt=(0.625, 0.648),
+        width=(1.8, 1.98), overhangs=(0.59, 0.66), front_share=(0.43, 0.465), clearance=(0.2, 0.24),
+        wheel=(0.405, 0.43), tyre=(0.309, 0.319), bonnet=(0.96, 1.0),
+        screen=(34.5, 41.5), tumblehome=(12, 17)),
+    cowl_rise=(0.02, 0.05), wedge=(0.0, 0.02), nose=(0.1, 0.16), nose_drop=(0.03, 0.05),
+    tail=(0.08, 0.12), tail_drop=(0.03, 0.05), nose_lean=(0.03, 0.1), wheel_gap=(0.05, 0.07),
     rim_ratio=(0.56, 0.64),
     roofs=("single_cab", "extended_cab", "crew_cab", "crew_cab"),
     wheels=("steel", "steel", "spoke5", "spoke6", "spoke6", "split5"),
@@ -83,5 +95,5 @@ KIND = Kind(
     triangle_suggestion=45500, triangle_ceiling=227500,
     options={"bull_bar": 0.2, "bed_cover": 0.15, "running_boards": 0.45,
              "arch_flares": 0.35, "mirror_black": 0.7, "fog_lights": 0.3},
-    rooflines=ROOFS, recipe=recipe,
+    rooflines=ROOFS, recipe=recipe, measured=MEASURED,
 )

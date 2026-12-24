@@ -107,15 +107,15 @@ class EveryKindTests(unittest.TestCase):
                         rule(plan, objs, shell)
 
     def test_more_bodies_are_whole(self):
-        """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
-        where dissolving all the slivers would open it (the last six)."""
+        """No cut skipped and the body closed: on more sedans, which bear the most cuts, on a
+        pickup whose flap takes less volume than rounding does, and where dissolving all the slivers would open it (the last six)."""
         real_dissolve, kept = build._dissolve_slivers, []
 
         def dissolve(body, thin):
             done = real_dissolve(body, thin)
             kept.extend([] if done else [(kind, seed)])
             return done
-        for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
+        for kind, seed in (*(("sedan", seed) for seed in range(9, 19)), ("pickup", 1022),
                            ("pickup", 38), ("pickup", 51), ("van", 15), ("suv", 52), ("coupe", 36),
                            ("hatchback", 47)):
             _fresh_scene()
@@ -129,18 +129,59 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
-    def test_a_needle_between_two_others_is_closed(self):
-        """Dissolving leaves this body two long needles side by side; `_close_needles` takes both, and
-        would leave the car refused if it took neither."""
-        plan = plan_car(CarSpec("sedan", 500025))
+    def test_a_small_cut_that_takes_nothing_out_is_refused(self):
+        """The fuel flap's cutter is smaller than a body's rounding: one that is joined on, or that only
+        splits the faces, is still not taken for a cut."""
+        real = build._subtract
 
-        def problem():
+        def union(body, tool):
+            mod = body.modifiers.new("cut", "BOOLEAN")
+            mod.operation, mod.solver, mod.object, mod.material_mode = "UNION", "MANIFOLD", tool, "TRANSFER"
+            made = bpy.data.meshes.new_from_object(body.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+            body.modifiers.clear()
+            return made
+
+        def split(body, tool):
+            made, bm = body.data.copy(), bmesh.new()
+            bm.from_mesh(made)
+            bmesh.ops.triangulate(bm, faces=bm.faces[:50])
+            bm.to_mesh(made)
+            bm.free()
+            return made
+        plan = plan_car(CarSpec("pickup", 1022))
+        for fake, skipped in ((real, ""), (union, "line_fuel_filler"), (split, "line_fuel_filler")):
             _fresh_scene()
-            return built_problem(build_car(plan.spec, plan=plan), Validation("sedan", None, size_ranges(plan), OPEN),
-                                 KINDS["sedan"].triangle_ceiling)
-        self.assertIsNone(problem())
-        with mock.patch.object(build, "_close_needles", lambda body: None):
-            self.assertIn("without area", str(problem()), "this body has no needle now: name a seed whose has")
+            with self.subTest(fake=fake.__name__), mock.patch.object(
+                    build, "_subtract",
+                    lambda body, tool: (fake if tool.name == "cut_line_fuel_filler" else real)(body, tool)):
+                shell = build_shell(plan, plan.meshes(), bpy.context.scene.collection)
+                self.assertEqual(shell["skipped_cuts"], skipped)
+
+    def test_the_needles_left_by_dissolving_are_closed(self):
+        """Dissolving leaves each of these bodies two long needles; `_close_needles` takes both, and a
+        car that kept one could be refused."""
+        def needles(body):
+            bm = bmesh.new()
+            bm.from_mesh(body.data)
+            found = sum(2.0 * f.calc_area() <= build.NEEDLE * max(e.calc_length() for e in f.edges) for f in bm.faces)
+            bm.free()
+            return found
+        close, seen = build._close_needles, []
+
+        def counted(body):
+            before = needles(body)
+            close(body)
+            seen.append((before, needles(body)))
+        for kind, seed in (("van", 2021), ("coupe", 3018)):
+            _fresh_scene()
+            plan = plan_car(CarSpec(kind, seed))
+            seen.clear()
+            with self.subTest(kind=kind, seed=seed), mock.patch.object(build, "_close_needles", counted):
+                self.assertIsNone(built_problem(build_car(plan.spec, plan=plan),
+                                                Validation(kind, None, size_ranges(plan), OPEN),
+                                                KINDS[kind].triangle_ceiling))
+                self.assertGreater(seen[0][0], 0, "this body has no needle now: name a seed whose has")
+                self.assertEqual(seen[0][1], 0)
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
@@ -252,8 +293,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(fingerprint(), fingerprint())
 
     def test_built_body_is_symmetric(self):
-        """To 2 mm, and at a shut line to twice the bevel of its edges, which the boolean may
-        triangulate or merge in another way on each side where the line crosses a crease."""
+        """To 2 mm, and at a shut line to less than its width, a bevel at each side of a groove at least as
+        wide, as the boolean may merge a corner across it on one side where the line crosses a crease."""
         def tree_of(points):
             points = [Vector((sx * p[0], p[1], p[2])) for p in points for sx in (1, -1)]
             tree = KDTree(len(points))
@@ -281,7 +322,7 @@ class GeometryTests(unittest.TestCase):
                 for v in verts:
                     if alone.find(v)[2] > 0.2:
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
-                        self.assertLess(off, 2 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
+                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
                                         (kind, o.name, tuple(v)))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
