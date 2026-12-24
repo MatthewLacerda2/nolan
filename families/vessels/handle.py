@@ -21,7 +21,6 @@ from .structure import Variants, seeded_by
 SIDES: int = 16                     # around the section
 RING: float = 0.0045                # the most between two rings on a straight, m
 RING_TURN: float = math.radians(10)     # and the most the line turns between two
-RING_FLARE: float = 3.2                  # how far from the wall the section spreads, in half thicknesses
 FLARE: float = 3.2                  # how far from the wall the section spreads, in half thicknesses
 SPREAD: tuple[tuple[float, float], tuple[float, float]] = ((0.75, 0.4), (0.4, 0.25))
 #                                     by how much at the wall, in height and width: top, bottom

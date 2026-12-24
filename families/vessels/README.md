@@ -35,7 +35,8 @@ Within a form the seed picks the structure first, then the sizes:
   a cup with a handle may have a turned one, or `none`;
 - **foot**: `flat`, `ring` (a recessed foot ring), `set_in` (a narrower ring under a wall that
   turns in to it), `heavy` (a tumbler's thick base, wider than its wall), `pedestal` (a
-  teacup's foot), `stem` (a goblet's stem and foot, `plain` or with a `knop`);
+  teacup's foot), `stem` (a goblet's stem and foot: `plain`, with a `knop`, a `collar`
+  under the bowl, or a `baluster` swelling as it rises);
 - **rim**: `plain` (half-round), `cut` (flat, its edges just broken), `rolled` (a bead),
   `flared` (a lip turned out);
 - **handle**: `ear`, `d`, `loop`, `angular`, or none;

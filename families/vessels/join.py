@@ -9,6 +9,7 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, Vec3
 
+from .body import radius_at
 from .handle import Handle
 from .profile import Profile, solid
 from .relief import Cut
@@ -57,6 +58,10 @@ def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mes
         edge = ([(below, s) for s in range(s0, s1)] + [(k, s1) for k in range(below, above)]
                 + [(above, s) for s in range(s1, s0, -1)] + [(k, s0) for k in range(above, below, -1)])
         outer = [1 + (k - 1) * n + s % n for k, s in edge]
+        for i in outer:         # grooves and bands run out to the plain wall here, a column away
+            x, y, z = verts[i]
+            to = radius_at(handle.wall, z) / math.hypot(x, y)
+            verts[i] = (x * to, y * to, z)
         made = _stitched(outer, loop, verts)
         faces += made
         uvs += [tuple(wall_uv(verts[i]) for i in f) for f in made]

@@ -348,10 +348,16 @@ def _stemmed(v: Variants, spec: VesselSpec, scale: float, t: float
     wide = rim_r * shape.draw(bowl.widest)
     low, high = edge + dome + 0.022, bowl_z - 0.02     # the stem's even part
     middle: list[RZ] = [(stem_r * 0.94, (low + high) / 2)]
-    if v.stem == "knop":
+    if v.stem == "baluster":        # swelling as it rises, drawn in under the bowl
+        swell = seeded("baluster")
+        out, at = stem_r * swell.draw((1.45, 1.8)), swell.draw((0.66, 0.78))
+        middle = [(stem_r * 1.08, low + (high - low) * 0.32), (out, low + (high - low) * at)]
+    elif v.stem in ("knop", "collar"):
         knop = seeded("knop")
         at, out, tall = knop.draw((0.4, 0.62)), stem_r * knop.draw((1.6, 2.2)), knop.draw((0.0045, 0.007))
         tall = min(tall, (high - low) / 4.6)        # a short stem has a flatter one
+        if v.stem == "collar":      # a flatter, wider one close under the bowl
+            at, out, tall = 0.88, stem_r * 2.3, min(tall, 0.0042)
         z = low + 2 * tall + (high - low - 4 * tall) * at
         middle = [(stem_r, z - 2 * tall), (stem_r * 1.12, z - 1.15 * tall), (out, z),
                   (stem_r * 1.12, z + 1.15 * tall), (stem_r, z + 2 * tall)]
