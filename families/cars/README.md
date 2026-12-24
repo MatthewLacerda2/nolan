@@ -32,7 +32,7 @@ one). The sedan has six, held to the spans of the six classes of `REFERENCES.md`
 | `compact`    | short and tall, a small boot, small wheels, tail lamps up the corners                  | `notchback`, `fastback` |
 | `streamline` | one arc from the windscreen to a stub of a boot, a third side window, large wheels     | `fastback`              |
 
-A roofline that is asked for leaves the designs that have it.
+A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
@@ -50,7 +50,7 @@ grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fi
 bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
 and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels
-(`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`, `lattice`) and the optional parts per kind: roof rails, roof rack,
+(`steel`, `hubcap`, always silver, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`, `lattice`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
 boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
@@ -174,7 +174,7 @@ that (`kind_tests`).
 - `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
   housing round the front corner, its bowls, and a fluted pane where the body turns to the
   side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
-  surround, or round units), the other parts (grille, intake, plate, badge, handle, sill,
+  surround, or round units in a row or over one another, whichever fills the lamp better), the other parts (grille, intake, plate, badge, handle, sill,
   mirror, wiper, exhaust), and the shut lines. Each is a function of where it goes and its own
   measures, and returns its cutter and its meshes. A lamp that spans the boot's line is parted there.
 - `dress.py`: where they go, a function per region (front, rear, sides, axles, bed, options) that
