@@ -628,7 +628,7 @@ def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float, detail: Det
         x = on.side(yc + (ra + 0.035) * c, r + (ra + 0.035) * s)
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
-    return loft(rings, "trim")
+    return loft(rings, "trim", fan=True)
 
 
 # ---------- the plan -------------------------------------------------------

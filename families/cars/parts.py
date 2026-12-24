@@ -178,7 +178,7 @@ def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float,
         xs = [hit[0][0] for hit in hits]
         rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (radius + dr) * c,
                        z + (radius + dr) * s) for dr, out, k in section])
-    return loft(rings, "body")
+    return loft(rings, "body", fan=True)
 
 
 def bed_cutter(x: float, y0: float, y1: float, z_floor: float, z_top: float) -> Mesh:
@@ -200,7 +200,7 @@ def across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role
     """A solid lofted across the car, spoilers and the like: `sections` are closed (y, z)
     outlines, each at its x from the middle (0) outwards, mirrored to the other side."""
     both = [(-x, ring) for x, ring in reversed(sections) if x > 0] + list(sections)
-    return loft([[(x, y, z) for y, z in ring] for x, ring in both], role)
+    return loft([[(x, y, z) for y, z in ring] for x, ring in both], role, fan=True)
 
 
 def cylinder_y(centre: Vec3, radius: float, depth: float, role: str, dish: float,

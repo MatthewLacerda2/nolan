@@ -251,14 +251,17 @@ def extrude(outline: Sequence[Vec3], along: Vec3, role: str) -> Mesh:
     return loft((outline, [add(p, along) for p in outline]), role)
 
 
-def loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bool = False
-         ) -> Mesh:
+def loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bool = False,
+         fan: bool = False) -> Mesh:
     """A solid through rings of as many points each, its flat ends capped, or `closed` from the
-    last ring to the first. `roles` is one, or one per side of the ring; a cap wears the first."""
-    return _solid(_loft(rings, roles, closed))
+    last ring to the first. `roles` is one, or one per side of the ring; a cap wears the first.
+    A cap is one face, or a `fan` round its middle where the sides turn softly into it: smooth
+    shading leans to the widest face, and one wide cap would pull theirs along."""
+    return _solid(_loft(rings, roles, closed, fan))
 
 
-def _loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bool) -> Mesh:
+def _loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bool,
+          fan: bool = False) -> Mesh:
     n = len(rings[0]) if rings else 0
     if n < 3 or len(rings) < (3 if closed else 2) or any(len(ring) != n for ring in rings):
         raise ValueError(f"loft: rings of {[len(ring) for ring in rings]} points: needs two (three "
@@ -270,9 +273,12 @@ def _loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: b
         for k in range(n):
             j = (k + 1) % n
             mb.face((one[k], two[k], two[j], one[j]), roles[k])
-    if not closed:
-        mb.face(ids[0], roles[0])
-        mb.face(ids[-1][::-1], roles[0])
+    for cap in () if closed else (ids[0], ids[-1][::-1]):
+        if fan:
+            middle = scale(tuple(map(sum, zip(*(mb.verts[i] for i in cap)))), 1.0 / n)
+            mb.fan(cap, middle, roles[0])
+        else:
+            mb.face(cap, roles[0])
     return mb.mesh()
 
 
@@ -384,10 +390,12 @@ def _check_outline(points: Sequence[Vec2], who: str) -> None:
 
 def _solid(mesh: Mesh) -> Mesh:
     """The mesh an operation gives, its faces outward; one with no body to it is refused."""
+    volume = 0.0
     for f in mesh.faces:
-        if not face_area(mesh, f) > LEAST_FACE:
+        n = face_normal(mesh, f)
+        if not dot(n, n) > 4 * LEAST_FACE ** 2:
             raise ValueError(f"mesh: a face without area at {mesh.verts[f[0]]}")
-    volume = signed_volume(mesh)
+        volume += dot(mesh.verts[f[0]], n) / 6.0        # the pyramid from the origin to the face
     if not abs(volume) > LEAST_VOLUME:
         raise ValueError(f"mesh: a solid without volume at {mesh.verts[0]}")
     return mesh if volume > 0 else flipped(mesh)

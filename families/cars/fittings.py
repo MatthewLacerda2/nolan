@@ -176,7 +176,7 @@ def handle(face: Face, a: float, b: float, style: str, role: str) -> tuple[Mesh,
             rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in (
                 (-h, under), (-h, out - 0.004), (-0.6 * h, out), (0.6 * h, out), (h, out - 0.004),
                 (h, under))])
-        return loft(rings, colour)
+        return loft(rings, colour, fan=True)
     bar = [loop(0.0165, 0.016, 0.0, role)]
     if role != edge:
         bar.append(loop(0.0055, 0.008, 0.0025, edge))
@@ -200,7 +200,8 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
     ids = [shell.ring(ring) for ring in rings]
     for one, two in zip(ids, ids[1:]):
         shell.band(one, two, role)
-    shell.face(ids[0][::-1], role)
+    nose = rings[0]
+    shell.fan(ids[0][::-1], [sum(c) / len(nose) for c in zip(*nose)], role)
     glass = extrude(rings[-1], (0.0, -0.004, 0.0), "chrome")
     sections = []
     for t, h, d in ((0.0, 0.05, 0.075), (0.35, 0.036, 0.062), (0.7, 0.03, 0.055), (1.0, 0.03, 0.05)):

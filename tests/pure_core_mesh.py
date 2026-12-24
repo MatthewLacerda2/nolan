@@ -37,7 +37,7 @@ def solids(detail=FULL):
             out.append(("extrude", extrude(_at(outline, 5.0), (0.0, 0.0, along), "a"), 0.3 * ELL_AREA))
         half = [(x / 2, y / 2) for x, y in outline]
         for rings in _both([_at(outline, 0.0), _at(half, 0.3)]):
-            out.append(("loft", loft(rings, "a"), 0.3 * ELL_AREA * 7 / 12))
+            out += [("loft", loft(rings, "a", fan=fan), 0.3 * ELL_AREA * 7 / 12) for fan in (False, True)]
     for outline in _both(CUP):
         out.append(("revolve", revolve(outline, 48, "a", detail),
                     math.pi * (0.04 ** 2 * 0.09 - 0.037 ** 2 * 0.087)))
