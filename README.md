@@ -232,8 +232,10 @@ family up by itself, with its options at their defaults.
 and every design choice opens a stream of its own, by a literal name that says what it decides
 (`seeded("grille shape").pick(kind.grilles)`), so that a part that later draws one number more
 changes itself alone. A part that repeats and varies has its place in the name
-(`seeded("blind", face, storey, bay)`), and colours open theirs from the colour seed. Add the
-family to `FAMILIES` in `tests/pure_streams.py`, which holds it to this.
+(`seeded("blind", face, storey, bay)`), where it stands and never a running count, and colours
+open theirs from the colour seed. Add the family to `FAMILIES` in `tests/pure_streams.py`, which
+holds what it can of this (its docstring says what it cannot see), and give each part that
+repeats a case in its `PlaceTests`.
 
 ## Files
 

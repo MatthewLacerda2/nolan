@@ -234,11 +234,11 @@ def _plant(fp: Footprint, z: float, seeded: Streams, mast: float) -> tuple[list[
         boxes += mast_boxes(cx, cy, z, mast)
     cols, rows = (int((s - 1.2) / UNIT_PITCH) for s in (x1 - x0, y1 - y0))
     keep = seeded("cooling share").draw((0.35, 0.8))
-    for i in range(min(cols, 6)):
-        for j in range(min(rows, 4)):
+    cols, rows = min(cols, 6), min(rows, 4)
+    for i in range(1 - cols, cols, 2):      # in half pitches from the middle, which a
+        for j in range(1 - rows, rows, 2):  # smaller roof leaves alone
             wanted = seeded("cooling unit", i, j).chance(keep)
-            ux = cx + (i - (min(cols, 6) - 1) / 2) * UNIT_PITCH
-            uy = cy + (j - (min(rows, 4) - 1) / 2) * UNIT_PITCH
+            ux, uy = cx + i / 2 * UNIT_PITCH, cy + j / 2 * UNIT_PITCH
             if not wanted or (mast > 0 and max(abs(ux - cx), abs(uy - cy)) < 2.2):
                 continue
             b, q = _unit(ux, uy, z)

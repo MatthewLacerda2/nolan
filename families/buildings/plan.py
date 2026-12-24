@@ -112,7 +112,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         return round(base + size.draw((-amount, amount)), 3)
 
     ground_shops = seeded("ground shops").chance(st.shops_chance)
-    at, notch, mast = seeded("bulkhead place"), seeded("notch size"), seeded("mast")
+    at, mast = seeded("bulkhead place"), seeded("mast")
     return Variants(
         window=seeded("window").pick(st.windows),
         lintel=seeded("lintel").pick(st.lintels),
@@ -142,7 +142,7 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
         setback_count=seeded("setback count").pick(
             range(min(st.setbacks_min, len(st.setbacks)), len(st.setbacks) + 1)),
         podium=seeded("podium").pick((2, 3, 4, 5)),
-        notch=(notch.pick((2, 3)), notch.pick((2, 3))),
+        notch=(seeded("notch width").pick((2, 3)), seeded("notch depth").pick((2, 3))),
         notch_corner=seeded("notch corner").pick((0, 1, 2, 3)),
         slot_pick=round(seeded("slot face").share(), 3),
         slot_width=seeded("slot width").pick((2, 3, 4)),
@@ -422,10 +422,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
         storey -1 is the basement."""
         if not st.glazing or levels[o.face] != "full":
             return o
-        blind, ac = (seeded(name, o.face, storey, bay, k) for name in ("blind", "air conditioner"))
+        place = o.face, storey, bay, k
+        blind = seeded("blind", *place).chance(blind_share)
+        ac = seeded("air conditioner", *place).chance(ac_share)
         under = any(b.u0 < o.u1 and o.u0 < b.u1 for b in runs.get(o.face, ()))
-        return replace(o, blind=blind.pick(BLINDS) if blind.chance(blind_share) else 0.0,
-                       air_conditioner=ac.chance(ac_share) and not under
+        return replace(o, blind=seeded("blind length", *place).pick(BLINDS) if blind else 0.0,
+                       air_conditioner=ac and not under
                        and air_conditioner_fits(o, v.window))
 
     def add_opening(lo: Vec3, hi: Vec3, o: Opening, cutters: list[Box]) -> None:

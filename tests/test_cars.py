@@ -105,16 +105,24 @@ class EveryKindTests(unittest.TestCase):
     def test_more_bodies_are_whole(self):
         """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
         where dissolving the slivers would open it (the last six)."""
+        real_dissolve, kept = build._dissolve_slivers, []
+
+        def dissolve(body):
+            done = real_dissolve(body)
+            kept.extend([] if done else [(kind, seed)])
+            return done
         for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
                            ("pickup", 38), ("pickup", 51), ("van", 15), ("suv", 52), ("coupe", 36),
                            ("hatchback", 47)):
             _fresh_scene()
-            shell = build_shell(plan_car(CarSpec(kind, seed)), bpy.context.scene.collection)
+            with mock.patch.object(build, "_dissolve_slivers", dissolve):
+                shell = build_shell(plan_car(CarSpec(kind, seed)), bpy.context.scene.collection)
             with self.subTest(kind=kind, seed=seed):
                 facts = _shell_facts(shell)
                 self.assertEqual(facts["skipped"], "")
                 self.assertTrue(facts["closed"])
                 self.assertGreater(facts["volume"], 2.0)
+        self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""

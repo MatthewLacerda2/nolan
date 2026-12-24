@@ -165,7 +165,7 @@ def front(out: Dressing, v, k, lay: Layout, on: Surface, seeded: Streams) -> Non
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
     if v.grille != "none":
-        _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, seeded("grille"))
+        _grille(out, v, middle, inner - MARGIN, (ledge, top), hz, foot, seeded)
     else:
         out.badge(middle, min(hz + 0.02, top - 0.045))
     _intakes(out, v, on, k, middle, w, (lip, ceiling),
@@ -181,7 +181,7 @@ GRILLE_WIDTH = {"arch": (0.7, 0.95), "oval": (0.75, 0.95), "tall": (0.65, 0.85)}
 
 
 def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float], level: float,
-            foot: float, made: Stream) -> None:
+            foot: float, seeded: Streams) -> None:
     """The grille between the lamps, `half` the gap's half-width, in the `band` over the
     bumper; a slot stays `level` with the lamps, a `tall` one goes down to `foot`."""
     rim = fittings.FRAMES[v.grille_frame][0]
@@ -190,9 +190,9 @@ def _grille(out: Dressing, v, face: Face, half: float, band: tuple[float, float]
     middle = level if v.grille in ("slot", "split") else hi - tall / 2
     middle = min(hi - tall / 2, max(lo + tall / 2, middle))
     b0, b1 = foot if v.grille == "tall" else middle - tall / 2, middle + tall / 2
-    half = max(0.12, (half - rim) * made.draw(GRILLE_WIDTH.get(v.grille, (1.0, 1.0))))
+    half = max(0.12, (half - rim) * seeded("grille").draw(GRILLE_WIDTH.get(v.grille, (1.0, 1.0))))
     points = fittings.grille_outline(v.grille, half, b0, b1)
-    bars = {"chrome": "chrome", "slim": made.pick(("trim", "chrome"))}.get(v.grille_frame, "trim")
+    bars = {"chrome": "chrome", "slim": seeded("grille bars").pick(("trim", "chrome"))}.get(v.grille_frame, "trim")
     cutter, meshes = fittings.grille(face, points, v.grille_fill,
                                      "trim" if v.grille_fill == "mesh" else bars, v.grille_frame,
                                      v.grille == "split", v.grille == "tall")

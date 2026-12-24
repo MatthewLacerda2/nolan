@@ -19,7 +19,8 @@ from dataclasses import fields, replace
 from unittest import mock
 
 from families import cars
-from families.cars.body import J_CREASE, half_section, roof_y, stations
+from families.cars import plan as plan_module
+from families.cars.body import J_CREASE, glass_columns, half_section, roof_y, stations
 from families.cars.fittings import FILLS, FRAMES
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
 from families.cars.laid import across
@@ -788,6 +789,26 @@ class PlanTests(unittest.TestCase):
             runs += [CarSpec(name, seed) for seed in seeds]
             runs += [CarSpec(name, seed, **o) for o in overrides for seed in range(OVERRIDE_SEEDS)]
         self._sweep([(spec, None, None) for spec in runs])
+
+    def test_named_seeds_reach_the_rare_cases(self):
+        """Two cases no seed of the sweep reaches. A seed is held to reaching its case, so a
+        change of its draws fails here instead of leaving the case untested."""
+        lost = "{} no longer reaches {}: name another seed that does (try a few thousand)"
+        with self.subTest("a short, square tail whose rear glass has no column of faces"):
+            spec, found = CarSpec("van", 726), []
+
+            def columns(*args):
+                found.append(glass_columns(*args))
+                return found[-1]
+            with mock.patch.object(plan_module, "glass_columns", columns):
+                self.assertIsNone(_run_problem((spec, None, None)))
+            self.assertIn([], found, lost.format(spec, "a rear glass with no columns"))
+        with self.subTest("a length drawn so short that the rounded ends would go below the kind's"):
+            spec = CarSpec("sedan", 41)
+            self.assertIsNone(_run_problem((spec, None, None)))
+            with mock.patch.object(plan_module, "END_SHORT", 0.0):
+                free = plan_car(spec).dims.length
+            self.assertLess(free, plan_car(spec).dims.length, lost.format(spec, "the least length"))
 
     def test_the_sweep_flags_parts_laid_across_others(self):
         """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a

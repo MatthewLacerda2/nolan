@@ -9,7 +9,6 @@ Every floor plan is symmetrical about the middle of the front, where the entranc
 front has an odd number of bays, and a step takes as many from its left as from its right.
 """
 import math
-from collections import Counter
 from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
@@ -181,16 +180,15 @@ class _Windows:
         self.pattern, self.panes, self.cl = v.window, v.shopfront_panes, cl
         self.seeded = seeded
         self.blinds = seeded("blind share").draw(st.blind_share)
-        self.count: Counter[tuple[str, int]] = Counter()     # windows so far, by face and storey
         self.openings: list[Opening] = []
         self.shop_panes: list[int] = []         # of each shop window
         self.known: dict[tuple, tuple[Vec3, list[Box]]] = {}
 
     def window(self, storey: int, s: Side, u0: float, u1: float, z0: float, z1: float) -> None:
         full = s.level == "full"
-        roll = self.seeded("blind", s.face, storey, self.count[s.face, storey])
-        self.count[s.face, storey] += 1
-        blind = roll.pick(BLINDS) if roll.chance(self.blinds) and full else 0.0
+        place = s.face, storey, round(50 * (u0 + u1))       # its middle, cm: a count would move with a setback
+        blind = (self.seeded("blind length", *place).pick(BLINDS)
+                 if self.seeded("blind", *place).chance(self.blinds) and full else 0.0)
         o = Opening("window", s.face, u0, u1, z0, z1, 0.5 if full else 0.25, (u0 + u1) / 2,
                     "none" if full else "plain", blind=blind)
         self.openings.append(o)

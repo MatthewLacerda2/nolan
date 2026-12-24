@@ -9,9 +9,10 @@ else draws from it. So a part that starts to draw one number more changes itself
     belt = seeded("belt").draw(kind.belt)
     blind = seeded("blind", face, storey, bay)      # one that repeats and varies: its place
 
-A part that draws several numbers draws them in the same order whatever the other choices
-are; one that is only sometimes needed is drawn last, or from a stream of its own.
-`tests/pure_streams.py` holds every family to this.
+A choice (`pick`, `chance`) is the first number of its stream. A part that draws several sizes
+draws them in the same order whatever the other choices are; one that is only sometimes needed
+is drawn last, or from a stream of its own. A place is where the part stands, never how many
+came before it. `tests/pure_streams.py` holds every family to this, and says what it cannot see.
 """
 from collections.abc import Callable, Mapping, Sequence
 from random import Random
