@@ -172,17 +172,22 @@ class StreetTests(unittest.TestCase):
 
 
     def test_no_part_floats(self):
-        """Every kind of part, raised off what holds it, is flagged, and so is one that HELD lacks."""
-        plans = [plan_building(BuildingSpec(name, 9.0, 14.0, 4, seed)) for name in ROW for seed in range(40)]
+        """Every kind of part, 1.3 m off what holds it, is flagged, and so is one that HELD lacks: raised,
+        or, for what a flat wall holds at any height, pulled out from it."""
+        plans = [plan_building(BuildingSpec(name, 9.0, 14.0, floors, seed))
+                 for name in ROW for floors in (4, 9) for seed in range(20)]
         self.assertEqual(set(HELD), set(JOINED))
+        raised = ("door", "shop", "pier", "stoop", "under_door", "cornice", "teeth", "parapet", "raised", "bulkhead")
         for tag in HELD:
             plan = next(p for p in plans if tag in _tags(p)[0])
 
-            def lifted(b):
-                return replace(b, lo=(*b.lo[:2], b.lo[2] + 1.3), hi=(*b.hi[:2], b.hi[2] + 1.3))
-            broken = replace(plan, parts=tuple(lifted(b) if b.tag == tag else b for b in plan.parts), quads=tuple(
-                replace(q, pts=tuple((x, y, z + 1.3) for x, y, z in q.pts)) if q.tag == tag else q
-                for q in plan.quads))
+            out, up = (0.0, 1.3) if tag in raised else (1.3, 0.0)
+
+            def off(p):
+                return p[0], p[1] - out, p[2] + up
+            broken = replace(
+                plan, parts=tuple(replace(b, lo=off(b.lo), hi=off(b.hi)) if b.tag == tag else b for b in plan.parts),
+                quads=tuple(replace(q, pts=tuple(map(off, q.pts))) if q.tag == tag else q for q in plan.quads))
             self.assertIsNone(_held_problem(plan, _tags(plan)[0]), plan.spec)
             found = _held_problem(broken, _tags(broken)[0])
             self.assertIsNotNone(found, tag)
