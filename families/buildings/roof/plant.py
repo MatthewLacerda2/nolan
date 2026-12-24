@@ -22,7 +22,7 @@ def pipes(seeded: Streams, k: int) -> Meshes:
     out: Meshes = []
     for i in range(count):
         top, x = h * (1.0 - 0.22 * (i % 2)), (i - (count - 1) / 2) * 0.45
-        made = [pipe(r, 0.0, top, "metal"), revolve(((0.0, 0.0), (2.2 * r, 0.0), (1.2 * r, 0.14), (0.0, 0.14)), 8, "metal")]
+        made = [pipe(r, 0.0, top, "metal"), revolve(((0.0, 0.0), (2.2 * r, 0.0), (1.2 * r, 0.14), (0.0, 0.14)), 8, "trim")]
         if kind == "cap":
             made.append(revolve(((0.0, top + 0.06), (2.1 * r, top + 0.06), (0.0, top + 0.06 + 1.5 * r)), 8, "metal"))
             made.append(block(0.02, 0.02, top - 0.05, top + 0.08, "metal"))

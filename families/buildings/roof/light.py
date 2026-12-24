@@ -27,7 +27,7 @@ def skylight(seeded: Streams, k: int) -> Meshes:
     def slab(y: float, thick: float, role: str, up: float = 0.0, out: float = 0.0) -> Mesh:
         return extrude([(x, y - thick / 2, z) for x, z in line(up, out)], (0.0, thick, 0.0), role)
     count = max(2, round(d / 0.55))
-    out = [block(w + 0.14, d + 0.14, 0.0, KERB, "metal"), slab(0.0, d - 0.08, "glass")]
+    out = [block(w + 0.14, d + 0.14, 0.0, KERB, "trim"), slab(0.0, d - 0.08, "glass")]
     out += [slab((i / count - 0.5) * (d - 0.06), 0.06, "frame", 0.03, 0.012) for i in range(count + 1)]
     return quarter(out, turn)
 
