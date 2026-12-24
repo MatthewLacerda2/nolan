@@ -10,7 +10,7 @@ front has an odd number of bays, and a step takes as many from its left as from 
 """
 import math
 import random
-from dataclasses import fields, replace
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from .deco_crown import plan_crown, settle
@@ -23,6 +23,7 @@ from .outline import ring
 from .spec import BuildingSpec
 from .styles import Style
 from .tower import Tower
+from .variants import only
 from .windows import framed, window_dressing
 
 if TYPE_CHECKING:
@@ -147,6 +148,9 @@ def _massing(spec: BuildingSpec, st: Style, v: "Variants", g: Grid, base: int,
             steps.append((at, Shape(kx, g.nx - kx, ky, g.ny - (ky if rear == 2 else 0))))
     if len(steps) == 1:
         v = replace(v, massing="slab")
+    elif v.massing == "shaft" and steps[1][0] != max(round((levels[0][0] + v.setback_shift) * n), base + STEP_STOREYS):
+        # no room for its low block: a tower with one setback, counted from the highest of the style's
+        v = replace(v, massing="setbacks", setback_shift=round(v.setback_shift + levels[1][0] - st.setbacks[-1][0], 3))
     v = replace(v, setback_count=len(steps) - 1, rear_flat=rear == 1 and ky > 0)
 
     # stepped corners, from the base to the roof
@@ -218,17 +222,6 @@ def _corner_size(spec: BuildingSpec, g: Grid, shape: Shape) -> float:
     k = 0 if spec.width <= spec.depth else 1
     lines, first = (g.xs, g.ys)[k], (shape.i0, shape.j0)[k]
     return (lines[first + shape.cut[k]] - lines[first]) / min(spec.width, spec.depth)
-
-
-def _only(v: "Variants", **built: object) -> "Variants":
-    """The variants with the fields in `built` and nothing in any other, so that a choice this
-    tower has no use for never reads as something it has."""
-    def nothing(value: object) -> object:
-        if isinstance(value, tuple):
-            return tuple(nothing(x) for x in value)
-        return "none" if isinstance(value, str) else type(value)(0)
-
-    return replace(v, **{f.name: built.get(f.name, nothing(getattr(v, f.name))) for f in fields(v)})
 
 
 # ---------- the tower -------------------------------------------------------
@@ -326,7 +319,7 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
     if v.pier == "prow":
         dressed = any(q.tag == "pier" for q in quads)
     front = v.pier if dressed else "flat" if some or crown.tiers else "none"
-    v = _only(
+    v = only(
         v, massing=v.massing, setback_count=v.setback_count, rear_flat=v.rear_flat,
         setback_shift=v.setback_shift if v.setback_count else 0.0,
         corner=v.corner, corner_size=round(_corner_size(spec, g, top_shape), 3),

@@ -13,6 +13,7 @@ import tempfile
 import time
 import unittest
 from dataclasses import replace
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -24,7 +25,7 @@ from core.export import export_glb, triangle_counts  # noqa: E402
 from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.shapes import add_box  # noqa: E402
-from families.buildings.build import build_building  # noqa: E402
+from families.buildings.build import ROLE_NAMES, SOLID_ROLES, build_building  # noqa: E402
 from families.buildings.plan import plan_building, plan_to_dict  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
@@ -58,8 +59,9 @@ class GeometryTests(unittest.TestCase):
         spec = BuildingSpec(archetype="tenement", width=8.0, depth=16.0, floors=5)
         objs = build_building(spec)
         names = sorted(o.name for o in objs)
-        self.assertEqual([n for n in names if n not in ("FireEscape", "Blind", "AirConditioner")],
-                         ["Door", "Facade", "Frame", "Glass", "Trim"])
+        some = ("Awning", "Shutter", "Blind", "AirConditioner")      # on some seeds
+        self.assertEqual([n for n in names if n not in some],
+                         ["Door", "Facade", "Frame", "Glass", "Ironwork", "Trim"])
         self.assertTrue(all(o.get("city_gen") for o in objs))
         facade = next(o for o in objs if o.name == "Facade")
         xs = [v.co.x for v in facade.data.vertices]
@@ -138,7 +140,7 @@ class GeometryTests(unittest.TestCase):
             if plan_building(spec).escapes:
                 break
         objs = build_building(spec)
-        self.assertIn("FireEscape", [o.name for o in objs])
+        self.assertIn("Ironwork", [o.name for o in objs])
         path = os.path.join(tempfile.mkdtemp(prefix="citygen_"), "e.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
@@ -147,6 +149,25 @@ class GeometryTests(unittest.TestCase):
             doc = json.loads(f.read(chunk_len))
         metal = next(m for m in doc["materials"] if m["name"] == "CityGen_metal")
         self.assertTrue(metal.get("doubleSided"))
+
+    def test_every_street_part_builds(self):
+        """Each shop layout, awning, railing, surround and cornice becomes a mesh: the faces of each
+        object are the plan's, none lost."""
+        for name, options in (("storefront", {"awnings": ("open", "closed", "shallow")}),
+                              ("tenement", {"shops_chance": 1.0, "shutter_chance": 0.5}), ("brownstone", {})):
+            with mock.patch.dict(STYLES, {name: replace(STYLES[name], **options)}):
+                for seed in range(6):
+                    _fresh_scene()
+                    plan = plan_building(BuildingSpec(name, 9, 14, 3, seed))
+                    built = {o.name: len(o.data.polygons) for o in build_building(plan.spec, plan=plan)}
+                    want = {}
+                    for q in plan.quads:
+                        want[ROLE_NAMES[q.role]] = want.get(ROLE_NAMES[q.role], 0) + 1
+                    for b in plan.parts:
+                        if b.role not in SOLID_ROLES:
+                            want[ROLE_NAMES[b.role]] = want.get(ROLE_NAMES[b.role], 0) + len(b.faces or range(6))
+                    for role, count in want.items():
+                        self.assertEqual(built[role], count, (plan.spec, role))
 
     def test_corner_building_builds_with_a_second_dressed_face(self):
         objs = build_building(BuildingSpec("tenement", 10, 16, 5, 1, left="full"))
@@ -167,7 +188,7 @@ class GeometryTests(unittest.TestCase):
         build_building(BuildingSpec(archetype="brownstone", seed=1))
         build_building(BuildingSpec(archetype="brownstone", seed=2))
         names = sorted(m.name for m in bpy.data.materials if m.name.startswith("CityGen_"))
-        self.assertEqual(len(names), 8, names)   # seven roles + roof, no .001 copies
+        self.assertEqual(len(names), 9, names)   # eight roles + roof, no .001 copies
         self.assertTrue(all("." not in n for n in names), names)
 
     def test_build_is_deterministic(self):
@@ -197,8 +218,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(version, 2)
         self.assertEqual(length, os.path.getsize(path))
         self.assertEqual({m["name"] for m in doc["meshes"]},
-                         {"Facade", "Base", "Trim", "Frame", "Glass", "Door", "Blind"})
-        self.assertEqual(len(doc["materials"]), 8)   # one a mesh, and the roof
+                         {"Facade", "Base", "Trim", "Frame", "Glass", "Door", "Ironwork", "Blind"})
+        self.assertEqual(len(doc["materials"]), 9)   # one a mesh, and the roof
         for mesh in doc["meshes"]:
             for prim in mesh["primitives"]:
                 self.assertIn("TEXCOORD_0", prim["attributes"])

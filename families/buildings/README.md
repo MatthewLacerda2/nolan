@@ -9,15 +9,38 @@ from the repository root.
 
 | id             | What it is                                                    |
 |----------------|---------------------------------------------------------------|
-| `brownstone`   | Row house, 2-3 bays, flat front: raised base with garden windows, tall stoop to a side door on the parlor floor, bracketed cornice |
-| `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
-| `storefront`   | Mixed-use loft: shops between piers on whole bays, a narrow upper-floor door bay, 0.6 m fascia, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
+| `brownstone`   | Row house, 2-3 bays, flat front: base of one of three heights, with garden windows where it is high, a stoop to a side door on the parlor floor, an entrance under most stoops, bracketed cornice |
+| `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, up a few steps on some seeds, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
+| `storefront`   | Mixed-use loft: shops between cast-iron piers on whole bays, a narrow upper-floor door bay, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
 | `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of four crowns. See *Deco towers* |
 | `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: curtain wall on a modelled module grid (about 1.5 m, whole number per face), double-height lobby set back behind columns, louvred plant floors, one of five tops. See *Glass towers* |
 
 Row styles (all but the towers) keep every part inside their side planes, so they can
 stand wall to wall; only the massing of the tower styles varies the silhouette.
 Buildings of 8 or more floors get a lobby entrance whatever the archetype.
+
+### The street side of the row styles
+
+| Seeded choice | Options |
+|---|---|
+| `shops` | per shop, left to right: `splayed` (a middle door 1 m back between slanted display windows), `centre` (the same, square), `side` (the recess at one end), `flush` (the door in the front), `shutter` (a roll-down shutter, closed) |
+| `signs` | per shop, a band with no text: a framed `board`, a `box`, or a board under `lamps` |
+| `awnings` | per shop: `open` cloth on a frame, `closed` with ends, a `shallow` one, `none` |
+| `door`, `door_style`, `transom` | one leaf or two; `six_panel`, `four_panel`, `half_glass`, `full_glass`; over them a `light`, one with `bars`, `none` |
+| `surround` | `architrave`, `pilasters` under an entablature, `hood` on brackets, `pediment` |
+| `stoop`, `railing` | a flight `straight` out or along the wall from a landing (`side`); `iron` with newels, stone `balustrade`, `solid` cheek walls |
+| `cornice` | `bracketed` (its scrolls in pairs where `paired`), `dentil`, `modillion`, `corbelled` brick, a coped `parapet` |
+| `pier` | of a storefront: `flat`, `panelled`, `fluted` |
+
+Each shop also draws its stall riser and transom lights (in the sidecar's `shops`). What a lot has no room
+for falls back to a simpler choice (a splayed front to one without the splay, a side flight to a straight
+one). A shop always has a door of its own: a tenement too narrow for shops beside a door in its middle has a
+plain door at one side and one wide shop, and a bay with no room for a shop has a window. Where a fire escape
+hangs over shops their cornice is shallower and lies whole under its brackets, and a platform stands clear of
+a string course. No window is under 0.5 m wide (0.4 m in an attic): a pair becomes one, then the bay is
+blank. No awning or lamp hangs under a fire escape, and every field of `variants` says what was built, as on
+the towers. The recess at a shop door has a floor, sides and a ceiling of its own; nothing is behind the glass.
+Options and odds are in `styles.py`, sizes in the module that draws the part.
 
 ### Deco towers
 
@@ -74,7 +97,7 @@ roofs are always built. No face is left open, because the walls are closed solid
 
 Lot guarantees: nothing crosses the plane of a face that is not `full` (a fire escape may
 hang off a `plain` rear), and a `full` face may project by at most its style's
-`allowance` (brownstone 2.6 m for the stoop, the rest 1.5 m). `width` is the lot width and
+`allowance` (brownstone 3.3 m for the stoop, the rest 1.5 m). `width` is the lot width and
 `depth` the building's depth. The allowance and levels are in the sidecar.
 
 ## Headless generation
@@ -99,7 +122,8 @@ are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
 Output is one object per material: `Facade`, `Base` (stone base or clad ground floor,
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
-`FireEscape` (tenement and storefront, some seeds), `Blind` (all but the glass tower) and
+`Ironwork` (fire escapes, stoop railings, door handles, sign lamps, awning frames), `Awning` and
+`Shutter` (shops, some seeds), `Blind` (all but the glass tower) and
 `AirConditioner` (tenement), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
 the roof. Every object carries the custom property
@@ -143,16 +167,17 @@ the cut faces of a `chamfer` corner the box projection stretches a texture by 1.
 A fire escape is open ironwork: slatted platforms with a hatch where a flight comes up,
 railings of posts, rails and upright bars, stairs with strings, treads and handrails,
 brackets that stay clear of the hatches and a drop ladder with rungs. Its thin bars are single flat strips, so
-`CityGen_metal` must stay double-sided (every material is exported so; only this one
-needs it).
+`CityGen_metal` must stay double-sided, as must `CityGen_awning`, whose cloth is one sheet
+(every material is exported so; only these two need it).
 
 The plan sidecar (`<name>.json`, `version` 2) has `family` (`buildings`), `kind` (the
 archetype), the spec, the glazing pattern the seed chose
 (`variants.window`), every opening's face, position, size and kind (`window`,
-`shopfront`, `shopdoor`, `door`), how much of it a `blind` covers from the top (0 to 1) and
+`shopfront`, `door`), how much of it a `blind` covers from the top (0 to 1) and
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
-the fire escapes (face, extent, platform heights, ladder) and, for glass towers, a
+the fire escapes (face, extent, platform heights, ladder), the `shops` (each one's hole, layout, door, stall riser,
+transom, sign and awning), the `stoop` (its kind, railing, step count, floor height and extent; null without one) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
 A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
@@ -165,7 +190,7 @@ the outermost wall of its face at that height and place. The glass in its crown 
 
 The seed picks massing (roof bulkhead, raised parapet, attic storey, ground shops,
 setback heights, flush rear, bay rhythm, tower podium/notch/slot/shaft/shoulders, tower corners and top), components
-(lintel, cornice, door, string courses, deco piers, spandrels and portal, shopfront divisions, fascia, glazing
+(lintel, cornice, door, surround, stoop, shops, signs and awnings, string courses, piers, spandrels and portal, glazing
 pattern, blinds, air conditioners, fire escape, tower facade, lobby columns and doors), colours, and small changes to bay width, window size and storey heights.
 `color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
 can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
@@ -215,7 +240,8 @@ builds into a new collection; Export GLB writes every City Gen object in the sce
 make test-pure T=tests/pure_buildings.py   # the plans and the seed sweep, without Blender
 make test-pure T=tests/pure_glass_towers.py   # the same for the glass tower
 make test-pure T=tests/pure_deco.py           # and for the deco tower
-python3 -m tests.pure_deco 3000            # by hand: that many drawn tower specs, on every core (or pure_glass_towers)
+make test-pure T=tests/pure_street.py         # shops, awnings, doors, stoops and cornices of the row styles
+python3 -m tests.pure_deco 3000            # by hand: that many drawn specs, on every core (or pure_glass_towers, pure_street)
 make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
 ```
 
@@ -232,7 +258,10 @@ escape placement and open railings, modelled windows inside their openings, glas
 storeys add fewer triangles than module cells, or than one quad a cell where corners are cut),
 glass tower parts that stand on something and keep to their wall, usable doors, two materials
 never in one plane where they overlap and `variants` that match the parts (`tower_problem`), a floor
-line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), swept rings that close and face out, each archetype's largest spec under its
+line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), the street side of the row
+styles (`street_problem`: held up, no two kinds of part through each other, a door in every shop, no slit windows, the stoop's
+footprint as the sidecar gives it, doors usable, steps climbable, awnings over head height, no open
+end, `variants` that match), openings that do not meet behind a corner, swept rings that close and face out, each archetype's largest spec under its
 triangle ceiling, and neighbouring lots not intersecting. The add-on registers, generates a
 building and unregisters. Preview images go to `tests/out/`.
 
@@ -240,9 +269,13 @@ building and unregisters. Preview images go to `tests/out/`.
 
 Paths are relative to `families/buildings/`; shared code is in the repository's `core/`.
 
-- `styles.py` archetype rules as data (add an archetype by adding an entry)
+- `styles.py` archetype rules as data (an archetype with a structure that exists is an entry; a new
+  structure gets modules of its own, as the towers have)
 - `spec.py` user parameters (including face levels and colour seed) and validation
-- `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, doors, cornices, JSON summary
+- `plan.py` pure-Python geometry plan: seeded choices, bay grids, tiers, openings, JSON summary
+- `variants.py` the seeded choices, as they are in the sidecar
+- `shopfront.py`, `doors.py`, `stoop.py`, `cornice.py` the street side of a row building: shops with signs and awnings, street doors and surrounds, steps, cornices and courses
+- `art.py` blocks and mouldings placed on a wall
 - `face.py` what the plan is made of (openings, bays, boxes, quads) and how a part is placed on a face
 - `deco.py` the deco tower: bay grid, massing, tiers, windows
 - `deco_wall.py` its walls: shapes on the bay grid, piers, spandrels, parapets, finials (`clad`)
