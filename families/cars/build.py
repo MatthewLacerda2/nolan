@@ -214,7 +214,7 @@ def _draw_to_a_point(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
             one, two = (ends.get(v, v) for v in edge.verts)
             if one is not two:
                 ends = {v: one if to is two else to for v, to in ends.items()} | {two: one}
-    bmesh.ops.weld_verts(bm, targetmap=ends)
+    _weld(bm, ends)
 
 
 def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
@@ -240,7 +240,33 @@ def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
             if edge:
                 there.insert(k, (at, bmesh.utils.edge_split(edge, start, (at - low) / (high - low))[1]))
     if len(one) == len(other):
-        bmesh.ops.weld_verts(bm, targetmap={b: a for (_, a), (_, b) in zip(one, other) if a is not b})
+        _weld(bm, {b: a for (_, a), (_, b) in zip(one, other) if a is not b})
+
+
+def _weld(bm: bmesh.types.BMesh, onto: dict[bmesh.types.BMVert, bmesh.types.BMVert]) -> None:
+    """Weld corners onto others where the plain weld would lose a face: one with two such corners apart in its
+    outline is first cut in two between them, and two that come to lie back to back, a fold with nothing in it,
+    both go."""
+    faces, whole = sorted({f for v in (*onto, *onto.values()) for f in v.link_faces}, key=lambda f: f.index), []
+    while faces:
+        face = faces.pop()
+        corners = face.verts[:]
+        for i, j in itertools.combinations(range(len(corners)), 2):
+            one, two = corners[i], corners[j]
+            if onto.get(one, one) is onto.get(two, two) and 1 < j - i < len(corners) - 1:
+                rest = bmesh.utils.face_split(face, one, two)[0]
+                if rest:
+                    faces += [face, rest]
+                    break
+        else:
+            whole.append(face)
+    lying: dict[frozenset, list] = {}
+    for face in whole:
+        lying.setdefault(frozenset(onto.get(v, v) for v in face.verts), []).append(face)
+    folds = [face for corners, pair in lying.items() if len(corners) > 2 and len(pair) == 2 for face in pair]
+    bmesh.ops.delete(bm, geom=folds, context="FACES_ONLY")
+    bmesh.ops.weld_verts(bm, targetmap=onto)
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
 
 
 def _dissolve_slivers(body: bpy.types.Object, thin: float) -> bool:
