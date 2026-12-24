@@ -12,12 +12,12 @@ Commands below run from the repository root.
 
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
-| `sedan`     | Three-box saloon, 4.5-4.9 m                                    | `notchback`, `fastback`                    |
-| `hatchback` | Short two-box car with a rear hatch, 3.8-4.3 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
-| `coupe`     | Low two-door, long bonnet, short deck, 1.27-1.38 m tall        | `coupe_notch`, `coupe_fastback`            |
+| `sedan`     | Three-box saloon, 4.4-4.9 m                                    | `notchback`, `fastback`                    |
+| `hatchback` | Short two-box car with a rear hatch, 3.8-4.1 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
+| `coupe`     | Low two-door, fast roofline, short deck, 1.3-1.4 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
-| `pickup`    | Cab and open bed, 5.2-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
-| `van`       | Tall van, short bonnet, windscreen foot at the front axle           | `van_panel`, `van_windowed`                |
+| `pickup`    | Cab and open bed, 5.0-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
+| `van`       | Tall van, short bonnet, windscreen foot at the front axle      | `van_panel`, `van_windowed`                |
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,

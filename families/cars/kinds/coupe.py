@@ -1,4 +1,4 @@
-"""A low two-door with a long bonnet, a fast roofline and a short boot."""
+"""A low two-door with a fast roofline and a short boot."""
 from core.streams import Streams
 
 from .. import dress, shape
@@ -52,7 +52,7 @@ MEASURED = {
 }
 
 KIND = Kind(
-    label="Coupe", description="Low two-door: long bonnet, fast roofline, short deck",
+    label="Coupe", description="Low two-door: fast roofline, short deck",
     design=Design(
         wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.664, 0.672),
         width=(1.72, 1.82), overhangs=(0.67, 0.77), front_share=(0.46, 0.53), clearance=(0.12, 0.15),
