@@ -47,6 +47,7 @@ class Roof:
     deck_rise: Range = (0.0, 0.0)   # boot deck height above the beltline
     quarter: float = 0.0        # chance of a quarter window behind the last door window
     window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
+    pillar: Range = (0.12, 0.24)        # behind the last side glass, with no quarter window, m
     size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 
@@ -170,7 +171,6 @@ class Kind:
     barrel: Range = (0.0, 0.0)          # how far the side curves in towards the sill and the windows
     shoulder_drop: Range = (0.1, 0.14)  # the shoulder line under the beltline
     belt_kick: Range = (0.0, 0.0)       # a step up of the beltline over the rear door
-    rear_pillar: Range = (0.12, 0.24)   # behind the last side glass, with no quarter window
     arch_form: float = 2.0              # a wheel arch's outline: 2 a circle, more is squarer
     bumper_out: float = 0.022           # how far the bumpers stand proud of the body
     bumper_top: float = 0.4             # a bumper's upper edge, as a share of the way from the

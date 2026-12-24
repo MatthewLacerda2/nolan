@@ -25,7 +25,7 @@ def _windows(k: shape.Keys, start: float, roof: str, seeded: Streams) -> shape.W
     if roof == "single_cab":
         return shape.Windows(((start, end),), (("front", end + 0.06),))
     if roof == "crew_cab":
-        y_b = shape.between_doors(start, end, seeded)
+        y_b = shape.between_doors(k, start, end, seeded)
         doors = (("front", y_b), ("rear", end + 0.06))
     else:
         y_b = end - seeded("front door").draw((0.3, 0.38))

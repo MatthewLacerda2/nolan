@@ -11,8 +11,7 @@ from ..structure import Draft
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     return shape.body(
         kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
-        windows=lambda start: shape.four_door_windows(kind, k, start, v.quarter_window, seeded,
-                                                      kind.rooflines[v.roof].window_lean),
+        windows=lambda start: shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded),
         cabin_end=k.y_rg1 + 0.3, rear_bow=-0.7)
 
 
@@ -79,14 +78,16 @@ COMMON = Kind(
 def _design(rooflines: dict[str, Roof], measured: dict[str, tuple[float, float]], **own) -> Kind:
     """One design: what it has of its own over COMMON, held to the span of its own class where that has
     at least four cars."""
-    return replace(COMMON, rooflines=rooflines, roofs=("notchback", *rooflines) if len(rooflines) > 1 else tuple(rooflines), measured=MEASURED | measured, **own)
+    return replace(COMMON, rooflines=rooflines, roofs=tuple(rooflines), measured=MEASURED | measured, **own)
 
 
 DESIGNS = {
     # A: an upright three-box of the late 1980s: flat panels, tight corners, bumpers of their own
     "eighties": _design(
-        {"notchback": Roof("Upright notchback", 2, rear_run=(0.36, 0.46), deck=(0.6, 0.74),
-                           deck_rise=(0.035, 0.06), quarter=0.4, window_lean=(0.05, 0.1))},
+        {"notchback": Roof("Upright notchback", 2, rear_run=(0.36, 0.46), deck=(0.6, 0.76),
+                           deck_rise=(0.035, 0.06), window_lean=(0.05, 0.1), pillar=(0.18, 0.25)),
+         "six_light": Roof("Upright, with a long cabin and three side windows", 2, rear_run=(0.3, 0.4),
+                           deck=(0.42, 0.54), deck_rise=(0.035, 0.06), quarter=1.0, window_lean=(0.05, 0.12))},
         {"length": (4.325, 4.785), "width": (1.645, 1.76), "height": (1.375, 1.43), "wheelbase": (2.475, 2.8),
          "height / width": (0.812, 0.845), "wheelbase / length": (0.564, 0.599),
          "front overhang / wheelbase": (0.288, 0.374), "rear overhang / wheelbase": (0.382, 0.441),
@@ -97,13 +98,13 @@ DESIGNS = {
             wheelbase=(2.56, 2.74), tall=(0.814, 0.826), cowl=(0.26, 0.47), belt=(0.643, 0.652),
             width=(1.665, 1.735), overhangs=(0.715, 0.745), front_share=(0.43, 0.455), clearance=(0.135, 0.165),
             wheel=(0.436, 0.442), tyre=(0.298, 0.305), bonnet=(0.88, 0.92), screen=(31, 35.5), tumblehome=(21, 23)),
-        cowl_rise=(0.015, 0.025), wedge=(0.0, 0.025), nose=(0.08, 0.11), nose_drop=(0.015, 0.025),
+        cowl_rise=(0.015, 0.025), wedge=(0.0, 0.025), belt_kick=(0.0, 0.03), nose=(0.08, 0.11), nose_drop=(0.015, 0.025),
         tail=(0.07, 0.1), tail_drop=(0.008, 0.015), nose_lean=(0.02, 0.08), front_taper=(0.015, 0.03),
         rear_taper=(0.01, 0.02), nose_bow=(0.02, 0.04), tail_bow=(0.01, 0.02), screen_bow=(0.035, 0.05),
         shelf=((0.045, 0.055), (0.05, 0.06)), roof_drop=(0.02, 0.03), roof_brow=(0.004, 0.01),
         roof_round=(0.06, 0.09), roof_crown=(0.02, 0.03), roof_edge=(0.028, 0.036), bonnet_crown=(0.01, 0.016),
         bonnet_dome=(0.1, 0.2), wing_edge=3.0, boot_rise=(0.0, 0.006), shoulder_drop=(0.08, 0.1),
-        rear_pillar=(0.16, 0.24), arch_form=2.5, bumper_out=0.05, bumper_top=0.42,
+        arch_form=2.5, bumper_out=0.05, bumper_top=0.42,
         shoulders=("full", "full", "soft"),
         wheels=("steel", "hubcap", "hubcap", "lattice", "spoke10"),
         headlights=("rect", "rect", "round_pair"), headlight_units=("fluted", "fluted", "quad", "bowls"),
@@ -118,9 +119,11 @@ DESIGNS = {
     # B: a rounded saloon of the mid 1990s: soft edges everywhere, no hard crease
     "nineties": _design(
         {"notchback": Roof("Rounded notchback", 2, rear_run=(0.62, 0.76), deck=(0.24, 0.36),
-                           deck_rise=(0.07, 0.1), quarter=0.4, window_lean=(0.14, 0.2)),
-         "fastback": Roof("Rounded, with a longer rear screen", 2, rear_run=(0.86, 0.98), deck=(0.12, 0.2),
-                          deck_rise=(0.07, 0.1), quarter=0.8, window_lean=(0.2, 0.28))},
+                           deck_rise=(0.07, 0.1), window_lean=(0.14, 0.2)),
+         "six_light": Roof("Rounded, with three side windows", 2, rear_run=(0.7, 0.8), deck=(0.18, 0.28),
+                           deck_rise=(0.07, 0.1), quarter=1.0, window_lean=(0.14, 0.2)),
+         "fastback": Roof("Rounded, with a longer rear screen", 2, rear_run=(0.92, 1.04), deck=(0.1, 0.18),
+                          deck_rise=(0.05, 0.08), quarter=0.5, window_lean=(0.18, 0.24))},
         {"length": (4.481, 5.016), "width": (1.704, 1.854), "height": (1.38, 1.428), "wheelbase": (2.62, 2.756),
          "height / width": (0.755, 0.835), "wheelbase / length": (0.549, 0.603),
          "front overhang / wheelbase": (0.346, 0.384), "rear overhang / wheelbase": (0.39, 0.438),
@@ -131,12 +134,12 @@ DESIGNS = {
             wheelbase=(2.64, 2.74), tall=(0.791, 0.802), cowl=(0.19, 0.29), belt=(0.643, 0.65),
             width=(1.72, 1.785), overhangs=(0.765, 0.81), front_share=(0.459, 0.464), clearance=(0.135, 0.165),
             wheel=(0.435, 0.452), tyre=(0.302, 0.307), bonnet=(0.82, 0.86), screen=(26, 30), tumblehome=(24, 28)),
-        cowl_rise=(0.02, 0.035), wedge=(0.02, 0.04), nose=(0.34, 0.42), nose_drop=(0.06, 0.08),
+        cowl_rise=(0.02, 0.035), wedge=(0.02, 0.04), belt_kick=(0.0, 0.015), nose=(0.34, 0.42), nose_drop=(0.06, 0.08),
         tail=(0.26, 0.34), tail_drop=(0.05, 0.08), nose_lean=(0.2, 0.3), front_taper=(0.07, 0.1),
         rear_taper=(0.06, 0.09), nose_bow=(0.1, 0.14), tail_bow=(0.08, 0.11), screen_bow=(0.11, 0.14),
         shelf=((0.06, 0.075), (0.085, 0.11)), roof_drop=(0.055, 0.075), roof_brow=(0.02, 0.03),
         roof_round=(0.26, 0.34), roof_crown=(0.06, 0.075), roof_edge=(0.06, 0.07), bonnet_crown=(0.045, 0.06),
-        bonnet_dome=(0.25, 0.35), boot_rise=(-0.03, -0.015), barrel=(0.015, 0.022),
+        bonnet_dome=(0.25, 0.35), boot_rise=(-0.03, -0.015), barrel=(0.01, 0.018),
         bumper_out=0.012, bumper_top=0.4, rims=("silver",),
         shoulders=("soft",),
         wheels=("hubcap", "hubcap", "steel", "spoke7", "spoke6", "spoke5"),
@@ -150,10 +153,10 @@ DESIGNS = {
     ),
     # C: a low wedge of the 2000s: a rising window line, a short high tail, a bonnet that falls to the nose
     "sporty": _design(
-        {"notchback": Roof("Wedge with a high tail", 2, rear_run=(0.66, 0.8), deck=(0.2, 0.3),
-                           deck_rise=(0.12, 0.16), quarter=0.5, window_lean=(0.16, 0.24)),
-         "fastback": Roof("Wedge with a longer rear screen", 2, rear_run=(0.88, 1.0), deck=(0.12, 0.2),
-                          deck_rise=(0.13, 0.17), quarter=0.8, window_lean=(0.22, 0.3))},
+        {"notchback": Roof("Wedge with a high tail", 2, rear_run=(0.62, 0.76), deck=(0.24, 0.34),
+                           deck_rise=(0.12, 0.16), quarter=0.3, window_lean=(0.16, 0.22)),
+         "fastback": Roof("Wedge with a longer rear screen", 2, rear_run=(0.9, 1.02), deck=(0.1, 0.18),
+                          deck_rise=(0.13, 0.17), quarter=0.8, window_lean=(0.18, 0.25))},
         {"length": (4.52, 4.828), "width": (1.75, 1.835), "height": (1.42, 1.441), "wheelbase": (2.675, 2.88),
          "height / width": (0.777, 0.82), "wheelbase / length": (0.57, 0.611),
          "front overhang / wheelbase": (0.279, 0.37), "rear overhang / wheelbase": (0.344, 0.41),
@@ -161,15 +164,15 @@ DESIGNS = {
          "wheel / height": (0.442, 0.454), "tyre width / wheel": (0.307, 0.365),
          "windscreen foot behind the front axle": (0.02, 0.48)},
         design=Design(
-            wheelbase=(2.71, 2.77), tall=(0.7965, 0.798), cowl=(0.06, 0.45), belt=(0.648, 0.655),
+            wheelbase=(2.71, 2.77), tall=(0.7965, 0.798), cowl=(0.06, 0.42), belt=(0.648, 0.655),
             width=(1.755, 1.81), overhangs=(0.69, 0.74), front_share=(0.455, 0.49), clearance=(0.13, 0.155),
             wheel=(0.4455, 0.452), tyre=(0.312, 0.338), bonnet=(0.77, 0.81), screen=(23.5, 27.5), tumblehome=(24, 28)),
-        cowl_rise=(0.02, 0.035), wedge=(0.08, 0.12), nose=(0.2, 0.26), nose_drop=(0.05, 0.07),
+        cowl_rise=(0.02, 0.035), wedge=(0.08, 0.12), belt_kick=(0.0, 0.03), nose=(0.2, 0.26), nose_drop=(0.05, 0.07),
         tail=(0.12, 0.16), tail_drop=(0.01, 0.02), nose_lean=(0.15, 0.3), front_taper=(0.06, 0.09),
         rear_taper=(0.04, 0.06), nose_bow=(0.1, 0.14), tail_bow=(0.05, 0.08), screen_bow=(0.1, 0.13),
         shelf=((0.075, 0.09), (0.11, 0.14)), roof_drop=(0.05, 0.075), roof_brow=(0.012, 0.02),
         roof_peak=(0.35, 0.45), bonnet_crown=(0.025, 0.035), bonnet_dome=(0.15, 0.25), wing_edge=1.8,
-        boot_rise=(0.02, 0.035), barrel=(0.01, 0.02), bumper_out=0.01, bumper_top=0.41,
+        boot_rise=(0.02, 0.035), barrel=(0.01, 0.02), bumper_out=0.01, bumper_top=0.38,
         rim_ratio=(0.7, 0.76),
         shoulders=("full", "rear", "wedge"),
         wheels=("spoke5", "split5", "spoke10", "spoke7", "lattice"),
@@ -184,8 +187,10 @@ DESIGNS = {
     ),
     # D: a long formal saloon: a long bonnet and boot, an upright rear pillar
     "executive": _design(
-        {"notchback": Roof("Formal notchback", 2, rear_run=(0.38, 0.5), deck=(0.7, 0.86),
-                           deck_rise=(0.03, 0.06), quarter=0.6, window_lean=(0.03, 0.07))},
+        {"notchback": Roof("Formal, with a broad rear pillar", 2, rear_run=(0.34, 0.44), deck=(0.78, 0.92),
+                           deck_rise=(0.03, 0.06), window_lean=(0.03, 0.07), pillar=(0.2, 0.25)),
+         "six_light": Roof("Formal, with a long cabin and three side windows", 2, rear_run=(0.46, 0.56),
+                           deck=(0.6, 0.72), deck_rise=(0.03, 0.06), quarter=1.0, window_lean=(0.08, 0.14))},
         {"length": (4.984, 5.47), "width": (1.798, 1.986), "height": (1.314, 1.492), "wheelbase": (2.815, 3.04),
          "height / width": (0.727, 0.791), "wheelbase / length": (0.541, 0.595),
          "front overhang / wheelbase": (0.283, 0.371), "rear overhang / wheelbase": (0.399, 0.478),
@@ -202,7 +207,7 @@ DESIGNS = {
         shelf=((0.06, 0.07), (0.075, 0.095)), roof_drop=(0.02, 0.035), roof_brow=(0.012, 0.02),
         roof_round=(0.14, 0.18), roof_crown=(0.035, 0.045), roof_edge=(0.04, 0.05), bonnet_crown=(0.02, 0.03),
         bonnet_dome=(0.2, 0.3), wing_edge=1.8, boot_rise=(-0.015, 0.0), barrel=(0.01, 0.015),
-        rear_pillar=(0.18, 0.25), bumper_out=0.028,
+        bumper_out=0.028,
         shoulders=("full", "full", "front"),
         wheels=("spoke10", "lattice", "spoke7", "hubcap"),
         headlights=("rect", "rect", "round_pair", "drop"), headlight_units=("quad", "bowls", "projector", "fluted"),
@@ -215,16 +220,18 @@ DESIGNS = {
     ),
     # E: a short compact with a tall cabin and a small boot
     "compact": _design(
-        {"notchback": Roof("Short notchback", 2, rear_run=(0.36, 0.48), deck=(0.26, 0.36),
-                           deck_rise=(0.05, 0.08), quarter=0.25, window_lean=(0.05, 0.1))},
+        {"notchback": Roof("Short notchback", 2, rear_run=(0.34, 0.44), deck=(0.3, 0.4),
+                           deck_rise=(0.05, 0.08), quarter=0.2, window_lean=(0.05, 0.1)),
+         "fastback": Roof("Short, with a sloping rear screen", 2, rear_run=(0.64, 0.76), deck=(0.12, 0.2),
+                          deck_rise=(0.07, 0.1), quarter=0.8, window_lean=(0.14, 0.2))},
         {"length": (4.145, 4.47), "width": (1.639, 1.735), "height": (1.437, 1.534), "wheelbase": (2.37, 2.63),
          "height / width": (0.876, 0.905), "wheelbase / length": (0.568, 0.619),
          "track / width": (0.836, 0.876), "wheel / height": (0.384, 0.406), "tyre width / wheel": (0.266, 0.3)},
         design=Design(
             wheelbase=(2.46, 2.57), tall=(0.88, 0.89), cowl=(0.06, 0.2), belt=(0.632, 0.643),
-            width=(1.65, 1.725), overhangs=(0.715, 0.735), front_share=(0.455, 0.475), clearance=(0.145, 0.165),
+            width=(1.645, 1.725), overhangs=(0.715, 0.735), front_share=(0.455, 0.475), clearance=(0.145, 0.165),
             wheel=(0.392, 0.403), tyre=(0.276, 0.297), bonnet=(0.84, 0.88), screen=(28, 33), tumblehome=(21, 23.5)),
-        cowl_rise=(0.02, 0.035), wedge=(0.02, 0.05), nose=(0.22, 0.3), nose_drop=(0.06, 0.09),
+        cowl_rise=(0.02, 0.035), wedge=(0.02, 0.05), belt_kick=(0.0, 0.03), nose=(0.22, 0.3), nose_drop=(0.06, 0.09),
         tail=(0.12, 0.17), tail_drop=(0.02, 0.04), nose_lean=(0.12, 0.22), front_taper=(0.05, 0.08),
         rear_taper=(0.03, 0.05), nose_bow=(0.07, 0.1), tail_bow=(0.03, 0.05), screen_bow=(0.08, 0.1),
         shelf=((0.05, 0.06), (0.06, 0.075)), roof_drop=(0.03, 0.05), roof_brow=(0.02, 0.03),
@@ -243,7 +250,7 @@ DESIGNS = {
     # F: a fastback-like saloon: the roof runs into the tail in one arc, over a stub of a boot
     "streamline": _design(
         {"fastback": Roof("Fastback saloon", 2, rear_run=(1.02, 1.16), deck=(0.08, 0.16),
-                          deck_rise=(0.07, 0.1), quarter=1.0, window_lean=(0.26, 0.34))},
+                          deck_rise=(0.07, 0.1), quarter=0.7, window_lean=(0.18, 0.26), pillar=(0.12, 0.18))},
         {"length": (4.529, 4.969), "width": (1.775, 1.911), "height": (1.403, 1.47), "wheelbase": (2.7, 2.914),
          "height / width": (0.743, 0.808), "wheelbase / length": (0.565, 0.596),
          "front overhang / wheelbase": (0.313, 0.369), "rear overhang / wheelbase": (0.359, 0.408),
@@ -254,18 +261,18 @@ DESIGNS = {
             wheelbase=(2.74, 2.85), tall=(0.768, 0.779), cowl=(0.2, 0.42), belt=(0.65, 0.658),
             width=(1.8, 1.89), overhangs=(0.72, 0.74), front_share=(0.455, 0.47), clearance=(0.13, 0.15),
             wheel=(0.455, 0.466), tyre=(0.307, 0.328), bonnet=(0.8, 0.84), screen=(23.5, 26.5), tumblehome=(26, 28.5)),
-        cowl_rise=(0.02, 0.035), wedge=(0.03, 0.06), nose=(0.22, 0.3), nose_drop=(0.05, 0.08),
+        cowl_rise=(0.02, 0.035), wedge=(0.03, 0.06), belt_kick=(0.0, 0.025), nose=(0.22, 0.3), nose_drop=(0.05, 0.08),
         tail=(0.16, 0.22), tail_drop=(0.02, 0.035), nose_lean=(0.12, 0.25), front_taper=(0.06, 0.09),
         rear_taper=(0.05, 0.08), nose_bow=(0.1, 0.14), tail_bow=(0.07, 0.1), screen_bow=(0.11, 0.14),
         shelf=((0.075, 0.09), (0.12, 0.15)), roof_drop=(0.1, 0.13), roof_brow=(0.01, 0.018),
         roof_peak=(0.2, 0.3), roof_round=(0.3, 0.4), roof_crown=(0.045, 0.06), bonnet_crown=(0.03, 0.045),
         bonnet_dome=(0.2, 0.3), wing_edge=1.4, boot_rise=(0.015, 0.03), barrel=(0.01, 0.016),
-        bumper_out=0.01, bumper_top=0.41, rim_ratio=(0.7, 0.76),
+        bumper_out=0.01, bumper_top=0.38, rim_ratio=(0.7, 0.76),
         shoulders=("full", "rear", "front"),
         wheels=("split5", "spoke10", "spoke7", "lattice"),
         headlights=("slim", "swept", "wing"), headlight_units=("strip", "strip", "projector"),
         corners=("clear",), lamp_inner=(0.4, 0.48), lamp_tall=(0.8, 0.95), lamp_wrap=(0.22, 0.3),
-        taillights=("blade", "blade", "bar"), taillight_cells=("band", "hoop", "columns"),
+        taillights=("blade", "blade", "bar"), taillight_cells=("band", "columns", "stacked"),
         grilles=("arch", "tall", "slot"), grille_fills=("blades", "mesh", "slats"), grille_frames=("chrome", "slim"),
         intakes=("wide", "trio"), bumpers=("painted",), handles=("pull",), handle_finishes=("body", "chrome"),
         sills=("body",), exhausts=("twin", "oval"),
@@ -275,4 +282,4 @@ DESIGNS = {
 }
 
 KIND = replace(COMMON, rooflines={name: roof for row in DESIGNS.values() for name, roof in row.rooflines.items()},
-               roofs=("notchback", "fastback"), designs=DESIGNS)
+               roofs=("notchback", "six_light", "fastback"), designs=DESIGNS)

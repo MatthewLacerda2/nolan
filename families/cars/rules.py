@@ -20,6 +20,7 @@ from .shape import RAKE_FADE
 TOL = 1e-4
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_REAR_PILLAR = 0.38      # behind the last side glass, up to the rear one: more is a blank panel, m
+MAX_FRONT_DOOR = 1.6        # the front side door over the rear one
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
@@ -650,6 +651,11 @@ def _pillar_problem(plan):
         blank = zones.rear_glass[1] - rake.at(glass) / RAKE_FADE - glass
     if blank > MAX_REAR_PILLAR:
         return Problem("rear pillar", "a blank panel", f"{blank:.2f} m behind the last side glass")
+    if len(zones.doors) > 1:
+        start = min(y for d in plan.doors if d.name == "front_right" for y, _ in d.outline)
+        (_, middle), (_, end) = zones.doors
+        if middle - start > MAX_FRONT_DOOR * (end - middle):
+            return Problem("front door", "far longer than the rear one", f"{middle - start:.2f} m to {end - middle:.2f}")
     long = {door: b - a for door, (a, b) in zip(zones.carried, zones.side_windows) if door}
     if long["front"] < long.get("rear", 0.0) - 0.02:
         return Problem("front door", "its window is shorter than the rear door's",

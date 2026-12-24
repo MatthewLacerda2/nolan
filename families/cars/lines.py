@@ -86,7 +86,7 @@ def panel_side(lay: Layout, stations: Sequence[float]) -> list[Vec3]:
 def bonnet_line(skin: Skin, lay: Layout, s_cowl: float, z_nose: float) -> Line:
     """Down one side of the bonnet from the cowl, across the nose at height `z_nose`, and
     back."""
-    front = lay.front.y + 0.5 * lay.front.radius
+    front = lay.front.y + 0.9 * lay.front.radius
     n = max(3, round((s_cowl - front) / 0.12))
     side = panel_side(lay, [s_cowl + (front - s_cowl) * k / n for k in range(n + 1)])
     ahead = Face(skin, (0.0, 0.0, z_nose), (0.0, 1.0, 0.0))

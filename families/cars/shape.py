@@ -19,8 +19,10 @@ from .kind import SHOULDERS, Kind, Range, Roof, Variants
 
 RAKE_FADE = 0.8         # steepest change of a window's lean along the car, m per m
 EDGE_GAP = 0.05         # least distance between two window edges along the car, m
+LONG_DOOR = 1.35        # the front side door over the rear one, at most
 WINDOW_MIN = 0.09       # side glass starts where it is this tall, m
 GLASS_LEAST = 0.13      # and the last one ends where it is still this tall, m
+LEAN_MOST = 1.5         # and leans no further than this share of that: over a needle its frame folds
 MIN_ROOF = 0.55         # least length of the roof between the two screens, m
 HEAD_BOW = 0.6          # the bow of a screen's head, as a share of its foot's
 SCREEN_ROUND = 0.045    # what the rounding at a windscreen's head and foot takes off its height, m
@@ -235,27 +237,31 @@ def _door_end(rear: float, wish: float, furthest: float, quarter: bool, seeded: 
     return min(wish, rear - seeded("quarter window").draw(QUARTER)), True
 
 
-def four_door_windows(kind: Kind, k: Keys, start: float, quarter: bool, seeded: Streams,
-                      lean: Range = (0.0, 0.0)) -> Windows:
+def four_door_windows(roof: Roof, k: Keys, start: float, quarter: bool, seeded: Streams) -> Windows:
     """Two doors a side, the front one's glass at least as long as the rear one's, and a `quarter` window
-    behind them (`_door_end`). `lean` is how far the last glass's rear edge leans forward."""
-    slant = seeded("side window lean").draw(lean)
+    behind them (`_door_end`). The last glass's rear edge leans forward by
+    the roofline's `window_lean`."""
+    slant = seeded("side window lean").draw(roof.window_lean)
     pillar, rear = pillar_width(seeded), _last_glass(k)
     if slant:           # ends over the rear glass, whose foot the lean must not reach
         rear = k.y_rg1 - slant / RAKE_FADE
     end, quarter = _door_end(rear, k.yr + seeded("rear door").draw(PAST_AXLE), k.yr + PAST_AXLE[1], quarter,
-                             seeded, (kind.rear_pillar[0], kind.rear_pillar[1] + (LEANT_PILLAR if slant else 0.0)))
+                             seeded, (roof.pillar[0], roof.pillar[1] + (LEANT_PILLAR if slant else 0.0)))
     glass = end - DOOR_FRAME if quarter else end
-    y_b = between_doors(start, glass, seeded)
+    y_b = between_doors(k, start, glass, seeded)
     spans = (start, y_b - pillar / 2), (y_b + pillar / 2, glass)
     if quarter:
         spans += ((end + DOOR_FRAME, rear),)
     return Windows(spans, (("front", y_b), ("rear", end)), slant)
 
 
-def between_doors(start: float, end: float, seeded: Streams) -> float:
-    """The middle of the pillar between two side doors, whose glass runs from `start` to `end`."""
-    return start + (end - start) * seeded("front door").draw((0.5, 0.53))
+def between_doors(k: Keys, start: float, end: float, seeded: Streams) -> float:
+    """The middle of the pillar between two side doors, whose glass runs from `start` to `end`. The front
+    window is no shorter than the rear one, and the front door, which starts at the wheel arch however far
+    back its glass does, no longer than LONG_DOOR of the rear one where that leaves it so."""
+    even = (k.door_edge + LONG_DOOR * end) / (1 + LONG_DOOR)
+    return max(start + 0.5 * (end - start),
+               min(even, start + (end - start) * seeded("front door").draw((0.5, 0.53))))
 
 
 def two_door_windows(k: Keys, start: float, seeded: Streams) -> Windows:
@@ -303,8 +309,13 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     ahead, door_glass = front_glass(k, start)
     glass = windows(door_glass)
     lean, (first, last) = glass.lean, glass.spans[-1]
-    while last - first > QUARTER_MIN and top.at(last - lean) - crown.at(last - lean) - rail - belt.at(last) < GLASS_LEAST:
-        last -= 0.01        # its rear corner would be a needle, over which its frame folds
+
+    def tall(y: float) -> float:
+        """Height of side glass that ends at `y`."""
+        return top.at(y - lean) - crown.at(y - lean) - rail - belt.at(y)
+    while last - first > QUARTER_MIN and tall(last) < GLASS_LEAST:
+        last -= 0.01
+    lean = min(lean, LEAN_MOST * tall(last))
     spans = (*ahead, *glass.spans[:-1], (first, last))
     edges = [y for s in spans for y in s]
     rake = Curve(((k.y0, 0.0), (glass.doors[0][1], 0.0), (edges[-1], lean), (k.y_rg1, 0.0),

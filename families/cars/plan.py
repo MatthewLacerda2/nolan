@@ -104,6 +104,8 @@ def pick_variants(spec: CarSpec) -> Variants:
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
+    elif taillights == "blade":
+        cells = "columns"           # its thin inner end would leave another's reversing light the most room
     grille = seeded("grille shape").pick(kind.grilles)
     fill = seeded("grille fill").pick(kind.grille_fills)
     frame = seeded("grille frame").pick(kind.grille_frames)
