@@ -20,6 +20,7 @@ import bmesh
 import bpy
 import numpy as np
 
+from core.built import SKIPPED
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.mesh import FULL, Detail, Mesh, mirror_x
 from core.objects import mesh_object
@@ -281,7 +282,7 @@ def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.t
     body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_SLOTS)
     _glaze(body, car.shell.roles, "window_chrome" in plan.variants.options)
     _keep_normals(body)
-    body["skipped_cuts"] = " ".join(_cut(body, car.cutters, collection))
+    body[SKIPPED] = " ".join(_cut(body, car.cutters, collection))
     return body
 
 
@@ -304,6 +305,8 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()
     result = _split(body, plan, collection)
+    if body[SKIPPED]:       # core/built.py refuses the car for it
+        result[0][SKIPPED] = body[SKIPPED]
     me = body.data
     bpy.data.objects.remove(body, do_unlink=True)
     bpy.data.meshes.remove(me)

@@ -63,4 +63,4 @@ def validate(args: argparse.Namespace):
 
     from .rules import size_ranges, vessel_problem
     plan = _plan(spec_from_args(args))
-    return Validation(vessel_problem(plan), size_ranges(plan))
+    return Validation(plan.spec.kind, vessel_problem(plan), size_ranges(plan))

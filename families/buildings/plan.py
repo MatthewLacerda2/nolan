@@ -30,7 +30,7 @@ from .cornice import COURSE_OUT, UNDER_ESCAPE, WATER_TABLE, course, plan_cornice
 from .deco import plan_deco
 from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
 from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, Tier, Vec3, face_box, face_ring
-from .fire_escape import Escape, escape_run, fire_escape
+from .fire_escape import IRON, Escape, escape_run, fire_escape
 from .glazing import air_conditioner_fits, glaze
 from .grid import bays_between
 from .outline import Wall
@@ -460,9 +460,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     out.append(dressed(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
                                                st.recess, m, dress), storey, i, 0))
             elif storey > 0 or face != "front" or b in shopless and not (b.entrance and entrance):
+                low_u, high_u = ends if face in ("front", "back") else (-d2, d2)
+                if b in runs.get(face, ()):         # an escape's brackets stand on the ends of its bays
+                    low_u, high_u = max(low_u, b.u0 + IRON + DRESS_REACH), min(high_u, b.u1 - IRON - DRESS_REACH)
                 if storey == 0 and face == "front" and st.shopfront:       # between the piers
                     b = replace(b, u0=b.u0 + PIER / 2, u1=b.u1 - PIER / 2)
-                spans = _window_spans(b, v, ratio, ends if face in ("front", "back") else (-d2, d2))
+                spans = _window_spans(b, v, ratio, (low_u, high_u))
                 for k, (a, c) in enumerate(spans):
                     out.append(dressed(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress),
                                        storey, i, k))

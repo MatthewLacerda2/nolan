@@ -59,4 +59,4 @@ def validate(args: argparse.Namespace):
 
     from .rules import building_problem, open_objects, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(building_problem(plan), size_ranges(plan), open_objects(plan))
+    return Validation(plan.spec.archetype, building_problem(plan), size_ranges(plan), open_objects(plan))

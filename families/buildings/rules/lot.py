@@ -2,7 +2,7 @@
 quads are sound, its windows glazed and its fire escapes whole."""
 from core.rules import Problem, bound, box_of, boxes_meet
 
-from ..fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB
+from ..fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB, IRON
 from ..glazing import AC_OUT, glaze
 from ..styles import STYLES
 
@@ -151,7 +151,7 @@ def _cuts(pts, box):
 
 def _bracket_problem(plan, escape, side):
     """A bracket under a hatch or through a flight, or None. A bracket carries the floor,
-    so every row of slats runs unbroken over its bearer; and no sloping bar (a stair's
+    so every row of slats runs unbroken over its bearer, or it stands under the platform's end; and no sloping bar (a stair's
     string or handrail) passes it between the brace's foot and the floor."""
     iron = [q.pts for q in plan.quads if q.tag == "escape" and q.pts[0][1] * side > 0]
     level = [p for p in iron if len({c[2] for c in p}) == 1]
@@ -171,7 +171,8 @@ def _bracket_problem(plan, escape, side):
                 us = [c[0] for c in p]
                 rows.setdefault(round(p[0][1], 4), []).append((min(us), max(us)))
         for b in (b for b in bearers if abs(b.hi[2] + ESC_SLAB - z) < 1e-3):
-            for strips in rows.values():
+            under_end = b.hi[0] < escape.u0 + IRON + 1e-3 or b.lo[0] > escape.u1 - IRON - 1e-3
+            for strips in rows.values() if not under_end else ():
                 if not any(s0 <= b.lo[0] and b.hi[0] <= s1 for s0, s1 in strips):
                     return Problem("escape", "a bracket under a hatch", f"{b}")
             for a, c, d, e in sloping:

@@ -59,4 +59,4 @@ def validate(args: argparse.Namespace):
 
     from .rules import OPEN, car_problem, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(car_problem(plan), size_ranges(plan), OPEN)
+    return Validation(plan.spec.kind, car_problem(plan), size_ranges(plan), OPEN)

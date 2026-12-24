@@ -31,6 +31,7 @@ class Problem(NamedTuple):
 class Validation:
     """What a family says of one asset, from its plan alone."""
 
+    kind: str                           # the sidecar's
     problem: Problem | None             # the first of the family's own rules that the plan breaks
     size: tuple[Range, Range, Range]    # the least and the most it may measure along X, Y and Z, m
     open: Mapping[str, str] = field(default_factory=dict)
