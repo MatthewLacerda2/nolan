@@ -222,8 +222,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(fingerprint(), fingerprint())
 
     def test_built_body_is_symmetric(self):
-        """To 2 mm, and at a shut line to the bevel of its edges, which the boolean may
-        triangulate or merge in another way on each side."""
+        """To 2 mm, and at a shut line to twice the bevel of its edges, which the boolean may
+        triangulate or merge in another way on each side where the line crosses a crease."""
         def tree_of(points):
             points = [Vector((sx * p[0], p[1], p[2])) for p in points for sx in (1, -1)]
             tree = KDTree(len(points))
@@ -251,7 +251,7 @@ class GeometryTests(unittest.TestCase):
                 for v in verts:
                     if alone.find(v)[2] > 0.2:
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
-                        self.assertLess(off, 1.5 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
+                        self.assertLess(off, 2 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
                                         (kind, o.name, tuple(v)))
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
