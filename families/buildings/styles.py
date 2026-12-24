@@ -56,7 +56,6 @@ class Style:
     shops_chance: float         # ground-floor shops either side of the door
     attic_chance: float         # short top storey with small windows
     parapet_chance: float       # raised parapet block over the centre of the front
-    bulkhead_chance: float      # stair bulkhead on the roof
     rear_flat_chance: float     # setbacks leave the rear wall flush
     facade_colors: tuple[str, ...]
     trim_colors: tuple[str, ...]
@@ -86,6 +85,11 @@ class Style:
     piers: tuple[str, ...] = ("none",)       # deco pier fronts: flat ribbed fluted prow; a storefront's: flat panelled fluted
     spandrels: tuple[str, ...] = ("none",)   # and what is cast between windows: plain ribbed panel chevron
     portals: tuple[str, ...] = ("none",)     # and the entrance: stepped fluted corbelled
+    # the roof: the odds of each small part (roof.place.SMALL) and of a chimney at either side wall
+    rooftop: tuple[tuple[str, float], ...] = ()
+    chimney_chance: float = 0.0
+    tank_chance: float = 0.0    # a tower that ends in a flat roof with a water tank, whatever crown it drew
+    brick_colors: tuple[str, ...] = ("#8a4a38",)     # common brick: chimneys, bulkheads
     # what a pedestrian walks past, on the row styles
     door_styles: tuple[str, ...] = ("none",)     # leaves: six_panel four_panel half_glass full_glass
     transoms: tuple[str, ...] = ("none",)        # light over a street door: none light bars
@@ -123,7 +127,7 @@ STYLES = {
         rhythms=("uniform",),
         crowns=("none",),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.5, rear_flat_chance=0.0,
+        rear_flat_chance=0.0,
         facade_colors=("#6e4b35", "#7f5c40", "#5e4331"),
         trim_colors=("#9c8b76", "#b3a48e"),
         door_styles=("six_panel", "four_panel", "half_glass", "full_glass"),
@@ -132,8 +136,10 @@ STYLES = {
         railings=("iron", "iron", "balustrade", "solid"),
         door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
         face_levels=ROW_LEVELS, allowance=3.6, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=3000, triangle_ceiling=490000,
+        triangle_suggestion=3900, triangle_ceiling=490000,
         glazing=True, blind_share=(0.2, 0.6),
+        rooftop=(("skylight", 0.6), ("hatch", 0.45), ("pipe", 0.75)), chimney_chance=0.8,
+        brick_colors=("#8a4a38", "#7a4334", "#9a6a4e", "#a3876a", "#6f4a3e"),
     ),
     "tenement": Style(
         label="Tenement",
@@ -152,11 +158,11 @@ STYLES = {
         rhythms=("uniform", "wide_center", "paired_outer"),
         crowns=("none",),
         shops_chance=0.4, attic_chance=0.3, parapet_chance=0.4,
-        bulkhead_chance=0.8, rear_flat_chance=0.0,
+        rear_flat_chance=0.0,
         facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
         trim_colors=("#c8bfb0", "#d6cdbd"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=4000, triangle_ceiling=1100000,
+        triangle_suggestion=5300, triangle_ceiling=1100000,
         escape_chance=0.8, escape_rear_chance=0.4,
         door_styles=("six_panel", "half_glass", "full_glass"), transoms=("light", "bars", "light"),
         surrounds=("pilasters", "hood", "architrave", "pediment"), stoops=("straight",), railings=("iron", "solid"),
@@ -165,6 +171,8 @@ STYLES = {
         awning_colors=("#2f4a38", "#6e2420", "#22324d", "#9a8f78", "#3a3a3c", "#8a4a26"),
         door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
         glazing=True, blind_share=(0.25, 0.7), ac_share=(0.03, 0.2),
+        rooftop=(("skylight", 0.5), ("hatch", 0.35), ("pipe", 0.8)), chimney_chance=0.7,
+        brick_colors=("#a2705a", "#6f3a2e", "#a88a6c", "#8a5a48", "#77706a"),
     ),
     "storefront": Style(
         label="Storefront loft",
@@ -183,11 +191,11 @@ STYLES = {
         rhythms=("uniform", "uniform", "wide_center"),
         crowns=("none",),
         shops_chance=0.0, attic_chance=0.25, parapet_chance=0.5,
-        bulkhead_chance=0.7, rear_flat_chance=0.0,
+        rear_flat_chance=0.0,
         facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
         trim_colors=("#4b4f57", "#5a5e66"),
         face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
-        triangle_suggestion=3500, triangle_ceiling=1000000,
+        triangle_suggestion=3900, triangle_ceiling=1000000,
         escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
         door_styles=("four_panel", "half_glass", "full_glass"), transoms=("light", "bars"),
         piers=("flat", "panelled", "fluted"),
@@ -196,6 +204,8 @@ STYLES = {
         awning_colors=("#2f4a38", "#6e2420", "#22324d", "#9a8f78", "#3a3a3c", "#8a4a26"),
         door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
         glazing=True, blind_share=(0.1, 0.5),
+        rooftop=(("skylight", 0.5), ("hatch", 0.25), ("unit", 0.7), ("pipe", 0.65)), chimney_chance=0.45,
+        brick_colors=("#9a5a44", "#8a4a38", "#a88a6c", "#857a6e"),
     ),
     "deco_setback": Style(
         label="Art Deco setback",
@@ -216,7 +226,7 @@ STYLES = {
         crowns=("ziggurat", "fins", "lantern", "pyramid"),
         corners=("square", "stepped"),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.0, rear_flat_chance=0.3,
+        rear_flat_chance=0.3,
         # limestone, pale grey stone, buff brick; terracotta one in nine
         facade_colors=("#bfb6a2", "#b5ad9d", "#c8c0b0", "#aeaaa1", "#a3a19b", "#ab9674", "#a08867",
                        "#94806a", "#a88268"),
@@ -230,6 +240,8 @@ STYLES = {
         piers=("flat", "ribbed", "fluted", "prow"),
         spandrels=("plain", "ribbed", "panel", "chevron"),
         portals=("stepped", "fluted", "corbelled"),
+        rooftop=(("unit", 0.85), ("pipe", 0.7)), tank_chance=0.17,
+        brick_colors=("#a88a6c", "#94806a", "#a3988a", "#8a6a54"),
     ),
     "glass_tower": Style(
         label="Glass tower",
@@ -249,7 +261,7 @@ STYLES = {
         crowns=("louvred", "stepped", "screen", "frame", "wedge"),
         corners=("square", "square", "stepped", "chamfer"), grounds=("arcade", "piers"),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
-        bulkhead_chance=0.0, rear_flat_chance=0.0,
+        rear_flat_chance=0.0,
         facade_colors=("#6c7278", "#565c63", "#b9b4a8", "#8c8577", "#d0cdc4"),
         trim_colors=("#2b2f33", "#3a3f45", "#6a5540", "#9da2a5", "#c9cac7"),
         base_colors=("#8f8c86", "#55524f", "#b5ab98", "#726a61"),

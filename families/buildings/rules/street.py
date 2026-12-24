@@ -4,7 +4,7 @@ import itertools
 import math
 from dataclasses import fields, replace
 
-from core.rules import Problem, bound, boxes_meet, unheld
+from core.rules import Problem, bound, box_of, boxes_meet, unheld
 
 from ..cornice import PROFILES
 from ..glazing import glaze
@@ -14,6 +14,7 @@ from ..stoop import TREAD_MIN
 from ..styles import STYLES
 from .lot import EPS, SAID, lot_problem, nothing, quad_problem, within_opening
 from .planes import plane_problem
+from .roof import KINDS, roof_problem, side_wall_problem
 
 HAIR = 0.004                # parts that go into each other by less touch, m
 TOUCH = 0.012               # a part this near another is fixed to it, m
@@ -28,17 +29,21 @@ JOINED = {
     "sign": (), "shop": (), "pier": ("course",), "door": ("surround", "canopy", "stoop"),
     "surround": ("stoop",), "canopy": (), "stoop": ("under_door",), "under_door": (),
     "water_table": ("surround", "stoop", "door"), "course": (), "cornice": ("teeth", "parapet", "raised"),
-    "teeth": ("parapet",), "parapet": ("raised",), "raised": (), "bulkhead": (),
+    "teeth": ("parapet",), "parapet": ("raised", "side_parapet", "side_coping"), "raised": (),
+    "side_parapet": ("side_coping", "cornice", "raised"), "side_coping": ("cornice", "raised"), "old_neighbour": (),
+    **{kind: ("duct",) if kind == "unit" else () for kind in KINDS},      # roof.py holds them off each other
     "dressing": ("awning", "awning_frame", "escape"),       # the escape's bars slope: lot.py has their test
 }
-# what each of them hangs on or stands on: the wall (or the roof), a hole in it, the ground or another
+# what each of them hangs on or stands on: the wall (or the roof), a hole in it, its relief, the ground or another
 # part. A new tag goes in here too, or the sweep fails
 HELD = {
     "escape": ("wall",), "awning": ("awning_frame",), "awning_frame": ("wall",), "lamp": ("sign",),
     "sign": ("wall",), "shop": ("hole",), "pier": ("ground",), "door": ("hole",), "surround": ("hole",),
     "canopy": ("wall",), "stoop": ("ground",), "under_door": ("ground",), "water_table": ("wall",),
     "course": ("wall",), "cornice": ("wall", "parapet", "raised"), "teeth": ("cornice",),
-    "parapet": ("wall",), "raised": ("parapet",), "bulkhead": ("wall",), "dressing": ("hole",),
+    "parapet": ("wall",), "raised": ("parapet",), "dressing": ("hole",),
+    "side_parapet": ("wall",), "side_coping": ("side_parapet",), "old_neighbour": ("relief",),
+    **dict.fromkeys(KINDS, ("wall",)),
 }
 FILLS = ("door", "shop")    # they stand inside their holes
 APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
@@ -55,6 +60,8 @@ def _tags(plan):
     for b in plan.parts:
         if b.tag:
             boxes.setdefault(b.tag, []).append((b.lo, b.hi))
+    for s in plan.solids:
+        boxes.setdefault(s.tag, []).append(box_of(s.mesh.verts))
     return boxes, quads
 
 
@@ -63,6 +70,7 @@ def _held_problem(plan, boxes):
     other pieces, or it has left its hole. Or None."""
     holes = [_hole(plan, o) for o in plan.openings]
     fixed = {"wall": [(t.lo, t.hi) for t in plan.tiers], "hole": holes,
+             "relief": [(c.lo, c.hi) for c in plan.tiers[-1].cutters],
              "ground": [((-1e3, -1e3, -1.0), (1e3, 1e3, 0.0))]}
     for tag, pieces in boxes.items():
         if tag not in HELD:
@@ -380,12 +388,7 @@ def _shown(plan, boxes, quads):
         middles = sorted({round((b[0][axis] + b[1][axis]) / 2, 3) for b in side})
         seen["paired"] = min(b - a for a, b in zip(middles, middles[1:])) < 0.3
     seen["raised_parapet"] = "raised" in boxes
-    if "bulkhead" in boxes:
-        lo, hi = min(boxes["bulkhead"], key=lambda b: b[0][2])
-        ends = (-spec.width / 2 + 0.8, spec.width / 2 - 0.8 - (hi[0] - lo[0])), (0.0, spec.depth / 2 - 0.8 - (hi[1] - lo[1]))
-        seen["bulkhead"] = True
-        seen["bulkhead_pos"] = tuple(round((at - a) / (b - a), 3) if b - a > 1e-6 else pick
-                                     for at, (a, b), pick in zip(lo, ends, v.bulkhead_pos))
+    seen["rooftop"] = tuple(sorted(set(boxes) & set(KINDS)))
     levels = sorted({round(z + h, 3) for z, h in plan.storeys[:-1]})
     at = {round(p[2], 3) for q in quads.get("course", ()) for p in q.pts}
     # the one over shops is lower under an escape's brackets
@@ -477,4 +480,4 @@ def street_problem(plan):
             or _width_problem(plan) or _awning_problem(plan) or _held_problem(plan, boxes)
             or _apart_problem(plan, boxes) or _view_problem(plan, boxes) or _end_problem(plan, quads)
             or _flush_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads)
-            or plane_problem(bare))
+            or roof_problem(plan) or side_wall_problem(plan) or plane_problem(bare))

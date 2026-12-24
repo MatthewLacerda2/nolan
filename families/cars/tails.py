@@ -10,7 +10,7 @@ from collections.abc import Sequence
 
 from core.mesh import Mesh, ellipse
 
-from .laid import (Face, Made, Outline, across, bead, clip, inset, lens, pocket, relief, rounded,
+from .laid import (Face, Made, Outline, across, area, bead, clip, inset, lens, pocket, relief, rounded,
                    shifted, spread, tidy)
 from .lamps import Shape, unit_row
 
@@ -24,6 +24,7 @@ CELLS = ("stacked", "columns", "band", "rounds", "hoop")
 
 # (role, from, to across the lamp from its inner end, from, to up it, relief)
 Cell = tuple[str, float, float, float, float, str]
+Unit = tuple[Outline, str]      # a round one: what it covers, and the role of its eye
 WIDE: dict[str, tuple[Cell, ...]] = {
     "stacked": (("taillight", 0, 1, 0.42, 1, "ribs"), ("reverse", 0, 0.46, 0, 0.42, "flutes"),
                 ("taillight", 0.46, 0.8, 0, 0.42, "smooth"),
@@ -62,7 +63,7 @@ def tail_lamp(face: Face, shape: Shape, cells: str, surround: str, seam: Seam | 
     a0, a1, b0, b1 = spread(inner)
     tall = b1 - b0 > 1.15 * (a1 - a0)
     if cells in ("rounds", "hoop"):
-        meshes = _units(face, rooms, tall, cells == "hoop", share)
+        meshes = _units(face, rooms, cells == "hoop", share)
     else:
         meshes = _panes(face, rooms, (TALL if tall and share == (0.0, 1.0) else WIDE)[cells],
                         (a0, a1, b0, b1), share, seam)
@@ -99,45 +100,37 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
     return [pane for pane in out if pane]
 
 
-def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
-           share: tuple[float, float]) -> list[Mesh]:
-    """Round units in the surround, in a red light guide round them where `hoop`. The one
-    nearest the middle of the car (the lowest of a tall lamp) is for reversing, the outer end
-    (or the smallest unit) the turn signal."""
+def _units(face: Face, rooms: Sequence[Outline], hoop: bool, share: tuple[float, float]) -> list[Mesh]:
+    """Round units in the surround, in a red light guide round them where `hoop`: one row, or in a lamp of one
+    room the layout that fills more of it (`_stacked`)."""
     meshes: list[Mesh] = []
     squeeze = abs(face.d[1])        # a circle on the tail is this narrow, seen from the corner
-    ends = share[0] == 0.0, share[1] == 1.0         # which ends of the whole lamp are here
     rooms = sorted((inset(r, 0.002) for r in rooms if len(r) > 2), key=lambda r: spread(r)[0])
     if hoop:
         for room in rooms:
             path = rounded(tidy(inset(room, 0.0125), 0.012), 0.022, step=0.05)
             meshes.append(bead(face, tidy(path, 0.006), HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
-    if tall and len(rooms) == 1:
-        flat = [(a / squeeze, b) for a, b in rooms[-1]]
-        a0, a1, b0, b1 = spread(flat)
-        eyes = ("reverse", "indicator", "taillight") if b1 - b0 > 2 * (a1 - a0) else (
-            "reverse", "indicator")
-        slot = (b1 - b0) / len(eyes)
-        for k, eye in enumerate(eyes):
-            b = b0 + (k + 0.5) * slot
-            r = min(0.09, slot / 2 - 0.003)
-            while (sides := [across(flat, 1, b + d * r) for d in (-0.7, 0.0, 0.7)]) and (
-                    None in sides or min(q for _, q in sides) - max(p for p, _ in sides)
-                    < 1.9 * r):
-                r -= 0.002
-            a = (max(p for p, _ in sides) + min(q for _, q in sides)) / 2
-            r *= 0.75 if eye == "indicator" else 1.0
-            unit = shifted(ellipse(r, r, 28, face.detail), a, b)
-            meshes += _unit(face, [(p * squeeze, q) for p, q in unit], eye)
-        return meshes
-    if ends[1]:         # the turn signal closes the outer end, where the body curves away
+    signal, units = _row(face, rooms, squeeze, share)
+    if len(rooms) == 1:
+        stack = _stacked(face, rooms[0], squeeze, share)
+        if sum(area(u) for u, _ in stack) > sum(map(area, signal)) + sum(area(u) for u, _ in units):
+            signal, units = [], stack
+    panes = (relief(face, points, "indicator", DEPTH, CROWN["indicator"], None) for points in signal)
+    return meshes + [m for m in panes if m] + [m for unit, eye in units for m in _unit(face, unit, eye)]
+
+
+def _row(face: Face, rooms: Sequence[Outline], squeeze: float, share: tuple[float, float]
+         ) -> tuple[list[Outline], list[Unit]]:
+    """The turn signal's pane at the outer end, and units side by side in the rest. The one nearest the middle
+    of the car, or the next where that is much smaller, is for reversing."""
+    ends = share[0] == 0.0, share[1] == 1.0         # which ends of the whole lamp are here
+    rooms, signal = list(rooms), []
+    if ends[1]:         # where the body curves away
         a0, a1, _, _ = spread(rooms[-1])
         whole = a1 - spread(rooms[0])[0]
         cut = a1 - min(0.15 * whole / (share[1] - share[0]), 0.4 * (a1 - a0))
-        signal = inset(clip(rooms[-1], -1, 0, -cut), BETWEEN)
-        meshes += [m for m in (relief(face, signal, "indicator", DEPTH, CROWN["indicator"], None),)
-                   if m]
+        signal = [inset(clip(rooms[-1], -1, 0, -cut), BETWEEN)]
         rooms[-1] = clip(rooms[-1], 1, 0, cut - 0.002)
     placed: list[Outline] = []
     for room in rooms:
@@ -157,16 +150,58 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         placed += [[((a - spare * (k + 1)) * squeeze, b) for a, b in unit]
                    for k, unit in enumerate(row)]
     placed.sort(key=lambda unit: spread(unit)[0])
-    if len(placed) > 1:         # the unit for reversing is no larger than the red one beside it
-        size = [spread(unit)[3] - spread(unit)[2] for unit in placed]
-        if size[0] > size[1]:
+    size = [spread(unit)[3] - spread(unit)[2] for unit in placed]
+    clear = 0
+    if len(placed) > 1 and ends[0]:         # the unit for reversing is no larger than the red one beside it
+        if size[1] < 0.75 * size[0]:        # which has little room beside the seam: they change places
+            clear = 1
+        elif size[0] > size[1]:
             (a, b), k = _middle(placed[0]), size[1] / size[0]
             placed[0] = [(a + (p - a) * k, b + (q - b) * k) for p, q in placed[0]]
-    for k, unit in enumerate(placed):
-        meshes += _unit(face, unit, "reverse" if k == 0 and ends[0] else "taillight")
-    return meshes
+    return signal, [(unit, "reverse" if k == clear and ends[0] else "taillight") for k, unit in enumerate(placed)]
 
 
+def _stacked(face: Face, room: Outline, squeeze: float, share: tuple[float, float]) -> list[Unit]:
+    """Units one over another, of the layouts below the one that fills most of the lamp; none where the units
+    of each come out smaller than LEAST_UNIT. The clear one is at the foot, by the turn signal."""
+    flat = [(a / squeeze, b) for a, b in room]
+    a0, a1, b0, b1 = spread(flat)
+    wide, high = a1 - a0, b1 - b0
+    red, clear, amber = "taillight", "reverse" if share[0] == 0.0 else "taillight", (
+        "indicator" if share[1] == 1.0 else "taillight")
+    # rows from the foot up: (radius, as a share of the lamp's width; the eyes across it)
+    layouts = (((0.5, (clear,)), (0.375, (amber,))), ((0.5, (clear,)), (0.375, (amber,)), (0.5, (red,))),
+               ((0.25, (clear, amber)), (0.25, (red, red))), ((0.25, (clear, amber)), (0.5, (red,))))
+    best, most = [], 0.0
+    for rows in layouts:
+        size = min(1.0, high / sum(2 * r * wide for r, _ in rows))
+        spare = (high / wide - size * sum(2 * r for r, _ in rows)) / (len(rows) + 1)
+        circles, b = [], 0.0            # (a, b, radius, eye)
+        for r, eyes in rows:
+            b += spare + size * r
+            p, q = across(flat, 1, b0 + b * wide)
+            circles += [(p + (q - p) * (k + 0.5) / len(eyes), b0 + b * wide, size * r * wide - 0.003, eye)
+                        for k, eye in enumerate(eyes)]
+            b += size * r
+        while min(r for _, _, r, _ in circles) > LEAST_UNIT and not all(_fits(flat, *c[:3]) for c in circles):
+            circles = [(a, b, 0.97 * r, eye) for a, b, r, eye in circles]
+        filled = sum(r * r for _, _, r, _ in circles)
+        if min(r for _, _, r, _ in circles) > LEAST_UNIT and filled > most:
+            best, most = circles, filled
+    return [([(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28, face.detail), a, b)], eye)
+            for a, b, r, eye in best]
+
+
+def _fits(points: Outline, a: float, b: float, r: float) -> bool:
+    """Whether a circle lies inside an outline."""
+    for d, w in ((-0.7, 0.74), (0.0, 1.0), (0.7, 0.74)):
+        at = across(points, 1, b + d * r)
+        if at is None or a - w * r < at[0] or a + w * r > at[1]:
+            return False
+    return True
+
+
+LEAST_UNIT = 0.03       # smallest radius of the units of `_stacked`, m
 HOOP = ((-0.0115, DEPTH), (-0.0115, -0.001), (-0.008, -0.007), (0.0, -0.01), (0.008, -0.007),
         (0.0115, -0.001), (0.0115, DEPTH))
 

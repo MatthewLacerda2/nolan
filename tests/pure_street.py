@@ -19,6 +19,7 @@ from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
                                              _door_problem, _end_problem, _held_problem, _stoop_problem, _tags,
                                              _variant_problem, _view_problem, _width_problem, street_problem)
+from families.buildings.rules.roof import KINDS
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem
@@ -177,17 +178,22 @@ class StreetTests(unittest.TestCase):
         plans = [plan_building(BuildingSpec(name, 9.0, 14.0, floors, seed))
                  for name in ROW for floors in (4, 9) for seed in range(20)]
         self.assertEqual(set(HELD), set(JOINED))
-        raised = ("door", "shop", "pier", "stoop", "under_door", "cornice", "teeth", "parapet", "raised", "bulkhead")
+        raised = ("door", "shop", "pier", "stoop", "under_door", "cornice", "teeth", "parapet", "raised",
+                  "side_parapet", "side_coping", *KINDS)
         for tag in HELD:
             plan = next(p for p in plans if tag in _tags(p)[0])
 
             out, up = (0.0, 1.3) if tag in raised else (1.3, 0.0)
 
             def off(p):
+                if tag == "old_neighbour":      # it hangs in the relief of a side wall, as long as the wall
+                    return p[0] + 1.3 if p[0] < 0 else p[0] - 1.3, p[1], p[2]
                 return p[0], p[1] - out, p[2] + up
             broken = replace(
                 plan, parts=tuple(replace(b, lo=off(b.lo), hi=off(b.hi)) if b.tag == tag else b for b in plan.parts),
-                quads=tuple(replace(q, pts=tuple(map(off, q.pts))) if q.tag == tag else q for q in plan.quads))
+                quads=tuple(replace(q, pts=tuple(map(off, q.pts))) if q.tag == tag else q for q in plan.quads),
+                solids=tuple(replace(s, mesh=replace(s.mesh, verts=tuple(map(off, s.mesh.verts)))) if s.tag == tag else s
+                             for s in plan.solids))
             self.assertIsNone(_held_problem(plan, _tags(plan)[0]), plan.spec)
             found = _held_problem(broken, _tags(broken)[0])
             self.assertIsNotNone(found, tag)

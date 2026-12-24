@@ -11,6 +11,7 @@ import struct
 import sys
 import time
 import unittest
+from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
@@ -29,6 +30,7 @@ from core.shapes import add_box  # noqa: E402
 from families.buildings.build import ROLE_NAMES, SOLID_ROLES, build_building  # noqa: E402
 from families.buildings.plan import plan_building, plan_to_dict  # noqa: E402
 from families.buildings.rules import OPEN, size_ranges  # noqa: E402
+from families.buildings.side_wall import RELIEF  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402
@@ -62,9 +64,9 @@ class GeometryTests(unittest.TestCase):
         spec = BuildingSpec(archetype="tenement", width=8.0, depth=16.0, floors=5)
         objs = build_building(spec)
         names = sorted(o.name for o in objs)
-        some = ("Awning", "Shutter", "Blind", "AirConditioner")      # on some seeds
+        some = ("Awning", "Shutter", "Blind", "AirConditioner", "Wood", "OldWall")      # on some seeds
         self.assertEqual([n for n in names if n not in some],
-                         ["Door", "Facade", "Frame", "Glass", "Ironwork", "Trim"])
+                         ["Brick", "Door", "Facade", "Frame", "Glass", "Ironwork", "Trim"])
         self.assertTrue(all(o.get("city_gen") for o in objs))
         facade = next(o for o in objs if o.name == "Facade")
         xs = [v.co.x for v in facade.data.vertices]
@@ -100,6 +102,22 @@ class GeometryTests(unittest.TestCase):
                     xs = [v.co.x for v in o.data.vertices]
                     self.assertGreaterEqual(min(xs), -4.5 - 1e-4, (name, seed, o.name))
                     self.assertLessEqual(max(xs), 4.5 + 1e-4, (name, seed, o.name))
+
+    def test_blank_sides_are_cut_and_every_solid_of_a_roof_is_closed(self):
+        """A side wall has its relief, on a tall building and a low one; a part of the roof has no open
+        edge, which the joined objects cannot show because railings are open."""
+        for name in ("brownstone", "tenement", "storefront"):
+            for floors in (3, 9):
+                _fresh_scene()
+                plan = plan_building(BuildingSpec(name, 9, 16, floors, 5))
+                facade = next(o for o in build_building(plan.spec, plan=plan) if o.name == "Facade")
+                sunk = [p for p in facade.data.polygons if abs(p.normal.x) > 0.99
+                        and abs(abs(p.center.x) - 4.5 + RELIEF) < 1e-3]
+                self.assertGreaterEqual(len(sunk), 2, plan.spec)
+                for solid in plan.solids:
+                    if solid.tag != "tank":     # its hoops are bands without an inside
+                        sides = Counter(e for f in solid.mesh.faces for e in zip(f, (*f[1:], f[0])))
+                        self.assertTrue(all(sides[b, a] == n for (a, b), n in sides.items()), (plan.spec, solid.tag))
 
     def test_glass_tower_is_built_from_shared_modules(self):
         """The curtain wall is lines the length of a wall, not geometry per window: more
@@ -148,8 +166,8 @@ class GeometryTests(unittest.TestCase):
         self.assertTrue(metal.get("doubleSided"))
 
     def test_every_street_part_builds(self):
-        """Each shop layout, awning, railing, surround and cornice becomes a mesh: the faces of each
-        object are the plan's, none lost."""
+        """Each shop layout, awning, railing, surround, cornice and part of the roof becomes a mesh:
+        the faces of each object are the plan's, none lost."""
         for name, options in (("storefront", {"awnings": ("open", "closed", "shallow")}),
                               ("tenement", {"shops_chance": 1.0, "shutter_chance": 0.5}), ("brownstone", {})):
             with mock.patch.dict(STYLES, {name: replace(STYLES[name], **options)}):
@@ -163,6 +181,8 @@ class GeometryTests(unittest.TestCase):
                     for b in plan.parts:
                         if b.role not in SOLID_ROLES:
                             want[ROLE_NAMES[b.role]] = want.get(ROLE_NAMES[b.role], 0) + len(b.faces or range(6))
+                    for role in (role for solid in plan.solids for role in solid.mesh.roles):
+                        want[ROLE_NAMES[role]] = want.get(ROLE_NAMES[role], 0) + 1
                     for role, count in want.items():
                         self.assertEqual(built[role], count, (plan.spec, role))
 
@@ -182,10 +202,11 @@ class GeometryTests(unittest.TestCase):
             self.assertLessEqual(hi, i * 8.0 + 4.0 + 1e-4)
 
     def test_materials_shared_between_buildings(self):
-        build_building(BuildingSpec(archetype="brownstone", seed=1))
-        build_building(BuildingSpec(archetype="brownstone", seed=2))
+        roles = {"roof"}
+        for seed in (1, 2):
+            roles |= {o.name.partition(".")[0] for o in build_building(BuildingSpec("brownstone", seed=seed))}
         names = sorted(m.name for m in bpy.data.materials if m.name.startswith("CityGen_"))
-        self.assertEqual(len(names), 9, names)   # eight roles + roof, no .001 copies
+        self.assertEqual(len(names), len(roles), names)   # one a role, no .001 copies
         self.assertTrue(all("." not in n for n in names), names)
 
     def test_build_is_deterministic(self):
@@ -214,9 +235,10 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(magic, b"glTF")
         self.assertEqual(version, 2)
         self.assertEqual(length, os.path.getsize(path))
-        self.assertEqual({m["name"] for m in doc["meshes"]},
-                         {"Facade", "Base", "Trim", "Frame", "Glass", "Door", "Ironwork", "Blind"})
-        self.assertEqual(len(doc["materials"]), 9)   # one a mesh, and the roof
+        self.assertEqual({m["name"] for m in doc["meshes"]}, {o.name for o in objs})
+        self.assertLessEqual({"Facade", "Base", "Trim", "Frame", "Glass", "Door", "Ironwork", "Brick"},
+                             {m["name"] for m in doc["meshes"]})
+        self.assertEqual(len(doc["materials"]), len(objs) + 1)   # one a mesh, and the roof
         for mesh in doc["meshes"]:
             for prim in mesh["primitives"]:
                 self.assertIn("TEXCOORD_0", prim["attributes"])

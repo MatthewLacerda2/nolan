@@ -50,7 +50,7 @@ Review 1 left these out by owner decision. They are now in:
 
 - **Awnings**, over shops.
 
-Still out: water towers, rooftop equipment, text on signs.
+Still out: text on signs.
 
 ## Order of work
 

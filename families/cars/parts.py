@@ -6,6 +6,7 @@ hub, axle along X, outer face towards +X.
 """
 import math
 from collections.abc import Sequence
+from dataclasses import replace
 
 from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, box, dot, ellipse, extrude, loft,
                        moved, norm, revolve, sub, sweep, turned, with_mirror)
@@ -24,9 +25,11 @@ WELD = 1e-6                 # build.py welds the rings two parts of a rim share,
 LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of the body, m
 FLARE_OUT = 0.025           # and a flare, where the car has them
 ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09}     # height they add over the roof, m
-SPOKES: dict[str, tuple[int, float, float]] = {     # count, width at the hub and at the rim
-    "spoke5": (5, 0.085, 0.062), "spoke6": (6, 0.072, 0.052), "spoke7": (7, 0.06, 0.046),
-    "spoke10": (10, 0.04, 0.03), "split5": (5, 0.036, 0.03)}
+SPOKES: dict[str, tuple[int, float, float, float, float]] = {
+    # count, width at the hub and at the rim; of a pair, how far each stands aside there, radians
+    "spoke5": (5, 0.085, 0.062, 0.0, 0.0), "spoke6": (6, 0.072, 0.052, 0.0, 0.0),
+    "spoke7": (7, 0.06, 0.046, 0.0, 0.0), "spoke10": (10, 0.04, 0.03, 0.0, 0.0),
+    "split5": (5, 0.036, 0.03, 0.15, 0.1125), "lattice": (12, 0.016, 0.014, 0.2, -0.2)}
 
 
 # ---------- wheels ---------------------------------------------------------
@@ -37,7 +40,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
     a vent, which shares the rim's material slot), origin at the hub, outer face towards +X.
 
     Styles: steel (pressed steel, vented), hubcap (plastic wheel cover with slots),
-    spokeN (N straight spokes), split5 (five pairs of thin spokes).
+    spokeN (N straight spokes), split5 (five pairs of thin spokes), lattice (pairs that cross).
 
     Its rings are open, each closed by the next or hidden behind it, and turn about Z until
     the wheel is laid on its axle."""
@@ -78,11 +81,11 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
     mb.spin([(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
              (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011),
              (0.0, hub + 0.012)], detail.turn(RIM_SEGMENTS // 2), "rim", DOWN)
-    count, w_hub, w_rim = SPOKES[style]
+    count, w_hub, w_rim, apart, across = SPOKES[style]
     for k in range(count):
-        for off in ((-0.15, 0.15) if style == "split5" else (0.0,)):
+        for off in ((-1, 1) if apart else (0,)):
             a = 2 * math.pi * k / count + math.pi / 2
-            _spoke(mb, a + off, a + 0.75 * off, (hub_r - 0.012, rr - 0.016), (w_hub, w_rim),
+            _spoke(mb, a + off * apart, a + off * across, (hub_r - 0.012, rr - 0.016), (w_hub, w_rim),
                    (hub - 0.002, face - 0.006), back)
     return turned(mb.mesh(), "x")
 
@@ -137,33 +140,51 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
 
 # ---------- wheel arches and the bed ---------------------------------------
 
-def arch(on: Surface, y: float, z: float, radius: float, half_span: float) -> Made:
+def arch_reach(form: float, a: float) -> float:
+    """How far an arch's outline is from its middle at angle `a`, over its radius: 1 all round where
+    `form` is 2, further in the corners where it is more."""
+    return (abs(math.cos(a)) ** form + abs(math.sin(a)) ** form) ** (-1.0 / form)
+
+
+def _formed(mesh: Mesh, form: float) -> Mesh:
+    """A round part about the X axis in the form of an arch."""
+    return replace(mesh, verts=tuple((x, y * k, z * k) for x, y, z in mesh.verts
+                                     for k in (arch_reach(form, math.atan2(z, y)),)))
+
+
+def arch(on: Surface, y: float, z: float, radius: float, form: float, half_span: float) -> Made:
     """A cylinder along X through the whole car: subtracted, it makes both wheel arches
     of one axle and the well between them (`well_core` closes its middle)."""
     cylinder = revolve(((0.0, half_span), (radius, half_span), (radius, -half_span),
                         (0.0, -half_span)), ARCH_SEGMENTS, "under", on.detail, DOWN)
-    return moved(turned(cylinder, "x"), (0.0, y, z)), []
+    return moved(_formed(turned(cylinder, "x"), form), (0.0, y, z)), []
 
 
-def well_core(on: Surface, y: float, z: float, radius: float, half: float, z_low: float) -> Made:
+def well_core(on: Surface, y: float, z: float, radius: float, form: float, half: float, z_low: float) -> Made:
     """What stands between the two wheels of an axle, |x| <= half: without it a wheel well
     is a tunnel, and daylight shows beside the tyres. The arch's own round, a little larger
     so its rim hides in the body, flat at z_low."""
-    a0 = math.asin((z_low - z) / radius)
+    a0 = _foot(z_low - z, radius, form)
     n = on.detail.steps(ARCH_SEGMENTS // 2)
     angles = [a0 + (math.pi - 2 * a0) * i / n for i in range(n + 1)]
-    return None, [extrude([(-half, y + (radius + 0.004) * math.cos(a), z + (radius + 0.004) * math.sin(a))
-                           for a in angles], (2 * half, 0.0, 0.0), "under")]
+    reach = [radius * arch_reach(form, a) + 0.004 for a in angles]
+    return None, [extrude([(-half, y + r * math.cos(a), z + r * math.sin(a)) for r, a in zip(reach, angles)], (2 * half, 0.0, 0.0), "under")]
 
 
-def arch_lip(on: Surface, y: float, z: float, radius: float, z_low: float) -> Made:
+def _foot(low: float, radius: float, form: float) -> float:
+    """The angle at which an arch's outline is `low` over its middle, on the side where y grows."""
+    side = max(0.0, radius ** form - abs(low) ** form) ** (1.0 / form)
+    return math.atan2(low, side)
+
+
+def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low: float) -> Made:
     """The rolled edge round one wheel arch, on the +X side: a body-coloured bead that
     follows the body's surface and turns into the arch, down to height z_low."""
     d = (-1.0, 0.0, 0.0)
-    reach = radius + 0.05
+    reach = 1.2 * radius + 0.05
     near = on.skin.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
                         (y - reach, y + reach, z - reach, z + reach))
-    a0 = math.asin((z_low - z) / radius)
+    a0 = _foot(z_low - z, radius, form)
     # radius beyond the arch, x out of the body's surface, and where between the two rays
     # below that surface is taken
     section = ((-0.004, -0.045, 0), (-0.004, 0.6 * LIP_OUT, 0), (0.004, LIP_OUT, 0),
@@ -172,14 +193,14 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, z_low: float) -> Ma
     rings = []
     for i in range(n + 1):
         t = a0 + (math.pi - 2 * a0) * i / n
-        c, s = math.cos(t), math.sin(t)
-        hits = [near.cast((4.0, y + (radius + dr) * c, z + (radius + dr) * s), d)
+        c, s, edge = math.cos(t), math.sin(t), radius * arch_reach(form, t)
+        hits = [near.cast((4.0, y + (edge + dr) * c, z + (edge + dr) * s), d)
                 for dr in (0.0, 0.03)]
         if None in hits:        # the lip ends where the body does
             continue
         xs = [hit[0][0] for hit in hits]
-        rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (radius + dr) * c,
-                       z + (radius + dr) * s) for dr, out, k in section])
+        rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (edge + dr) * c,
+                       z + (edge + dr) * s) for dr, out, k in section])
     return None, [loft(rings, "body", fan=True)]
 
 

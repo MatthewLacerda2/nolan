@@ -46,8 +46,10 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "trim": (0.65, 0.0),
     "chrome": (0.15, 1.0),
     "headlight": (0.1, 0.0),
-    "taillight": (0.12, 0.0),
-    "indicator": (0.12, 0.0),
+    # a coloured lens in front of its reflector: mostly metal, so that the sky comes back in the lens's own
+    # colour, where a clear gloss over it would turn it pale
+    "taillight": (0.3, 0.75),
+    "indicator": (0.3, 0.6),
     "reverse": (0.12, 0.0),
     "plate": (0.45, 0.0),
     "under": (0.9, 0.0),
@@ -62,8 +64,9 @@ SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by up to this, as bent faces are split anew
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
-WALLS_MIN: float = 2e-5      # m2: a cut leaves at least this much of its cutter's lining
+WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leaves in the body at least
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
+SHORT: float = 1e-4             # m: a side of such a face as short as this has its ends welded
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -132,10 +135,11 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
     Each step is checked all the same: the body must stay closed, get more of what lines the cutter's
-    inside (a cutter all in the body's paint, a plate's recess, must take volume out) and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none. A cut that fails, on two
-    faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
-    the skipped cutters. Slivers are dissolved last, only the thinner ones where that would open the
-    body. An open body is raised, never returned."""
+    inside, WALLS_SHARE of that lining at least (a cutter all in the body's paint, a plate's recess, must take out
+    more than VOLUME_NOISE), and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none.
+    A cut that fails, on two faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and
+    reported. Returns the names of the skipped cutters. Slivers are dissolved last, only the thinner ones where
+    that would open the body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
     if volume is None:
         raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
@@ -144,13 +148,13 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
         most = _closed_volume(tool.data) or 0.0
         inner = {role for role in m.roles if role != "body"}
+        walls = _walls(body.data, inner) + WALLS_SHARE * _walls(tool.data, inner)
         for dz in CUT_NUDGES:
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
             if (new_volume is not None and -VOLUME_NOISE < volume - new_volume <= most + VOLUME_NOISE
-                    and (_walls(result, inner) > _walls(body.data, inner) + WALLS_MIN if inner
-                         else new_volume < volume)):
+                    and (_walls(result, inner) > walls if inner else volume - new_volume > VOLUME_NOISE)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break
@@ -169,28 +173,48 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     return skipped
 
 
+def _needles(bm: bmesh.types.BMesh) -> list[bmesh.types.BMFace]:
+    return [f for f in bm.faces if 2.0 * f.calc_area() <= NEEDLE * max(e.calc_length() for e in f.edges)]
+
+
 def _close_needles(body: bpy.types.Object) -> None:
-    """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves: long ones, whose corners all
-    but lie on one line. One that cannot go without opening the body stays, and the car is refused."""
+    """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves, one at a time in their order: a
+    side as short as SHORT is drawn to a point, a long face sewn shut. A step is kept only where it leaves the
+    body closed and fewer needles; one that no step closes stays, and the car is refused."""
     kept = 0
     while True:
         bm = bmesh.new()
         bm.from_mesh(body.data)
-        needles = [f for f in bm.faces
-                   if 2.0 * f.calc_area() <= NEEDLE * max(e.calc_length() for e in f.edges)][kept:]
-        if needles:
-            _close_needle(bm, needles[0])
+        found = len(_needles(bm))
+        bm.free()
+        if kept >= found:
+            return
+        for step in (_draw_to_a_point, _close_needle):
+            bm = bmesh.new()
+            bm.from_mesh(body.data)
+            step(bm, _needles(bm)[kept])
             tidy = body.data.copy()
             bm.to_mesh(tidy)
-        bm.free()
-        if not needles:
-            return
-        if _closed_volume(tidy) is None:
+            left = len(_needles(bm))
+            bm.free()
+            if left < found and _closed_volume(tidy) is not None:
+                old, body.data = body.data, tidy
+                bpy.data.meshes.remove(old)
+                break
             bpy.data.meshes.remove(tidy)
-            kept += 1
         else:
-            old, body.data = body.data, tidy
-            bpy.data.meshes.remove(old)
+            kept += 1
+
+
+def _draw_to_a_point(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
+    """Weld the ends of the face's sides that are no longer than SHORT."""
+    ends = {}
+    for edge in face.edges:
+        if edge.calc_length() <= SHORT:
+            one, two = (ends.get(v, v) for v in edge.verts)
+            if one is not two:
+                ends = {v: one if to is two else to for v, to in ends.items()} | {two: one}
+    _weld(bm, ends)
 
 
 def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
@@ -216,7 +240,33 @@ def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
             if edge:
                 there.insert(k, (at, bmesh.utils.edge_split(edge, start, (at - low) / (high - low))[1]))
     if len(one) == len(other):
-        bmesh.ops.weld_verts(bm, targetmap={b: a for (_, a), (_, b) in zip(one, other) if a is not b})
+        _weld(bm, {b: a for (_, a), (_, b) in zip(one, other) if a is not b})
+
+
+def _weld(bm: bmesh.types.BMesh, onto: dict[bmesh.types.BMVert, bmesh.types.BMVert]) -> None:
+    """Weld corners onto others where the plain weld would lose a face: one with two such corners apart in its
+    outline is first cut in two between them, and two that come to lie back to back, a fold with nothing in it,
+    both go."""
+    faces, whole = sorted({f for v in (*onto, *onto.values()) for f in v.link_faces}, key=lambda f: f.index), []
+    while faces:
+        face = faces.pop()
+        corners = face.verts[:]
+        for i, j in itertools.combinations(range(len(corners)), 2):
+            one, two = corners[i], corners[j]
+            if onto.get(one, one) is onto.get(two, two) and 1 < j - i < len(corners) - 1:
+                rest = bmesh.utils.face_split(face, one, two)[0]
+                if rest:
+                    faces += [face, rest]
+                    break
+        else:
+            whole.append(face)
+    lying: dict[frozenset, list] = {}
+    for face in whole:
+        lying.setdefault(frozenset(onto.get(v, v) for v in face.verts), []).append(face)
+    folds = [face for corners, pair in lying.items() if len(corners) > 2 and len(pair) == 2 for face in pair]
+    bmesh.ops.delete(bm, geom=folds, context="FACES_ONLY")
+    bmesh.ops.weld_verts(bm, targetmap=onto)
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
 
 
 def _dissolve_slivers(body: bpy.types.Object, thin: float) -> bool:
