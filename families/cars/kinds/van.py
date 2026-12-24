@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import Kind, Roof, Variants
+from ..kind import Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -24,7 +24,7 @@ def _windows(k: shape.Keys, start: float, glazed: bool, seeded: Streams) -> shap
     """The front doors' windows and, on a `glazed` van, two or three behind them. The sliding
     door ends on the pillar behind its window."""
     half = shape.pillar_width(seeded) / 2
-    y_b = k.y_ws + seeded("front door").draw((0.35, 0.5))
+    y_b = max(k.door_edge + seeded("front door").draw((0.95, 1.1)), k.y_ws + 0.2)
     spans = [(start, y_b - half)]
     if not glazed:
         return shape.Windows(tuple(spans), (("front", y_b), ("sliding", y_b + 1.0)))
@@ -38,7 +38,7 @@ def _windows(k: shape.Keys, start: float, glazed: bool, seeded: Streams) -> shap
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), 0.01, shape.tail_line(k))
+    top = shape.top_line(k, shape.bonnet_line(k), 0.01, shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
@@ -64,12 +64,13 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 KIND = Kind(
     label="Van", description="Tall one-and-a-half-box van: short bonnet, steep windscreen",
-    length=(4.8, 5.4), width=(1.90, 2.00), height=(1.85, 2.05), wheelbase=(2.9, 3.3),
-    wheel_diameter=(0.66, 0.72), front_share=(0.5, 0.58), clearance=(0.16, 0.19),
-    belt=(1.08, 1.16), bonnet=(0.92, 1.0), cowl_rise=(0.03, 0.06), cowl=(0.1, 0.25),
-    windscreen_run=(0.48, 0.62), wedge=(0.0, 0.02), tumblehome=(5, 9),
-    nose=(0.16, 0.24), nose_drop=(0.05, 0.08), tail=(0.08, 0.14), tail_drop=(0.02, 0.04),
-    nose_lean=(0.3, 0.5), wheel_gap=(0.04, 0.055), tyre_width=(0.205, 0.225),
+    design=Design(
+        wheelbase=(2.86, 3.3), tall=(0.96, 1.025), cowl=(-0.22, 0.04), belt=(0.57, 0.595),
+        width=(1.86, 2.0), overhangs=(0.56, 0.65), front_share=(0.42, 0.52), clearance=(0.15, 0.178),
+        wheel=(0.345, 0.38), tyre=(0.305, 0.325), bonnet=(0.84, 0.89),
+        screen=(35, 45), tumblehome=(9, 14)),
+    cowl_rise=(0.03, 0.06), wedge=(0.0, 0.02), nose=(0.16, 0.24), nose_drop=(0.05, 0.08),
+    tail=(0.08, 0.14), tail_drop=(0.02, 0.04), nose_lean=(0.3, 0.5), wheel_gap=(0.04, 0.055),
     rim_ratio=(0.58, 0.64),
     roofs=("van_windowed", "van_panel", "van_panel"),
     wheels=("steel", "steel", "hubcap", "hubcap", "spoke5", "spoke10"),

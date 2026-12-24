@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import ALLOY, Kind, Roof, Variants
+from ..kind import ALLOY, Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -15,7 +15,7 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), seeded("roof fall").draw(kind.roof_drop),
+    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
@@ -41,12 +41,13 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 KIND = Kind(
     label="SUV", description="Tall two-box off-roader or crossover: high clearance, big wheels",
-    length=(4.4, 4.9), width=(1.82, 1.95), height=(1.65, 1.82), wheelbase=(2.65, 2.9),
-    wheel_diameter=(0.70, 0.78), front_share=(0.48, 0.56), clearance=(0.21, 0.25),
-    belt=(1.08, 1.16), bonnet=(1.04, 1.12), cowl_rise=(0.03, 0.06), cowl=(0.62, 0.78),
-    windscreen_run=(0.5, 0.62), wedge=(0.0, 0.06), tumblehome=(7, 11),
-    nose=(0.14, 0.22), nose_drop=(0.04, 0.07), tail=(0.12, 0.18), tail_drop=(0.04, 0.07),
-    nose_lean=(0.1, 0.22), wheel_gap=(0.045, 0.065), tyre_width=(0.235, 0.265),
+    design=Design(
+        wheelbase=(2.56, 2.78), tall=(0.91, 0.96), cowl=(0.14, 0.5), belt=(0.61, 0.629),
+        width=(1.76, 1.88), overhangs=(0.655, 0.735), front_share=(0.43, 0.475), clearance=(0.18, 0.205),
+        wheel=(0.405, 0.43), tyre=(0.312, 0.326), bonnet=(0.95, 0.99),
+        screen=(29, 40), tumblehome=(12, 16)),
+    cowl_rise=(0.03, 0.06), wedge=(0.0, 0.06), nose=(0.14, 0.22), nose_drop=(0.04, 0.07),
+    tail=(0.12, 0.18), tail_drop=(0.04, 0.07), nose_lean=(0.1, 0.22), wheel_gap=(0.045, 0.065),
     rim_ratio=(0.56, 0.64),
     roofs=("suv_boxy", "suv_crossover", "suv_crossover"),
     wheels=(*ALLOY, "spoke5", "spoke6", "steel"),

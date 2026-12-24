@@ -164,6 +164,7 @@ class Zones:
     rear_glass: tuple[float, float] | None
     cowl: tuple[float, float]                       # black cowl panel below the windscreen
     side_windows: tuple[tuple[float, float], ...]
+    fixed_ahead: int                                # of them ahead of the front door
     doors: tuple[tuple[str, float], ...]            # each side door, front first: where it ends
     black_pillars: tuple[tuple[float, float], ...]  # pillars clad in black trim
     sunroof: tuple[float, float] | None

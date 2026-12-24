@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import ALLOY, Kind, Roof, Variants
+from ..kind import ALLOY, Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -20,7 +20,7 @@ ROOFS = {
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     windows = shape.two_door_windows if v.roof == "hatch_3door" else shape.four_door_windows
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), seeded("roof fall").draw(kind.roof_drop),
+    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
@@ -46,12 +46,13 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 KIND = Kind(
     label="Hatchback", description="Short two-box car with a rear hatch; three or five doors",
-    length=(3.8, 4.3), width=(1.68, 1.80), height=(1.42, 1.55), wheelbase=(2.4, 2.65),
-    wheel_diameter=(0.58, 0.65), front_share=(0.52, 0.58), clearance=(0.14, 0.17),
-    belt=(0.9, 0.98), bonnet=(0.78, 0.84), cowl_rise=(0.03, 0.06), cowl=(0.62, 0.78),
-    windscreen_run=(0.7, 0.86), wedge=(0.03, 0.1), tumblehome=(15, 20),
-    nose=(0.18, 0.26), nose_drop=(0.05, 0.08), tail=(0.12, 0.18), tail_drop=(0.03, 0.05),
-    nose_lean=(0.25, 0.45), wheel_gap=(0.03, 0.045), tyre_width=(0.185, 0.205),
+    design=Design(
+        wheelbase=(2.42, 2.56), tall=(0.845, 0.885), cowl=(0.08, 0.28), belt=(0.615, 0.636),
+        width=(1.64, 1.73), overhangs=(0.55, 0.615), front_share=(0.53, 0.57), clearance=(0.135, 0.155),
+        wheel=(0.395, 0.43), tyre=(0.285, 0.315), bonnet=(0.81, 0.86),
+        screen=(26, 31.5), tumblehome=(19, 23)),
+    cowl_rise=(0.03, 0.06), wedge=(0.03, 0.1), nose=(0.18, 0.26), nose_drop=(0.05, 0.08),
+    tail=(0.12, 0.18), tail_drop=(0.03, 0.05), nose_lean=(0.25, 0.45), wheel_gap=(0.03, 0.045),
     rim_ratio=(0.6, 0.68),
     roofs=("hatch_upright", "hatch_sloped", "hatch_3door"),
     wheels=(*ALLOY, "steel", "hubcap", "hubcap", "hubcap"),

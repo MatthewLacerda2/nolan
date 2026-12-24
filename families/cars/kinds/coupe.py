@@ -3,7 +3,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import ALLOY, Kind, Roof, Variants
+from ..kind import ALLOY, Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -15,7 +15,7 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), seeded("roof fall").draw(kind.roof_drop),
+    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
@@ -41,12 +41,13 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 KIND = Kind(
     label="Coupe", description="Low two-door: long bonnet, fast roofline, short deck",
-    length=(4.3, 4.7), width=(1.78, 1.88), height=(1.27, 1.38), wheelbase=(2.5, 2.75),
-    wheel_diameter=(0.62, 0.70), front_share=(0.46, 0.54), clearance=(0.12, 0.14),
-    belt=(0.83, 0.9), bonnet=(0.72, 0.78), cowl_rise=(0.02, 0.04), cowl=(1.0, 1.15),
-    windscreen_run=(0.86, 1.0), wedge=(0.03, 0.08), tumblehome=(20, 26),
-    nose=(0.22, 0.32), nose_drop=(0.05, 0.09), tail=(0.16, 0.26), tail_drop=(0.04, 0.07),
-    nose_lean=(0.4, 0.6), wheel_gap=(0.025, 0.04), tyre_width=(0.225, 0.245),
+    design=Design(
+        wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.66, 0.68),
+        width=(1.72, 1.82), overhangs=(0.67, 0.77), front_share=(0.46, 0.53), clearance=(0.12, 0.15),
+        wheel=(0.46, 0.48), tyre=(0.32, 0.335), bonnet=(0.83, 0.885),
+        screen=(24, 30.5), tumblehome=(23, 30)),
+    cowl_rise=(0.02, 0.04), wedge=(0.03, 0.08), nose=(0.22, 0.32), nose_drop=(0.05, 0.09),
+    tail=(0.16, 0.26), tail_drop=(0.04, 0.07), nose_lean=(0.4, 0.6), wheel_gap=(0.025, 0.04),
     rim_ratio=(0.66, 0.74),
     roofs=("coupe_notch", "coupe_fastback", "coupe_fastback"),
     wheels=(*ALLOY, *ALLOY, *ALLOY),

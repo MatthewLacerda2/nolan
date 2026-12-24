@@ -3,7 +3,7 @@ from core.streams import Streams
 
 from .. import dress, shape
 from ..body import Layout
-from ..kind import ALLOY, Kind, Roof, Variants
+from ..kind import ALLOY, Design, Kind, Roof, Variants
 from ..structure import Draft
 
 ROOFS = {
@@ -15,7 +15,7 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(kind, k, seeded), seeded("roof fall").draw(kind.roof_drop),
+    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
                          shape.tail_line(k))
     return shape.body(
         kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
@@ -42,12 +42,13 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 KIND = Kind(
     label="Sedan", description="Three-box saloon: bonnet, cabin, boot; notchback or fastback",
-    length=(4.5, 4.88), width=(1.75, 1.85), height=(1.42, 1.48), wheelbase=(2.6, 2.8),
-    wheel_diameter=(0.63, 0.68), front_share=(0.43, 0.48), clearance=(0.16, 0.19),
-    belt=(0.9, 0.95), bonnet=(0.76, 0.82), cowl_rise=(0.02, 0.05), cowl=(0.6, 0.78),
-    windscreen_run=(0.74, 0.88), wedge=(0.03, 0.07), tumblehome=(18, 23),
-    nose=(0.18, 0.26), nose_drop=(0.04, 0.07), tail=(0.12, 0.18), tail_drop=(0.015, 0.04),
-    nose_lean=(0.1, 0.25), wheel_gap=(0.03, 0.045), tyre_width=(0.2, 0.225),
+    design=Design(
+        wheelbase=(2.6, 2.8), tall=(0.78, 0.825), cowl=(0.15, 0.5), belt=(0.63, 0.665),
+        width=(1.73, 1.86), overhangs=(0.68, 0.77), front_share=(0.43, 0.485), clearance=(0.135, 0.165),
+        wheel=(0.435, 0.47), tyre=(0.315, 0.36), bonnet=(0.82, 0.87),
+        screen=(24.5, 32), tumblehome=(21, 27)),
+    cowl_rise=(0.02, 0.05), wedge=(0.03, 0.07), nose=(0.18, 0.26), nose_drop=(0.04, 0.07),
+    tail=(0.12, 0.18), tail_drop=(0.015, 0.04), nose_lean=(0.1, 0.25), wheel_gap=(0.03, 0.045),
     rim_ratio=(0.64, 0.73),
     roofs=("notchback", "notchback", "fastback"),
     wheels=(*ALLOY, *ALLOY, "steel", "hubcap", "hubcap"),

@@ -61,13 +61,13 @@ def car_problem(plan):
 
 def size_ranges(plan) -> tuple[Range, Range, Range]:
     """The least and the most a car of this kind measures: the mirrors stand out of its width."""
-    kind = KINDS[plan.spec.kind]
-    return (kind.width[0], kind.width[1] + MIRRORS), kind.length, kind.height
+    design = KINDS[plan.spec.kind].design
+    return (design.width[0], design.width[1] + MIRRORS), design.length, design.height
 
 
 def _measure_problem(plan):
     """A dimension outside the kind's range."""
-    kind, d = KINDS[plan.spec.kind], plan.dims
+    kind, d = KINDS[plan.spec.kind].design, plan.dims
     for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
                                   (d.height, kind.height, "height"),
                                   (d.wheelbase, kind.wheelbase, "wheelbase"),
@@ -392,7 +392,7 @@ def _built(plan, car):
         seen["roof"] = plan.variants.roof
     seen["doors"] = len(doors)
     seen["quarter_window"] = (all(d.kind != "sliding" for d in plan.doors)
-                              and len(plan.layout.zones.side_windows) > len(doors))
+                              and len(plan.layout.zones.side_windows) - plan.layout.zones.fixed_ahead > len(doors))
 
     # lamps
     for role, key in (("headlight", "headlights"), ("taillight", "taillights")):
@@ -670,7 +670,7 @@ def _door_problem(plan, car, doc):
     """The first side door whose outline does not hold its window, or stands off it."""
     windows = sorted([(y, z) for x, y, z in _points(car.shell, faces)]
                      for faces in _pieces(_of(car.shell, "window"))
-                     if car.shell.verts[faces[0][0]][0] < 0)
+                     if car.shell.verts[faces[0][0]][0] < 0)[plan.layout.zones.fixed_ahead:]
     doors = [d for d in doc["doors"] if d["side"] == "right"]
     for window, door in zip(windows, doors):        # any more windows are fixed
         out = max(_outside(p, door["outline"]) for p in window)
