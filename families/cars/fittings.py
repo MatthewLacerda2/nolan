@@ -209,7 +209,7 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
         sections.append([(x, ry - 0.03 + u * d / 2, z + v * h / 2) for u, v in
                          ((1, -0.6), (1, 0.6), (0.6, 1), (-0.5, 1), (-1, 0.4), (-1, -0.4),
                           (-0.5, -1), (0.6, -1))])
-    return [shell.mesh(), glass, loft(sections, role)]
+    return [shell.mesh(), glass, loft(sections, role, fan=True)]
 
 
 # ---------- wipers and exhaust ---------------------------------------------
