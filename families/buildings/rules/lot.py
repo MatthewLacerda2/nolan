@@ -185,7 +185,7 @@ def _bracket_problem(plan, escape, side):
                                      for p, q in ((a, c), (e, d)))
                         if (u - a[0]) * (c[0] - a[0]) < 0:      # its foot, cut off level on the floor
                             low = max(low, a[2])
-                        if low < z and high > z - BRACE_DROP:
+                        if low < z - 1e-3 and high > z - BRACE_DROP:
                             return Problem("escape", "a stair passes through a bracket", f"{b}")
     return None
 

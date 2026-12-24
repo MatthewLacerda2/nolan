@@ -55,7 +55,7 @@ MEASURED = {
 KIND = Kind(
     label="Sedan", description="Three-box saloon: bonnet, cabin, boot; notchback or fastback",
     design=Design(
-        wheelbase=(2.6, 2.8), tall=(0.78, 0.825), cowl=(0.15, 0.5), belt=(0.638, 0.66),
+        wheelbase=(2.6, 2.8), tall=(0.78, 0.825), cowl=(0.15, 0.5), belt=(0.638, 0.658),
         width=(1.73, 1.86), overhangs=(0.68, 0.77), front_share=(0.43, 0.485), clearance=(0.135, 0.165),
         wheel=(0.435, 0.47), tyre=(0.315, 0.36), bonnet=(0.82, 0.87),
         screen=(24.5, 32), tumblehome=(21, 27)),

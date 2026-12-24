@@ -615,6 +615,8 @@ def axles(car: Draft) -> None:
                  "rim_ratio": seeded("rim size").draw(kind.rim_ratio)}
     # a tyre's face stands this far inside the body just over its arch
     inset, half = seeded("wheel inset").draw((0.016, 0.026)), k.width / 2
+    if "arch_flares" in car.v.options:      # and a little less under a flare
+        inset -= 0.2 * parts.FLARE_OUT
     for axle, y in (("front", k.yf), ("rear", k.yr)):
         car.arches.append(Part(f"arch_{axle}", parts.arch, size={
             "y": y, "z": k.r, "radius": k.ra, "half_span": half + 0.4}))
