@@ -223,7 +223,8 @@ modules can be imported and tested without Blender. `make contract` checks the n
 above and the options. Shared helpers go in `core/` only
 once a second family needs them. A shape the plan can describe is made with the operations of
 `core/mesh.py`: each gives a closed mesh with outward normals however its outline is drawn, or
-raises. Only code that makes geometry takes a `Detail`; plans, specs and sidecars never see one.
+raises. Only code that makes geometry takes a `Detail`; what a plan, a spec or a sidecar holds never
+depends on one.
 Add a `tests/test_<name>.py` for what needs a built mesh
 and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each

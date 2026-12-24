@@ -10,9 +10,9 @@ from collections.abc import Sequence
 
 from core.mesh import Mesh, ellipse
 
-from .laid import (Face, Outline, across, bead, clip, hull, inset, lens, pocket, relief, rounded,
+from .laid import (Face, Made, Outline, across, bead, clip, inset, lens, pocket, relief, rounded,
                    shifted, spread, tidy)
-from .lamps import Lamp, unit_row
+from .lamps import Shape, unit_row
 
 DEPTH = 0.032           # of the pocket, m
 GAP = 0.007             # of surround seen between the lens and the pocket's edge, m
@@ -49,11 +49,11 @@ TALL: dict[str, tuple[Cell, ...]] = {
 Seam = tuple[float, float, float]
 
 
-def tail_lamp(face: Face, points: Outline, cells: str, surround: str, seam: Seam | None = None,
-              share: tuple[float, float] = (0.0, 1.0)) -> Lamp:
+def tail_lamp(face: Face, shape: Shape, cells: str, surround: str, seam: Seam | None = None,
+              share: tuple[float, float] = (0.0, 1.0)) -> Made:
     """A lamp of `cells` in a `surround` of role trim or chrome. No cell spans the `seam`.
     `share` is the part of the whole lamp this one is, where a lamp is split in two."""
-    points = hull(face.fit(points))         # drawn in where the body turns away
+    points = shape.fitted(face)
     cutter = pocket(face, points, DEPTH, "trim", surround)
     inner = inset(points, GAP)
     rooms = [inner] if seam is None else [
@@ -66,7 +66,7 @@ def tail_lamp(face: Face, points: Outline, cells: str, surround: str, seam: Seam
     else:
         meshes = _panes(face, rooms, (TALL if tall and share == (0.0, 1.0) else WIDE)[cells],
                         (a0, a1, b0, b1), share, seam)
-    return Lamp(cutter, tuple(meshes), face, points)
+    return cutter, meshes
 
 
 def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
@@ -189,13 +189,20 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
                               (0.35, -0.0115)), eye)]
 
 
-def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Lamp:
+def _circle(face: Face, radius: float) -> Outline:
+    """A circle on the tail as the face sees it, from the corner."""
+    return [(a * abs(face.d[1]), b) for a, b in ellipse(radius, radius, 32, face.detail)]
+
+
+def round_points(face: Face, radius: float) -> Outline:
+    """What a `round_lamp` covers of the body."""
+    return face.fit(_circle(face, radius))
+
+
+def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Made:
     """A lamp of one round unit in a pocket of its own."""
-    squeeze = abs(face.d[1])
-    points = face.fit([(a * squeeze, b) for a, b in ellipse(radius, radius, 32, face.detail)])
-    unit = shifted([(a * squeeze, b) for a, b in ellipse(radius - GAP, radius - GAP, 32, face.detail)], 0, 0)
-    return Lamp(pocket(face, points, DEPTH, "trim", surround), tuple(_unit(face, unit, eye)),
-                face, points)
+    return (pocket(face, round_points(face, radius), DEPTH, "trim", surround),
+            _unit(face, _circle(face, radius - GAP), eye))
 
 
 def turned(angle: float) -> tuple[float, float, float]:

@@ -1,17 +1,17 @@
 """The shut lines of a car: grooves round its doors, bonnet, rear opening, fuel filler and
 over its bumpers. Pure Python.
 
-Each is a closed or open path on the shell; its cutter is subtracted from the shell like a
-pocket. A line that ends does so inside another line, a wheel arch or a black panel, never
+Each is a closed or open path on the shell, measured by the plan, since lamps and handles keep
+clear of it; geometry.py cuts a slot along it (`shut_line`). A line that ends does so inside another line, a wheel arch or a black panel, never
 in the middle of the paint.
 """
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from core.mesh import Mesh, Vec3, cross, dot, lerp, mirror_x, norm, sub, with_mirror
+from core.mesh import Vec3, cross, dot, lerp, norm, sub
 
-from .body import J_BUMPER_TOP, J_EDGE, Layout, row_line, station_line
-from .laid import Face, Path, Point2, Skin, groove, rounded
+from .body import J_BUMPER_TOP, J_EDGE, Layout, Surface, row_line, station_line
+from .laid import Face, Made, Path, Point2, Skin, groove, rounded
 
 WIDTH = 0.008           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
@@ -22,16 +22,24 @@ J_PANEL = J_EDGE + 1    # the bonnet's and the boot's sides run between this row
 
 @dataclass(frozen=True)
 class Line:
-    """One shut line. `path` is the left half's, or the whole of a line that crosses the car."""
+    """One shut line, `drawn` on the left half or across the whole car; `sides` as in
+    `structure.Part`."""
 
     name: str
-    path: Path
-    cutter: Mesh
+    drawn: Path
+    closed: bool = False
+    sides: tuple[int, ...] = (1,)
+
+    @property
+    def path(self) -> Path:
+        """Where it lies, or its left half where it is on both sides."""
+        if self.sides[0] > 0:
+            return self.drawn
+        return [((-p[0], *p[1:]), (-n[0], *n[1:])) for p, n in self.drawn]
 
 
-def _line(name: str, path: Path, closed: bool = False, both: bool = False) -> Line:
-    cutter = groove(path, WIDTH, DEPTH, closed)
-    return Line(name, path, with_mirror(cutter) if both else cutter)
+def shut_line(on: Surface, path: Path, closed: bool) -> Made:
+    return groove(path, WIDTH, DEPTH, closed), []
 
 
 def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]],
@@ -53,11 +61,8 @@ def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]
         if i == 0:
             radii[0], radii[-1], radii[-2] = 0.05, 0.08, 0.08
         line = rounded(points, radii, step=0.05, closed=i == 0)
-        lines.append(_line(f"door_{name}", face.path(line), closed=i == 0, both=both))
-        if not both:        # a sliding door is on the right side only
-            lines[-1] = Line(lines[-1].name, [((-p[0], *p[1:]), (-n[0], *n[1:]))
-                                              for p, n in lines[-1].path],
-                             mirror_x(lines[-1].cutter))
+        lines.append(Line(f"door_{name}", face.path(line), closed=i == 0,
+                          sides=(1, -1) if both else (-1,)))     # a sliding one is on the right only
     return lines
 
 
@@ -92,7 +97,7 @@ def bonnet_line(skin: Skin, lay: Layout, s_cowl: float, z_nose: float) -> Line:
     radii = [0.0] * len(half)
     radii[len(side) - 1] = 0.08
     line = rounded(half, radii, step=0.05, closed=False)
-    return _line("bonnet", face.path(_mirrored(line)))
+    return Line("bonnet", face.path(_mirrored(line)))
 
 
 def rear_line(skin: Skin, lay: Layout, s_top: float, z_low: float, x_low: float,
@@ -113,12 +118,12 @@ def rear_line(skin: Skin, lay: Layout, s_top: float, z_low: float, x_low: float,
     line = rounded(half, radii, step=0.04, closed=False)
     if not crosses:
         path = face.path(line)
-        return _line("tailgate", path, both=True)
+        return Line("tailgate", path, sides=(1, -1))
     lead = [_onto(face, p) for p in station_line(lay, s_top) if p[0] < side[0][0] - 0.02][::-1]
     whole = [*lead, *line]      # from the middle, along the front edge, to the foot
     corner = rounded(whole, [0.07 if k == len(lead) else 0.0 for k in range(len(whole))],
                      step=0.05, closed=False)
-    return _line("rear", face.path(_mirrored(corner[::-1])))
+    return Line("rear", face.path(_mirrored(corner[::-1])))
 
 
 def _on_tail(skin: Skin, x: float, z: float) -> Vec3:
@@ -151,17 +156,12 @@ def bumper_line(rows: dict[int, list[Vec3]], front: bool, y_arch: float, reach: 
     """Over a bumper, from wheel arch to wheel arch, along the top of its ledge."""
     points = [p for p in rows[J_BUMPER_TOP + 1]
               if (p[1] < y_arch + reach if front else p[1] > y_arch - reach)]
-    return _line("bumper_front" if front else "bumper_rear", level_path(points, y_arch))
+    return Line("bumper_front" if front else "bumper_rear", level_path(points, y_arch))
 
 
-def level_line(name: str, path: Path) -> Line:
-    """A single line along a ready path."""
-    return _line(name, path)
-
-
-def filler_line(face: Face, y: float, z: float, half: float) -> Line:
+def filler_line(face: Face, y: float, z: float, half: float, side: int) -> Line:
     a, b = y - face.centre[1], z - face.centre[2]
     corners = [(a - half, b - half), (a + half, b - half), (a + half, b + half),
                (a - half, b + half)]
-    return _line("fuel_filler", face.path(rounded(corners, 0.45 * half, step=0.03)), closed=True)
-
+    return Line("fuel_filler", face.path(rounded(corners, 0.45 * half, step=0.03)), closed=True,
+                sides=(side,))

@@ -8,6 +8,7 @@ its normals: a shut line, a bumper's edge, a moulding.
 """
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
 from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, dot, flipped, loft, norm,
                        outward, scale, sub, sweep)
@@ -16,6 +17,7 @@ from core.rays import RayMesh
 Point2 = tuple[float, float]
 Outline = list[Point2]                  # closed, counter-clockwise in (a, b)
 Path = list[tuple[Vec3, Vec3]]          # points on the shell, each with its outward normal
+Made = tuple[Mesh | None, Sequence[Mesh]]       # what makes a part gives: its cutter, its meshes
 
 CLEAR_OUT = 0.05        # a pocket's cutter starts this far outside the body, m
 VIEW_CELL = 0.14        # side of a View's grid cells, m
@@ -134,6 +136,15 @@ def centre_of(points: Sequence[Point2]) -> Point2:
 
 # ---------- the shell seen along one direction -----------------------------
 
+@dataclass(frozen=True)
+class Place:
+    """Where on the body a part goes: at `centre` as seen along `toward`, on whatever surface the
+    shell has there."""
+
+    centre: Vec3
+    toward: Vec3
+
+
 class Skin(RayMesh):
     """The car's shell as parts are laid on it, at the `detail` they are made with."""
 
@@ -141,12 +152,19 @@ class Skin(RayMesh):
         super().__init__(shell)
         self.detail = detail
         self._views: dict[Vec3, View] = {}
+        self._faces: dict[Place, Face] = {}
 
     def view(self, direction: Vec3) -> "View":
         """The triangles seen along `direction` (a unit vector), kept for the next caller."""
         if direction not in self._views:
             self._views[direction] = View(self.verts, self.corners, direction)
         return self._views[direction]
+
+    def face(self, at: Place) -> "Face":
+        """The shell seen from a place, kept with the rays cast there."""
+        if at not in self._faces:
+            self._faces[at] = Face(self, at.centre, at.toward)
+        return self._faces[at]
 
 
 class View:
