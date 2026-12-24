@@ -16,7 +16,7 @@ def _dist2(a: Vec3, b: Vec3) -> float:
 # rounding, so a skipped triangle is one the full test would also have rejected.
 SKIP_MARGIN = 1e-5
 LEAF = 8           # triangles per bounding box in `RayMesh.near`, consecutive in list order
-BEAM_CELLS = 12    # grid cells per axis over the box of a `RayMesh.near` subset
+BEAM_CELLS = 12    # least grid cells per axis over the box of a `RayMesh.near` subset
 BEAM_MIN = 32      # a subset of no more triangles than this is not worth a grid
 
 
@@ -158,23 +158,23 @@ class _Beam:
                  spans: Sequence[tuple[float, float, float, float]]) -> None:
         self.ua, self.ub = ua, ub
         self.a0, self.a1, self.b0, self.b1 = box2
-        self.ca = max(self.a1 - self.a0, 1e-9) / BEAM_CELLS
-        self.cb = max(self.b1 - self.b0, 1e-9) / BEAM_CELLS
+        self.count = n = max(BEAM_CELLS, int(math.sqrt(len(tris))))
+        self.ca = max(self.a1 - self.a0, 1e-9) / n
+        self.cb = max(self.b1 - self.b0, 1e-9) / n
         xs, ys, zs = zip(*(p for tri in tris for p in tri)) if tris else ((0.0,),) * 3
         self.lo, self.hi = (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
-        self.cells: list[list[int]] = [[] for _ in range(BEAM_CELLS * BEAM_CELLS)]
+        self.cells: list[list[int]] = [[] for _ in range(n * n)]
         for k, (amin, amax, bmin, bmax) in enumerate(spans):
             ia0, ia1 = self._cells(amin, amax, self.a0, self.ca)
             ib0, ib1 = self._cells(bmin, bmax, self.b0, self.cb)
             for ia in range(ia0, ia1 + 1):
                 for ib in range(ib0, ib1 + 1):
-                    self.cells[ia * BEAM_CELLS + ib].append(k)
+                    self.cells[ia * n + ib].append(k)
 
-    @staticmethod
-    def _cells(x0: float, x1: float, start: float, size: float) -> tuple[int, int]:
+    def _cells(self, x0: float, x1: float, start: float, size: float) -> tuple[int, int]:
         """The first and last cell (clamped to the grid) that [x0, x1], widened by
         SKIP_MARGIN, overlaps."""
-        last = BEAM_CELLS - 1
+        last = self.count - 1
         i0 = int((x0 - SKIP_MARGIN - start) / size)   # truncation: negatives clamp to 0
         i1 = int((x1 + SKIP_MARGIN - start) / size)
         return min(max(i0, 0), last), min(max(i1, 0), last)
@@ -198,9 +198,9 @@ class _Beam:
         ia0, ia1 = self._cells(oa - ma, oa + ma, self.a0, self.ca)
         ib0, ib1 = self._cells(ob - mb, ob + mb, self.b0, self.cb)
         if ia0 == ia1 and ib0 == ib1:
-            return self.cells[ia0 * BEAM_CELLS + ib0]
+            return self.cells[ia0 * self.count + ib0]
         return sorted({k for ia in range(ia0, ia1 + 1) for ib in range(ib0, ib1 + 1)
-                       for k in self.cells[ia * BEAM_CELLS + ib]})
+                       for k in self.cells[ia * self.count + ib]})
 
 
 # ---------- buried faces -----------------------------------------------------
@@ -210,29 +210,36 @@ LOOKS = tuple(norm(d) for d in ((0.31, 0.17, 0.94), (-0.83, 0.42, 0.37), (0.23, 
 #                         askew, so that a ray seldom runs along a face or through an edge
 
 
-def buried_faces(mesh: Mesh, solid: Mesh) -> list[int]:
-    """The faces of `mesh`, by their index, that cannot be seen because the space right before
-    them is inside `solid`, a closed mesh with outward faces: a stalk's end sunk in a door, the
-    side of a box that lies on another. A face that shares the solid's surface and looks the
-    same way is seen. A face is judged by its corners, drawn in a little, and its middle."""
-    rays = RayMesh(solid)
-    lo, hi = bounds((solid,))
-    beams = []
-    for d in LOOKS:
-        ua = norm(cross(d, (0.0, 0.0, 1.0)))
-        ub = cross(ua, d)
-        a, b = zip(*((dot(p, ua), dot(p, ub)) for p in solid.verts))
-        beams.append((d, rays.near(ua, ub, (min(a), max(a), min(b), max(b)))))
+class Inside:
+    """Whether a point is inside a closed mesh with outward faces. Made once per mesh: that is
+    the slow part."""
 
-    def inside(p: Vec3) -> bool:
-        if any(not low < c < high for low, c, high in zip(lo, p, hi)):
+    def __init__(self, solid: Mesh) -> None:
+        rays = RayMesh(solid)
+        self.lo, self.hi = bounds((solid,))
+        self.beams = []
+        for d in LOOKS:
+            ua = norm(cross(d, (0.0, 0.0, 1.0)))
+            ub = cross(ua, d)
+            a, b = zip(*((dot(p, ua), dot(p, ub)) for p in solid.verts))
+            self.beams.append((d, rays.near(ua, ub, (min(a), max(a), min(b), max(b)))))
+
+    def __call__(self, p: Vec3) -> bool:
+        if any(not low < c < high for low, c, high in zip(self.lo, p, self.hi)):
             return False
         count = 0
-        for d, beam in beams:
+        for d, beam in self.beams:
             count = beam.depth_in(p, d)
             if count in (0, 1):
                 break
         return count > 0
+
+
+def buried_faces(mesh: Mesh, inside: Inside) -> list[int]:
+    """The faces of `mesh`, by their index, that cannot be seen because the space right before
+    them is `inside` another solid: a stalk's end sunk in a door, the side of a box that lies on
+    another. A face that shares the solid's surface and looks the same way is seen. A face is
+    judged by its corners, drawn in a little, and its middle."""
     found = []
     for k, f in enumerate(mesh.faces):
         off = scale(norm(face_normal(mesh, f)), IN_FRONT)

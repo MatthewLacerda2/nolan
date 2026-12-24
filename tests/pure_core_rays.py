@@ -10,7 +10,7 @@ import random
 import unittest
 
 from core.mesh import box, ellipse, extrude, revolve, sweep
-from core.rays import RayMesh, buried_faces
+from core.rays import Inside, buried_faces
 
 UNIT = box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), "a")
 SIDES = {side: side for side in ("-z", "+z", "-y", "+x", "+y", "-x")}
@@ -19,7 +19,7 @@ CUP = revolve(((0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.4, 1.0), (0.4, 0.1), (0.0,
 
 def _buried(lo, hi, solid=UNIT):
     mesh = box(lo, hi, SIDES)
-    return {mesh.roles[k] for k in buried_faces(mesh, solid)}
+    return {mesh.roles[k] for k in buried_faces(mesh, Inside(solid))}
 
 
 class BuriedTests(unittest.TestCase):
@@ -54,13 +54,12 @@ class BuriedTests(unittest.TestCase):
     def test_inside_agrees_with_the_shape_at_random_points(self):
         """A bent bar: a point is in it when it is near its centre line."""
         path = [(math.cos(t), math.sin(t), 0.0) for t in (math.pi * k / 60 for k in range(61))]
-        rays = RayMesh(sweep(path, ellipse(0.2, 0.2, 48), [(0.0, 0.0, 1.0)] * 61, "a"))
+        inside = Inside(sweep(path, ellipse(0.2, 0.2, 48), [(0.0, 0.0, 1.0)] * 61, "a"))
         rng, counts = random.Random(5), [0, 0]
         for _ in range(400):
             p = tuple(rng.uniform(lo, hi) for lo, hi in ((-1.3, 1.3), (0.05, 1.3), (-0.3, 0.3)))
             off = math.hypot(math.hypot(p[0], p[1]) - 1.0, p[2])
             if abs(off - 0.2) > 0.005:
-                inside = rays.depth_in(p, (0.31, 0.17, 0.94))
-                self.assertEqual(inside, int(off < 0.2), p)
-                counts[inside] += 1
+                self.assertEqual(inside(p), off < 0.2, p)
+                counts[off < 0.2] += 1
         self.assertGreater(min(counts), 50)
