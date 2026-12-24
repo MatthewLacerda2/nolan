@@ -67,6 +67,11 @@ class PlanTests(unittest.TestCase):
         def sunk(profile, by):
             return types.SimpleNamespace(outline=tuple(replace(p, z=p.z - by) for p in profile.outline))
 
+        def bent(of, k, dx):
+            path = list(of.handle.path)
+            path[k] = path[k][0] + dx, path[k][1]
+            return replace(of, handle=replace(of.handle, path=tuple(path)))
+
         def handle(of, dx, dz):
             return replace(of, handle=replace(of.handle, path=tuple((x + dx, z + dz) for x, z in of.handle.path)))
         for broken, part, words in (
@@ -75,6 +80,10 @@ class PlanTests(unittest.TestCase):
                 (replace(plan, saucer=replace(plan.saucer, profile=sunk(plan.saucer.profile, 0.01))),
                  "saucer", "below the ground"),
                 (replace(plan, rest_height=0.0), "body", "goes into the saucer"),
+                (replace(plan, rest_height=plan.rest_height + 0.05), "body", "floats over the saucer"),
+                (handle(mug, 0.01, 0.0), "handle", "floats off the body"),
+                (bent(mug, 0, 0.01), "handle", "floats off the body"),
+                (bent(mug, -1, 0.01), "handle", "floats off the body"),
                 (handle(plan, 0.02, -h.bottom_z), "handle", "too near the saucer"),
                 (handle(mug, 0.0, -mug.handle.bottom_z), "handle", "below the ground"),
                 (handle(mug, -0.035, 0.0), "handle", "goes into the body")):

@@ -129,6 +129,19 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
+    def test_a_needle_between_two_others_is_closed(self):
+        """Dissolving leaves this body two long needles side by side; `_close_needles` takes both, and
+        would leave the car refused if it took neither."""
+        plan = plan_car(CarSpec("sedan", 500025))
+
+        def problem():
+            _fresh_scene()
+            return built_problem(build_car(plan.spec, plan=plan), Validation("sedan", None, size_ranges(plan), OPEN),
+                                 KINDS["sedan"].triangle_ceiling)
+        self.assertIsNone(problem())
+        with mock.patch.object(build, "_close_needles", lambda body: None):
+            self.assertIn("without area", str(problem()), "this body has no needle now: name a seed whose has")
+
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
         every = replace(KINDS["sedan"], options=dict.fromkeys(KINDS["sedan"].options, 1.0))

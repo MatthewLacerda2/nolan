@@ -11,7 +11,7 @@ DESCRIPTION = "NYC-style buildings: brownstone, tenement, storefront, deco tower
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the buildings options to the family's subparser."""
-    parser.add_argument("--archetype", default="brownstone",
+    parser.add_argument("--archetype", dest="kind", default="brownstone",
                         help="brownstone | tenement | storefront | deco_setback | glass_tower")
     parser.add_argument("--width", type=float, default=6.5, help="frontage, metres")
     parser.add_argument("--depth", type=float, default=14.0, help="side to side, metres")
@@ -26,13 +26,13 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     """The chosen archetype's triangle suggestion and ceiling (see styles.py)."""
     from .styles import STYLES
-    style = STYLES[args.archetype]
+    style = STYLES[args.kind]
     return style.triangle_suggestion, style.triangle_ceiling
 
 
 def spec_from_args(args: argparse.Namespace):
     from .spec import BuildingSpec
-    return BuildingSpec(archetype=args.archetype, width=args.width, depth=args.depth,
+    return BuildingSpec(archetype=args.kind, width=args.width, depth=args.depth,
                         floors=args.floors, seed=args.seed, color_seed=args.color_seed,
                         front=args.front, back=args.back, left=args.left, right=args.right)
 

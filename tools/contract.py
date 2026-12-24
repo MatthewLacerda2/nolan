@@ -102,13 +102,17 @@ def check_validate(name: str, family) -> list[str]:
     p = argparse.ArgumentParser(add_help=False)
     family.add_arguments(p)
     add_common_arguments(p)
+    args = p.parse_args([])
     try:
-        told = family.validate(p.parse_args([]))
+        told = family.validate(args)
     except Exception as err:  # noqa: BLE001 - any raise is a breach to report
         return [f"{where}: validate(args) raises {err!r} on the default asset; it reads the plan alone, "
                 f"without Blender"]
     if not isinstance(told, Validation):
         return [f"{where}: validate(args) returns {type(told).__name__}, not a Validation (core/rules.py)"]
+    if getattr(args, "kind", None) != told.kind:
+        return [f"{where}: args.kind is {getattr(args, 'kind', None)!r} where validate(args) says {told.kind!r}; the "
+                f"option that picks the kind stores it there (dest=\"kind\"), for the tool to name a refused asset"]
     if told.problem:
         return [f"{where}: the default asset is refused: {told.problem}"]
     return []

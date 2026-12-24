@@ -66,8 +66,8 @@ the triangle count per object, and the total beside the kind's suggestion and ce
 
 **A bad asset is refused.** Every asset is held to its family's own rules (`rules` in its
 package) and to those of `core/built.py`. One that breaks a rule, or whose generator raises, is not
-written: the run prints the family, the kind, the seed, the part, the rule and where, and ends with
-exit code 1.
+written, and what an earlier run left where this one would have written it is removed: the run prints
+the family, the kind, the seed, the part, the rule and where, and ends with exit code 1.
 
 A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the default),
 `side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
@@ -101,8 +101,8 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
 
 Each asset is built once, for its files and the sheet alike. `--jobs N` shares the builds out
 over N headless Blenders, 3 by default and fewer for a small batch; the files are the same
-whatever N is. A refused seed gets no files and no place in the sheet, no other seed takes its place,
-and the batch goes on; its last line says how many were refused, and it ends with exit code 1. A
+whatever N is. A refused seed has no files, one of an earlier run included, and no place in the sheet
+(which goes too when none of its seeds is left); no other seed takes its place, and the batch goes on; its last line says how many were refused, and it ends with exit code 1. A
 process that dies or a file that cannot be written ends the batch at once, and names the seed.
 
 The sheets to review a kind by:
@@ -219,7 +219,7 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 - `DESCRIPTION` one line for the CLI help.
 - `add_arguments(parser)` adds the family's own options to its argparse subparser,
   never one the tool owns (`--seed`, `--out`, `--count`, ...: `add_common_arguments` in
-  `tools/contract.py`).
+  `tools/contract.py`). The one that picks the kind stores it as `args.kind`.
 - `generate(args) -> (objects, sidecar)` builds into the current (empty) scene from the
   parsed args (`args.seed` included) and returns the list of Blender objects to export
   and a plain dict that is written as the JSON sidecar. The sidecar carries top-level

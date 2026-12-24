@@ -10,6 +10,8 @@ from .plan import SAUCER_CLEARANCE, Plan, clearance, radius_at, surface_height
 BELLY = (0.97, 1.25)            # the body's widest over its rim, one fitted to its capacity included
 FITTED = 1.03                   # a height or a saucer fitted to the rest
 HANDLE_REACH = 0.055            # of a handle past the body, m
+STANDS = 5e-4                   # a cup stands at most this far off its saucer, m
+ROOT = 2e-4                     # a handle's ends start at least this far inside the wall's outer face, m
 REST = 0.01                     # a cup stands at most this far over the foot of its saucer, m
 
 
@@ -27,6 +29,9 @@ def vessel_problem(plan: Plan) -> Problem | None:
         if min(p.z for p in plan.saucer.profile.outline) < -1e-12:
             return Problem("saucer", "below the ground",
                            f"at z = {min(p.z for p in plan.saucer.profile.outline):.5f}")
+        gap = min(plan.rest_height + p.z - surface_height(plan.saucer.profile, p.r) for p in outline)
+        if gap > STANDS:
+            return Problem("body", "floats over the saucer", f"{gap * 1000:.2f} mm")
         for p in outline[1:top]:
             if plan.rest_height + p.z < surface_height(plan.saucer.profile, p.r) - 1e-6:
                 return Problem("body", "goes into the saucer", f"at r = {p.r:.4f}")
@@ -39,6 +44,9 @@ def vessel_problem(plan: Plan) -> Problem | None:
         if lowest < 0:
             return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
         outer = [(p.r, p.z) for p in outline[1:top + 1]]
+        for x, z in (h.path[0], h.path[-1]):
+            if not outer[0][1] <= z <= outer[-1][1] or x > radius_at(outer, z) - ROOT:
+                return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
         for x, z in h.path:
             if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
                 continue        # where it joins the wall

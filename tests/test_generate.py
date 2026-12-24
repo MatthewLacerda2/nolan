@@ -193,19 +193,26 @@ class RefusalTests(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def test_a_single_run_writes_nothing(self):
-        os.mkdir(self.out)
+    def files_of_an_earlier_run(self, *names):
+        os.makedirs(self.out, exist_ok=True)
+        for name in names:
+            with open(os.path.join(self.out, name), "w") as f:
+                f.write("an earlier run's")
+
+    def test_a_single_run_writes_nothing_and_keeps_nothing_old(self):
         path = os.path.join(self.out, "a")
         for seed, words in (("1", "vessels cup seed 1 is refused: handle: floats: at 0.1"),
                             ("2", "vessels cup seed 2 is refused: Cup: below the ground"),
                             ("3", "vessels cup seed 3 is refused: asset: its generator raised: .*no such cup")):
+            self.files_of_an_earlier_run("a.glb", "a.json", "a.png", "a.blend", "ab.glb", "manifest.json")
             with self.assertRaisesRegex(SystemExit, words):
                 generate.main([*VESSELS, "--seed", seed, "--out", path + ".glb", "--preview", path + ".png",
                                "--blend", path + ".blend"])
-        self.assertEqual(os.listdir(self.out), [])
+            self.assertEqual(sorted(os.listdir(self.out)), ["ab.glb", "manifest.json"])
 
     def test_a_batch_goes_on_without_it(self):
         shown = []
+        self.files_of_an_earlier_run(*(f"cup_{seed}{end}" for seed in (1, 2, 3) for end in (".glb", ".json")))
         with mock.patch.object(generate, "render_sheet",
                                lambda path, assets, labels, **_: shown.append((len(assets), labels)) or "CPU"), \
                 self.assertRaisesRegex(SystemExit, "3 of 5 vessels refused, seeds 1, 2, 3"):
@@ -219,6 +226,17 @@ class RefusalTests(unittest.TestCase):
         self.assertEqual([(r["seed"], r["part"], r["rule"]) for r in manifest["rejected"]],
                          [(1, "handle", "floats"), (2, "Cup", "below the ground"),
                           (3, "asset", "its generator raised")])
+
+    def test_a_sheet_of_refused_seeds_alone_goes(self):
+        old = ["cup_1.glb", "cup_1.json", "cup_9.glb", "sheet.png", "sheet_01.png", "sheet_plain.png"]
+        for argv, left in ((["--sheet-only"], ["cup_1.glb", "cup_1.json", "cup_9.glb", "sheet_01.png",
+                                               "sheet_plain.png"]),
+                           (["--no-sheet"], ["cup_9.glb", "manifest.json", *old[3:]]),
+                           (["--plain"], ["cup_9.glb", "manifest.json", "sheet_01.png"])):
+            self.files_of_an_earlier_run(*old)
+            with self.assertRaisesRegex(SystemExit, "3 of 3 vessels refused"):
+                generate.main([*VESSELS, "--seed", "1", "--count", "3", "--jobs", "1", "--out-dir", self.out, *argv])
+            self.assertEqual(sorted(os.listdir(self.out)), left, argv)
 
 
 class ProcessTests(unittest.TestCase):
@@ -312,7 +330,7 @@ class ProcessTests(unittest.TestCase):
                  "--out-dir", self.out],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             self.assertNotEqual(run.returncode, 0, run.stdout)
-            self.assertIn("buildings seed 1 is refused: asset: its generator raised", run.stdout)
+            self.assertIn("buildings brownstone seed 1 is refused: asset: its generator raised", run.stdout)
             self.assertIn("ValueError", run.stdout)             # the reason is shown
             self.assertIn("2 of 2 buildings refused, seeds 0, 1", run.stdout)
             with open(os.path.join(self.out, "manifest.json")) as f:
@@ -349,7 +367,7 @@ class ContractTests(unittest.TestCase):
         fake = types.SimpleNamespace(generate=lambda args: ([], {"family": "fake"}), triangle_targets=lambda _: (1, 1),
                                      validate=lambda args: Validation("x", None, ((0.0, 1.0),) * 3))
         with mock.patch.object(generate, "built_problem", lambda *_: None), self.assertRaises(SystemExit):
-            generate._build(fake, types.SimpleNamespace(family="fake"))
+            generate._build(fake, types.SimpleNamespace(family="fake", kind="x"))
 
 
 if __name__ == "__main__":

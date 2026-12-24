@@ -16,8 +16,8 @@ from dataclasses import fields, replace
 from unittest import mock
 
 from families.buildings.plan import plan_building, plan_to_dict
-from families.buildings.rules.street import (_apart_problem, _awning_problem, _corner_problem, _door_problem,
-                                             _end_problem, _held_problem, _stoop_problem, _tags,
+from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
+                                             _door_problem, _end_problem, _held_problem, _stoop_problem, _tags,
                                              _variant_problem, _view_problem, _width_problem, street_problem)
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -169,6 +169,25 @@ class StreetTests(unittest.TestCase):
                     (*said, 7) if isinstance(said, tuple) else said + 3)
                 self.assertIsNotNone(_variant_problem(
                     replace(plan, variants=replace(plan.variants, **{f.name: wrong})), boxes, quads), f.name)
+
+
+    def test_no_part_floats(self):
+        """Every kind of part, raised off what holds it, is flagged, and so is one that HELD lacks."""
+        plans = [plan_building(BuildingSpec(name, 9.0, 14.0, 4, seed)) for name in ROW for seed in range(40)]
+        self.assertEqual(set(HELD), set(JOINED))
+        for tag in HELD:
+            plan = next(p for p in plans if tag in _tags(p)[0])
+
+            def lifted(b):
+                return replace(b, lo=(*b.lo[:2], b.lo[2] + 1.3), hi=(*b.hi[:2], b.hi[2] + 1.3))
+            broken = replace(plan, parts=tuple(lifted(b) if b.tag == tag else b for b in plan.parts), quads=tuple(
+                replace(q, pts=tuple((x, y, z + 1.3) for x, y, z in q.pts)) if q.tag == tag else q
+                for q in plan.quads))
+            self.assertIsNone(_held_problem(plan, _tags(plan)[0]), plan.spec)
+            found = _held_problem(broken, _tags(broken)[0])
+            self.assertIsNotNone(found, tag)
+            self.assertIn("held by nothing", found.rule)
+        self.assertIn("not in HELD", str(_held_problem(plan, {"flagpole": [((0, 0, 0), (1, 1, 1))]})))
 
 
 def wide_run(count, seed):

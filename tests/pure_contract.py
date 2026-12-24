@@ -53,12 +53,15 @@ class ContractTests(unittest.TestCase):
         for validate, words in ((needs_blender, "without Blender"), (lambda args: True, "not a Validation"),
                                 (lambda args: Validation("x", Problem("leg", "floats", "at 3"), size),
                                  "leg: floats")):
-            fake = _family(add_arguments=lambda p: None, validate=validate)
+            fake = _family(add_arguments=lambda p: p.set_defaults(kind="x"), validate=validate)
             problems = contract.check_validate("fake", fake)
             self.assertEqual(len(problems), 1, problems)
             self.assertIn(words, problems[0])
-        fake = _family(add_arguments=lambda p: None, validate=lambda args: Validation("x", None, size))
+        fake = _family(add_arguments=lambda p: p.set_defaults(kind="x"),
+                       validate=lambda args: Validation("x", None, size))
         self.assertEqual(contract.check_validate("fake", fake), [])
+        fake.add_arguments = lambda p: None
+        self.assertIn("args.kind", contract.check_validate("fake", fake)[0])
 
     def test_every_family_has_a_seed_sweep(self):
         for name in contract.families():

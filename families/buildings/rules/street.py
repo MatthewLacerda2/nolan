@@ -474,6 +474,6 @@ def street_problem(plan):
                    parts=tuple(b for b in plan.parts if b.tag not in ("", "dressing", "escape") or (
                        b.tag != "escape" and b.lo[2] < z and b.lo[1] < 0.19 - plan.spec.depth / 2)))
     return (lot_problem(plan) or quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan, boxes)
-            or _width_problem(plan) or _awning_problem(plan) or _apart_problem(plan, boxes) or _view_problem(plan, boxes)
-            or _held_problem(plan, boxes) or _end_problem(plan, quads) or _flush_problem(plan) or _corner_problem(plan)
-            or _variant_problem(plan, boxes, quads) or plane_problem(bare))
+            or _width_problem(plan) or _awning_problem(plan) or _held_problem(plan, boxes)
+            or _apart_problem(plan, boxes) or _view_problem(plan, boxes) or _end_problem(plan, quads)
+            or _flush_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads) or plane_problem(bare))

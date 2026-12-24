@@ -5,6 +5,7 @@ its plan and stand in its own `rules` module; `core/built.py` holds the ones on 
 which are the same for every family. `Validation` is what a family tells the command line
 (`validate`, tools/contract.py).
 """
+from bisect import bisect_left, bisect_right
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import NamedTuple
@@ -64,18 +65,16 @@ def boxes_meet(a: Box, b: Box, by: float) -> bool:
 def unheld(held: Iterable[Box], loose: Sequence[Box], by: float) -> list[Box]:
     """Which of the `loose` boxes float: they meet none of the `held` ones, not even through each
     other. `by` is `boxes_meet`'s."""
-    held = list(held)
-    while loose:
-        left = []
-        for box in loose:       # most stand on one of the last that held
-            if any(boxes_meet(box, h, by) for h in reversed(held)):
-                held.append(box)
-            else:
-                left.append(box)
-        if len(left) == len(loose):
-            return left
-        loose = left
-    return []
+    new, left = list(held), list(loose)
+    while new and left:         # each round against what the round before held, near in height
+        new.sort(key=lambda b: b[0][2])
+        lows, tallest = [b[0][2] for b in new], max(b[1][2] - b[0][2] for b in new)
+        found, still = [], []
+        for box in left:
+            near = new[bisect_left(lows, box[0][2] + by - tallest):bisect_right(lows, box[1][2] - by)]
+            (found if any(boxes_meet(box, h, by) for h in near) else still).append(box)
+        new, left = found, still
+    return left
 
 
 def depth_inside(p: Sequence[float], outline: Sequence[Vec2]) -> float:

@@ -292,7 +292,8 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
 - `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on
   top of the ones for all (`lot.py`, `planes.py`). A new kind of part on a row building names in
-  `street.JOINED` what it may be joined with; any two others may not run through each other
+  `street.JOINED` what it may be joined with, as any two others may not run through each other, and in
+  `street.HELD` what it hangs on or stands on, as no part may float
 - `build.py` the only module that builds geometry with bpy (boxes and UVs come from `core/`)
 - `__init__.py` the family's CLI options, `generate` and `validate` for `tools/generate.py`
 - `addon.py` add-on registration, panel and operators
