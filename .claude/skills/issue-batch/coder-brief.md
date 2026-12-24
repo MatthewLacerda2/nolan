@@ -50,9 +50,10 @@ the image with `Read`, write down what is wrong, fix, repeat.
   `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
   where the surface does, so a dent or a crease that shading hides shows there.
 - **Before readying, 48 seeds of each kind you changed, in grey and in colour**:
-  `tools/generate.py -- <family> <kind options> --count 48 --plain --view <name> --out-dir
-  <scratch>` writes both sheets. Read the grey one first: colour hides sameness. Open a
-  seed that looks wrong on its own. While iterating, a smaller `--count` is enough.
+  `tools/generate.py -- <family> <kind options> --count 48 --sheet-only --plain --view
+  <name> --out-dir <scratch>` writes both sheets. Read the grey one first: colour hides
+  sameness. Open a seed that looks wrong on its own. While iterating, a smaller `--count`
+  is enough.
 - **Judge it against the real thing**: would someone name the kind from its silhouette?
   Is every part where it sits on a real one, at a believable size? In the grey sheet,
   how many distinct assets do you see?

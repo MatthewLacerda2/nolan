@@ -25,16 +25,26 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
                       sheet.png, its assets in rows of 8 with their seeds (sheet_01.png,
                       ... past SHEET_CELLS assets)
     --no-sheet        a batch without the contact sheet
+    --sheet-only      a batch's sheets and nothing else: no GLB, sidecar or manifest
+    --jobs N          Blender processes that share out a batch's builds (default: JOBS, fewer
+                      for a small batch); the files are the same whatever it is
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
 and optionally PREVIEW_SEE_THROUGH; its sidecar carries top-level `family`, `kind` and
 `variants`, which name a batch's files and fill its manifest.
 """
 import argparse
+import concurrent.futures
 import json
 import os
+import signal
+import subprocess
 import sys
+import tempfile
+import threading
 import time
+import traceback
+from collections.abc import Sequence
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -43,12 +53,17 @@ import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.sheet import COLUMNS, ROWS, render_sheet  # noqa: E402
+from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
 from core.views import DEFAULT_VIEW  # noqa: E402
 from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
 
 SHEET_CELLS = COLUMNS * ROWS     # assets per sheet
 SINGLE_ONLY = ("out", "preview", "blend")    # options a batch refuses
+JOBS = 3                         # processes that build a batch, unless --jobs says otherwise
+SEEDS_PER_JOB = 4                # by default, fewer than this do not repay starting a process
+NOT_IN_MANIFEST = ("--out-dir", "--jobs")    # how a run was made, not what it made
+SHARE = "--share"                # how a process is told to build a share of a batch
+ASSET_END = "[nolan] ----"       # the line after all that a share printed about one asset
 
 
 def _triangle_line(total: int, family, args) -> str:
@@ -70,7 +85,7 @@ def _build(family, args) -> tuple[list, dict]:
 
 
 def _parser(found: dict) -> argparse.ArgumentParser:
-    # no abbreviations: `--out-d` would slip past _without_out_dir into the manifest
+    # no abbreviations: `--out-d` would slip past _manifest_argv into the manifest
     p = argparse.ArgumentParser(prog="tools/generate.py", allow_abbrev=False,
                                 description="Nolan headless generator")
     sub = p.add_subparsers(dest="family", required=True, metavar="family")
@@ -82,15 +97,16 @@ def _parser(found: dict) -> argparse.ArgumentParser:
     return p
 
 
-def _without_out_dir(argv: list[str]) -> list[str]:
-    """The arguments as given, less `--out-dir`: a manifest holds no machine path."""
+def _manifest_argv(argv: list[str]) -> list[str]:
+    """The arguments as given, less NOT_IN_MANIFEST: a manifest holds no machine path and is
+    the same however many processes built the batch."""
     out, skip = [], False
     for a in argv:
         if skip:
             skip = False
-        elif a == "--out-dir":
+        elif a in NOT_IN_MANIFEST:
             skip = True
-        elif not a.startswith("--out-dir="):
+        elif a.partition("=")[0] not in NOT_IN_MANIFEST:
             out.append(a)
     return out
 
@@ -116,32 +132,133 @@ def single(family, args) -> None:
         print(f"[nolan] wrote {args.blend}")
 
 
-def batch(family, args, argv: list[str]) -> None:
-    """`args.count` assets from consecutive seeds, each written as a single run would
-    write it, then manifest.json and the contact sheet(s)."""
-    seeds = range(args.seed, args.seed + args.count)
-    assets = []
-    for seed in seeds:
-        one = argparse.Namespace(**{**vars(args), "seed": seed})
-        start = time.perf_counter()
+def _batch_asset(family, args, seed: int, tmp: str) -> dict:
+    """Build one asset of a batch and write what the run asks for: its GLB and sidecar, and
+    its objects into `tmp` for the sheet. The files are written in `tmp` and moved to their
+    names once whole, so a build cut off leaves none there. Returns its manifest entry."""
+    one = argparse.Namespace(**{**vars(args), "seed": seed})
+    start = time.perf_counter()
+    try:
         objs, doc = _build(family, one)
         total = sum(triangle_counts(objs).values())
         stem = f"{doc['kind']}_{seed}"
-        export_glb(os.path.join(args.out_dir, stem + ".glb"), objs)
-        write_sidecar(os.path.join(args.out_dir, stem + ".json"), doc)
-        assets.append({"seed": seed, "glb": stem + ".glb", "sidecar": stem + ".json",
-                       "triangles": total, "variants": doc["variants"]})
-        print(f"[nolan] {args.family} {stem}: {_triangle_line(total, family, one)}, "
-              f"{time.perf_counter() - start:.1f} s")
-    manifest = {"family": args.family, "argv": _without_out_dir(argv), "assets": assets}
-    with open(os.path.join(args.out_dir, "manifest.json"), "w") as f:
+        if not args.no_sheet:
+            save_asset(_kept(tmp, seed), objs)
+        if not args.sheet_only:
+            export_glb(os.path.join(tmp, stem + ".glb"), objs)
+            write_sidecar(os.path.join(tmp, stem + ".json"), doc)
+            for name in (stem + ".glb", stem + ".json"):
+                os.replace(os.path.join(tmp, name), os.path.join(args.out_dir, name))
+    except (Exception, SystemExit) as err:
+        traceback.print_exc()
+        raise SystemExit(f"[nolan] {args.family}: seed {seed} failed: {err}")
+    print(f"[nolan] {args.family} {stem}: {_triangle_line(total, family, one)}, "
+          f"{time.perf_counter() - start:.1f} s", flush=True)
+    return {"seed": seed, "glb": stem + ".glb", "sidecar": stem + ".json",
+            "triangles": total, "variants": doc["variants"]}
+
+
+def _kept(tmp: str, seed: int) -> str:
+    return os.path.join(tmp, f"{seed}.blend")
+
+
+def _entry(tmp: str, seed: int) -> str:
+    return os.path.join(tmp, f"{seed}.json")
+
+
+def build_share(argv: list[str]) -> None:
+    """What a process started by `_build_in_processes` does: `<tmp> <start:stop:step>` and
+    the batch's own arguments. An asset's entry, written last, says that it is finished."""
+    tmp, share, *rest = argv
+    found = families()
+    args = _parser(found).parse_args(rest)
+    for seed in range(*map(int, share.split(":"))):
+        entry = _batch_asset(found[args.family], args, seed, tmp)
+        with open(_entry(tmp, seed), "w") as f:
+            json.dump(entry, f)
+        print(ASSET_END, flush=True)
+
+
+def _forward(process: subprocess.Popen, lock: threading.Lock) -> int:
+    """Print what `process` prints, all the lines about one asset together; its exit status."""
+    lines = []
+
+    def show() -> None:
+        with lock:
+            print("".join(lines), end="", flush=True)
+        lines.clear()
+    with process:
+        for line in process.stdout:
+            if line.startswith(ASSET_END):
+                show()
+            else:
+                lines.append(line)
+        show()
+    return process.returncode
+
+
+def _build_in_processes(args, argv: list[str], seeds: range, tmp: str, jobs: int) -> list[dict]:
+    """The manifest entries of `seeds`, built by `jobs` headless Blenders. The first process
+    that fails or is killed ends the others and the run, naming the seed it was at."""
+    lock = threading.Lock()
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        running = {}
+        try:
+            for share in (seeds[i::jobs] for i in range(jobs)):
+                process = subprocess.Popen(
+                    [bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1",
+                     "-P", os.path.abspath(__file__), "--", SHARE, tmp,
+                     f"{share.start}:{share.stop}:{share.step}", *argv],
+                    stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
+                    errors="replace")
+                running[pool.submit(_forward, process, lock)] = process, share
+            for done in concurrent.futures.as_completed(running):
+                share = running[done][1]
+                missing = [s for s in share if not os.path.exists(_entry(tmp, s))]
+                if done.result() != 0 or missing:
+                    at = f"seed {missing[0]}" if missing else f"after seed {share[-1]}"
+                    raise SystemExit(f"[nolan] {args.family}: {at} failed: its process ended "
+                                     f"with status {done.result()} (what it printed is above)")
+        finally:        # before the pool waits for its threads, which wait for these
+            for process, _ in running.values():
+                process.kill()
+    entries = []
+    for seed in seeds:
+        with open(_entry(tmp, seed)) as f:
+            entries.append(json.load(f))
+    return entries
+
+
+def batch(family, args, argv: list[str]) -> None:
+    """`args.count` assets from consecutive seeds, each written as a single run would
+    write it, the contact sheet(s) of those same builds, then manifest.json. It goes a sheet
+    at a time, so what waits in the temporary folder is never more than one sheet's assets.
+    That folder is inside `out_dir`: moving a file out of it is a rename, and the system's
+    own temporary folder is often memory."""
+    seeds = range(args.seed, args.seed + args.count)
+    os.makedirs(args.out_dir, exist_ok=True)
+    manifest_path = os.path.join(args.out_dir, "manifest.json")
+    if not args.sheet_only and os.path.exists(manifest_path):
+        os.remove(manifest_path)        # it would describe files this run is about to replace
+    entries = []
+    for name, chunk in [("", seeds)] if args.no_sheet else sheet_chunks(seeds):
+        jobs = min(args.jobs or min(JOBS, len(chunk) // SEEDS_PER_JOB), len(chunk))
+        with tempfile.TemporaryDirectory(prefix=".nolan_batch_", dir=args.out_dir) as tmp:
+            if jobs > 1:
+                entries += _build_in_processes(args, argv, chunk, tmp, jobs)
+            else:
+                entries += [_batch_asset(family, args, seed, tmp) for seed in chunk]
+            if name:
+                sheets(family, args, name, chunk, tmp)
+    if args.sheet_only:
+        return
+    manifest = {"family": args.family, "argv": _manifest_argv(argv), "assets": entries}
+    with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)
-    print(f"[nolan] wrote {len(assets)} assets and manifest.json to {args.out_dir}")
-    if not args.no_sheet:
-        sheets(family, args, list(seeds))
+    print(f"[nolan] wrote {len(entries)} assets and manifest.json to {args.out_dir}")
 
 
-def sheet_chunks(seeds: list[int]) -> list[tuple[str, list[int]]]:
+def sheet_chunks(seeds: Sequence[int]) -> list[tuple[str, Sequence[int]]]:
     """(file name, seeds) per contact sheet: `sheet.png` for up to SHEET_CELLS assets,
     else `sheet_01.png`, `sheet_02.png`, ... of SHEET_CELLS each."""
     chunks = [seeds[i:i + SHEET_CELLS] for i in range(0, len(seeds), SHEET_CELLS)]
@@ -150,22 +267,20 @@ def sheet_chunks(seeds: list[int]) -> list[tuple[str, list[int]]]:
     return [(f"sheet_{n:02d}.png", c) for n, c in enumerate(chunks, 1)]
 
 
-def sheets(family, args, seeds: list[int]) -> None:
-    """The contact sheets, each one's assets rebuilt together into one scene."""
+def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
+    """The contact sheet `name` of the assets kept in `tmp`, and with --plain its grey one."""
     device = None if args.preview_device == "auto" else args.preview_device
-    for name, chunk in sheet_chunks(seeds):
-        bpy.ops.wm.read_factory_settings(use_empty=True)
-        assets = [family.generate(argparse.Namespace(**{**vars(args), "seed": s}))[0]
-                  for s in chunk]
-        for plain in (False, True) if args.plain else (False,):
-            path = os.path.join(args.out_dir,
-                                name.replace(".png", "_plain.png") if plain else name)
-            start = time.perf_counter()
-            used = render_sheet(path, assets, [str(s) for s in chunk],
-                                view=args.view or DEFAULT_VIEW, device=device, plain=plain,
-                                see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
-            print(f"[nolan] wrote {path} (seeds {chunk[0]}-{chunk[-1]}, rendered on {used} "
-                  f"in {time.perf_counter() - start:.0f} s)")
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
+    for plain in (False, True) if args.plain else (False,):
+        path = os.path.join(args.out_dir,
+                            name.replace(".png", "_plain.png") if plain else name)
+        start = time.perf_counter()
+        used = render_sheet(path, assets, [str(s) for s in seeds],
+                            view=args.view or DEFAULT_VIEW, device=device, plain=plain,
+                            see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
+        print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, rendered on {used} "
+              f"in {time.perf_counter() - start:.0f} s)")
 
 
 def main(argv: list[str]) -> None:
@@ -174,8 +289,9 @@ def main(argv: list[str]) -> None:
     args = p.parse_args(argv)
     family = found[args.family]
     if args.count is None:
-        if args.out_dir or args.no_sheet:
-            p.error("--out-dir and --no-sheet are for a batch: add --count N")
+        if args.out_dir or args.no_sheet or args.sheet_only or args.jobs is not None:
+            p.error("--out-dir, --no-sheet, --sheet-only and --jobs are for a batch: "
+                    "add --count N")
         if (args.view or args.plain) and not args.preview:
             p.error("--view and --plain are for the preview: add --preview <png>")
         single(family, args)
@@ -185,10 +301,30 @@ def main(argv: list[str]) -> None:
         p.error(f"{', '.join(refused)} build one asset; a batch writes into --out-dir")
     if args.count < 1 or not args.out_dir:
         p.error("--count needs a positive N and --out-dir, the batch folder")
+    if args.jobs is not None and args.jobs < 1:
+        p.error("--jobs needs a positive number of processes")
+    if args.no_sheet and args.sheet_only:
+        p.error("--no-sheet and --sheet-only together leave nothing to make")
     if args.no_sheet and (args.view or args.plain):
         p.error("--view and --plain are for a batch's sheet: drop --no-sheet")
     batch(family, args, argv)
 
 
+def _on_terminate(*_) -> None:
+    """Leave as an error does, so that a batch ends its processes and removes its temporary
+    folder. `timeout` may send the signal twice: the second must not cut that short."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise SystemExit("[nolan] terminated")
+
+
 if __name__ == "__main__":
-    main(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    given = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    try:
+        if given[:1] == [SHARE]:
+            build_share(given[1:])
+        else:
+            signal.signal(signal.SIGTERM, _on_terminate)
+            main(given)
+    except Exception:       # Blender would print it and exit 0
+        traceback.print_exc()
+        sys.exit(1)

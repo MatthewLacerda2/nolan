@@ -63,6 +63,11 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
                                           "asset, manifest.json, sheet.png")
     parser.add_argument("--no-sheet", action="store_true",
                         help="batch without rendering the contact sheet")
+    parser.add_argument("--sheet-only", action="store_true",
+                        help="batch's contact sheets only: no GLB, sidecar or manifest")
+    parser.add_argument("--jobs", type=int, default=None,
+                        help="Blender processes that share out a batch's builds (default: a few, "
+                             "one for a small batch); the files are the same whatever it is")
 
 
 def tool_options() -> set[str]:
