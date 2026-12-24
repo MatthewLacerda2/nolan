@@ -23,7 +23,7 @@ SLAT: float = 0.038
 SLAT_PITCH: float = 0.07               # a slat and the gap beside it
 BRACE_DROP: float = 0.4                # a bracket's foot below the platform: clears a window head
 STAIR_BAND: tuple[float, float] = (0.13, 0.67)   # the stair's strings, out from the wall
-COURSE_ROOM: float = 0.005             # between a string course and the iron in front of it
+COURSE_ROOM: float = 0.005             # between a string course or a dressing and the iron in front of it
 STAIR_SLOPE: float = math.tan(math.radians(60))
 STAIR_LANDING: float = 0.25            # from the platform's end to a flight's foot
 STAIR_HATCH: float = 1.1               # longest hole a flight comes up through
@@ -196,23 +196,24 @@ def _ladder(iron: _Iron, u: float, z0: float, z1: float) -> None:
 
 
 def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[float],
-                direction: int, course: float) -> tuple[list[Box], list[Quad], Escape]:
+                direction: int, course: float, dressing: float = 0.0) -> tuple[list[Box], list[Quad], Escape]:
     """The escape over the bays of `run` (`escape_run`), a platform at every storey but
     the first. Flights zigzag, the first one rising from the u0 end when `direction` is
     0. All of it stands inside u0..u1, so an escape at a party wall stays on its lot. Where a
     string course stands `course` out from the wall at the platforms, their floors stop short of
-    it and only the brackets under it and the rails over it reach the wall."""
+    it and only the brackets under it and the rails over it reach the wall. The flights pass in front
+    of the sills and heads of the windows, which stand `dressing` out."""
     iron = _Iron(lo, hi, face)
     u0, u1 = run[0].u0, run[-1].u1
     length = u1 - u0
     zs = storey_z[1:]
     inner_edge = course + COURSE_ROOM if course else 0.0
-    shift = max(0.0, inner_edge + IRON + 0.025 - STAIR_BAND[0])
+    shift = max(0.0, inner_edge + IRON + 0.025 - STAIR_BAND[0], dressing + COURSE_ROOM - STAIR_BAND[0])
     band = STAIR_BAND[0] + shift, STAIR_BAND[1] + shift
     ladder = zs[0] - ESC_LADDER_STOP > 0.3
-    # brackets stand by the bay boundaries, between the windows
+    # brackets stand on the bay boundaries, clear of the windows and what is round them
     middle = [b.u0 for b in run[1:]]
-    bearers = [u0 + 0.08, *(u - IRON / 2 for u in middle), u1 - 0.08 - IRON]
+    bearers = [u0, *(u - IRON / 2 for u in middle), u1 - IRON]
 
     hatches: list[list[Hatch]] = [[] for _ in zs]
     for j, (z0, z1) in enumerate(zip(zs, zs[1:])):

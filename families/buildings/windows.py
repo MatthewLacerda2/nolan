@@ -1,10 +1,13 @@
 """Simple framed panes (shopfronts, lobbies, plain faces) and the stone dressing around a
 window. No bpy. The windows of a full face are in glazing.py."""
+from dataclasses import replace
+
 from .face import NO_BACK, OUT_ONLY, Box, BoxRole, Opening, Vec3, face_box
 
 FRAME: float = 0.07                    # window/door frame member width
 FRAME_DEPTH: float = 0.06
 DRESS_REACH: float = 0.12              # widest sill or head past a window side (window_dressing)
+DRESS_OUT: dict[str, float] = {"flat": 0.12, "surround": 0.12, "keystone": 0.14, "hood": 0.2}   # and off the wall
 
 
 def frame_ring(lo: Vec3, hi: Vec3, face: str, u0: float, u1: float, z0: float, z1: float,
@@ -52,24 +55,24 @@ def window_dressing(lo: Vec3, hi: Vec3, o: Opening) -> list[Box]:
     """Stone sill and head around a window, standing proud of the wall.
     "plain" (non-full faces) is a thin sill inside the reveal, so nothing leaves the wall."""
     def trim(u0: float, u1: float, z0: float, z1: float, out: float = 0.12) -> Box:
-        return face_box(lo, hi, o.face, u0, u1, z0, z1, out, 0.0, "trim", NO_BACK)
+        return replace(face_box(lo, hi, o.face, u0, u1, z0, z1, out, 0.0, "trim", NO_BACK), tag="dressing")
 
     style = o.variant
     if style == "none":
         return []
     u0, u1, z0, z1 = o.u0, o.u1, o.z0, o.z1
     if style == "plain":
-        return [face_box(lo, hi, o.face, u0, u1, z0, z0 + 0.05, -0.02, -0.6 * o.recess,
-                          "trim", ("out", "u-", "u+", "z+"))]
+        return [replace(face_box(lo, hi, o.face, u0, u1, z0, z0 + 0.05, -0.02, -0.6 * o.recess,
+                                 "trim", ("out", "u-", "u+", "z+")), tag="dressing")]
     parts = [trim(u0 - 0.06, u1 + 0.06, z0 - 0.08, z0)]
     if style == "flat":
         parts.append(trim(u0 - 0.06, u1 + 0.06, z1, z1 + 0.14))
     elif style == "hood":
         parts.append(trim(u0 - 0.08, u1 + 0.08, z1, z1 + 0.1, 0.08))
-        parts.append(trim(u0 - 0.12, u1 + 0.12, z1 + 0.1, z1 + 0.18, 0.2))
+        parts.append(trim(u0 - 0.12, u1 + 0.12, z1 + 0.1, z1 + 0.18, DRESS_OUT[style]))
     elif style == "keystone":
         parts.append(trim(u0 - 0.1, o.uc - 0.11, z1, z1 + 0.16, 0.08))
-        parts.append(trim(o.uc - 0.11, o.uc + 0.11, z1, z1 + 0.24, 0.14))
+        parts.append(trim(o.uc - 0.11, o.uc + 0.11, z1, z1 + 0.24, DRESS_OUT[style]))
         parts.append(trim(o.uc + 0.11, u1 + 0.1, z1, z1 + 0.16, 0.08))
     elif style == "surround":
         parts.append(trim(u0 - 0.1, u0, z0, z1, 0.06))

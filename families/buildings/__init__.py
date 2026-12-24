@@ -4,6 +4,7 @@ This module is the family's CLI contract for tools/generate.py. It imports bpy o
 inside `generate`, so `import families.buildings.plan` works outside Blender.
 """
 import argparse
+import functools
 
 DESCRIPTION = "NYC-style buildings: brownstone, tenement, storefront, deco tower, glass tower"
 
@@ -29,14 +30,33 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return style.triangle_suggestion, style.triangle_ceiling
 
 
+def spec_from_args(args: argparse.Namespace):
+    from .spec import BuildingSpec
+    return BuildingSpec(archetype=args.archetype, width=args.width, depth=args.depth,
+                        floors=args.floors, seed=args.seed, color_seed=args.color_seed,
+                        front=args.front, back=args.back, left=args.left, right=args.right)
+
+
+@functools.lru_cache(maxsize=1)
+def _plan(spec):
+    """The plan of a spec, made once for `generate` and `validate`."""
+    from .plan import plan_building
+    return plan_building(spec)
+
+
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
     """Build one building from the parsed args. Returns (objects, sidecar dict)."""
     from .build import build_building
-    from .plan import plan_building, plan_to_dict
-    from .spec import BuildingSpec
+    from .plan import plan_to_dict
 
-    spec = BuildingSpec(archetype=args.archetype, width=args.width, depth=args.depth,
-                        floors=args.floors, seed=args.seed, color_seed=args.color_seed,
-                        front=args.front, back=args.back, left=args.left, right=args.right)
-    plan = plan_building(spec)
-    return build_building(spec, plan=plan), plan_to_dict(plan)
+    plan = _plan(spec_from_args(args))
+    return build_building(plan.spec, plan=plan), plan_to_dict(plan)
+
+
+def validate(args: argparse.Namespace):
+    """What the plan of these args says of its asset (core/rules.py)."""
+    from core.rules import Validation
+
+    from .rules import building_problem, open_objects, size_ranges
+    plan = _plan(spec_from_args(args))
+    return Validation(building_problem(plan), size_ranges(plan), open_objects(plan))

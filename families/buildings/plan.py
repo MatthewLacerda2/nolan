@@ -40,7 +40,7 @@ from .stoop import Stoop, plan_stoop
 from .styles import STYLES, Style
 from .tower import plan_tower
 from .variants import Variants, only
-from .windows import DRESS_REACH, framed, window_dressing
+from .windows import DRESS_OUT, DRESS_REACH, framed, window_dressing
 
 PLAN_VERSION: int = 2
 
@@ -535,8 +535,10 @@ def plan_building(spec: BuildingSpec) -> Plan:
         roof_levels.append(bhi[2])
 
     for face, bays in runs.items():
+        dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
         iron, strips, info = fire_escape(tlo, thi, face, bays, storey_z, v.escape_dir,
-                                         COURSE_OUT if plain_courses and face in full else 0.0)
+                                         COURSE_OUT if plain_courses and face in full else 0.0,
+                                         max(dressed, default=0.0))
         parts += iron
         quads += strips
         escapes.append(info)
