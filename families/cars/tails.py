@@ -8,10 +8,11 @@ their rings. The glass is opaque, so what shines through a real lens is relief h
 import math
 from collections.abc import Sequence
 
-from .laid import (Face, Outline, across, bead, clip, ellipse, hull, inset, lens, pocket, relief,
-                   rounded, shifted, spread, tidy)
+from core.mesh import Mesh, ellipse
+
+from .laid import (Face, Outline, across, bead, clip, hull, inset, lens, pocket, relief, rounded,
+                   shifted, spread, tidy)
 from .lamps import Lamp, unit_row
-from .mesh import Mesh
 
 DEPTH = 0.032           # of the pocket, m
 GAP = 0.007             # of surround seen between the lens and the pocket's edge, m
@@ -127,8 +128,8 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
                 r -= 0.002
             a = (max(p for p, _ in sides) + min(q for _, q in sides)) / 2
             r *= 0.75 if eye == "indicator" else 1.0
-            meshes += _unit(face, [(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28), a, b)],
-                            eye)
+            unit = shifted(ellipse(r, r, 28, face.detail), a, b)
+            meshes += _unit(face, [(p * squeeze, q) for p, q in unit], eye)
         return meshes
     if ends[1]:         # the turn signal closes the outer end, where the body curves away
         a0, a1, _, _ = spread(rooms[-1])
@@ -144,7 +145,7 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         flat = [(a / squeeze, b) for a, b in room]
         fits = (a1 - a0) / squeeze / (b1 - b0)
         least = 2 if len(rooms) == 1 and ends[0] else 1
-        row = unit_row(flat, a0 / squeeze + 0.002, a1 / squeeze - 0.002,
+        row = unit_row(face, flat, a0 / squeeze + 0.002, a1 / squeeze - 0.002,
                        max(least, min(3, round(fits))), False, 0.1)
         # what is left of the room goes evenly between them
         spare = 0.0
@@ -191,8 +192,8 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
 def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Lamp:
     """A lamp of one round unit in a pocket of its own."""
     squeeze = abs(face.d[1])
-    points = face.fit([(a * squeeze, b) for a, b in ellipse(radius, radius, 32)])
-    unit = shifted([(a * squeeze, b) for a, b in ellipse(radius - GAP, radius - GAP, 32)], 0, 0)
+    points = face.fit([(a * squeeze, b) for a, b in ellipse(radius, radius, 32, face.detail)])
+    unit = shifted([(a * squeeze, b) for a, b in ellipse(radius - GAP, radius - GAP, 32, face.detail)], 0, 0)
     return Lamp(pocket(face, points, DEPTH, "trim", surround), tuple(_unit(face, unit, eye)),
                 face, points)
 

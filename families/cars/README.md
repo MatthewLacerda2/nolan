@@ -116,9 +116,9 @@ the car has no room for reads `none`.
   close together where the line is sharp and apart where it fades. Material regions
   follow rows and stations (side glass is the band between two rows, the windscreen the
   top rows between two stations).
-- `parts.py`: wheels (lathed tyre and rim, spokes), the lip round each wheel arch, the
+- `parts.py`: wheels (turned tyre and rim, spokes), the lip round each wheel arch, the
   cutters of the arches and the pickup bed, and the optional parts.
-- `laid.py`: drawing on the shell. A `Face` is the shell seen along one direction: a flat
+- `laid.py`: drawing on the shell. A `Face` is the shell (`Skin`) seen along one direction: a flat
   outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
   From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
   grooves and mouldings.
@@ -132,7 +132,6 @@ the car has no room for reads `none`.
   from the room the body leaves, and gives a `Dressing`: named cutters and parts, the
   lights, the lines, and a `Footprint` per part, which the sweep holds apart from each other
   and from windows, lines and wheel arches.
-- `mesh.py`: the plain-data Mesh, a few primitives and the rays cast at a shell.
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the
   paint), subtracts the cutters one by one with the MANIFOLD boolean (EXACT left one cut in

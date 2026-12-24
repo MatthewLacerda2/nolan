@@ -15,6 +15,7 @@ Every part and every choice draws from a stream of its own (`core.streams`).
 import math
 from dataclasses import asdict, dataclass, field, replace
 
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, bounds, box, loft, with_mirror
 from core.streams import Streams, streams
 
 from . import dress, parts
@@ -23,7 +24,6 @@ from .body import (BUMPER_OUT, J_BELT, J_EDGE, ROWS, Creases, Curve, End, Layout
 from .dress import Footprint, Light, Part
 from .kinds import KINDS, PALETTES, ROOFS, SHOULDERS, Kind, Range, Roof
 from .lines import Line
-from .mesh import Mesh, MeshBuilder, Vec3, bounds, loft, outward
 from .spec import CarSpec
 
 PLAN_VERSION: int = 1
@@ -500,7 +500,7 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, seeded: Streams
     opts = set(v.options)
 
     def wear(name: str, mesh: Mesh, both: bool = False) -> None:
-        made.append(Part(name, parts.with_mirror(mesh) if both else mesh, both))
+        made.append(Part(name, with_mirror(mesh) if both else mesh, both))
     xr = on.side(0.5 * (k.y_ws + k.y_rw), k.height - 0.1)
     if opts & {"roof_rails", "roof_rack"}:
         ya, yb = k.y_ws + 0.12, k.y_rw - (0.02 if k.y_rg1 - k.y_rw < 0.3 else 0.15)
@@ -514,10 +514,10 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, seeded: Streams
         hs = [on.top(x, ya) - 0.01, rail_z - 0.012, rail_z, rail_z, rail_z - 0.012,
               on.top(x, yb) - 0.01]
         rr = "chrome" if seeded("roof rails").chance(0.4) else "trim"
-        wear("rails", parts.rails(x, ys, hs, 0.017, rr))
+        wear("rails", parts.rod([(x, y, h) for y, h in zip(ys, hs)], 0.017, rr), both=True)
         if "roof_rack" in opts:
             for yy in (ya + 0.35, yb - 0.35, 0.5 * (ya + yb)):
-                wear("rack", parts.bar((-x - 0.03, yy, z), (x + 0.03, yy, z), 0.016, "trim"))
+                wear("rack", parts.rod(((-x - 0.03, yy, z), (x + 0.03, yy, z)), 0.016, "trim"))
     made += [Part("spoiler", m) for m in _spoilers(opts, k, lay, on)]
     if "bull_bar" in opts:
         y = k.y0 - 0.1
@@ -527,27 +527,27 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, seeded: Streams
         rb = "chrome" if seeded("bull bar").chance(0.4) else "trim"
         for p, q, radius in (((x * 0.45, y, zb_), (x * 0.45, y, zt), 0.03),
                              ((x * 0.45, y, zb_ + 0.05), (x * 0.45, y + 0.22, zb_ + 0.05), 0.025)):
-            wear("bull_bar", parts.bar(p, q, radius, rb), both=True)
-        wear("bull_bar", parts.bar((-x * 0.45, y, zt), (x * 0.45, y, zt), 0.03, rb))
+            wear("bull_bar", parts.rod((p, q), radius, rb), both=True)
+        wear("bull_bar", parts.rod(((-x * 0.45, y, zt), (x * 0.45, y, zt)), 0.03, rb))
         z = lay.z_bumper[1]
-        wear("bull_bar", parts.bar((-x, y + 0.05, z), (x, y + 0.05, z), 0.028, rb))
+        wear("bull_bar", parts.rod(((-x, y + 0.05, z), (x, y + 0.05, z)), 0.028, rb))
     if "spare_wheel" in opts:
         r = dress.SPARE * k.r
         z = lay.z_bumper[1] + 0.03 + r
         wear("spare_wheel", parts.cylinder_y((0.0, k.y1 - 0.06, z), r, 0.24,
                                              seeded("spare wheel cover").pick(("body", "trim")),
-                                             32, dish=0.02))
+                                             0.02))
     if "running_boards" in opts:
         y0, y1 = k.yf + k.ra + 0.08, k.yr - k.ra - 0.08
         x = on.side(0.5 * (y0 + y1), k.clear + 0.05)
-        wear("running_board", parts.box_mesh((x - 0.1, y0, k.clear - 0.02),
+        wear("running_board", box((x - 0.1, y0, k.clear - 0.02),
                                              (x + 0.03, y1, k.clear + 0.03), "trim"), both=True)
     if "arch_flares" in opts:
         for yc in (k.yf, k.yr):
             wear("arch_flare", _flare(lay, on, yc, k.r, k.ra), both=True)
     else:
         for yc in (k.yf, k.yr):
-            wear("arch_lip", parts.arch_lip(on.rays, yc, k.r, k.ra, lay.floor.at(yc) + 0.03),
+            wear("arch_lip", parts.arch_lip(on.skin, yc, k.r, k.ra, lay.floor.at(yc) + 0.03),
                  both=True)
     if k.pickup:
         y0 = k.y_bed
@@ -555,7 +555,7 @@ def _extras(v: Variants, k: _Keys, lay: Layout, on: Surface, seeded: Streams
         x = on.side(0.5 * (y0 + y1), k.deck - 0.04) - 0.06
         floor = max(k.r + k.ra + 0.05, k.clear + 0.4)
         if "bed_cover" in opts:
-            wear("bed_cover", parts.box_mesh((-x - 0.03, y0 - 0.02, k.deck - 0.03),
+            wear("bed_cover", box((-x - 0.03, y0 - 0.02, k.deck - 0.03),
                                              (x + 0.03, y1 + 0.02, k.deck + 0.025), "trim"))
         else:
             cutters.append(parts.bed_cutter(x, y0, y1, floor, k.height + 1.0))
@@ -598,7 +598,7 @@ def _spoilers(opts: set[str], k: _Keys, lay: Layout, on: Surface) -> list[Mesh]:
         x = 0.7 * half
         y0, y1 = rear(x) - 0.17, rear(x) - 0.08
         foot = min(on.top(xx, y) for xx in (x - 0.015, x + 0.015) for y in (y0, y1)) - 0.02
-        meshes.append(parts.with_mirror(parts.box_mesh((x - 0.015, y0, foot),
+        meshes.append(with_mirror(box((x - 0.015, y0, foot),
                                                        (x + 0.015, y1, blade + 0.015), "body")))
     if "spoiler_roof" in opts:
         header = k.y_rw - 0.02
@@ -613,10 +613,10 @@ def _spoilers(opts: set[str], k: _Keys, lay: Layout, on: Surface) -> list[Mesh]:
     return meshes
 
 
-def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float) -> Mesh:
+def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float, detail: Detail = FULL
+           ) -> Mesh:
     """A black plastic flare round one wheel arch, on the +X side."""
-    mb = MeshBuilder()
-    n = 14
+    n = detail.steps(14)
     rings = []
     zf = lay.floor.at(yc)
     a0 = math.asin(max(-1.0, min(1.0, (zf + 0.03 - r) / (ra + 0.06))))
@@ -628,8 +628,7 @@ def _flare(lay: Layout, on: Surface, yc: float, r: float, ra: float) -> Mesh:
         x = on.side(yc + (ra + 0.035) * c, r + (ra + 0.035) * s)
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
-    loft(mb, rings, "trim")
-    return outward(mb.mesh())
+    return loft(rings, "trim", fan=True)
 
 
 # ---------- the plan -------------------------------------------------------

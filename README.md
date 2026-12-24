@@ -21,10 +21,14 @@ Three families so far, each documented in its own folder:
     the same angle at the same scale
   - `materials.py` shared per-role materials and the `COLOR_0` colour attribute
   - `uv.py` box-projected UVs in metres
-  - `shapes.py` axis-aligned boxes built into a BMesh
+  - `mesh.py` the mesh a family describes its geometry with (vertices, faces, a role per face)
+    and the operations that make one, without Blender: box, extrude, loft, sweep, revolve, the
+    copies (mirrored, moved, turned), and `Detail`, how finely round things are cut
+  - `objects.py` that mesh as a Blender object
+  - `rays.py` rays cast at a mesh, and the faces of a part that lie buried in another
+  - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
     random numbers
-  - `revolve.py` a profile spun around Z into a closed, thick-walled solid (vessels)
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
@@ -217,7 +221,10 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 Import `bpy` and the family's Blender modules inside `generate`, so the family's pure
 modules can be imported and tested without Blender. `make contract` checks the names
 above and the options. Shared helpers go in `core/` only
-once a second family needs them. Add a `tests/test_<name>.py` for what needs a built mesh
+once a second family needs them. A shape the plan can describe is made with the operations of
+`core/mesh.py`: each gives a closed mesh with outward normals however its outline is drawn, or
+raises. Only code that makes geometry takes a `Detail`; plans, specs and sidecars never see one.
+Add a `tests/test_<name>.py` for what needs a built mesh
 and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each
 structural option forced over a shorter run, a few huge seeds, and sizes drawn from the

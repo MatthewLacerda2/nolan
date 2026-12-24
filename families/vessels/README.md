@@ -1,6 +1,6 @@
 # Vessels
 
-Things spun around an axis, built from a profile with `core.revolve`: the family is
+Things spun around an axis, built from a profile (`profile.py`): the family is
 piloted on one kind, **cups**; vases, bottles and bowls are later kinds beside it. This is
 the `vessels` family of Nolan (see the top-level `README.md`); it follows the same rules
 as the others (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at
@@ -75,9 +75,9 @@ modelled (it is seen); glass is an opaque surface, as everywhere in Nolan.
 
 Materials are shared per role, `Vessel_ceramic`, `Vessel_glass`, `Vessel_metal`,
 `Vessel_plastic`, with the cup's colours in the corner colour attribute `COLOR_0`.
-UVs: one `UVMap` in metres, around and along the profile (`core.revolve`) and along the
-handle. Every object carries `vessel_gen`, `vessel_gen_kind`, `vessel_gen_form` and
-`vessel_gen_seed` custom properties.
+UVs: one `UVMap` in metres, around and along the profile and along the handle. Every object
+carries `vessel_gen`, `vessel_gen_kind`, `vessel_gen_form` and `vessel_gen_seed` custom
+properties.
 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `form`, the `variants` the
 seed chose, the `material`, the `parts` present (`body`, `handle`, `saucer`),
@@ -92,6 +92,7 @@ height, the flat the cup stands on, `rest_height`) or null, and the colours.
 - `kinds.py` kinds, forms and materials as data
 - `spec.py` `VesselSpec`, validated on construction
 - `plan.py` spec to profile, handle, saucer and sidecar; pure Python
-- `tube.py` the handle's tube swept along a path; pure Python (moves to `core/` when a
-  second family needs it)
-- `build.py` the Blender objects: revolve, boolean union, seam bevel, materials
+- `profile.py` the cross-section and the rules of its wall, and the solid it turns into; pure
+  Python
+- `path.py` the line a handle follows; pure Python
+- `build.py` the Blender objects: boolean union, seam bevel, materials

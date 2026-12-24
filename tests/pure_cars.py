@@ -18,16 +18,18 @@ from collections import Counter
 from dataclasses import fields, replace
 from unittest import mock
 
+from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale,
+                       signed_volume, sub, triangles)
+from core.rays import RayMesh
 from families import cars
 from families.cars import plan as plan_module
 from families.cars.body import J_CREASE, glass_columns, half_section, roof_y, stations
-from families.cars.fittings import FILLS, FRAMES
+from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
-from families.cars.laid import across
-from families.cars.lamps import UNITS
-from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, face_normal,
-                                lerp, norm, scale, signed_volume, sub)
-from families.cars.parts import ARCH_SEGMENTS, WELD, wheel_mesh
+from families.cars.laid import Face, Skin, across
+from families.cars.lamps import UNITS, fog_lamp, outline
+from families.cars.parts import (ARCH_SEGMENTS, WELD, arch_cutter, arch_lip, cylinder_y, rod, well_core,
+                                 wheel_mesh)
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
@@ -187,7 +189,7 @@ def _part_problem(plan):
     names, lines = _expected(plan.variants)
     if missing := (names - {p.name for p in plan.parts}) | (lines - {n.name for n in plan.lines}):
         return f"no {sorted(missing)[0]}, though the car has one"
-    inside = _Inside(plan.surface.rays)
+    inside = _Inside(plan.surface.skin)
     held, loose = {}, []
     for part in plan.parts:
         mesh = part.mesh
@@ -530,10 +532,10 @@ def _winding_problem(plan):
     """The first piece of the car whose faces do not point outward: a neighbour wound the other
     way, or no volume once the openings of an open one (a lens, a bowl) are closed; or an
     open one on the body that looks into it."""
-    wheel, first = plan.wheel_mesh, {}      # the build welds its lathes, so they count as one
+    wheel, first = plan.wheel_mesh, {}      # the build welds its rings, so they count as one
     same = [first.setdefault(tuple(round(c / WELD) for c in v), i) for i, v in enumerate(wheel.verts)]
     wheel = replace(wheel, faces=tuple(tuple(same[i] for i in f) for f in wheel.faces))
-    inside = _Inside(plan.surface.rays)
+    inside = _Inside(plan.surface.skin)
     for name, mesh in (("shell", plan.shell), ("wheel", wheel), *plan.cutters,
                        *((p.name, p.mesh) for p in plan.parts)):
         for faces in _pieces(mesh, lambda role: True):
@@ -925,11 +927,42 @@ class PlanTests(unittest.TestCase):
             self.assertLessEqual(set(kind.grille_fills), set(FILLS), name)
             self.assertLessEqual(set(kind.grille_frames), set(FRAMES), name)
 
+    def test_a_coarser_detail_makes_every_round_part_coarser_and_leaves_it_whole(self):
+        plan, coarse = _plan("suv", 3), Detail(0.4)
+        r = plan.dims.wheel_radius
+        ra = r + 0.05
+        path = [(0.4, y, 1.5 + 0.1 * (0 < y < 2)) for y in (0.0, 0.5, 1.5, 2.0)]
+        made = {
+            "wheel": lambda d: [wheel_mesh(style, r, 0.2, 0.65, d) for style in WHEEL_STYLES],
+            "arch": lambda d: [arch_cutter(0.0, r, ra, 1.2, d), well_core(0.0, r, ra, 0.5, 0.25, d)],
+            "arch lip": lambda d: [arch_lip(plan.surface.skin, plan.wheels[2].hub[1], r, ra, 0.3, d)],
+            "rod": lambda d: [rod(path, 0.02, "trim", d)],
+            "spare wheel": lambda d: [cylinder_y((0.0, 2.0, 1.0), 0.35, 0.24, "trim", 0.02, d)],
+            "exhaust": lambda d: exhaust((0.4, 2.0, 0.3), 0.4, "oval", d),
+            "wiper": lambda d: wiper([(0.1 * k, 0.0, 1.0) for k in range(5)], [(0.0, 0.0, 1.0)] * 5,
+                                     (0.2, -0.2, 0.9), d),
+        }
+
+        def lamps_at(detail):
+            face = Face(Skin(plan.shell, detail), (0.5, -2.0, 0.6), (0.0, 1.0, 0.0))
+            lamp = fog_lamp(face, outline(face, "round", 0.05, 0.05))
+            return [lamp.cutter, *lamp.meshes, badge(face, 0.2)[0]]
+        made["fog lamp and badge"] = lamps_at
+        for name, make in made.items():
+            full, less = make(FULL), make(coarse)
+            self.assertLess(sum(map(triangles, less)), 0.8 * sum(map(triangles, full)), name)
+            for mesh in less:
+                if name == "wheel":
+                    self.assertIsNone(_winding_problem(replace(plan, wheel_mesh=mesh)))
+                elif name != "fog lamp and badge":      # whose lenses are open behind
+                    self.assertTrue(all(n == 2 for n in _edges(mesh.faces).values()), name)
+                    self.assertGreater(signed_volume(mesh), 0.0, name)
+
     def test_a_ray_view_matches_the_ray_queries(self):
-        """`RayMesh.view`, a grid of the triangles that face the view, gives the hit `cast`
+        """`Skin.view`, a grid of the triangles that face the view, gives the hit `cast`
         gives, wherever the body is in the nearer half."""
         for kind in ("sedan", "pickup"):
-            rays = _plan(kind, 3).surface.rays
+            rays = _plan(kind, 3).surface.skin
             for d in ((0.0, 1.0, 0.0), norm((-0.4, -1.0, 0.0)), (0.0, 0.0, -1.0)):
                 view = rays.view(d)
                 compared = 0
