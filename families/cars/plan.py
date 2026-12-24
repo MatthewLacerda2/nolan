@@ -20,7 +20,7 @@ from core.streams import streams
 
 from . import geometry
 from .body import ROWS, Layout, Surface, glass_ends, row_line
-from .kind import Design, Kind, Variants
+from .kind import Kind, Variants
 from .kinds import KINDS
 from .lines import Line
 from .spec import CarSpec
@@ -50,7 +50,7 @@ class Dims:
 class Plan:
     spec: CarSpec
     variants: Variants
-    design: Design                  # the proportions it was drawn from, which a recipe may have changed
+    kind: Kind = field(repr=False)  # the row it was drawn from, its design's, which a recipe may have changed
     colors: dict[str, str]          # role -> hex colour (tyre and rim included)
     dims: Dims
     layout: Layout
@@ -72,7 +72,19 @@ class Plan:
 
 # ---------- seeded choices -------------------------------------------------
 
-def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
+def pick_design(spec: CarSpec) -> tuple[str, Kind]:
+    """The design of a car and its row. A roofline that is asked for changes only a design without it, for one
+    of those that have it."""
+    seeded = streams("cars", spec.kind, spec.seed)
+    name = spec.design or seeded("design").pick(tuple(KINDS[spec.kind].rows))
+    fitting = KINDS[spec.kind].rows_for(spec.design, spec.roof)
+    if name not in fitting:
+        name = seeded("design with the roof").pick(tuple(fitting))
+    return name, fitting[name]
+
+
+def pick_variants(spec: CarSpec) -> Variants:
+    design, kind = pick_design(spec)
     seeded = streams("cars", spec.kind, spec.seed)
     roof_name = spec.roof or seeded("roof").pick(kind.roofs)
     roof = kind.rooflines[roof_name]
@@ -84,8 +96,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         options += ("pillar_black",)        # one bright frame round all the side windows
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
-    rim = "steel" if wheels == "steel" else seeded("rim finish").pick(
-        ("silver", "silver", "silver", "dark", "black"))
+    rim = {"steel": "steel", "hubcap": "silver"}.get(wheels) or seeded("rim finish").pick(kind.rims)
     units = seeded("headlight units").pick(kind.headlight_units)
     plate = seeded("rear plate place").pick(kind.rear_plates)
     if "spare_wheel" in options:
@@ -97,16 +108,18 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
+    elif taillights == "blade":
+        cells = "columns"           # its thin inner end would leave another's reversing light the most room
     grille = seeded("grille shape").pick(kind.grilles)
     fill = seeded("grille fill").pick(kind.grille_fills)
     frame = seeded("grille frame").pick(kind.grille_frames)
     if grille == "none":
         fill = frame = "none"
-    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(
-        # an oval's end is too low for an amber foot
-        ("clear", "clear", "stripe" if headlights == "oval" else "amber", "stripe"))
+    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(kind.corners)
+    if headlights == "oval" and corner == "amber":
+        corner = "stripe"           # an oval's end is too low for an amber foot
     return Variants(
-        roof=roof_name, doors=roof.doors,
+        design=design, roof=roof_name, doors=roof.doors,
         quarter_window=seeded("has a quarter window").chance(roof.quarter),
         shoulder=seeded("shoulder").pick(kind.shoulders),
         headlights=headlights, taillights=taillights,
@@ -121,13 +134,13 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
                            "bowls": seeded("headlight housing").pick(("chrome", "trim"))}.get(
             units, "trim"),
         headlight_corner=corner, taillight_cells=cells,
-        taillight_surround=seeded("taillight surround").pick(("trim", "trim", "chrome")),
+        taillight_surround=seeded("taillight surround").pick(kind.surrounds),
         grille_fill=fill, grille_frame=frame,
         intake_fill=seeded("intake fill").pick(("slats", "blades", "mesh")),
         rear_plate=plate,
         handles=seeded("door handles").pick(kind.handles),
         handle_finish=seeded("handle finish").pick(kind.handle_finishes),
-        sill=seeded("sill").pick(("body", "trim")),
+        sill=seeded("sill").pick(kind.sills),
         repeater=seeded("repeater").pick(kind.repeaters),
         exhaust=seeded("exhaust tip").pick(kind.exhausts),
     )
@@ -145,7 +158,7 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
         "trim": "#1b1c1e",
         "chrome": "#c9cdd1",
         "headlight": "#d9e0e6",
-        "taillight": "#a00d12",
+        "taillight": "#7e060b",
         "indicator": "#d9780f",
         "reverse": "#dfe2e4",
         "plate": "#ece9dc",
@@ -159,11 +172,12 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
 # ---------- the plan -------------------------------------------------------
 
 def plan_car(spec: CarSpec) -> Plan:
-    kind = KINDS[spec.kind]
-    car = kind.recipe(kind, pick_variants(kind, spec), streams("cars", spec.kind, spec.seed))
+    variants = pick_variants(spec)
+    kind = KINDS[spec.kind].rows[variants.design]
+    car = kind.recipe(kind, variants, streams("cars", spec.kind, spec.seed))
     made = car.all_parts()
     full = geometry.make(car.on, made, car.wheel)
-    return Plan(spec=spec, variants=car.v, design=car.kind.design, colors=pick_colors(kind, spec, car.v),
+    return Plan(spec=spec, variants=car.v, kind=car.kind, colors=pick_colors(kind, spec, car.v),
                 dims=_measure(car, full), layout=car.lay, parts=made,
                 lines=tuple(car.lines), footprints=tuple(car.footprints), wheel=car.wheel,
                 wheels=tuple(car.wheels), lights=tuple(car.lights), doors=tuple(car.doors),

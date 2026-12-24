@@ -15,10 +15,8 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
-                         shape.tail_line(k))
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
         windows=lambda start: shape.two_door_windows(k, start, seeded),
         cabin_end=k.y_rg1 + 0.3, rear_bow=-0.7)
 

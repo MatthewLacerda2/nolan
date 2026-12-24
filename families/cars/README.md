@@ -1,8 +1,8 @@
 # Cars
 
-Procedural traffic cars of roughly 1995-2015, generic (no makes or logos: a plain
+Procedural traffic cars of roughly 1985-2015, generic (no makes or logos: a plain
 oval stands where a badge would be), at
-PS3/Xbox 360 level: about 40,000 to 48,000 triangles a car today, a fifth of them
+PS3/Xbox 360 level: about 38,000 to 53,000 triangles a car today, a fifth of them
 in its four wheels (each kind's `triangle_suggestion`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
@@ -12,12 +12,27 @@ Commands below run from the repository root.
 
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
-| `sedan`     | Three-box saloon, 4.4-4.9 m                                    | `notchback`, `fastback`                    |
+| `sedan`     | Three-box saloon of six designs, 4.2-5.4 m                     | `notchback`, `sixlight`, `fastback`        |
 | `hatchback` | Short two-box car with a rear hatch, 3.8-4.1 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
 | `coupe`     | Low two-door, fast roofline, short deck, 1.3-1.4 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
 | `pickup`    | Cab and open bed, 5.0-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
 | `van`       | Tall van, short bonnet, windscreen foot at the front axle      | `van_panel`, `van_windowed`                |
+
+**A kind may hold several `designs`**, each a whole row of its own: proportions, form language, lamps, trim. The
+seed picks one, `--design` asks for one, and the sidecar names it under `variants` (`none` where the kind has
+one). The sedan has six, held to the spans of the six classes of `REFERENCES.md`:
+
+| design       | What sets it apart                                                                     | Rooflines               |
+|--------------|----------------------------------------------------------------------------------------|-------------------------|
+| `eighties`   | flat panels, tight corners, upright screens, square arches, black bumpers standing out | `notchback`, `sixlight` |
+| `nineties`   | soft edges and no crease, a nose and a tail round in plan, oval lamps and grille       | `notchback`, `sixlight` |
+| `sporty`     | a rising window line, a low nose under a short high tail, long swept lamps             | `notchback`, `fastback` |
+| `executive`  | long bonnet and boot, a formal rear pillar, a tall grille, chrome                      | `notchback`, `sixlight` |
+| `compact`    | short and tall, a small boot, small wheels, tail lamps up the corners                  | `notchback`, `fastback` |
+| `streamline` | one arc from the windscreen to a stub of a boot, a third side window, large wheels     | `fastback`              |
+
+A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
@@ -29,13 +44,13 @@ also gets where a pillar would leave a blank panel), the shoulder crease along t
 `swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
 the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
-`vertical`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
+`vertical`, `lobe`, `blade`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
 grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fill
 (`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`),
 bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
 and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels
-(`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
+(`steel`, `hubcap`, always silver, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`, `lattice`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
 boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
@@ -49,12 +64,12 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan --seed 3 
     --out out/cars/sedan_3.glb --preview out/cars/sedan_3.png
 ```
 
-Options after `cars`: `--kind`, `--color-seed` (paint only; default: the seed), `--roof`
+Options after `cars`: `--kind`, `--design` (one of the kind's designs), `--color-seed` (paint only; default: the seed), `--roof`
 (a roofline of the kind), `--wheels` (a wheel style), `--paint` (`#rrggbb`), plus the
 options common to every family, `--seed` among them. Twelve seeds of one kind, with a
 manifest and a contact sheet: `-- cars --kind sedan --count 12 --seed 1 --out-dir
 out/cars/sedan_batch` (root `README.md`, *Generating a batch*). In Python:
-`CarSpec(kind, seed, color_seed=None, roof=None, wheels=None, paint=None)`.
+`CarSpec(kind, seed, color_seed=None, roof=None, wheels=None, paint=None, design=None)`.
 
 Contact sheet of several kinds, or from another view (kinds x seeds, one image, at most
 1280 x 720):
@@ -122,7 +137,12 @@ shares of them, so no seed puts a low roof over a high beltline. The front door 
 where the pillar's foot is ahead of that, a fixed pane fills the corner. A recipe takes any design:
 `replace(kind, design=...)`.
 
-**No module outside `kinds/` asks which kind or roofline a car is**: `tests/pure_cars.py` holds
+**A kind of several designs** (`Kind.designs`) is a table of such rows, one recipe for all: `plan.pick_design`
+picks a row from the stream `design`, and from there on the plan's kind (`Plan.kind`) is that row. What a design
+needs and no field gives it becomes a field of `Kind` whose default leaves every other car as it is, never a test
+on its name. `tests/pure_cars.py` measures how far apart the designs' side outlines are.
+
+**No module outside `kinds/` asks which kind, design or roofline a car is**: `tests/pure_cars.py` holds
 that (`kind_tests`).
 
 - `shape.py`: the tools for a body: its key stations and heights (`stance`, `bonnet`, `boot` or
@@ -154,7 +174,7 @@ that (`kind_tests`).
 - `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
   housing round the front corner, its bowls, and a fluted pane where the body turns to the
   side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
-  surround, or round units), the other parts (grille, intake, plate, badge, handle, sill,
+  surround, or round units in a row or over one another, whichever fills the lamp better), the other parts (grille, intake, plate, badge, handle, sill,
   mirror, wiper, exhaust), and the shut lines. Each is a function of where it goes and its own
   measures, and returns its cutter and its meshes. A lamp that spans the boot's line is parted there.
 - `dress.py`: where they go, a function per region (front, rear, sides, axles, bed, options) that

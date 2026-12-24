@@ -22,11 +22,9 @@ def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     def windows(start: float) -> shape.Windows:
         if v.roof == "hatch_3door":
             return shape.two_door_windows(k, start, seeded)
-        return shape.four_door_windows(k, start, v.quarter_window, seeded)
-    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
-                         shape.tail_line(k))
+        return shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded)
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
         windows=windows)
 
@@ -62,7 +60,7 @@ KIND = Kind(
     design=Design(
         wheelbase=(2.42, 2.56), tall=(0.845, 0.885), cowl=(0.08, 0.28), belt=(0.619, 0.636),
         width=(1.64, 1.73), overhangs=(0.56, 0.615), front_share=(0.531, 0.565), clearance=(0.135, 0.155),
-        wheel=(0.395, 0.43), tyre=(0.285, 0.315), bonnet=(0.81, 0.86),
+        wheel=(0.395, 0.43), tyre=(0.292, 0.315), bonnet=(0.81, 0.86),
         screen=(26, 31), tumblehome=(19, 23)),
     cowl_rise=(0.03, 0.06), wedge=(0.03, 0.1), nose=(0.18, 0.26), nose_drop=(0.05, 0.08),
     tail=(0.12, 0.18), tail_drop=(0.03, 0.05), nose_lean=(0.25, 0.45), wheel_gap=(0.03, 0.045),

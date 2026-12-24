@@ -15,12 +15,10 @@ ROOFS = {
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
-                         shape.tail_line(k))
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
-        windows=lambda start: shape.four_door_windows(k, start, v.quarter_window, seeded))
+        windows=lambda start: shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded))
 
 
 def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
