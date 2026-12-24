@@ -73,10 +73,14 @@ class Plan:
 # ---------- seeded choices -------------------------------------------------
 
 def pick_design(spec: CarSpec) -> tuple[str, Kind]:
-    """The design of a car and its row; a roofline that is asked for leaves only the designs that have it."""
-    rows = KINDS[spec.kind].rows_for(spec.design, spec.roof)
-    name = streams("cars", spec.kind, spec.seed)("design").pick(tuple(rows))
-    return name, rows[name]
+    """The design of a car and its row. A roofline that is asked for changes only a design without it, for one
+    of those that have it."""
+    seeded = streams("cars", spec.kind, spec.seed)
+    name = spec.design or seeded("design").pick(tuple(KINDS[spec.kind].rows))
+    fitting = KINDS[spec.kind].rows_for(spec.design, spec.roof)
+    if name not in fitting:
+        name = seeded("design with the roof").pick(tuple(fitting))
+    return name, fitting[name]
 
 
 def pick_variants(spec: CarSpec) -> Variants:
@@ -154,7 +158,7 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
         "trim": "#1b1c1e",
         "chrome": "#c9cdd1",
         "headlight": "#d9e0e6",
-        "taillight": "#a00d12",
+        "taillight": "#7e060b",
         "indicator": "#d9780f",
         "reverse": "#dfe2e4",
         "plate": "#ece9dc",

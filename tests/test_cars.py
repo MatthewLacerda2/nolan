@@ -91,14 +91,13 @@ def _built(spec, plan=None):
 
 
 class EveryKindTests(unittest.TestCase):
-    """Checks that hold for any car, each run on the same few cars of every kind and design: a build
+    """Checks that hold for any car, each run on two cars of every design and three of a kind without: a build
     takes most of a second, so each car is built once."""
 
-    SEEDS = (0, 1, 2)
 
     def test_every_rule_on_every_kind(self):
         for kind, design in ROWS:
-            for seed in self.SEEDS:
+            for seed in range(2 if design else 3):
                 plan, objs, shell = _built(CarSpec(kind, seed, design=design))
                 rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut,
                          self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
@@ -162,12 +161,12 @@ class EveryKindTests(unittest.TestCase):
                 self.assertEqual(shell["skipped_cuts"], "" if fake is real else cut)
 
     def test_the_needles_left_by_dissolving_are_closed(self):
-        """Dissolving leaves each of these bodies two long needles; `_close_needles` takes both, and a
-        car that kept one could be refused."""
+        """Dissolving leaves each of these bodies needles, those of the last in a knot where the lines of its
+        doors meet; `_close_needles` takes them all, and a car that kept one could be refused."""
         def needles(body):
             bm = bmesh.new()
             bm.from_mesh(body.data)
-            found = sum(2.0 * f.calc_area() <= build.NEEDLE * max(e.calc_length() for e in f.edges) for f in bm.faces)
+            found = len(build._needles(bm))
             bm.free()
             return found
         close, seen = build._close_needles, []
@@ -176,7 +175,7 @@ class EveryKindTests(unittest.TestCase):
             before = needles(body)
             close(body)
             seen.append((before, needles(body)))
-        for kind, seed in (("sedan", 25), ("coupe", 3018)):
+        for kind, seed in (("sedan", 25), ("coupe", 3018), ("hatchback", 2031)):
             _fresh_scene()
             plan = plan_car(CarSpec(kind, seed))
             seen.clear()

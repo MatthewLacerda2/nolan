@@ -46,8 +46,10 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "trim": (0.65, 0.0),
     "chrome": (0.15, 1.0),
     "headlight": (0.1, 0.0),
-    "taillight": (0.12, 0.0),
-    "indicator": (0.12, 0.0),
+    # a coloured lens in front of its reflector: mostly metal, so that the sky comes back in the lens's own
+    # colour, where a clear gloss over it would turn it pale
+    "taillight": (0.3, 0.75),
+    "indicator": (0.3, 0.6),
     "reverse": (0.12, 0.0),
     "plate": (0.45, 0.0),
     "under": (0.9, 0.0),
@@ -64,6 +66,7 @@ VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by u
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
 WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leaves in the body at least
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
+SHORT: float = 1e-4             # m: a side of such a face as short as this has its ends welded
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -170,28 +173,48 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     return skipped
 
 
+def _needles(bm: bmesh.types.BMesh) -> list[bmesh.types.BMFace]:
+    return [f for f in bm.faces if 2.0 * f.calc_area() <= NEEDLE * max(e.calc_length() for e in f.edges)]
+
+
 def _close_needles(body: bpy.types.Object) -> None:
-    """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves: long ones, whose corners all
-    but lie on one line. One that cannot go without opening the body stays, and the car is refused."""
+    """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves, one at a time in their order: a
+    side as short as SHORT is drawn to a point, a long face sewn shut. A step is kept only where it leaves the
+    body closed and fewer needles; one that no step closes stays, and the car is refused."""
     kept = 0
     while True:
         bm = bmesh.new()
         bm.from_mesh(body.data)
-        needles = [f for f in bm.faces
-                   if 2.0 * f.calc_area() <= NEEDLE * max(e.calc_length() for e in f.edges)][kept:]
-        if needles:
-            _close_needle(bm, needles[0])
+        found = len(_needles(bm))
+        bm.free()
+        if kept >= found:
+            return
+        for step in (_draw_to_a_point, _close_needle):
+            bm = bmesh.new()
+            bm.from_mesh(body.data)
+            step(bm, _needles(bm)[kept])
             tidy = body.data.copy()
             bm.to_mesh(tidy)
-        bm.free()
-        if not needles:
-            return
-        if _closed_volume(tidy) is None:
+            left = len(_needles(bm))
+            bm.free()
+            if left < found and _closed_volume(tidy) is not None:
+                old, body.data = body.data, tidy
+                bpy.data.meshes.remove(old)
+                break
             bpy.data.meshes.remove(tidy)
-            kept += 1
         else:
-            old, body.data = body.data, tidy
-            bpy.data.meshes.remove(old)
+            kept += 1
+
+
+def _draw_to_a_point(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
+    """Weld the ends of the face's sides that are no longer than SHORT."""
+    ends = {}
+    for edge in face.edges:
+        if edge.calc_length() <= SHORT:
+            one, two = (ends.get(v, v) for v in edge.verts)
+            if one is not two:
+                ends = {v: one if to is two else to for v, to in ends.items()} | {two: one}
+    bmesh.ops.weld_verts(bm, targetmap=ends)
 
 
 def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
