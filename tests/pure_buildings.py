@@ -8,7 +8,6 @@ shops, doors, stoops and cornices in tests/pure_street.py, so that they run at o
 """
 import argparse
 import json
-import multiprocessing
 import random
 import sys
 import time
@@ -22,6 +21,7 @@ from families.buildings.glazing import AC_OUT, glaze
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
+from tests.sweep import sweep_problems
 
 
 class PlanTests(unittest.TestCase):
@@ -185,7 +185,6 @@ DRAWN_SPECS = 400           # per style, specs drawn from the whole range it acc
 SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
 OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
 FORCED_SEEDS = 4            # per forced glazing pattern, escape and size, in the sweep
-SWEEP_PROCESSES = 4         # the sweep's plans are shared out over this many
 _U = {"front": 0, "back": 0, "left": 1, "right": 1}
 EPS = 1e-6
 
@@ -411,8 +410,7 @@ class LotTests(unittest.TestCase):
         runs += [(BuildingSpec(name, width or st.max_width, 14.0, floors or st.max_floors, seed), st)
                  for name, st in _forced_styles() for width, floors in sizes
                  for seed in range(FORCED_SEEDS)]
-        with multiprocessing.Pool(SWEEP_PROCESSES) as pool:
-            problems = [(run, p) for run, p in zip(runs, pool.imap(_run_problem, runs, 16)) if p]
+        problems = sweep_problems(_run_problem, runs)
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
         if problems:
             self.fail(f"{len(problems)} plans:\n" + "\n".join(

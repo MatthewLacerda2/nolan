@@ -63,6 +63,8 @@ class ContractTests(unittest.TestCase):
                        "import tempfile\npath = tempfile.mkstemp()[1]",
                        "import tempfile as t\nmake = t.mkdtemp",
                        "\nfrom tempfile import mkdtemp as new",
+                       "import tempfile\nf = tempfile.NamedTemporaryFile(delete=False)",
+                       "from tempfile import TemporaryDirectory\nd = TemporaryDirectory(delete=False)",
                        "import tempfile\ntempfile.mkdtemp()    # temp-ok:"):     # no reason given
             problems = contract.check_temp(source, "tests/test_fake.py")
             self.assertEqual(len(problems), 1, source)
@@ -72,6 +74,7 @@ class ContractTests(unittest.TestCase):
     def test_a_temp_folder_that_is_removed_passes(self):
         for source in ("from tests.temp import temp_dir\npath = temp_dir(self)",
                        "import tempfile\nwith tempfile.TemporaryDirectory() as tmp: pass",
+                       "import tempfile\nf = tempfile.NamedTemporaryFile(suffix='.glb', delete=True)",
                        "'a string that says tempfile.mkdtemp()'",
                        "import tempfile\ntempfile.mkdtemp()    # temp-ok: another process removes it"):
             self.assertEqual(contract.check_temp(source, "tests/test_fake.py"), [], source)

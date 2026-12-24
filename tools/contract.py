@@ -29,6 +29,7 @@ REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triang
 SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 SWEEP_PREFIX = "test_every_seed_"
 LEAKS: tuple[str, ...] = ("mkdtemp", "mkstemp")     # tempfile's calls that leave removal to the caller
+KEEPERS: tuple[str, ...] = ("NamedTemporaryFile", "TemporaryDirectory")    # these too, with delete=False
 LEAK_OK = re.compile(r"#\s*temp-ok:\s*\S")            # an exception, with its reason, on the same line
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -105,13 +106,21 @@ def check_sweep(name: str, path: str | None = None) -> list[str]:
 
 
 def check_temp(source: str, where: str) -> list[str]:
-    """The lines of a test file that name one of LEAKS, one sentence each."""
+    """The lines of a test file that name one of LEAKS, or call one of KEEPERS with
+    delete=False, one sentence each."""
     lines = source.splitlines()
     problems = []
     for node in ast.walk(ast.parse(source, where)):
-        names = ([a.name for a in node.names] if isinstance(node, ast.ImportFrom)
-                 else [getattr(node, "attr", None)])
-        for name in (n for n in names if n in LEAKS):
+        names = [a.name for a in node.names] if isinstance(node, ast.ImportFrom) else []
+        if isinstance(node, ast.Attribute):
+            names = [node.attr]
+        found = [n for n in names if n in LEAKS]
+        if isinstance(node, ast.Call):
+            called = getattr(node.func, "attr", getattr(node.func, "id", None))
+            if called in KEEPERS and any(k.arg == "delete" and getattr(k.value, "value", None) is False
+                                         for k in node.keywords):
+                found = [f"{called}(delete=False)"]
+        for name in found:
             if not LEAK_OK.search(lines[node.lineno - 1]):
                 problems.append(f"{where}, line {node.lineno}: {name} leaves its files in the temp "
                                 f"directory; use temp_dir(self) of tests/temp.py, removed when the "

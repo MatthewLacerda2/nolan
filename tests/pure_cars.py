@@ -1,5 +1,5 @@
 """Tests for the cars family, without Blender: its plans, sidecar and seed sweep. Run with
-the system's Python:
+plain Python:
 
     make test-pure T=tests/pure_cars.py
 
@@ -15,7 +15,6 @@ import sys
 import time
 import unittest
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import fields, replace
 from unittest import mock
 
@@ -31,6 +30,7 @@ from families.cars.parts import ARCH_SEGMENTS
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
+from tests.sweep import sweep_problems
 
 
 WHEELS = ("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR")
@@ -43,7 +43,6 @@ MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twi
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
-SWEEP_PROCESSES = 4
 OVERRIDE_SEEDS = 2          # per kind and forced roof or wheel style, in the sweep
 DRAWN_SPECS = 12            # per kind, drawn over all it accepts (`drawn_runs`)
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
@@ -689,12 +688,6 @@ def _run_problem(run):
         return f"does not plan: {e!r}"
 
 
-def sweep_problems(runs, processes=SWEEP_PROCESSES):
-    """(run, problem) of every run that has one; the runs are shared out over processes."""
-    with ProcessPoolExecutor(processes) as pool:
-        return [(run, p) for run, p in zip(runs, pool.map(_run_problem, runs, chunksize=8)) if p]
-
-
 def _near_every_triangle(tris, ua, ub, box2):
     """`RayMesh.near` the slow way, every triangle tested: the reference it must match."""
     a0, a1, b0, b1 = box2
@@ -780,7 +773,7 @@ def drawn_runs(count, seed=0):
 class PlanTests(unittest.TestCase):
     def _sweep(self, runs):
         start = time.time()
-        problems = sweep_problems(runs)
+        problems = sweep_problems(_run_problem, runs)
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
         self.assertFalse(problems, "\n".join(f"{p} ({spec}, {option})\n    {row or ''}"
                                              for (spec, row, option), p in problems[:9]))
