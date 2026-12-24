@@ -13,6 +13,8 @@ import numpy as np
 # The exporter names the colours COLOR_0 for a mesh's first material and by the attribute's
 # own name for a later one, then writes white where the two differ: keep them the same.
 COLOR_ATTR: str = "COLOR_0"
+# the roles (a material's name after its prefix) a plain preview draws dark, as glass
+GLASS_ROLES: tuple[str, ...] = ("glass", "curtain")
 
 
 def hex_to_linear(hex_str: str) -> tuple[float, float, float]:

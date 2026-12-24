@@ -10,16 +10,20 @@ import shutil
 import subprocess
 import time
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from typing import NamedTuple
 
 import bpy
 from mathutils import Matrix, Vector
 
+from .materials import GLASS_ROLES
 from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, EYE_LEVEL, VIEWS
 
 GROUND_MIN = 2000.0         # metres, the ground plane's side: its edge is the horizon
 GROUND_SHARE = 200.0        # of the asset's largest dimension, for one that needs more
 SKY_FILL = 0.45             # the sky's strength for all but reflections
+PLAIN_GREY, PLAIN_GLASS = 0.35, 0.04     # linear: a plain render's one grey, and its glass
+PLAIN_ROUGHNESS = 0.6
 COAT_ROUGHNESS = 0.3        # a material this smooth is drawn under a clear coat
 EYE_HEIGHT = 1.7            # metres, a standing person's eyes
 EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
@@ -214,10 +218,32 @@ def close_up_aim(objects: Sequence[bpy.types.Object], lo: Vector,
     return min(hits, key=lambda p: (p - want).length), span
 
 
+class Frame(NamedTuple):
+    """What the camera is placed for when several assets are rendered one by one from the
+    same angle at the same scale (a sheet's cells): all of them, not the one it renders."""
+    corners: list[Vector]       # of every object's own box
+    close_up: float             # metres across a close-up, enough for the largest
+
+
+def world_corners(objects: Sequence[bpy.types.Object]) -> list[Vector]:
+    return [o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
+
+
+def shared_frame(assets: Sequence[Sequence[bpy.types.Object]], view: str) -> Frame:
+    """The Frame that holds each of `assets`, all standing at the origin."""
+    bpy.context.view_layer.update()
+    boxes = [world_corners(objs) for objs in assets]
+    span = max((close_up_aim(objs, *_box(box))[1] for objs, box in zip(assets, boxes)),
+               default=0.0) if view == CLOSE_UP else 0.0
+    return Frame([c for box in boxes for c in box], span)
+
+
 def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
-                    lo: Vector, hi: Vector, aspect: float) -> None:
-    """Fill the picture with the part of the asset `close_up_aim` picks."""
-    aim, span = close_up_aim(objects, lo, hi)
+                    lo: Vector, hi: Vector, aspect: float, span: float | None) -> None:
+    """Fill the picture with the part of the asset `close_up_aim` picks, `span` metres
+    across when given."""
+    aim, own_span = close_up_aim(objects, lo, hi)
+    span = span or own_span
     direction = Vector((0.7, -1.0, 0.3)).normalized()
     cam.rotation_euler = _look(-direction).to_euler()
     # `span` metres across the picture's shorter side
@@ -257,15 +283,21 @@ def _sky(world: bpy.types.World) -> None:
         stops.new(position).color = color
 
 
+def _is_glass(material_name: str) -> bool:
+    return material_name.rpartition("_")[2] in GLASS_ROLES
+
+
 def _preview_materials(objects: Sequence[bpy.types.Object], see_through: Sequence[str],
-                       ) -> list[tuple[bpy.types.NodeSocket, float]]:
-    """Change the asset's materials for one render; returns (socket, value) to put back.
+                       plain: bool) -> Callable[[], None]:
+    """Change the asset's materials for one render; returns what puts them back.
 
     `see_through` ones are drawn partly transparent. Smooth non-metals get a mirror-like
     clear coat, stronger than a real one: the horizon it reflects bends over a crease or a
-    dent, which light paint would otherwise hide."""
-    wanted = []
+    dent, which light paint would otherwise hide. `plain` draws all of it in one matt grey
+    instead, its glass darker; an asset of nothing but glass (a tumbler) is grey."""
+    wanted, unlinked = [], []
     names = sorted({m.name for o in objects for m in o.data.materials if m})
+    all_glass = all(_is_glass(n) for n in names)
     for mat in (bpy.data.materials[n] for n in names):
         bsdf = mat.node_tree.nodes.get("Principled BSDF") if mat.node_tree else None
         if bsdf is None:
@@ -273,21 +305,50 @@ def _preview_materials(objects: Sequence[bpy.types.Object], see_through: Sequenc
         sockets = bsdf.inputs
         if mat.name in see_through:
             wanted.append((sockets["Alpha"], 0.45))
-        if (sockets["Roughness"].default_value <= COAT_ROUGHNESS + 1e-6
+        if plain:
+            tone = PLAIN_GLASS if _is_glass(mat.name) and not all_glass else PLAIN_GREY
+            wanted += [(sockets["Base Color"], (tone, tone, tone, 1.0)),
+                       (sockets["Roughness"], PLAIN_ROUGHNESS), (sockets["Metallic"], 0.0)]
+            for link in list(sockets["Base Color"].links):
+                unlinked.append((mat.node_tree, link.from_socket, sockets["Base Color"]))
+                mat.node_tree.links.remove(link)
+        elif (sockets["Roughness"].default_value <= COAT_ROUGHNESS + 1e-6
                 and sockets["Metallic"].default_value < 0.5):
             wanted += [(sockets["Coat Weight"], 1.0), (sockets["Coat Roughness"], 0.03),
                        (sockets["Coat IOR"], 2.0)]
-    before = [(socket, socket.default_value) for socket, _ in wanted]
+    # a colour's value is a live view of the socket: copy it
+    before = [(s, tuple(s.default_value) if s.type == "RGBA" else s.default_value)
+              for s, _ in wanted]
     for socket, value in wanted:
         socket.default_value = value
-    return before
+
+    def put_back() -> None:
+        for socket, value in before:
+            socket.default_value = value
+        for tree, source, socket in unlinked:
+            tree.links.new(source, socket)
+    return put_back
+
+
+def _render(scene: bpy.types.Scene) -> None:
+    """Render to the scene's path; what fails on the GPU (its memory is shared with other
+    programs) is rendered again on the CPU."""
+    try:
+        bpy.ops.render.render(write_still=True)
+    except RuntimeError as err:
+        if scene.cycles.device == "CPU":
+            raise
+        print(f"[nolan] the GPU render failed, trying the CPU: {err}")
+        scene.cycles.device = "CPU"
+        bpy.ops.render.render(write_still=True)
 
 
 def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 640,
                    height: int = 480, samples: int = 24, device: str | None = None,
                    view: str | tuple[float, float, float] = DEFAULT_VIEW,
                    eye_z: float | None = None, see_through: Sequence[str] = (),
-                   lens: float = 70.0, ground_size: float | None = None, ortho: bool = False) -> str:
+                   lens: float = 70.0, ground_size: float | None = None, ortho: bool = False,
+                   plain: bool = False, frame: Frame | None = None) -> str:
     """Render `objects` quickly to a PNG. Returns the device used.
 
     `view` is a name from core/views.py, or a vector from the asset to the camera. With
@@ -298,7 +359,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     frame).
     `lens` is the focal length in mm, `ground_size` the side of the square ground plane in
     metres (by default wide enough that its edge is the horizon); `ortho` uses an
-    orthographic camera (contact sheets)."""
+    orthographic camera (contact sheets). `plain` draws the asset in one grey, its glass
+    darker, for this render only. `frame` (`shared_frame`) places the camera for several
+    assets, of which `objects` is one."""
     if isinstance(view, str) and view not in VIEWS:
         raise ValueError(f"no view named {view!r}; the views are {', '.join(VIEWS)}")
     placed = view if view in (EYE_LEVEL, CLOSE_UP) else None
@@ -328,7 +391,8 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     scene.render.filepath = path
 
     # bounding box of the asset in world space
-    corners = [o.matrix_world @ Vector(c) for o in objects for c in o.bound_box]
+    own = world_corners(objects)
+    corners = frame.corners if frame else own
     lo, hi = _box(corners)
 
     # ground plane for context
@@ -356,7 +420,8 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     if placed == EYE_LEVEL:
         _place_eye_level(cam, lo, hi, width / height)
     elif placed == CLOSE_UP:
-        _place_close_up(cam, objects, lo, hi, width / height)
+        _place_close_up(cam, objects, *_box(own), width / height,
+                        frame.close_up if frame else None)
     else:
         _place_fitted(cam, corners, view, eye_z, width / height)
     bpy.context.view_layer.update()
@@ -372,10 +437,11 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     scene.world = bpy.data.worlds.new("PreviewSky")
     _sky(scene.world)
 
-    changed = _preview_materials(objects, see_through)
-    bpy.ops.render.render(write_still=True)
-    for socket, value in changed:
-        socket.default_value = value
+    put_back = _preview_materials(objects, see_through, plain)
+    try:
+        _render(scene)
+    finally:
+        put_back()
 
     # tidy up the helper objects
     sky, scene.world = scene.world, own_world
