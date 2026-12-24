@@ -26,7 +26,7 @@ from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.vessels.build import PREFIX, build_vessel  # noqa: E402
 from families.vessels.kinds import FORMS, KINDS  # noqa: E402
-from families.vessels.plan import pick_variants, plan_vessel  # noqa: E402
+from families.vessels.plan import pick_variants, plan_vessel, triangles  # noqa: E402
 from families.vessels.rules import size_ranges  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.pure_vessels import handled  # noqa: E402
@@ -68,8 +68,8 @@ class BuildTests(unittest.TestCase):
         _fresh_scene()
 
     def test_every_handle_on_every_form_joins_as_one_closed_surface(self):
-        """The MANIFOLD union and the seam's bevel leave one closed, outward mesh that
-        holds more than the body alone, and the handle never reaches into the cup."""
+        """One closed, outward mesh that holds more than the body alone, and the handle never
+        reaches into the cup."""
         for form, shape in handled():
             for seed in range(4):
                 _fresh_scene()
@@ -88,6 +88,14 @@ class BuildTests(unittest.TestCase):
                         if inner is not None:
                             self.assertGreater(math.hypot(co.x, co.y), inner - 2e-4,
                                                (*where, tuple(co)))
+
+    def test_mug_679_has_no_sliver_where_its_handle_joins(self):
+        """The smallest join a seed has made: its built mesh passes what each export is held to."""
+        spec = VesselSpec(form="mug", seed=679)
+        plan = plan_vessel(spec)
+        _fresh_scene()
+        checks = Validation("cup", None, size_ranges(plan))
+        self.assertIsNone(built_problem(build_vessel(spec, plan), checks, KINDS["cup"].triangle_ceiling))
 
     def test_plain_cups_are_closed_and_on_the_ground(self):
         for form in FORMS:
@@ -113,7 +121,7 @@ class BuildTests(unittest.TestCase):
         self.assertAlmostEqual(top, plan.rest_height, places=5)
 
     def test_sharp_rings_survive_the_join(self):
-        """A rolled rim's crease is a sharp ring; the union and bevel must keep it."""
+        """A rolled rim's crease is a sharp ring; joining the handle must keep it."""
         for seed in range(200):
             spec = VesselSpec(form="mug", seed=seed)
             if pick_variants(spec).rim == "rolled":
@@ -135,17 +143,18 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(obj["vessel_gen_kind"], "cup")
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
-        """Every form with every handle and a saucer where it takes one, over seeds.
+        """Every form with every handle and every feature, and a saucer where it takes one.
         Reaching the ceiling means optimising, never trimming the shape."""
         ceiling = KINDS["cup"].triangle_ceiling
         for form_name, form in FORMS.items():
-            for handle in sorted(set(form.handles)):
-                for seed in range(6):
+            options = [{"handle": h} for h in sorted(set(form.handles))] + [{"feature": f} for f in form.features]
+            for option in options:
+                for seed in range(3):
                     _fresh_scene()
-                    spec = VesselSpec(form=form_name, seed=seed, handle=handle,
-                                      saucer=True if form.saucer else None)
+                    spec = VesselSpec(form=form_name, seed=seed, saucer=True if form.saucer else None, **option)
                     total = sum(triangle_counts(build_vessel(spec)).values())
-                    self.assertLess(total, ceiling, (form_name, handle, seed, total))
+                    self.assertEqual(total, triangles(plan_vessel(spec)))
+                    self.assertLess(total, ceiling, (form_name, option, seed, total))
 
     def test_time_budget(self):
         for form in FORMS:

@@ -143,8 +143,8 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, or along the
   profile on a revolved asset (vessels).
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
-  memory order, which some Blender operators bring in (`_bevel_seam` in
-  `families/vessels/build.py`).
+  memory order, which some Blender operators bring in (a bevel averages the UVs of the
+  corners that meet in that order).
 
 ## Texturing a Nolan asset
 
