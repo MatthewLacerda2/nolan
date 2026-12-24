@@ -245,6 +245,9 @@ once a second family needs them. A shape the plan can describe is made with the 
 `core/mesh.py`: each gives a closed mesh with outward normals however its outline is drawn, or
 raises. Only code that makes geometry takes a `Detail`; what a plan, a spec or a sidecar holds never
 depends on one.
+Its ranges come from real examples: a `REFERENCES.md` in the family lists them with their sources, the
+only file that names a product, and what was not found and is judged by eye; its spans are data in the
+code, and `span_problem` (`tests/measured.py`) holds each plan's own numbers inside them in the sweep.
 Add a `tests/test_<name>.py` for what needs a built mesh
 and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **seed sweep**: a
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each

@@ -2,13 +2,14 @@
 
 A flight comes straight out from the wall (`straight`), or down along it from a landing at the
 door (`side`). Its open sides have an iron railing on a low curb, a stone balustrade or a solid
-stone wall, between newel posts. New York stoops have risers of about 7 in and treads of 11 in, a
-landing, and rails about 3 ft high (estimates from stair rules and photographs).
+stone wall, between newel posts. Risers, treads and the landing are inside what was measured
+(REFERENCES.md); the rails, about 3 ft high, are judged by eye.
 """
 import math
 from dataclasses import dataclass
 
 from .art import Art, Line
+from .cornice import WATER_TABLE
 from .doors import door_unit
 from .face import NO_BACK, OUT_ONLY, STEP_FACES, Quad
 from .outline import Wall
@@ -18,8 +19,7 @@ TREAD: float = 0.28
 TREAD_MIN: float = 0.25
 NOSING: float = 0.03
 SLAB: float = 0.045              # thickness of a tread
-LANDING: float = 0.55            # depth of the landing of a straight flight, at the least
-SIDE_LANDING: float = 1.2        # and how far a side flight stands out from the wall
+SIDE_LANDING: float = 1.2        # how far a side flight stands out from the wall
 CHEEK: float = 0.24              # what a side takes of the width
 STONE: float = 0.2               # thickness of a stone cheek
 CURB: float = 0.07               # a cheek's top over the steps' edges
@@ -46,6 +46,8 @@ class Stoop:
     u1: float
     out: float
     under_door: bool             # a service door under the landing
+    landing: float               # how far the landing at the door comes out
+    tread: float
 
 
 def risers(height: float) -> int:
@@ -175,11 +177,11 @@ def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
         _railing(art, line, u, kind)
 
 
-def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str,
+def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str, landing: float,
                room: float, lot: tuple[float, float], reach: float, under: bool) -> tuple[list[Quad], Stoop]:
     """The steps up to a door centred on `uc` whose foot is `height` up the wall `front`, inside
-    `room` either side of it and `reach` out. A side flight goes down towards the further end of
-    `lot`. What does not fit is built simpler, and the summary says what was built."""
+    `room` either side of it and `reach` out. `landing` is how deep that of a straight flight is. A
+    side flight goes down towards the further end of `lot`. What does not fit is built simpler, and the summary says what was built."""
     count = risers(height)
     art = Art(front, "stoop")
     half = min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
@@ -196,7 +198,6 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         return Wall(front.at(u), front.at(u, -faces), True, 1.0)
 
     if kind == "straight":
-        landing = LANDING if count > 4 else 0.45
         f = _Flight(height, landing, count, min(TREAD, (reach - foot - landing) / max(1, count - 1)))
         _steps(art, f, uc - inner, uc + inner)
         art.block(uc - inner, uc + inner, height - SLAB, height, landing + NOSING, 0.0, "trim")
@@ -208,6 +209,7 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         spot = (-b, -a) if toward > 0 else (a, b)
         slope = height / count / f.tread
         high = height - slope * max(0.0, b + CASING - landing) + CURB - CASING - 0.04
+        high = min(high, height + min(z for _, z in WATER_TABLE) - CASING - 0.01)
     else:
         depth = SIDE_LANDING
         art.block(uc - half, uc + half, 0.0, height - SLAB, depth, 0.0, "trim", ("out", "u-", "u+"))
@@ -238,4 +240,5 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
     points, wall = [p for q in art.quads for p in q.pts], front.at(0.0)[1]
     u0, u1, out = min(p[0] for p in points), max(p[0] for p in points), wall - min(p[1] for p in points)
     return art.quads, Stoop(kind, railing, count, round(height, 4), round(u0, 4), round(u1, 4),
-                            round(out, 4), built)
+                            round(out, 4), built,
+                            landing if kind == "straight" else SIDE_LANDING, round(f.tread, 4))

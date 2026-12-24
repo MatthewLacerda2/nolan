@@ -16,13 +16,17 @@ from dataclasses import replace
 from unittest import mock
 
 from core.rules import bound
+from core.streams import streams
 from families import buildings
+from families.buildings import fire_escape, measured, shopfront, stoop
+from families.buildings.face import Bay
 from families.buildings.fire_escape import ESC_RAIL
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.rules import size_ranges
 from families.buildings.rules.lot import EPS, extents, lot_problem, projection, quad_problem
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
+from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 
@@ -219,7 +223,8 @@ def _run_problem(run):
     try:
         with mock.patch.dict(STYLES, {spec.archetype: style or STYLES[spec.archetype]}):
             plan = plan_building(spec)
-            return lot_problem(plan) or size_problem(plan) or (None if style else quad_problem(plan))
+            return (lot_problem(plan) or size_problem(plan) or (None if style else quad_problem(plan))
+                    or span_problem(measured.spans(plan), measured.ratios(plan)))
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"does not plan: {e!r}"
 
@@ -244,6 +249,47 @@ class LotTests(unittest.TestCase):
             self.fail(f"{len(problems)} plans:\n" + "\n".join(
                 f"{spec}{f' with {st.windows}, escapes {st.escape_chance}' if st else ''}: {p}"
                 for (spec, st), p in problems[:9]))
+
+    def test_the_sweep_flags_a_building_unlike_the_measured_ones(self):
+        """Each number the sweep holds, moved out of what was found on real ones."""
+        def problem(spec, target, **values):
+            with mock.patch.multiple(target, **values):
+                plan = plan_building(spec)
+            return str(span_problem(measured.spans(plan), measured.ratios(plan)))
+        row = BuildingSpec("brownstone", seed=1)
+        iron = next(s for s in (BuildingSpec("tenement", seed=n) for n in range(40)) if plan_building(s).escapes)
+        for spec, name, target, values in (
+                (row, "stoop riser", stoop, {"RISER": 0.26}), (row, "stoop tread", stoop, {"TREAD": 0.2}),
+                (iron, "balcony", fire_escape, {"ESC_DEPTH": 0.9}), (iron, "tread", fire_escape, {"TREAD": 0.15}),
+                (iron, "rise", fire_escape, {"RISER": 0.26}), (iron, "brackets", fire_escape, {"BRACKET_GAP": 1.5})):
+            self.assertIn(name, problem(spec, target, **values), values)
+        for name, value in (("stoop landing", {"landing": 0.55}), ("upper storey", {"storey_height": 3.6})):
+            with mock.patch.dict(STYLES, {"brownstone": replace(STYLES["brownstone"], **value)}):
+                plan = plan_building(row)
+            self.assertIn(name, str(span_problem(measured.spans(plan), measured.ratios(plan))))
+        self.assertIsNone(_run_problem((row, None)))
+        self.assertIsNone(_run_problem((iron, None)))
+
+    def test_a_brownstones_windows_get_shorter_going_up(self):
+        for seed in range(40):
+            plan = plan_building(BuildingSpec("brownstone", seed=seed))
+            tall = {}
+            for o in plan.openings:
+                if o.face == "front" and o.kind == "window" and o.z0 > plan.storeys[0][0]:
+                    storey = max(i for i, (z, _) in enumerate(plan.storeys) if z < o.z0)
+                    tall.setdefault(storey, set()).add(round(o.z1 - o.z0, 3))
+            heights = [min(tall[i]) for i in sorted(tall)]
+            self.assertEqual(heights, sorted(heights, reverse=True), seed)
+            self.assertGreater(heights[1] - heights[-1], 0.3, seed)
+
+    def test_a_shop_keeps_its_choices_whatever_stands_beside_it(self):
+        """Its streams are named after the bay it starts at, not after how many shops come before."""
+        bays = [Bay(2.0 * n, 2.0 * n + 2.0, 1) for n in range(7)]
+        for seed in range(20):
+            seeded = streams("buildings", "storefront", seed)
+            alone = shopfront.group(bays, [bays[3:]], (0.0, 14.0), seeded)
+            beside = shopfront.group(bays, [bays[:2], bays[3:]], (0.0, 14.0), seeded)
+            self.assertEqual(alone, {place: shop for place, shop in beside.items() if place >= 3}, seed)
 
     def specs(self, seeds=range(6), floors=(3, 9)):
         for name in STYLES:

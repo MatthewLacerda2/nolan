@@ -1,7 +1,8 @@
 """Fire escapes: platforms, railings, stairs and a drop ladder on a facade. No bpy.
 
-The sizes follow New York's old tenement rules: a railing of at least 2 ft 9 in, floor
-slats 1 1/2 in wide and at most 1 1/4 in apart, battens under them at most 3 ft apart.
+The sizes follow New York's Tenement House Act of 1901 (REFERENCES.md): a balcony at least 3 ft
+out, a railing of at least 2 ft 9 in, floor slats 1 1/2 in wide and at most 1 1/4 in apart, brackets
+at most 4 ft apart, treads of at least 6 in and risers of at most 9.
 A thin bar is one flat strip facing the way it is looked at (the metal is double-sided);
 only what shows its thickness is a box.
 """
@@ -10,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from .face import NO_BACK, Bay, Box, Quad, Vec3, face_box, face_pt
 
-ESC_DEPTH: float = 0.9                 # fire escape platform depth
+ESC_DEPTH: float = 0.92                # fire escape platform depth
 ESC_RAIL: float = 0.9                  # railing height
 ESC_SLAB: float = 0.07                 # platform thickness
 ESC_LADDER_STOP: float = 2.5           # drop ladder ends this far above the pavement
@@ -18,22 +19,24 @@ IRON: float = 0.035                    # side of a post, a top rail and a platfo
 MIDDLE_RAIL: float = 0.5               # height of the middle rail
 BAR: float = 0.018                     # width of an upright railing bar
 BAR_GAP: float = 0.14                  # distance between upright bars
-POST_GAP: float = 1.5                  # largest distance between posts, and between bearers
+POST_GAP: float = 1.5                  # largest distance between posts
+BRACKET_GAP: float = 1.22              # and between brackets
 SLAT: float = 0.038
 SLAT_PITCH: float = 0.07               # a slat and the gap beside it
 BRACE_DROP: float = 0.4                # a bracket's foot below the platform: clears a window head
+BRACE_SHORT: float = 0.155             # and that of one over a window: clears the stone on its head
 STAIR_BAND: tuple[float, float] = (0.13, 0.67)   # the stair's strings, out from the wall
 COURSE_ROOM: float = 0.005             # between a string course or a dressing and the iron in front of it
 STAIR_SLOPE: float = math.tan(math.radians(60))
 STAIR_LANDING: float = 0.25            # from the platform's end to a flight's foot
-STAIR_HATCH: float = 1.1               # longest hole a flight comes up through
+STAIR_HATCH: float = 1.06              # longest hole a flight comes up through
 BRACKET_ROOM: float = 0.05             # from a hatch to the middle of a bracket
-RISER: float = 0.23
-TREAD: float = 0.15
+RISER: float = 0.228                   # at the most
+TREAD: float = 0.155
 STRING: float = 0.11                   # half the height of a stair string
 HANDRAIL: float = 0.75
 LADDER_WIDTH: float = 0.42
-LADDER_OFF: float = 0.79               # the ladder hangs just inside the front railing
+LADDER_OFF: float = 0.81               # the ladder hangs just inside the front railing
 RUNG_GAP: float = 0.3
 
 # (u0, u1, off0, off1) of a hole in a platform's floor
@@ -127,9 +130,10 @@ def _railing(iron: _Iron, u0: float, u1: float, z: float, inner_edge: float) -> 
             iron.outward(off - BAR / 2, off + BAR / 2, foot, top - 0.025, u)
 
 
-def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
+def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[tuple[float, float]],
               hatches: list[Hatch], inner_edge: float) -> None:
-    """A slatted floor in an angle-iron edge, on bearers and braces from the wall.
+    """A slatted floor in an angle-iron edge, on `bearers` from the wall, each with how far under the
+    floor the foot of its brace is.
     The slats stop at the hatches, whose edges get a strip."""
     under = z - ESC_SLAB
     iron.box(u0, u1, under, z, ESC_DEPTH - IRON, ESC_DEPTH, (*NO_BACK, "in"))
@@ -156,14 +160,33 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[float],
             iron.across(h0, h1, under, z, off)
 
     # a level bearer per bracket with a brace under it, clear of the window heads
-    for u in bearers:
+    for u, drop in bearers:
         iron.box(u, u + IRON, under - 0.03, under, 0.0, ESC_DEPTH - 0.06, NO_BACK)
-        foot, tip, thick = z - BRACE_DROP, ESC_DEPTH - 0.12, 0.045
+        foot, tip, thick = z - drop, ESC_DEPTH - 0.12, min(0.045, drop - ESC_SLAB - 0.03)
         for side in (u, u + IRON):
             iron.quad((side, foot, 0.0), (side, under - 0.03 - thick, tip),
                       (side, under - 0.03, tip), (side, foot + thick, 0.0))
         iron.quad((u, foot, 0.0), (u + IRON, foot, 0.0),
                   (u + IRON, under - 0.03 - thick, tip), (u, under - 0.03 - thick, tip))
+
+
+def _brackets(marks: list[float], hatches: list[Hatch]) -> list[tuple[float, float]]:
+    """Where the brackets of one platform stand, and how deep each one's brace is: deep on the
+    `marks`, its ends and the bays' boundaries, which are clear of the windows; between them short
+    ones, at most BRACKET_GAP apart and none under a hatch."""
+    out = [(u, BRACE_DROP) for u in marks]
+    for a, b in zip(marks, marks[1:]):
+        holes = [(h0 - BRACKET_ROOM - IRON / 2, h1 + BRACKET_ROOM - IRON / 2) for h0, h1, *_ in hatches]
+        between = _spread(a, b, BRACKET_GAP)[1:-1]
+        if any(h0 < u < h1 for u in between for h0, h1 in holes):       # one on each side of the hatch
+            edges = [a, *sorted(u for hole in holes for u in hole if a + IRON < u < b - IRON), b]
+            for u in edges[1:-1]:           # a short platform needs only one of them
+                k = edges.index(u)
+                if edges[k + 1] - edges[k - 1] <= BRACKET_GAP:
+                    edges.remove(u)
+            between = sorted({u for c, d in zip(edges, edges[1:]) for u in _spread(c, d, BRACKET_GAP)} - {a, b})
+        out += [(u, BRACE_SHORT) for u in between]
+    return sorted(out)
 
 
 def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float, band: tuple[float, float]) -> None:
@@ -177,7 +200,7 @@ def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float, band: tuple[f
         for f in (0.04, 0.5, 0.96):
             u, z = a + f * (b - a), z0 + f * (z1 - z0)
             iron.across(u - 0.014, u + 0.014, z + STRING, z + HANDRAIL, off)
-    steps = max(2, round((z1 - z0) / RISER))
+    steps = max(2, math.ceil((z1 - z0) / RISER))
     for i in range(1, steps):
         u, z = a + (b - a) * i / steps, z0 + (z1 - z0) * i / steps
         iron.flat(u - ahead * TREAD / 2, u + ahead * TREAD / 2, *band, z)
@@ -213,7 +236,7 @@ def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[fl
     ladder = zs[0] - ESC_LADDER_STOP > 0.3
     # brackets stand on the bay boundaries, clear of the windows and what is round them
     middle = [b.u0 for b in run[1:]]
-    bearers = [u0, *(u - IRON / 2 for u in middle), u1 - IRON]
+    marks = [u0, *(u - IRON / 2 for u in middle), u1 - IRON]
 
     hatches: list[list[Hatch]] = [[] for _ in zs]
     for j, (z0, z1) in enumerate(zip(zs, zs[1:])):
@@ -235,7 +258,7 @@ def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[fl
         _ladder(iron, u, ESC_LADDER_STOP, zs[0] + ESC_RAIL)
         hatches[0].append((u - 0.02, u + LADDER_WIDTH + 0.02, LADDER_OFF - 0.05, LADDER_OFF + 0.05))
     for z, holes in zip(zs, hatches):
-        _platform(iron, u0, u1, z, bearers, holes, inner_edge)
+        _platform(iron, u0, u1, z, _brackets(marks, holes), holes, inner_edge)
         _railing(iron, u0, u1, z, inner_edge)
     return iron.boxes, iron.quads, Escape(face, round(u0, 4), round(u1, 4), ESC_DEPTH,
                                           tuple(round(z, 4) for z in zs), ladder)

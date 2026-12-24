@@ -20,7 +20,7 @@ from core.streams import streams
 
 from . import geometry
 from .body import ROWS, Layout, Surface, glass_ends, row_line
-from .kind import Kind, Variants
+from .kind import Design, Kind, Variants
 from .kinds import KINDS
 from .lines import Line
 from .spec import CarSpec
@@ -50,6 +50,7 @@ class Dims:
 class Plan:
     spec: CarSpec
     variants: Variants
+    design: Design                  # the proportions it was drawn from, which a recipe may have changed
     colors: dict[str, str]          # role -> hex colour (tyre and rim included)
     dims: Dims
     layout: Layout
@@ -162,7 +163,7 @@ def plan_car(spec: CarSpec) -> Plan:
     car = kind.recipe(kind, pick_variants(kind, spec), streams("cars", spec.kind, spec.seed))
     made = car.all_parts()
     full = geometry.make(car.on, made, car.wheel)
-    return Plan(spec=spec, variants=car.v, colors=pick_colors(kind, spec, car.v),
+    return Plan(spec=spec, variants=car.v, design=car.kind.design, colors=pick_colors(kind, spec, car.v),
                 dims=_measure(car, full), layout=car.lay, parts=made,
                 lines=tuple(car.lines), footprints=tuple(car.footprints), wheel=car.wheel,
                 wheels=tuple(car.wheels), lights=tuple(car.lights), doors=tuple(car.doors),
@@ -218,6 +219,7 @@ def plan_to_dict(plan: Plan) -> dict:
             "windscreen": centre(zones.windscreen),
             "rear": centre(zones.rear_glass),
             "side": [r(s) for s in plan.layout.zones.side_windows],
+            "side_door": list(plan.layout.zones.carried),
             "side_lean": [[r(plan.layout.rake.at(y)) for y in s]
                           for s in plan.layout.zones.side_windows],
             "sunroof": centre(zones.sunroof),

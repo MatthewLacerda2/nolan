@@ -431,18 +431,20 @@ def side_doors(car: Draft) -> None:
     """The doors at the sides, as outlines in (y, z). A door holds its window: its top follows
     the roof's edge and its rear edge leans as the window's does."""
     k, lay = car.k, car.lay
-    spans, z_bot = lay.zones.side_windows, k.clear + 0.07
+    spans, z_bot = lay.zones.side_windows[lay.zones.fixed_ahead:], k.clear + 0.07
 
     def at(row: int, stations: list[float]) -> list[tuple[float, float]]:
         return [(y, z) for _, y, z in row_line(lay, row, stations)]
-    a = k.yf + k.ra + 0.06
+    a = k.door_edge
     for i, (name, end) in enumerate(lay.zones.doors):
         b = max(end, spans[i][1] + 0.03) if i < len(spans) else end     # clear of the frame round the glass
-        head = spans[0][0] if i == 0 else a         # where the top edge ends in front
+        # its top edge ends at the windscreen's pillar, or over its front edge where that is behind it
+        pillar = i == 0 and k.y_cowl + 0.03 > a + 0.06
+        head = spans[0][0] if pillar else a
         n = max(2, round((b - head) / 0.12))
         pts = [(a, z_bot), (b, z_bot), *at(J_BELT, [b]),
                *at(J_EDGE, [b + (head - b) * t / n for t in range(n + 1)])]
-        if i == 0:                  # down the windscreen pillar, then along under the glass
+        if pillar:                  # down it, then along under the glass
             pts += [(k.y_cowl + 0.03, lay.belt.at(k.y_cowl) - 0.03), (a, lay.belt.at(a) - 0.03)]
         slides = name == "sliding"              # on the kerb side only
         for side, sx in (("right", -1.0),) if slides else (("left", 1.0), ("right", -1.0)):
@@ -486,8 +488,8 @@ def sides(car: Draft, filler_at: float | None = None, mirror: tuple[float, float
         x, y, z = face.at(shape.a, shape.b)
         car.lights += [Light("indicator", "repeater", side, rounded_off((sx * x, y, z)), (0.052, 0.024),
                              "oval") for side, sx in (("left", 1.0), ("right", -1.0))]
-    # mirrors at the front corner of the front side window
-    y = lay.zones.side_windows[0][0] + 0.09
+    # mirrors at the front corner of the front door's window
+    y = lay.zones.side_windows[lay.zones.fixed_ahead][0] + 0.09
     z = lay.belt.at(y) - 0.02
     reach, height = mirror
     car.wear("mirror", fittings.mirror, None, BOTH, y=y, z=z, reach=reach, height=height,
@@ -608,16 +610,19 @@ def _wipers(car: Draft) -> None:
 def axles(car: Draft) -> None:
     """The four wheels, their arches and what stands between the two of an axle."""
     kind, k, lay, seeded = car.kind, car.k, car.lay, car.seeded
-    width = seeded("tyre width").draw(kind.tyre_width)
+    width = 2 * k.r * seeded("tyre width").draw(kind.design.tyre)
     car.wheel = {"style": car.v.wheels, "radius": k.r, "width": width,
                  "rim_ratio": seeded("rim size").draw(kind.rim_ratio)}
-    inset, half = seeded("wheel inset").draw((0.015, 0.03)), k.width / 2
+    # a tyre's face stands this far inside the body just over its arch
+    inset, half = seeded("wheel inset").draw((0.016, 0.026)), k.width / 2
+    if "arch_flares" in car.v.options:      # and a little less under a flare
+        inset -= 0.2 * parts.FLARE_OUT
     for axle, y in (("front", k.yf), ("rear", k.yr)):
         car.arches.append(Part(f"arch_{axle}", parts.arch, size={
             "y": y, "z": k.r, "radius": k.ra, "half_span": half + 0.4}))
         car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra,
                  half=half - inset - width - WELL_CLEAR, z_low=lay.floor.at(y) + 0.01)
-        x = car.on.side(y, k.r) - inset - width / 2
+        x = car.on.side(y, k.r + k.ra + 0.035) - inset - width / 2
         for side, sx in (("left", 1.0), ("right", -1.0)):
             car.wheels.append(Wheel(f"Wheel_{axle[0].upper()}{side[0].upper()}",
                                     (round(sx * x, 5), round(y, 5), round(k.r, 5)),
