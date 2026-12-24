@@ -3,12 +3,15 @@ the ones on the finished mesh are in core/built.py.
 """
 from core.rules import Problem, Range
 
-from .kinds import FORMS
-from .plan import SAUCER_CLEARANCE, Plan, clearance, radius_at, surface_height
+from .body import radius_at
+from .handle import BEND, opening, tightest_bend
+from .kinds import FORMS, MATERIALS
+from .plan import SAUCER_CLEARANCE, Plan, clearance, surface_height
+from .ratios import ratio_problem
 
 # Over a form's own ranges, which its rim and height are drawn from:
-BELLY = (0.97, 1.25)            # the body's widest over its rim, one fitted to its capacity included
-FITTED = 1.03                   # a height or a saucer fitted to the rest
+BELLY = (0.94, 1.5)            # the body's widest over its rim, one fitted to its capacity included
+FITTED = 1.12                   # a height or a saucer fitted to the rest
 HANDLE_REACH = 0.055            # of a handle past the body, m
 STANDS = 5e-4                   # a cup stands at most this far off its saucer, m
 ROOT = 2e-4                     # a handle's ends start at least this far inside the wall's outer face, m
@@ -24,7 +27,10 @@ def vessel_problem(plan: Plan) -> Problem | None:
     outline = plan.profile.outline
     if min(p.z for p in outline) < -1e-12:
         return Problem("body", "below the ground", f"at z = {min(p.z for p in outline):.5f}")
-    top = max(range(len(outline)), key=lambda i: (outline[i].z, -i))
+    top = plan.profile.top
+    problem = ratio_problem(plan) or _wall_problem(plan)
+    if problem:
+        return problem
     if plan.saucer:
         if min(p.z for p in plan.saucer.profile.outline) < -1e-12:
             return Problem("saucer", "below the ground",
@@ -40,6 +46,11 @@ def vessel_problem(plan: Plan) -> Problem | None:
         if plan.saucer and clearance(h, plan.saucer) < SAUCER_CLEARANCE - 1e-9:
             return Problem("handle", "too near the saucer", f"{clearance(h, plan.saucer) * 1000:.2f} mm")
         a = h.section[0] / 2
+        if tightest_bend(h.path) < BEND * a:
+            return Problem("handle", "pinched in a bend",
+                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
+        if opening(h) < form.opening:
+            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
         lowest = plan.rest_height + min(z for _, z in h.path) - a * 1.3
         if lowest < 0:
             return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
@@ -52,6 +63,20 @@ def vessel_problem(plan: Plan) -> Problem | None:
                 continue        # where it joins the wall
             if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
                 return Problem("handle", "goes into the body", f"at z = {z:.4f}")
+    return None
+
+
+def _wall_problem(plan: Plan) -> Problem | None:
+    """A wall that a cut has left thinner than the rim its material holds."""
+    if plan.cut is None:
+        return None
+    points = [(p.r, p.z) for p in plan.profile.outline]
+    outer, inner = points[1:plan.profile.top + 1], points[plan.profile.top:-1][::-1]
+    for r, z in outer:
+        if plan.dims.floor_z + 0.002 < z < plan.dims.height - 0.002:
+            left = r * (1.0 - plan.cut.depth * plan.cut.reach(z)) - radius_at(inner, z)
+            if left < MATERIALS[plan.variants.material].min_rim:
+                return Problem("body", "cut too thin", f"{left * 1000:.2f} mm at z = {z:.4f}")
     return None
 
 

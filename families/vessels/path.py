@@ -31,7 +31,28 @@ def bezier(p0: XZ, p1: XZ, p2: XZ, p3: XZ, steps: int = 16) -> list[XZ]:
     return out
 
 
-def resample(path: Sequence[XZ], spacing: float) -> list[XZ]:
+def spaced(path: Sequence[XZ], most: float, turn: float, near: float, close: float) -> list[XZ]:
+    """`path`, finely drawn, as points at most `most` apart, or `turn` radians where it bends, and
+    `close` apart within `near` of its two ends, which are kept."""
+    fine = _resample(path, close / 6)
+    walk = [0.0]
+    for p, q in zip(fine, fine[1:]):
+        walk.append(walk[-1] + math.dist(p, q))
+    out, last, bent = [fine[0]], 0.0, 0.0
+    for i in range(1, len(fine) - 1):
+        (px, pz), (qx, qz), (rx, rz) = fine[i - 1:i + 2]
+        bent += abs(math.atan2((qx - px) * (rz - qz) - (qz - pz) * (rx - qx),
+                               (qx - px) * (rx - qx) + (qz - pz) * (rz - qz)))
+        apart = close if min(walk[i], walk[-1] - walk[i]) < near else most
+        if walk[-1] - walk[i] < close / 2:
+            break
+        if walk[i] - last >= apart * 0.999 or bent >= turn:
+            out.append(fine[i])
+            last, bent = walk[i], 0.0
+    return [*out, fine[-1]]
+
+
+def _resample(path: Sequence[XZ], spacing: float) -> list[XZ]:
     """`path` as points evenly spaced along its length, ends kept."""
     walk = [0.0]
     for p, q in zip(path, path[1:]):

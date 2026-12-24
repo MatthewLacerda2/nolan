@@ -137,7 +137,7 @@ def build_vessel(spec: VesselSpec, plan: Plan | None = None,
     plan = plan or plan_vessel(spec)
     collection = collection or bpy.context.scene.collection
     v = plan.variants
-    cup = _painted("Cup", solid(plan.profile, plan.zones), plan.colors, collection)
+    cup = _painted("Cup", solid(plan.profile, plan.zones, cut=plan.cut), plan.colors, collection)
     if plan.handle:
         join_handle(cup, _painted("Handle", plan.handle.mesh(), plan.colors, collection),
                     SEAM_FILLET * plan.handle.section[0])

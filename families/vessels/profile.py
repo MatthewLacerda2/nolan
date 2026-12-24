@@ -25,6 +25,8 @@ from dataclasses import dataclass, field
 
 from core.mesh import FULL, Detail, Mesh, revolve
 
+from .relief import Cut, carve
+
 SEGMENTS: int = 48      # around the axis; a 9 cm cup's rim shows no facets at 1280x720
 ARC_STEP: float = math.radians(22.5)   # by default a fillet turns at most this much per point
 EPS: float = 1e-9
@@ -95,6 +97,11 @@ class Profile:
     def outline(self) -> tuple[OutlinePoint, ...]:
         """The resolved profile, from the underside's centre to the inner floor's."""
         return self._outline
+
+    @property
+    def top(self) -> int:
+        """Which point of the outline is the highest: the outer wall ends there."""
+        return max(range(len(self._outline)), key=lambda i: (self._outline[i].z, -i))
 
 
 def curve(through: Sequence[RZ], per_span: int = 4) -> tuple[Point, ...]:
@@ -336,8 +343,12 @@ def solid_volume(profile: Profile) -> float:
     return 2 * math.pi * total / 6
 
 
-def solid(profile: Profile, zones: Sequence[str] | str = "body", detail: Detail = FULL) -> Mesh:
-    """The vessel itself; `zones` is one role or one per step of the outline."""
+def solid(profile: Profile, zones: Sequence[str] | str = "body", detail: Detail = FULL,
+          cut: Cut | None = None) -> Mesh:
+    """The vessel itself; `zones` is one role or one per step of the outline. `cut` is taken
+    out of its outside, whose points stand where its edges are."""
     outline = profile.outline
-    return revolve([(p.r, p.z) for p in outline], SEGMENTS, zones, detail,
-                   sharp=[k for k, p in enumerate(outline) if p.sharp])
+    points = [(p.r, p.z) for p in outline]
+    segments = detail.turn(cut.segments, cut.count) if cut else detail.turn(SEGMENTS)
+    mesh = revolve(points, segments, zones, sharp=[k for k, p in enumerate(outline) if p.sharp])
+    return carve(mesh, points, profile.top, segments, cut) if cut else mesh
