@@ -119,6 +119,10 @@ def tidy(points: Sequence[Point2], least: float = 1.5e-3) -> Outline:
     return out
 
 
+def area(points: Sequence[Point2]) -> float:
+    return abs(sum(a * d - c * b for (a, b), (c, d) in zip(points, (*points[1:], *points[:1])))) / 2
+
+
 def across(points: Sequence[Point2], axis: int, at: float) -> tuple[float, float] | None:
     """Where the line through `at` on one axis enters and leaves the outline on the other."""
     hits = []

@@ -50,11 +50,13 @@ RING = 2 * (ROWS - 1)       # points per full ring
 
 SHOULDER = 0.035    # height of the roof edge above the beltline where there is no cabin, m
 END_STATIONS = 6    # stations in each rounded end zone
-BUMPER_OUT = 0.022  # a bumper stands this far proud of the body above it, m
 BUMPER_ROWS = {J_ROCKER + 1: 0.35, J_SILL: 0.65, J_SILL + 1: 0.9, J_BUMPER_LO: 1.0,
-               J_BUMPER_TOP: 1.0}      # and each of its rows by this share of that
+               J_BUMPER_TOP: 1.0}      # a bumper's rows stand out by this share of `End.proud`
+BUMPER_ASIDE = 0.022    # the most a bumper stands out to the side, m
 BUMPER_FADE = 0.25  # behind the rounded corner it closes in to the body over this length, m
 LEDGE = 0.012       # height of the ledge on top of a bumper, m
+LEAN_ROOM = 0.25    # a column of faces beside a window edge is this much wider per m the edge leans: the frame reaches
+                    # further into a sharp corner
 BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
 BONNET_RAMP = 0.1   # the bonnet rises off the wings over this width, m
 CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
@@ -140,6 +142,7 @@ class End:
     z_ref: float        # height the rounding shrinks towards
     bulge: float        # how far the middle of the end face bows out
     bow: float          # how far the sides stand back from the middle in plan view
+    proud: float = 0.022    # how far a bumper stands out of the body above it
 
 
 @dataclass(frozen=True)
@@ -203,6 +206,9 @@ class Layout:
     creases: Creases
     cabin: Curve        # 1 where the glasshouse stands on the shoulder, 0 where there is none
     rail: float         # body strip between side glass and roof edge, m (height)
+    edge: float         # width of the turn from the roof to the side, m
+    wing: float         # the turn from the bonnet or the boot to the side: 1 round, 4 crisp
+    barrel: float       # how far the side curves in towards the sill and the beltline, m
     line: Curve         # A-pillar width on the top surface; on the bonnet, wing width vs y
     front: End
     rear: End
@@ -242,14 +248,20 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     zl = min(max(cs.sill.at(y), zf + 0.09), zbb - 0.03)
     sharp, low = cs.sharp.at(y), cs.sill_sharp.at(y)
     hollow = cs.undercut * sharp
-    x_wide = w - 0.004 - 0.5 * hollow
-    x_shoulder = w - 0.008 - cs.turn * sharp * (zs - zc)
-    under = (w - 0.001 - hollow, zc - UNDERCUT)
+
+    def curved(z: float) -> float:
+        """How far the side stands in at height z."""
+        return lay.barrel * ((z - zw) / (zs - zw if z > zw else zw - zf)) ** 2
+    short = 0.004 + 0.5 * hollow
+    w += min(short, curved(zc))         # so that one row or the other is as wide as the car
+    x_wide = w - short
+    x_shoulder = w - 0.008 - cs.turn * sharp * (zs - zc) - curved(zs)
+    under = (w - 0.001 - hollow - curved(zc - UNDERCUT), zc - UNDERCUT)
     side = (x_shoulder, zs)
-    crease = _crease_pair((w, zc), under, side, sharp)
-    sill = (w - 0.035 - 0.015 * low, zf + 0.05)
-    moulding = (w - 0.014 - 0.004 * low, zbb)
-    door = _crease_pair((w - 0.022 + 0.018 * low, zl), sill, moulding, low)
+    crease = _crease_pair((w - curved(zc), zc), under, side, sharp)
+    sill = (w - 0.035 - 0.015 * low - curved(zf + 0.05), zf + 0.05)
+    moulding = (w - 0.014 - 0.004 * low - curved(zbb), zbb)
+    door = _crease_pair((w - 0.022 + 0.018 * low - curved(zl), zl), sill, moulding, low)
 
     # the glasshouse; where there is none its rows close up into the shoulder
     x_belt = min(w - lay.shelf.at(y), x_shoulder - 0.03)
@@ -270,7 +282,7 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
         return ze + (zt - ze) * (1 - (x / xc) ** 2) + \
             lift * min(1.0, max(0.0, (x_line - x) / (x_line - x_up)))
 
-    x_in_edge = xc - 0.05
+    x_in_edge = xc - lay.edge
     p_in = (x_in_edge, top_z(x_in_edge))
     p_edge = (0.25 * x_glass + 0.5 * xc + 0.25 * x_in_edge,
               0.25 * z_glass + 0.5 * ze + 0.25 * p_in[1])
@@ -281,15 +293,16 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     if cabin < 1.0:
         for i, (x, z) in enumerate(upper):
             t = (i + 1) / (len(upper) + 1)
-            a, b, c = (1 - t) ** 2, 2 * t * (1 - t), t * t
+            a, b, c = (1 - t) ** 2, 2 * t * (1 - t) * lay.wing, t * t
+            a, b, c = (share / (a + b + c) for share in (a, b, c))
             rx = a * crease[1][0] + b * x_shoulder + c * p_in[0]
             rz = a * crease[1][1] + b * ze + c * p_in[1]
             upper[i] = (rx + (x - rx) * cabin, rz + (z - rz) * cabin)
-    xf = w - 0.11
+    xf = w - 0.11 - lay.barrel
     return [
         *((xf * i / J_FLOOR_OUT, zf) for i in range(J_FLOOR_OUT + 1)),     # 0-6 underside
-        (w - 0.075, zf + 0.012), sill, *door,                              # 7-10 rocker, sill
-        moulding, (w - 0.008, zbt), (w - 0.0075, zbt + LEDGE), (x_wide, zw),   # 11-14 lower side
+        (w - 0.075 - curved(zf + 0.012), zf + 0.012), sill, *door,                              # 7-10 rocker, sill
+        moulding, (w - 0.008 - curved(zbt), zbt), (w - 0.0075 - curved(zbt), zbt + LEDGE), (x_wide, zw),   # 11-14 lower side
         under, *crease, *upper, p_in,      # 15-17 crease; 18-23 belt, side glass, roof edge; 24
         (x_line, top_z(x_line)), (x_in, top_z(x_in)),                      # 25-26 bonnet edge
         (x_up, top_z(x_up)), (0.45 * x_up + 0.04, top_z(0.45 * x_up + 0.04)),  # 27-28 top
@@ -351,9 +364,10 @@ def _rounded_section(lay: Layout, y: float, sizes: Sequence[tuple[float, float, 
         new = []
         # a bumper stands out square to the rounded corner it wraps, seen from above
         ahead = 1.0 - min(1.0, max(0.0, u) / end.radius)
-        proud = BUMPER_OUT * (1.0 - smoothstep(end.radius, end.radius + BUMPER_FADE, u))
+        proud = end.proud * (1.0 - smoothstep(end.radius, end.radius + BUMPER_FADE, u))
+        aside = min(proud, BUMPER_ASIDE)
         for j, (x, z) in enumerate(pts):
-            x = x * (1 - f * ax) + proud * BUMPER_ROWS.get(j, 0.0) * math.sqrt(1 - ahead ** 2)
+            x = x * (1 - f * ax) + aside * BUMPER_ROWS.get(j, 0.0) * math.sqrt(1 - ahead ** 2)
             if z > end.z_ref:
                 z = end.z_ref + (z - end.z_ref) * (1 - f * at)
             else:
@@ -399,7 +413,7 @@ def stations(lay: Layout) -> list[float]:
     n = max(1, round((b - a) / lay.spacing))
     regular = [a + (b - a) * k / n for k in range(1, n)]
     for s in (*lay.soft_stations, *regular):    # none so close that a window frame folds over
-        if a < s < b and all(abs(s - f) > 0.45 * lay.spacing for f in forced):
+        if a < s < b and all(abs(s - f) > 0.45 * lay.spacing + LEAN_ROOM * lay.rake.at(f) for f in forced):
             forced.append(s)
     merged = sorted(set(ends) | set(forced))
     out = [merged[0]]

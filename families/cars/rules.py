@@ -11,16 +11,16 @@ from dataclasses import fields, replace
 from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale, sub
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
-from .body import roof_y, stations
-from .kinds import KINDS
+from .body import LEAN_ROOM, roof_y, stations
 from .laid import across
-from .parts import ARCH_SEGMENTS, WELD
+from .parts import ARCH_SEGMENTS, WELD, arch_reach
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
 TOL = 1e-4
 MIN_COLUMN = 0.03           # least width of the faces beside a window edge: twice its frame
 MAX_REAR_PILLAR = 0.38      # behind the last side glass, up to the rear one: more is a blank panel, m
+MAX_FRONT_DOOR = 1.6        # the front side door over the rear one
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
@@ -45,7 +45,7 @@ OPEN = {**dict.fromkeys(("Body", "Glass", "Trim", "Chrome", "HeadLights", "TailL
                          "ReverseLights", "Plates", "Underside"), _BY_ROLE),
         **dict.fromkeys(("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"),
                         "the rings of a wheel are open where the next one covers them")}
-UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # variants held by tests of their own
+UNSEEN = {"design", "shoulder", "wheels", "rim_finish", "options"}    # variants held by tests of their own
 
 
 def car_problem(plan):
@@ -63,13 +63,13 @@ def car_problem(plan):
 
 def size_ranges(plan) -> tuple[Range, Range, Range]:
     """The least and the most a car of this design measures: the mirrors stand out of its width."""
-    design = plan.design
+    design = plan.kind.design
     return (design.width[0], design.width[1] + MIRRORS), design.length, design.height
 
 
 def _measure_problem(plan):
     """A dimension outside the design's range."""
-    design, d = plan.design, plan.dims
+    design, d = plan.kind.design, plan.dims
     for value, (lo, hi), what in ((d.length, design.length, "length"), (d.width, design.width, "width"),
                                   (d.height, design.height, "height"),
                                   (d.wheelbase, design.wheelbase, "wheelbase"),
@@ -131,6 +131,12 @@ def _frame_problem(plan):
         if near < MIN_COLUMN:
             return Problem("window", "no room for its frame",
                            f"a column of faces {near:.4f} m wide beside the edge at y = {edge:.3f}")
+    for span in zones.side_windows:         # a leaning edge makes a sharp corner, where the frame reaches further
+        for y in ys:
+            for edge in span:
+                if span[0] < y < span[1] and abs(y - edge) < MIN_COLUMN + LEAN_ROOM * lay.rake.at(edge):
+                    return Problem("window", "no room for its frame",
+                                   f"a station {abs(y - edge):.4f} m from the leaning edge at y = {edge:.3f}")
     return None
 
 
@@ -300,7 +306,8 @@ def _footprint_problem(plan, car):
         for x, y, z in f.outline:
             if abs(x) > 0.3 * plan.dims.width:
                 for hub, height, radius in arches:
-                    if math.hypot(y - hub, z - height) < radius:
+                    if math.hypot(y - hub, z - height) < radius * arch_reach(
+                            plan.kind.arch_form, math.atan2(z - height, y - hub)):
                         return Problem(f.name, "hangs in a wheel arch", f"at {(x, y, z)}")
     return None
 
@@ -389,7 +396,7 @@ def _built(plan, car):
                          len(_points(m, f)), m, f) for m, f in found]
     floors = {name: {r for n, m in car.cutters if n == name for r in m.roles}
               for name in ("headlight", "taillight")}
-    roof, doors = KINDS[plan.spec.kind].rooflines.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
+    roof, doors = plan.kind.rooflines.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
     if roof and roof.doors == len(doors):
         seen["roof"] = plan.variants.roof
     seen["doors"] = len(doors)
@@ -509,9 +516,6 @@ def _fill(pieces):
     if level and len(upright) > 2:
         return "mesh"
     return "bars" if len(upright) > 2 else "blades" if sorted(level)[len(level) // 2] > 0.017 else "slats"
-
-
-UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # held by tests of their own
 
 
 def _tail_problem(plan, car):
@@ -653,6 +657,11 @@ def _pillar_problem(plan):
         blank = zones.rear_glass[1] - rake.at(glass) / RAKE_FADE - glass
     if blank > MAX_REAR_PILLAR:
         return Problem("rear pillar", "a blank panel", f"{blank:.2f} m behind the last side glass")
+    if len(zones.doors) > 1:
+        start = min(y for d in plan.doors if d.name == "front_right" for y, _ in d.outline)
+        (_, middle), (_, end) = zones.doors
+        if middle - start > MAX_FRONT_DOOR * (end - middle):
+            return Problem("front door", "far longer than the rear one", f"{middle - start:.2f} m to {end - middle:.2f}")
     long = {door: b - a for door, (a, b) in zip(zones.carried, zones.side_windows) if door}
     if long["front"] < long.get("rear", 0.0) - 0.02:
         return Problem("front door", "its window is shorter than the rear door's",

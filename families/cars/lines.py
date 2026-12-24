@@ -13,7 +13,7 @@ from core.mesh import Vec3, cross, dot, lerp, norm, sub
 from .body import J_BUMPER_TOP, J_EDGE, Layout, Surface, row_line, station_line
 from .laid import Face, Made, Path, Point2, Skin, groove, rounded
 
-WIDTH = 0.008           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
+WIDTH = 0.011           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
 DEPTH = 0.014
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m
@@ -86,7 +86,7 @@ def panel_side(lay: Layout, stations: Sequence[float]) -> list[Vec3]:
 def bonnet_line(skin: Skin, lay: Layout, s_cowl: float, z_nose: float) -> Line:
     """Down one side of the bonnet from the cowl, across the nose at height `z_nose`, and
     back."""
-    front = lay.front.y + 0.5 * lay.front.radius
+    front = lay.front.y + 0.9 * lay.front.radius
     n = max(3, round((s_cowl - front) / 0.12))
     side = panel_side(lay, [s_cowl + (front - s_cowl) * k / n for k in range(n + 1)])
     ahead = Face(skin, (0.0, 0.0, z_nose), (0.0, 1.0, 0.0))
