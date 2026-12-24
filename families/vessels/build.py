@@ -1,7 +1,7 @@
 """Turns a vessel Plan into Blender objects. The only module of the family that needs bpy.
 
-The body is the revolved profile (`core.revolve.build_revolve`). A handle is the plan's
-tube, joined to the body by Blender's boolean union (the MANIFOLD solver, which keeps
+The body is the turned profile (`profile.solid`). A handle is a section swept along its
+path, joined to the body by Blender's boolean union (the MANIFOLD solver, which keeps
 two closed meshes one closed mesh), and the seam where they meet is bevelled into a
 small fillet, so the join reads as moulded rather than intersected. The result is one
 object, `Cup`, with its origin on the axis at its underside. A saucer is its own object,
@@ -18,10 +18,12 @@ import bmesh
 import bpy
 
 from core.materials import COLOR_ATTR, hex_to_linear, role_material
-from core.revolve import build_revolve, revolve
+from core.mesh import Mesh
+from core.objects import mesh_object
 
 from .kinds import MATERIALS
 from .plan import Plan, plan_vessel
+from .profile import solid
 from .spec import VesselSpec
 
 PREFIX: str = "Vessel_"
@@ -38,35 +40,14 @@ def material(name: str) -> bpy.types.Material:
     return role_material(f"{PREFIX}{name}", m.roughness, m.metallic)
 
 
-def _paint(mesh: bpy.types.Mesh, face_colors: list[str]) -> None:
-    attr = mesh.color_attributes.new(COLOR_ATTR, "FLOAT_COLOR", "CORNER")
-    mesh.color_attributes.active_color = attr
-    linear = {h: (*hex_to_linear(h), 1.0) for h in set(face_colors)}
-    flat = []
-    for poly, hex_ in zip(mesh.polygons, face_colors):
-        flat.extend(linear[hex_] * poly.loop_total)
-    attr.data.foreach_set("color", flat)
-
-
-def _revolved(name: str, profile, zones, colors: dict[str, str], segments: int,
-              collection) -> bpy.types.Object:
-    obj = build_revolve(revolve(profile, segments), name, collection)
-    _paint(obj.data, [colors[zones[i // segments]] for i in range(len(obj.data.polygons))])
-    return obj
-
-
-def _tube_object(plan: Plan, collection) -> bpy.types.Object:
-    t = plan.handle.mesh()
-    mesh = bpy.data.meshes.new("Handle")
-    mesh.from_pydata(list(t.verts), [], [list(f) for f in t.faces])
-    mesh.shade_smooth()
-    layer = mesh.uv_layers.new(name="UVMap")
-    layer.data.foreach_set("uv", [c for face in t.uvs for uv in face for c in uv])
-    mesh.validate()
-    mesh.update()
-    _paint(mesh, [plan.colors["outer"]] * len(mesh.polygons))
-    obj = bpy.data.objects.new("Handle", mesh)
-    collection.objects.link(obj)
+def _painted(name: str, mesh: Mesh, colors: dict[str, str], collection) -> bpy.types.Object:
+    """The object of a mesh whose roles are the zones that `colors` paints."""
+    obj = mesh_object(name, mesh, collection, smooth=True)
+    attr = obj.data.color_attributes.new(COLOR_ATTR, "FLOAT_COLOR", "CORNER")
+    obj.data.color_attributes.active_color = attr
+    linear = {zone: (*hex_to_linear(c), 1.0) for zone, c in colors.items()}
+    attr.data.foreach_set("color", [c for face, zone in zip(mesh.faces, mesh.roles)
+                                    for c in linear[zone] * len(face)])
     return obj
 
 
@@ -148,14 +129,14 @@ def build_vessel(spec: VesselSpec, plan: Plan | None = None,
     plan = plan or plan_vessel(spec)
     collection = collection or bpy.context.scene.collection
     v = plan.variants
-    cup = _revolved("Cup", plan.profile, plan.zones, plan.colors, plan.segments, collection)
+    cup = _painted("Cup", solid(plan.profile, plan.zones), plan.colors, collection)
     if plan.handle:
-        join_handle(cup, _tube_object(plan, collection),
+        join_handle(cup, _painted("Handle", plan.handle.mesh(), plan.colors, collection),
                     SEAM_FILLET * plan.handle.section[0])
     objects = [cup]
     if plan.saucer:
         s = plan.saucer
-        saucer = _revolved("Saucer", s.profile, s.zones, plan.colors, plan.segments, collection)
+        saucer = _painted("Saucer", solid(s.profile, s.zones), plan.colors, collection)
         cup.location.z = plan.rest_height
         objects.append(saucer)
     for obj in objects:

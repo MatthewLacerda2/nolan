@@ -1,13 +1,11 @@
-"""A profile spun around the Z axis into one closed, thick-walled solid.
-
-Pure Python up to `build_revolve`, the only function that touches Blender (it imports
-`bpy` when called), so a family's plan can describe and measure a vessel without it.
+"""A vessel's cross-section: the profile that turns about the Z axis into one closed,
+thick-walled solid. Pure Python, no bpy.
 
 The profile is drawn in the (r, z) half-plane: r the distance from the axis, z the
 height. The **outer** wall runs from the axis at the bottom (the centre of the
 underside) out and up to the rim; the **inner** wall runs from the rim back down to
 the axis (the centre of the inner floor). Together they are one open polyline whose
-two ends sit on the axis: spun around Z it closes into a solid with no holes. The
+two ends sit on the axis, which `core.mesh.revolve` closes into a solid. The
 inner wall is either an offset of the outer one by a wall thickness (`wall`), or a
 profile of its own (`inner`) when the inside differs from the outside: a thick foot,
 a goblet's solid stem.
@@ -15,20 +13,20 @@ a goblet's solid stem.
 Each point is a sharp corner (`round=0`), shaded hard by split normals; a rounded
 one, a circular fillet of that radius resolved here into points so the triangle
 count is known from the plan; or a smooth point (`smooth=True`), for a curve the
-family samples itself. Segments around the axis are an argument.
+family samples itself.
 
     tumbler = Profile(outer=(Point(0, 0), Point(0.04, 0, round=0.004),
                              Point(0.0415, 0.089, round=0.001)), wall=0.0025)
-    solid = revolve(tumbler)            # plain data: verts, faces, UVs, sharp edges
-    obj = build_revolve(solid, "Cup")   # inside Blender: the mesh object
+    mesh = solid(tumbler)
 """
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-DEFAULT_SEGMENTS: int = 48      # around the axis; a 9 cm cup's rim shows no facets at 1280x720
+from core.mesh import FULL, Detail, Mesh, revolve
+
+SEGMENTS: int = 48      # around the axis; a 9 cm cup's rim shows no facets at 1280x720
 ARC_STEP: float = math.radians(22.5)   # by default a fillet turns at most this much per point
-MIN_SEGMENTS: int = 3
 EPS: float = 1e-9
 MIN_WALL: float = 0.0005    # the thinnest a wall (or any gap between two surfaces) may be, m
 
@@ -99,21 +97,6 @@ class Profile:
         return self._outline
 
 
-@dataclass(frozen=True)
-class Solid:
-    """A revolved mesh as plain data. Faces wind counter-clockwise seen from outside;
-    `uvs[i]` holds face i's corner UVs in metres; `sharp_edges` are vertex pairs."""
-    verts: tuple[tuple[float, float, float], ...]
-    faces: tuple[tuple[int, ...], ...]
-    uvs: tuple[tuple[RZ, ...], ...]
-    sharp_edges: tuple[tuple[int, int], ...]
-    segments: int
-
-    @property
-    def triangles(self) -> int:
-        return sum(len(f) - 2 for f in self.faces)
-
-
 def curve(through: Sequence[RZ], per_span: int = 4) -> tuple[Point, ...]:
     """Smooth points on a Catmull-Rom spline through the (r, z) points `through`,
     `per_span` points per span, ends included: a belly or a neck drawn from a few
@@ -182,7 +165,7 @@ def _offset_inner(outer: Sequence[Point], t: float) -> tuple[Point, ...]:
     return tuple(reversed(inner))
 
 
-def _fillet(a: RZ, b: RZ, c: RZ, radius: float, room_in: float, room_out: float,
+def fillet(a: RZ, b: RZ, c: RZ, radius: float, room_in: float, room_out: float,
             step: float) -> list[RZ]:
     """Points of the arc of `radius` that replaces corner b between a->b and b->c,
     shrunk so it takes at most `room_in` of the segment in and `room_out` of the one out."""
@@ -330,7 +313,7 @@ def _resolve(profile: Profile) -> tuple[OutlinePoint, ...]:
         if p.round <= 0:
             out.append(OutlinePoint(p.r, p.z, not p.smooth))
             continue
-        arc = _fillet(pts[i - 1], pts[i], pts[i + 1], p.round, lengths[i - 1] / 2, lengths[i] / 2,
+        arc = fillet(pts[i - 1], pts[i], pts[i + 1], p.round, lengths[i - 1] / 2, lengths[i] / 2,
                       profile.arc_step)
         for r, z in arc:      # two fillets that share a segment meet at one point
             if math.dist((r, z), (out[-1].r, out[-1].z)) > 1e-7:
@@ -353,95 +336,8 @@ def solid_volume(profile: Profile) -> float:
     return 2 * math.pi * total / 6
 
 
-def mean_radius(profile: Profile) -> float:
-    """The profile's length-weighted mean radius, without the two flat discs on the
-    axis: the radius at which U is in true metres."""
-    pts = [(p.r, p.z) for p in profile.outline][1:-1]
-    weight = total = 0.0
-    for a, b in zip(pts, pts[1:]):
-        seg = math.dist(a, b)
-        weight += seg
-        total += seg * (a[0] + b[0]) / 2
-    return total / weight if weight > 0 else max(p[0] for p in pts)
-
-
-# ---------- the solid -----------------------------------------------------------
-
-def revolve(profile: Profile, segments: int = DEFAULT_SEGMENTS) -> Solid:
-    """Spin `profile` around Z into a closed solid of `segments` faces around.
-
-    Every outline point but the two on the axis is a ring of `segments` vertices;
-    neighbouring rings are joined by quads, and each axis point closes the nearest
-    ring with a flat fan of triangles. The seam faces +Y (the back). UVs: on the walls
-    U runs around at the profile's mean radius and V along the profile, both in
-    metres; the two flat discs on the axis are projected from above (x, y)."""
-    if segments < MIN_SEGMENTS:
-        raise ValueError(f"revolve: segments must be at least {MIN_SEGMENTS}, got {segments}")
+def solid(profile: Profile, zones: Sequence[str] | str = "body", detail: Detail = FULL) -> Mesh:
+    """The vessel itself; `zones` is one role or one per step of the outline."""
     outline = profile.outline
-    n = len(outline)
-    angles = [math.pi / 2 + 2 * math.pi * j / segments for j in range(segments)]
-    trig = [(math.cos(a), math.sin(a)) for a in angles]
-
-    verts: list[tuple[float, float, float]] = [(0.0, 0.0, outline[0].z)]
-    ring_start: list[int] = [0]                 # index of each outline point's first vertex
-    for p in outline[1:-1]:
-        ring_start.append(len(verts))
-        verts.extend((p.r * c, p.r * s, p.z) for c, s in trig)
-    ring_start.append(len(verts))
-    verts.append((0.0, 0.0, outline[-1].z))
-
-    arc = [0.0]
-    for a, b in zip(outline, outline[1:]):
-        arc.append(arc[-1] + math.hypot(b.r - a.r, b.z - a.z))
-    u_len = 2 * math.pi * mean_radius(profile)
-
-    def vid(k: int, j: int) -> int:
-        return 0 if k == 0 else len(verts) - 1 if k == n - 1 else ring_start[k] + j % segments
-
-    def top(v: int) -> RZ:
-        return (verts[v][0], verts[v][1])
-
-    faces: list[tuple[int, ...]] = []
-    uvs: list[tuple[RZ, ...]] = []
-    for k in range(n - 1):
-        for j in range(segments):
-            ring = (vid(k, j), vid(k, j + 1), vid(k + 1, j + 1), vid(k + 1, j))
-            if k == 0:
-                face = (ring[0], ring[2], ring[3])            # the underside's fan
-            elif k == n - 2:
-                face = (ring[0], ring[1], ring[2])            # the inner floor's fan
-            else:
-                face = ring
-            faces.append(face)
-            if k in (0, n - 2):
-                uvs.append(tuple(top(v) for v in face))
-            else:
-                u0, u1 = u_len * j / segments, u_len * (j + 1) / segments
-                uvs.append(((u0, arc[k]), (u1, arc[k]), (u1, arc[k + 1]), (u0, arc[k + 1])))
-
-    sharp = tuple((vid(k, j), vid(k, j + 1)) for k in range(1, n - 1) if outline[k].sharp
-                  for j in range(segments))
-    return Solid(tuple(verts), tuple(faces), tuple(uvs), sharp, segments)
-
-
-def build_revolve(solid: Solid, name: str, collection=None):
-    """Make `solid` a Blender mesh object named `name`, linked into `collection` (the
-    scene's by default): smooth shading, split normals at sharp rings, one UV map
-    `UVMap`. Returns the object; materials and the colour attribute are the family's."""
-    import bpy
-
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata(list(solid.verts), [], [list(f) for f in solid.faces])
-    mesh.shade_smooth()
-    if solid.sharp_edges:
-        wanted = {tuple(sorted(e)) for e in solid.sharp_edges}
-        attr = mesh.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
-        attr.data.foreach_set("value", [tuple(sorted(e.vertices)) in wanted for e in mesh.edges])
-    layer = mesh.uv_layers.new(name="UVMap")
-    flat = [c for poly_uvs in solid.uvs for uv in poly_uvs for c in uv]
-    layer.data.foreach_set("uv", flat)
-    mesh.validate()
-    mesh.update()
-    obj = bpy.data.objects.new(name, mesh)
-    (collection or bpy.context.scene.collection).objects.link(obj)
-    return obj
+    return revolve([(p.r, p.z) for p in outline], SEGMENTS, zones, detail,
+                   sharp=[k for k, p in enumerate(outline) if p.sharp])

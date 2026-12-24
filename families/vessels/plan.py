@@ -8,7 +8,7 @@ be on. With a saucer, the saucer stands on z = 0 and the cup on the saucer, at
 
 Order of work in plan_vessel:
   form, material and structure (seeded choices) -> dimensions -> the body's profile:
-  foot, wall, rim, inner wall and floor -> the handle's path and tube -> the saucer ->
+  foot, wall, rim, inner wall and floor -> the handle's path -> the saucer ->
   colours -> sidecar.
 
 Every part and every choice draws from a stream of its own (`core.streams`), so changing
@@ -17,15 +17,15 @@ how one draws leaves the others alone, and `color_seed` changes colours only.
 import math
 from dataclasses import asdict, dataclass, replace
 
-from core.revolve import DEFAULT_SEGMENTS, Point, Profile, curve, solid_volume
+from core.mesh import FULL, Detail, Mesh, ellipse, sweep, triangles as count
 from core.streams import Stream, Streams, streams
 
-from . import tube
 from .kinds import FORMS, MATERIALS, Form
+from .path import bezier, resample, rounded_path
+from .profile import Point, Profile, curve, solid, solid_volume
 from .spec import VesselSpec
 
 PLAN_VERSION: int = 1
-SEGMENTS: int = DEFAULT_SEGMENTS    # around the axis
 HANDLE_SIDES: int = 12              # around the handle's section
 HANDLE_SPACING: float = 0.0025      # between the handle's rings, m
 HANDLE_FLARE: float = 0.3           # the handle's section widens by this share into the wall
@@ -67,7 +67,7 @@ class Dims:
 
 @dataclass(frozen=True)
 class Handle:
-    path: tuple[RZ, ...]    # (x, z) at y = 0, the tube's centre line
+    path: tuple[RZ, ...]    # (x, z) at y = 0, the centre line
     top_z: float            # where the handle meets the wall
     bottom_z: float
     reach: float            # its outermost x
@@ -75,10 +75,18 @@ class Handle:
     squareness: float       # of the section: 2 an ellipse, more a rounded rectangle
     flare_length: float     # how far from each end the section widens
 
-    def mesh(self) -> tube.Tube:
-        """The tube along the path, made on demand (planning needs only the path)."""
-        return tube.sweep(self.path, self.section[0] / 2, self.section[1] / 2, HANDLE_SIDES,
-                          self.squareness, flare=HANDLE_FLARE, flare_length=self.flare_length)
+    def mesh(self, detail: Detail = FULL) -> Mesh:
+        """The handle's solid, made on demand (planning needs only the path). Within
+        `flare_length` of either end the section grows, ever faster, to (1 + HANDLE_FLARE) times
+        at the end: it spreads into the body like a trumpet's bell, as a moulded one does."""
+        walk = [0.0]
+        for p, q in zip(self.path, self.path[1:]):
+            walk.append(walk[-1] + math.dist(p, q))
+        near = [max(0.0, 1.0 - min(w, walk[-1] - w) / self.flare_length) for w in walk]
+        section = ellipse(self.section[0] / 2, self.section[1] / 2, HANDLE_SIDES, detail,
+                          self.squareness)
+        return sweep([(x, 0.0, z) for x, z in self.path], [(-u, v) for u, v in section],
+                     [(0.0, 1.0, 0.0)] * len(walk), "outer", grow=[1.0 + HANDLE_FLARE * t * t for t in near])
 
 
 @dataclass(frozen=True)
@@ -103,7 +111,6 @@ class Plan:
     colors: dict[str, str]          # zone -> hex
     capacity_ml: float              # brim-full, from the inner profile
     rest_height: float              # the cup's underside above z = 0 (0 without a saucer)
-    segments: int
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -478,7 +485,7 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
             radius = max(1.4 * a, 0.14 * reach)
         else:
             radius = max(1.4 * a, min(0.45 * reach, 0.3 * span))
-        path = tube.rounded_path([start, lt, kt, kb, lb, end], [a, radius, radius, a])
+        path = rounded_path([start, lt, kt, kb, lb, end], [a, radius, radius, a])
     else:
         # two cubic Beziers meeting at the outermost point, where the handle runs
         # straight down; each leaves the wall square to it
@@ -488,12 +495,12 @@ def plan_handle(v: Variants, form: Form, body: _Body, spec: VesselSpec,
             mid_z = top - span * grip.draw((0.3, 0.42))
             k_top, k_bottom = 0.75, 0.5
         mid = (far, mid_z)
-        first = tube.bezier(pt, out(pt, nt, k_top * (far - pt[0])),
+        first = bezier(pt, out(pt, nt, k_top * (far - pt[0])),
                             (far, mid_z + 0.55 * (top - mid_z) + 0.2 * a), mid)
-        second = tube.bezier(mid, (far, mid_z - 0.55 * (mid_z - bottom) - 0.2 * a),
+        second = bezier(mid, (far, mid_z - 0.55 * (mid_z - bottom) - 0.2 * a),
                              out(pb, nb, k_bottom * (far - pb[0])), pb)
         path = [start, *first, *second[1:], end]
-    path = tube.resample(path, HANDLE_SPACING * max(s, 0.6))
+    path = resample(path, HANDLE_SPACING * max(s, 0.6))
     square = 3.5 if v.handle == "angular" else 2.0
     return Handle(tuple(path), round(top, 6), round(bottom, 6),
                   max(p[0] for p in path) + a, (2 * a, 2 * b), square, depth + 2.5 * a)
@@ -584,16 +591,14 @@ def plan_vessel(spec: VesselSpec) -> Plan:
         width=(max_r + handle.reach) if handle else 2 * max_r,
         wall=body.wall_thickness, rim_thickness=body.rim_thickness, floor_z=body.floor_z)
     return Plan(spec, v, dims, body.profile, zones, handle, saucer, pick_colors(spec, v),
-                capacity(body.profile) * 1e6, rest, SEGMENTS)
+                capacity(body.profile) * 1e6, rest)
 
 
 def triangles(plan: Plan) -> int:
-    """The plan's triangles before the boolean join: the body, the handle's tube and
-    the saucer. The join trims the tube's ends and adds a few at the seam."""
-    body = (len(plan.profile.outline) - 2) * 2 * plan.segments
-    handle = plan.handle.mesh().triangles if plan.handle else 0
-    saucer = (len(plan.saucer.profile.outline) - 2) * 2 * plan.segments if plan.saucer else 0
-    return body + handle + saucer
+    """The plan's triangles before the boolean join: the body, the handle and the saucer. The
+    join trims the handle's ends and adds a few at the seam."""
+    return sum(map(count, (solid(plan.profile), *([plan.handle.mesh()] if plan.handle else []),
+                           *([solid(plan.saucer.profile)] if plan.saucer else []))))
 
 
 # ---------- sidecar --------------------------------------------------------
