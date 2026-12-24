@@ -8,10 +8,11 @@ Exit code 0 means every test passed.
 import filecmp
 import json
 import os
+import signal
 import struct
 import subprocess
 import sys
-import tempfile
+import time
 import types
 import unittest
 from unittest import mock
@@ -171,10 +172,6 @@ class ProcessTests(unittest.TestCase):
 
     def setUp(self):
         self.out = os.path.join(temp_dir(self), "out")
-        self.temp = temp_dir(self)      # where the tool's own temporary folder goes
-        patched = mock.patch.object(tempfile, "tempdir", self.temp)
-        patched.start()
-        self.addCleanup(patched.stop)
 
     def run_tool(self, family: list[str], *argv: str, count: int = 4) -> None:
         generate.main([*family, "--count", str(count), "--out-dir", self.out, *argv])
@@ -196,7 +193,6 @@ class ProcessTests(unittest.TestCase):
             alone[str(seed)] = sum(len(o.data.polygons) for o in objs)
         self.assertEqual(shown, alone)
         self.assertEqual(os.listdir(self.out), [])
-        self.assertEqual(os.listdir(self.temp), [])
 
     def test_a_killed_process_fails_the_run_and_names_its_seed(self):
         started = []
@@ -207,14 +203,52 @@ class ProcessTests(unittest.TestCase):
             if len(started) == 2:
                 started[1].kill()
             return started[-1]
+        os.mkdir(self.out)
+        with open(os.path.join(self.out, "manifest.json"), "w") as f:
+            f.write("an earlier batch's")
         # seeds enough that the living process would still be building
         with mock.patch.object(subprocess, "Popen", start), \
                 self.assertRaisesRegex(SystemExit, "seed 1 failed"):
             self.run_tool(CARS, "--jobs", "2", "--no-sheet", count=100)
         self.assertEqual(len(started), 2)
         self.assertTrue(all(p.returncode for p in started))     # none is left running
-        self.assertFalse(os.path.exists(os.path.join(self.out, "manifest.json")))
-        self.assertEqual(os.listdir(self.temp), [])
+        # no manifest, no temporary folder, and no asset without its sidecar
+        left = os.listdir(self.out)
+        self.assertEqual([n for n in left if not n.startswith("hatchback_")], [])
+        self.assertEqual(sorted(n[:-4] for n in left if n.endswith(".glb")),
+                         sorted(n[:-5] for n in left if n.endswith(".json")))
+
+    def test_a_build_cut_off_leaves_no_file_under_its_name(self):
+        def cut_off(path, doc):
+            with open(path, "w") as f:
+                f.write("{")
+            raise OSError("cut off")
+        with mock.patch.object(generate, "write_sidecar", cut_off), \
+                self.assertRaisesRegex(SystemExit, "seed 0 failed"):
+            self.run_tool(VESSELS, "--no-sheet", "--jobs", "1")
+        self.assertEqual(os.listdir(self.out), [])
+
+    def test_a_terminated_run_ends_its_processes_and_cleans_up(self):
+        for jobs in ("1", "2"):
+            run = subprocess.Popen(
+                [bpy.app.binary_path, "-b", "--factory-startup", "-P", generate.__file__, "--",
+                 *CARS, "--count", "100", "--jobs", jobs, "--sheet-only", "--out-dir", self.out],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            try:
+                end = time.monotonic() + 60
+                while time.monotonic() < end and not any(   # until the first asset is kept
+                        n.endswith(".blend") for _, _, names in os.walk(self.out) for n in names):
+                    time.sleep(0.05)
+                run.send_signal(signal.SIGTERM)
+                self.assertNotEqual(run.wait(60), 0)
+                self.assertEqual(os.listdir(self.out), [])
+                with self.assertRaises(ProcessLookupError):     # nobody left in its group
+                    os.killpg(run.pid, 0)
+            finally:
+                try:
+                    os.killpg(run.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def test_a_build_that_raises_fails_the_command_and_names_its_seed(self):
         for jobs in ("1", "2"):

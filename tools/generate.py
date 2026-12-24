@@ -37,6 +37,7 @@ import argparse
 import concurrent.futures
 import json
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -133,18 +134,21 @@ def single(family, args) -> None:
 
 def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     """Build one asset of a batch and write what the run asks for: its GLB and sidecar, and
-    its objects into `tmp` for the sheet. Returns its entry in the manifest."""
+    its objects into `tmp` for the sheet. The files are written in `tmp` and moved to their
+    names once whole, so a build cut off leaves none there. Returns its manifest entry."""
     one = argparse.Namespace(**{**vars(args), "seed": seed})
     start = time.perf_counter()
     try:
         objs, doc = _build(family, one)
         total = sum(triangle_counts(objs).values())
         stem = f"{doc['kind']}_{seed}"
-        if not args.sheet_only:
-            export_glb(os.path.join(args.out_dir, stem + ".glb"), objs)
-            write_sidecar(os.path.join(args.out_dir, stem + ".json"), doc)
         if not args.no_sheet:
             save_asset(_kept(tmp, seed), objs)
+        if not args.sheet_only:
+            export_glb(os.path.join(tmp, stem + ".glb"), objs)
+            write_sidecar(os.path.join(tmp, stem + ".json"), doc)
+            for name in (stem + ".glb", stem + ".json"):
+                os.replace(os.path.join(tmp, name), os.path.join(args.out_dir, name))
     except (Exception, SystemExit) as err:
         traceback.print_exc()
         raise SystemExit(f"[nolan] {args.family}: seed {seed} failed: {err}")
@@ -228,13 +232,18 @@ def _build_in_processes(args, argv: list[str], seeds: range, tmp: str, jobs: int
 def batch(family, args, argv: list[str]) -> None:
     """`args.count` assets from consecutive seeds, each written as a single run would
     write it, the contact sheet(s) of those same builds, then manifest.json. It goes a sheet
-    at a time, so what waits in the temporary folder is never more than one sheet's assets."""
+    at a time, so what waits in the temporary folder is never more than one sheet's assets.
+    That folder is inside `out_dir`: moving a file out of it is a rename, and the system's
+    own temporary folder is often memory."""
     seeds = range(args.seed, args.seed + args.count)
     os.makedirs(args.out_dir, exist_ok=True)
+    manifest_path = os.path.join(args.out_dir, "manifest.json")
+    if not args.sheet_only and os.path.exists(manifest_path):
+        os.remove(manifest_path)        # it would describe files this run is about to replace
     entries = []
     for name, chunk in [("", seeds)] if args.no_sheet else sheet_chunks(seeds):
         jobs = min(args.jobs or min(JOBS, len(chunk) // SEEDS_PER_JOB), len(chunk))
-        with tempfile.TemporaryDirectory(prefix="nolan_batch_") as tmp:
+        with tempfile.TemporaryDirectory(prefix=".nolan_batch_", dir=args.out_dir) as tmp:
             if jobs > 1:
                 entries += _build_in_processes(args, argv, chunk, tmp, jobs)
             else:
@@ -244,7 +253,7 @@ def batch(family, args, argv: list[str]) -> None:
     if args.sheet_only:
         return
     manifest = {"family": args.family, "argv": _manifest_argv(argv), "assets": entries}
-    with open(os.path.join(args.out_dir, "manifest.json"), "w") as f:
+    with open(manifest_path, "w") as f:
         json.dump(manifest, f, indent=1)
     print(f"[nolan] wrote {len(entries)} assets and manifest.json to {args.out_dir}")
 
@@ -301,10 +310,21 @@ def main(argv: list[str]) -> None:
     batch(family, args, argv)
 
 
+def _on_terminate(*_) -> None:
+    """Leave as an error does, so that a batch ends its processes and removes its temporary
+    folder. `timeout` may send the signal twice: the second must not cut that short."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise SystemExit("[nolan] terminated")
+
+
 if __name__ == "__main__":
     given = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     try:
-        build_share(given[1:]) if given[:1] == [SHARE] else main(given)
+        if given[:1] == [SHARE]:
+            build_share(given[1:])
+        else:
+            signal.signal(signal.SIGTERM, _on_terminate)
+            main(given)
     except Exception:       # Blender would print it and exit 0
         traceback.print_exc()
         sys.exit(1)
