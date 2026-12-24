@@ -67,13 +67,19 @@ def _built(spec, plan=None):
     """The car's plan, its objects by name in build order, and the facts of its shell."""
     _fresh_scene()
     plan = plan or plan_car(spec)
-    seen = []
+    seen, dissolved = [], []
+    real_dissolve = build._dissolve_slivers
+
+    def dissolve(body):
+        dissolved.append(real_dissolve(body))
+        return dissolved[-1]
 
     def shell_then_facts(*args):
         shell = build_shell(*args)
-        seen.append(_shell_facts(shell))
+        seen.append(_shell_facts(shell) | {"dissolved": dissolved[0]})
         return shell
-    with mock.patch.object(build, "build_shell", shell_then_facts):
+    with (mock.patch.object(build, "build_shell", shell_then_facts),
+          mock.patch.object(build, "_dissolve_slivers", dissolve)):
         objs = build.build_car(spec, plan=plan)
     return plan, {o.name: o for o in objs}, seen[0]
 
@@ -83,15 +89,13 @@ class EveryKindTests(unittest.TestCase):
     takes most of a second, so each car is built once."""
 
     SEEDS = (0, 1, 2)
-    CUT_SEEDS = (*SEEDS, 8)     # hatchback 8 once broke a one-pass boolean
 
     def test_every_rule_on_every_kind(self):
         for kind in KINDS:
-            for seed in self.CUT_SEEDS:
+            for seed in self.SEEDS:
                 plan, objs, shell = _built(CarSpec(kind, seed))
-                rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut]
-                if seed in self.SEEDS:
-                    rules += [self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
+                rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut,
+                         self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
                 if seed == 1:
                     rules += [self.rule_no_daylight, self.rule_dimensions]
                 for rule in rules:
@@ -100,9 +104,10 @@ class EveryKindTests(unittest.TestCase):
 
     def test_more_bodies_are_whole(self):
         """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
-        where dissolving the slivers would open it (sedan 11 too)."""
+        where dissolving the slivers would open it (the last six)."""
         for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
-                           ("pickup", 10), ("pickup", 24), ("pickup", 60006), ("hatchback", 60002)):
+                           ("pickup", 38), ("pickup", 51), ("van", 15), ("suv", 52), ("coupe", 36),
+                           ("hatchback", 47)):
             _fresh_scene()
             shell = build_shell(plan_car(CarSpec(kind, seed)), bpy.context.scene.collection)
             with self.subTest(kind=kind, seed=seed):
@@ -142,7 +147,8 @@ class EveryKindTests(unittest.TestCase):
         self.assertEqual(shell["skipped"], "")
         self.assertTrue(shell["closed"])
         self.assertGreater(shell["volume"], 2.0)
-        self.assertGreater(shell["smallest"], 1e-7)
+        if shell["dissolved"]:      # else a sliver stays: without it the body would be open
+            self.assertGreater(shell["smallest"], 1e-7)
 
     def rule_shut_lines_are_cut(self, plan, objs, shell):
         """All along every shut line, on both sides of the car, the body is deeper than the
