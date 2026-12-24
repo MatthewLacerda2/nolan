@@ -1,58 +1,46 @@
-"""Wheels, the cutters of the wheel arches and the pickup bed, and the optional parts.
+"""Wheels, wheel arches, the pickup bed and the optional parts. Pure Python, no bpy.
 
-Pure Python, no bpy. Every function returns or adds to a Mesh in car
-coordinates (wheels: in wheel coordinates, origin at the hub, axle along X,
-outer face towards +X). What every car wears on its body is in dress.py.
+A part is a function of the body it stands on and its own measures, in car coordinates, and
+gives (cutter or None, meshes) (`structure.Part`). A wheel is made on its own: origin at the
+hub, axle along X, outer face towards +X.
 """
 import math
 from collections.abc import Sequence
 
-from .mesh import (Mesh, MeshBuilder, RayMesh, Vec3, add, box, lathe, loft, outward, tube)
+from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, box, dot, ellipse, extrude, loft,
+                       moved, norm, revolve, sub, sweep, turned, with_mirror)
 
+from .body import Surface
+from .laid import Made
+
+DOWN = -math.pi / 2         # where a turned part's seam is, so that a tyre has a vertex on the ground
 TYRE_SEGMENTS = 40
 RIM_SEGMENTS = 40
+VENT_EVERY = 4              # segments of a vented rim to one vent
 ARCH_SEGMENTS = 48
+ROD_SIDES = 6
 WELD = 1e-6                 # build.py welds the rings two parts of a rim share, m: far below the
                             # gap of two spokes that all but touch, which must stay apart
 LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of the body, m
+FLARE_OUT = 0.025           # and a flare, where the car has them
+ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09}     # height they add over the roof, m
 SPOKES: dict[str, tuple[int, float, float]] = {     # count, width at the hub and at the rim
     "spoke5": (5, 0.085, 0.062), "spoke6": (6, 0.072, 0.052), "spoke7": (7, 0.06, 0.046),
     "spoke10": (10, 0.04, 0.03), "split5": (5, 0.036, 0.03)}
 
 
-# ---------- mesh transforms ------------------------------------------------
-
-def mirror_x(mesh: Mesh) -> Mesh:
-    """Mirror across the YZ plane, keeping the faces outward."""
-    return Mesh(tuple((-x, y, z) for x, y, z in mesh.verts),
-                tuple(f[::-1] for f in mesh.faces), mesh.roles)
-
-
-def with_mirror(mesh: Mesh) -> Mesh:
-    """The mesh plus its mirror image across the YZ plane."""
-    mb = MeshBuilder()
-    mb.add(mesh)
-    mb.add(mirror_x(mesh))
-    return mb.mesh()
-
-
-def x_to_y(mesh: Mesh) -> Mesh:
-    """Turn a mesh built along +X to run along +Y (rotate 90 degrees about Z)."""
-    return Mesh(tuple((-y, x, z) for x, y, z in mesh.verts), mesh.faces, mesh.roles)
-
-
-def moved(mesh: Mesh, offset: Vec3) -> Mesh:
-    return Mesh(tuple(add(p, offset) for p in mesh.verts), mesh.faces, mesh.roles)
-
-
 # ---------- wheels ---------------------------------------------------------
 
-def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mesh:
+def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
+               detail: Detail = FULL) -> Mesh:
     """One wheel (roles "tyre", "rim" and "rim_recess", the dark back of a spoked rim or of
     a vent, which shares the rim's material slot), origin at the hub, outer face towards +X.
 
     Styles: steel (pressed steel, vented), hubcap (plastic wheel cover with slots),
-    spokeN (N straight spokes), split5 (five pairs of thin spokes)."""
+    spokeN (N straight spokes), split5 (five pairs of thin spokes).
+
+    Its rings are open, each closed by the next or hidden behind it, and turn about Z until
+    the wheel is laid on its axle."""
     mb = MeshBuilder()
     hw = width / 2
     rr = radius * rim_ratio                 # radius of the rim's flange
@@ -62,58 +50,58 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float) -> Mes
             (rr + 0.45 * sw, hw), (rr + 0.7 * sw, hw - 0.004), (rr + 0.86 * sw, hw - 0.014),
             (radius - 0.006, hw - 0.027), (radius - 0.001, hw - 0.04), (radius, hw - 0.06)]
     inner = [(r, -x) for r, x in (half[0], half[3], half[6], half[8])]      # rarely seen
-    lathe(mb, inner + half[::-1], TYRE_SEGMENTS, "tyre")
+    mb.spin(inner + half[::-1], detail.turn(TYRE_SEGMENTS), "tyre", DOWN)
     face = hw - 0.016                       # x of the rim's outer face
-    m = 32 if style in ("steel", "hubcap") else RIM_SEGMENTS    # their vents take a segment
+    m = detail.turn(32, VENT_EVERY) if style in ("steel", "hubcap") else detail.turn(RIM_SEGMENTS)
     flange = [(rr - 0.004, face - 0.014), (rr + 0.005, face - 0.006), (rr + 0.004, face + 0.002),
               (rr - 0.006, face + 0.003), (rr - 0.014, face - 0.008)]
-    lathe(mb, [(rr - 0.004, -hw + 0.02), (rr - 0.004, face - 0.014)], m, "rim")     # barrel
+    mb.spin([(rr - 0.004, -hw + 0.02), (rr - 0.004, face - 0.014)], m, "rim", DOWN)     # barrel
     if style == "steel":
-        lathe(mb, [*flange, (rr - 0.022, face - 0.05), (rr * 0.86, face - 0.052)], m, "rim")
-        _vents(mb, (rr * 0.86, face - 0.052), (rr * 0.62, face - 0.034), m, 4, 0.02)
-        lathe(mb, [(rr * 0.62, face - 0.034), (rr * 0.5, face - 0.03), (rr * 0.42, face - 0.05),
-                   (rr * 0.24, face - 0.05), (rr * 0.22, face - 0.022), (rr * 0.17, face - 0.016),
-                   (0.0, face - 0.016)], m, "rim")
-        return mb.mesh()
+        mb.spin([*flange, (rr - 0.022, face - 0.05), (rr * 0.86, face - 0.052)], m, "rim", DOWN)
+        _vents(mb, (rr * 0.86, face - 0.052), (rr * 0.62, face - 0.034), m, 0.02)
+        mb.spin([(rr * 0.62, face - 0.034), (rr * 0.5, face - 0.03), (rr * 0.42, face - 0.05),
+                 (rr * 0.24, face - 0.05), (rr * 0.22, face - 0.022), (rr * 0.17, face - 0.016),
+                 (0.0, face - 0.016)], m, "rim", DOWN)
+        return turned(mb.mesh(), "x")
     if style == "hubcap":
-        lathe(mb, [*flange[:4], (rr * 0.92, face - 0.004), (rr * 0.88, face)], m, "rim")
-        _vents(mb, (rr * 0.88, face), (rr * 0.7, face + 0.007), m, 4, 0.014)
-        lathe(mb, [(rr * 0.7, face + 0.007), (rr * 0.5, face + 0.01), (rr * 0.27, face + 0.002),
-                   (rr * 0.24, face + 0.008), (0.0, face + 0.011)], m, "rim")
-        return mb.mesh()
+        mb.spin([*flange[:4], (rr * 0.92, face - 0.004), (rr * 0.88, face)], m, "rim", DOWN)
+        _vents(mb, (rr * 0.88, face), (rr * 0.7, face + 0.007), m, 0.014)
+        mb.spin([(rr * 0.7, face + 0.007), (rr * 0.5, face + 0.01), (rr * 0.27, face + 0.002),
+                 (rr * 0.24, face + 0.008), (0.0, face + 0.011)], m, "rim", DOWN)
+        return turned(mb.mesh(), "x")
     # spoked: a deep barrel, the dark back, the hub with its cap and the spokes
     back = face - 0.085
-    lathe(mb, [*flange, (rr - 0.024, face - 0.03), (rr - 0.034, back), (0.0, back)], m,
-          ["rim"] * (len(flange) + 1) + ["rim_recess"])
+    mb.spin([*flange, (rr - 0.024, face - 0.03), (rr - 0.034, back), (0.0, back)], m,
+            ["rim"] * (len(flange) + 1) + ["rim_recess"], DOWN)
     hub_r = rr * 0.27
     hub = face - 0.026
-    lathe(mb, [(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
-               (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011),
-               (0.0, hub + 0.012)], m // 2, "rim")
+    mb.spin([(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
+             (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011),
+             (0.0, hub + 0.012)], detail.turn(RIM_SEGMENTS // 2), "rim", DOWN)
     count, w_hub, w_rim = SPOKES[style]
     for k in range(count):
         for off in ((-0.15, 0.15) if style == "split5" else (0.0,)):
             a = 2 * math.pi * k / count + math.pi / 2
             _spoke(mb, a + off, a + 0.75 * off, (hub_r - 0.012, rr - 0.016), (w_hub, w_rim),
                    (hub - 0.002, face - 0.006), back)
-    return mb.mesh()
+    return turned(mb.mesh(), "x")
 
 
 def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, float],
-           segments: int, period: int, depth: float) -> None:
-    """A band of a wheel's face, between two (radius, x) circles, with a pocket in it every
-    `period` segments. Its edges meet the lathes on either side vertex for vertex, and
+           segments: int, depth: float) -> None:
+    """A band of a wheel's face, between two (radius, z) circles, with a pocket in it every
+    VENT_EVERY segments. Its edges meet the rings on either side vertex for vertex, and
     build.py welds them."""
     def at(p: tuple[float, float], s: float, back: float = 0.0) -> int:
-        a = -math.pi / 2 + 2 * math.pi * s / segments
-        return mb.vert((p[1] - back, p[0] * math.cos(a), p[0] * math.sin(a)))
+        a = DOWN + 2 * math.pi * s / segments
+        return mb.vert((p[0] * math.cos(a), p[0] * math.sin(a), p[1] - back))
 
     def between(t: float) -> tuple[float, float]:
         return (outer[0] + (inner[0] - outer[0]) * t, outer[1] + (inner[1] - outer[1]) * t)
 
     for s in range(segments):
         ring = [at(outer, s), at(outer, s + 1), at(inner, s + 1), at(inner, s)]
-        if s % period:
+        if s % VENT_EVERY:
             mb.face(ring, "rim")
             continue
         hole = ((between(0.12), s + 0.02), (between(0.12), s + 0.98),
@@ -138,51 +126,49 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
         c, s = math.cos(ang), math.sin(ang)
         r = reach[0] + (reach[1] - reach[0]) * t
         w = widths[0] + (widths[1] - widths[0]) * t
-        x1 = fronts[0] + (fronts[1] - fronts[0]) * t ** 1.6
-        x0 = max(back, x1 - 0.045)
-        base = (0.0, r * c, r * s)
-        rings.append([add(base, (x, -s * sw * w / 2, c * sw * w / 2)) for sw, x in (
-            (-1, x0), (1, x0), (1, x1 - 0.009), (0.7, x1), (-0.7, x1), (-1, x1 - 0.009))])
-    loft(mb, rings, "rim", cap_start=False, cap_end=False)
+        z1 = fronts[0] + (fronts[1] - fronts[0]) * t ** 1.6
+        z0 = max(back, z1 - 0.045)
+        base = (r * c, r * s, 0.0)
+        rings.append(mb.ring([add(base, (-s * sw * w / 2, c * sw * w / 2, z)) for sw, z in (
+            (-1, z0), (1, z0), (1, z1 - 0.009), (0.7, z1), (-0.7, z1), (-1, z1 - 0.009))]))
+    for one, two in zip(rings, rings[1:]):
+        mb.band(one, two, "rim")
 
 
 # ---------- wheel arches and the bed ---------------------------------------
 
-def arch_cutter(y: float, z: float, radius: float, half_span: float) -> Mesh:
+def arch(on: Surface, y: float, z: float, radius: float, half_span: float) -> Made:
     """A cylinder along X through the whole car: subtracted, it makes both wheel arches
     of one axle and the well between them (`well_core` closes its middle)."""
-    mb = MeshBuilder()
-    lathe(mb, [(0.0, half_span), (radius, half_span), (radius, -half_span), (0.0, -half_span)],
-          ARCH_SEGMENTS, "under", centre=(0.0, y, z))
-    return outward(mb.mesh())
+    cylinder = revolve(((0.0, half_span), (radius, half_span), (radius, -half_span),
+                        (0.0, -half_span)), ARCH_SEGMENTS, "under", on.detail, DOWN)
+    return moved(turned(cylinder, "x"), (0.0, y, z)), []
 
 
-def well_core(y: float, z: float, radius: float, half: float, z_low: float) -> Mesh:
+def well_core(on: Surface, y: float, z: float, radius: float, half: float, z_low: float) -> Made:
     """What stands between the two wheels of an axle, |x| <= half: without it a wheel well
     is a tunnel, and daylight shows beside the tyres. The arch's own round, a little larger
     so its rim hides in the body, flat at z_low."""
     a0 = math.asin((z_low - z) / radius)
-    n = ARCH_SEGMENTS // 2
+    n = on.detail.steps(ARCH_SEGMENTS // 2)
     angles = [a0 + (math.pi - 2 * a0) * i / n for i in range(n + 1)]
-    ring = [(y + (radius + 0.004) * math.cos(a), z + (radius + 0.004) * math.sin(a))
-            for a in angles]
-    mb = MeshBuilder()
-    loft(mb, [[(x, *p) for p in ring] for x in (-half, half)], "under")
-    return outward(mb.mesh())
+    return None, [extrude([(-half, y + (radius + 0.004) * math.cos(a), z + (radius + 0.004) * math.sin(a))
+                           for a in angles], (2 * half, 0.0, 0.0), "under")]
 
 
-def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Mesh:
+def arch_lip(on: Surface, y: float, z: float, radius: float, z_low: float) -> Made:
     """The rolled edge round one wheel arch, on the +X side: a body-coloured bead that
     follows the body's surface and turns into the arch, down to height z_low."""
     d = (-1.0, 0.0, 0.0)
     reach = radius + 0.05
-    near = rm.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0), (y - reach, y + reach, z - reach, z + reach))
+    near = on.skin.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+                        (y - reach, y + reach, z - reach, z + reach))
     a0 = math.asin((z_low - z) / radius)
     # radius beyond the arch, x out of the body's surface, and where between the two rays
     # below that surface is taken
     section = ((-0.004, -0.045, 0), (-0.004, 0.6 * LIP_OUT, 0), (0.004, LIP_OUT, 0),
                (0.016, 0.8 * LIP_OUT, 0.5), (0.03, -0.004, 1), (0.03, -0.045, 1))
-    n = 30
+    n = on.detail.steps(30)
     rings = []
     for i in range(n + 1):
         t = a0 + (math.pi - 2 * a0) * i / n
@@ -194,59 +180,132 @@ def arch_lip(rm: RayMesh, y: float, z: float, radius: float, z_low: float) -> Me
         xs = [hit[0][0] for hit in hits]
         rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (radius + dr) * c,
                        z + (radius + dr) * s) for dr, out, k in section])
-    mb = MeshBuilder()
-    loft(mb, rings, "body")
-    return outward(mb.mesh())
+    return None, [loft(rings, "body", fan=True)]
 
 
-def bed_cutter(x: float, y0: float, y1: float, z_floor: float, z_top: float) -> Mesh:
-    """A box that hollows out a pickup bed: walls body colour, floor black (bed liner)."""
-    mb = MeshBuilder()
-    c = [mb.vert(p) for p in ((-x, y0, z_floor), (x, y0, z_floor), (x, y1, z_floor),
-                              (-x, y1, z_floor), (-x, y0, z_top), (x, y0, z_top),
-                              (x, y1, z_top), (-x, y1, z_top))]
-    for f, role in (((0, 3, 2, 1), "trim"), ((4, 5, 6, 7), "body"), ((0, 1, 5, 4), "body"),
-                    ((1, 2, 6, 5), "body"), ((2, 3, 7, 6), "body"), ((3, 0, 4, 7), "body")):
-        mb.face([c[i] for i in f], role)
-    return mb.mesh()
+def arch_flare(on: Surface, y: float, z: float, radius: float, z_low: float) -> Made:
+    """A black plastic flare round one wheel arch, on the +X side, down to height z_low."""
+    n = on.detail.steps(14)
+    rings = []
+    a0 = math.asin(max(-1.0, min(1.0, (z_low - z) / (radius + 0.06))))
+    for i in range(n + 1):
+        t = math.pi - a0 - (math.pi - 2 * a0) * i / n
+        c, s = math.cos(t), math.sin(t)
+        y_in, z_in = y + radius * c, z + radius * s
+        y_out, z_out = y + (radius + 0.07) * c, z + (radius + 0.07) * s
+        x = on.side(y + (radius + 0.035) * c, z + (radius + 0.035) * s)
+        rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
+                      (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
+    return None, [loft(rings, "trim", fan=True)]
+
+
+def _bed_wall(on: Surface, y0: float, y1: float, top: float) -> float:
+    """Half the width of a pickup bed between its walls, whose upper edge is at `top`."""
+    return on.side(0.5 * (y0 + y1), top - 0.04) - 0.06
+
+
+def bed(on: Surface, y0: float, y1: float, floor: float, top: float, over: float) -> Made:
+    """The hollow of a pickup bed, cut from the height `over` down: its walls in the body's
+    colour, its floor black (a bed liner)."""
+    x = _bed_wall(on, y0, y1, top)
+    return box((-x, y0, floor), (x, y1, over),
+               {"-z": "trim", **dict.fromkeys(("+z", "-y", "+x", "+y", "-x"), "body")}), []
+
+
+def bed_cover(on: Surface, y0: float, y1: float, top: float) -> Made:
+    """A flat black lid over the bed, in place of the hollow."""
+    x = _bed_wall(on, y0, y1, top)
+    return None, [box((-x - 0.03, y0 - 0.02, top - 0.03), (x + 0.03, y1 + 0.02, top + 0.025), "trim")]
 
 
 # ---------- extras ---------------------------------------------------------
 
-def rails(xs: float, path_y: Sequence[float], heights: Sequence[float], radius: float,
-          role: str) -> Mesh:
-    """A pair of roof rails at +-xs, following the given stations and heights."""
-    mb = MeshBuilder()
-    pts = [(xs, y, z) for y, z in zip(path_y, heights)]
-    tube(mb, pts, radius, 6, role)
-    return with_mirror(mb.mesh())
+def rod(path: Sequence[Vec3], radius: float, role: str, detail: Detail = FULL) -> Mesh:
+    """A round bar along a path, a roof rail or a tube of a bull bar."""
+    along = norm(sub(path[-1], path[0]))
+    up = (0.0, 0.0, 1.0) if abs(dot(along, (0.0, 0.0, 1.0))) < 0.9999 else (1.0, 0.0, 0.0)
+    return sweep(path, ellipse(radius, radius, ROD_SIDES, detail), [up] * len(path), role, mitre=True)
 
 
-def bar(p0: Vec3, p1: Vec3, radius: float, role: str, sides: int = 6) -> Mesh:
-    mb = MeshBuilder()
-    tube(mb, [p0, p1], radius, sides, role)
-    return mb.mesh()
+def tube(on: Surface, path: Sequence[Vec3], radius: float, role: str) -> Made:
+    return None, [rod(path, radius, role, on.detail)]
 
 
-def across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role: str) -> Mesh:
+RAIL, RACK = 0.017, 0.016       # radius of a roof rail and of a rack's bars, m
+
+
+def roof_rail(on: Surface, x: float, y0: float, y1: float, z: float, role: str) -> Made:
+    """A rail along the roof on the +X side, at height z between its two feet."""
+    ys = [y0, y0 + 0.07, y0 + 0.16, y1 - 0.16, y1 - 0.07, y1]
+    hs = [on.top(x, y0) - 0.01, z - 0.012, z, z, z - 0.012, on.top(x, y1) - 0.01]
+    return None, [rod([(x, y, h) for y, h in zip(ys, hs)], RAIL, role, on.detail)]
+
+
+def _across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role: str) -> Mesh:
     """A solid lofted across the car, spoilers and the like: `sections` are closed (y, z)
     outlines, each at its x from the middle (0) outwards, mirrored to the other side."""
-    mb = MeshBuilder()
     both = [(-x, ring) for x, ring in reversed(sections) if x > 0] + list(sections)
-    loft(mb, [[(x, y, z) for y, z in ring] for x, ring in both], role)
-    return outward(mb.mesh())
+    return loft([[(x, y, z) for y, z in ring] for x, ring in both], role, fan=True)
 
 
-def cylinder_y(centre: Vec3, radius: float, depth: float, role: str, segments: int = 16,
-               dish: float = 0.0) -> Mesh:
-    """A short cylinder along +Y starting at centre (spare-wheel cover, exhaust tip)."""
-    mb = MeshBuilder()
-    lathe(mb, [(0.0, 0.0), (radius, 0.0), (radius, depth), (radius * 0.6, depth + dish),
-               (0.0, depth + dish)], segments, role)
-    return moved(x_to_y(outward(mb.mesh())), centre)
+def _tail_edge(on: Surface, x: float, y_tail: float) -> float:
+    """The y of the tail's upper edge at x, a little inside it."""
+    deck = on.top(x, y_tail - 0.25)
+    return on.tail(x, deck - 0.06) - 0.01
 
 
-def box_mesh(lo: Vec3, hi: Vec3, role: str) -> Mesh:
-    mb = MeshBuilder()
-    box(mb, lo, hi, role)
-    return mb.mesh()
+def _xs(half: float) -> list[float]:
+    return [half * i / 6 for i in range(7)]
+
+
+def spoiler_lip(on: Surface, y_tail: float, half: float) -> Made:
+    """A low lip along the boot's rear edge, `half` to each side, where it dies away."""
+    sections = []
+    for x in _xs(half):
+        y1 = _tail_edge(on, x, y_tail)
+        y0 = y1 - 0.15
+        z0, z1 = on.top(x, y0), on.top(x, y1 - 0.02)
+        rise = 0.045 * (1 - (x / half) ** 4)
+        sections.append((x, ((y0, z0 - 0.015), (y1, z1 - 0.03), (y1, z1 + 0.004 + rise),
+                             (y0, z0 + 0.002))))
+    return None, [_across(sections, "body")]
+
+
+def spoiler_wing(on: Surface, y_tail: float, half: float) -> Made:
+    """A wing over the boot on two struts."""
+    def rear(x: float) -> float:
+        return _tail_edge(on, x, y_tail)
+
+    blade = max(on.top(x, rear(x) - 0.12) for x in _xs(half)) + 0.13
+    wing = _across([(x, ((rear(x) - 0.24, blade), (rear(x), blade + 0.03), (rear(x), blade + 0.055),
+                         (rear(x) - 0.24, blade + 0.02))) for x in _xs(half)], "body")
+    x = 0.7 * half
+    y0, y1 = rear(x) - 0.17, rear(x) - 0.08
+    foot = min(on.top(xx, y) for xx in (x - 0.015, x + 0.015) for y in (y0, y1)) - 0.02
+    return None, [wing, with_mirror(box((x - 0.015, y0, foot), (x + 0.015, y1, blade + 0.015), "body"))]
+
+
+def spoiler_roof(on: Surface, header: float) -> Made:
+    """A spoiler that carries the roof on over the rear glass, whose upper edge is at y = header."""
+    half = on.side(header - 0.05, on.top(0.0, header - 0.05) - 0.08) - 0.1
+    header -= 0.02
+    sections = []
+    for x in _xs(half):
+        y0, y1 = header - 0.08, header + 0.1
+        z0, z1 = on.top(x, y0), on.top(x, header)
+        sections.append((x, ((y0, z0 - 0.03), (y1, z1 - 0.045), (y1, z1 - 0.02), (y0, z0 + 0.003))))
+    return None, [_across(sections, "body")]
+
+
+def running_board(on: Surface, y0: float, y1: float, z: float) -> Made:
+    """A step along the sill on the +X side, over the underside at height z."""
+    x = on.side(0.5 * (y0 + y1), z + 0.05)
+    return None, [box((x - 0.1, y0, z - 0.02), (x + 0.03, y1, z + 0.03), "trim")]
+
+
+def spare_wheel(on: Surface, centre: Vec3, radius: float, depth: float, role: str) -> Made:
+    """The cover of a spare wheel: a short cylinder along +Y from centre, its far face dished."""
+    dish = 0.02
+    cover = revolve(((0.0, 0.0), (radius, 0.0), (radius, depth), (radius * 0.6, depth + dish),
+                     (0.0, depth + dish)), 32, role, on.detail, DOWN)
+    return None, [moved(turned(cover, "y"), centre)]

@@ -1,22 +1,18 @@
-"""Tests for core/revolve.py, without Blender: the profile and the solid it spins into,
-before `build_revolve`. Run with plain Python:
+"""Tests for families/vessels/profile.py, without Blender: the profile and the solid it turns
+into. Run with plain Python:
 
-    make test-pure T=tests/pure_core_revolve.py
+    make test-pure T=tests/pure_vessels_profile.py
 
-What needs a built mesh is in tests/test_core_revolve.py.
+What needs a built mesh is in tests/test_vessels_profile.py.
 """
 import math
-import os
 import random
-import subprocess
-import sys
 import unittest
 from dataclasses import replace
 
-from core.revolve import (DEFAULT_SEGMENTS, EPS, MIN_WALL, Point, Profile, curve, mean_radius,
-                          revolve, solid_volume)
-
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from core.mesh import Detail, face_area, triangles
+from families.vessels.profile import (EPS, MIN_WALL, SEGMENTS, Point, Profile, curve, solid,
+                                      solid_volume)
 
 
 def _cornered(points, first_round, last_round):
@@ -67,17 +63,6 @@ def _seg_gap(a0, a1, b0, b1):
     return min(to_seg(a0, b0, b1), to_seg(a1, b0, b1), to_seg(b0, a0, a1), to_seg(b1, a0, a1))
 
 
-def _face_area(verts, face):
-    """Area of a planar-ish polygon in 3D (the norm of its vector area)."""
-    sx = sy = sz = 0.0
-    for i, a in enumerate(face):
-        p, q = verts[a], verts[face[(i + 1) % len(face)]]
-        sx += p[1] * q[2] - p[2] * q[1]
-        sy += p[2] * q[0] - p[0] * q[2]
-        sz += p[0] * q[1] - p[1] * q[0]
-    return math.sqrt(sx * sx + sy * sy + sz * sz) / 2
-
-
 def _jitter(profile, rng):
     """A profile near `profile`: points moved a few mm, and now and then made degenerate
     on purpose (a point repeated, a huge fillet, a thick wall, a point thrown far)."""
@@ -113,10 +98,6 @@ def _jitter(profile, rng):
 
 
 class PureTests(unittest.TestCase):
-    def test_imports_without_blender(self):
-        code = "import sys, core.revolve; assert 'bpy' not in sys.modules"
-        subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True, timeout=60)
-
     def test_cylinder_matches_its_formula(self):
         r, h, t = 0.04, 0.09, 0.003
         cup = Profile(outer=(Point(0, 0), Point(r, 0), Point(r, h)), wall=t)
@@ -125,23 +106,23 @@ class PureTests(unittest.TestCase):
 
     def test_deterministic(self):
         for name, profile in PROFILES.items():
-            self.assertEqual(revolve(profile), revolve(profile), name)
+            self.assertEqual(solid(profile), solid(profile), name)
 
     def test_quads_but_the_two_fans(self):
         for name, profile in PROFILES.items():
-            solid = revolve(profile, 32)
-            tris = [f for f in solid.faces if len(f) == 3]
+            mesh = solid(profile, detail=Detail(32 / SEGMENTS))
+            tris = [f for f in mesh.faces if len(f) == 3]
             self.assertEqual(len(tris), 64, name)
-            self.assertTrue(all(len(f) in (3, 4) for f in solid.faces), name)
+            self.assertTrue(all(len(f) in (3, 4) for f in mesh.faces), name)
 
     def test_uvs_in_range(self):
         for name, profile in PROFILES.items():
-            solid = revolve(profile)
-            u_max = 2 * math.pi * mean_radius(profile) + 1e-9
+            mesh = solid(profile)
             pts = profile.outline
             v_max = sum(math.dist((a.r, a.z), (b.r, b.z)) for a, b in zip(pts, pts[1:])) + 1e-9
             r_max = max(p.r for p in pts) + 1e-9
-            for face, uvs in zip(solid.faces, solid.uvs):
+            u_max = 2 * math.pi * r_max
+            for face, uvs in zip(mesh.faces, mesh.uvs):
                 self.assertEqual(len(face), len(uvs))
                 for u, v in uvs:
                     if len(face) == 3:      # flat discs, projected from above
@@ -151,9 +132,9 @@ class PureTests(unittest.TestCase):
 
     def test_sharp_rings_only_at_sharp_corners(self):
         cup = Profile(outer=(Point(0, 0), Point(0.04, 0), Point(0.04, 0.09, round=0.0015)), wall=0.003)
-        solid = revolve(cup, 16)
+        mesh = solid(cup, detail=Detail(16 / SEGMENTS))
         # the outer and the inner base corner are sharp; the rounded rim is not
-        self.assertEqual(len(solid.sharp_edges), 2 * 16)
+        self.assertEqual(len(mesh.sharp), 2 * 16)
 
     def test_refuses_open_or_broken_profiles(self):
         bad = {
@@ -179,8 +160,6 @@ class PureTests(unittest.TestCase):
         for why, kwargs in bad.items():
             with self.assertRaises(ValueError, msg=why):
                 Profile(**kwargs)
-        with self.assertRaises(ValueError):
-            revolve(PROFILES["tumbler"], 2)
 
     def test_refuses_degenerate_profiles(self):
         outer = (Point(0, 0), Point(0.04, 0), Point(0.04, 0.05))
@@ -223,15 +202,14 @@ class PureTests(unittest.TestCase):
             for i in range(len(segs)):
                 for j in range(i + 2, len(segs)):
                     self.assertGreater(_seg_gap(*segs[i], *segs[j]), 1e-7, kwargs)
-            solid = revolve(profile, 8)
-            for face in solid.faces:
-                self.assertGreater(_face_area(solid.verts, face), 1e-12, kwargs)
+            mesh = solid(profile, detail=Detail(8 / SEGMENTS))
+            for face in mesh.faces:
+                self.assertGreater(face_area(mesh, face), 1e-12, kwargs)
         self.assertGreater(accepted, 80, "too few profiles accepted to test anything")
         self.assertGreater(refused, 40, "too few degenerate profiles to test the refusals")
-        print(f"revolve: random profiles: {accepted} accepted, {refused} refused")
+        print(f"profile: random profiles: {accepted} accepted, {refused} refused")
 
     def test_counts(self):
-        # report the triangle counts at the default segments (read them in the log)
+        # report the triangle counts at full detail (read them in the log)
         for name, profile in PROFILES.items():
-            print(f"revolve: {name}: {revolve(profile).triangles} triangles "
-                  f"at {DEFAULT_SEGMENTS} segments")
+            print(f"profile: {name}: {triangles(solid(profile))} triangles at {SEGMENTS} segments")

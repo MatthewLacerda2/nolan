@@ -10,9 +10,9 @@ DESCRIPTION = "Traffic cars of about 1995-2015: sedan, hatchback, coupe, SUV, pi
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the cars options to the family's subparser."""
-    from .kinds import KINDS
+    from .kinds import DEFAULT, KINDS
     from .spec import WHEEL_STYLES
-    parser.add_argument("--kind", default="sedan", choices=sorted(KINDS))
+    parser.add_argument("--kind", default=DEFAULT, choices=sorted(KINDS))
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the paint only (default: same as --seed)")
     parser.add_argument("--roof", default=None,
@@ -24,7 +24,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
-    """The chosen kind's triangle suggestion and ceiling (see kinds.py)."""
+    """The chosen kind's triangle suggestion and ceiling (see kind.py)."""
     from .kinds import KINDS
     kind = KINDS[args.kind]
     return kind.triangle_suggestion, kind.triangle_ceiling

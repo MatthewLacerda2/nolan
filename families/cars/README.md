@@ -3,7 +3,7 @@
 Procedural traffic cars of roughly 1995-2015, generic (no makes or logos: a plain
 oval stands where a badge would be), at
 PS3/Xbox 360 level: about 40,000 to 48,000 triangles a car today, a fifth of them
-in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars`
+in its four wheels (each kind's `triangle_suggestion`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
 Commands below run from the repository root.
@@ -19,12 +19,12 @@ Commands below run from the repository root.
 | `pickup`    | Cab and open bed, 5.2-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
 | `van`       | Tall van, short bonnet, steep windscreen                       | `van_panel`, `van_windowed`                |
 
-Each kind's dimension ranges, options and their odds are plain data in `kinds.py`, with
-its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
+Each kind's dimension ranges, options and their odds are plain data in its own module of
+`kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
 printed beside the actual count), and `triangle_ceiling`, five times that, which the
 tests hold for every roofline with the heaviest wheel style. Besides proportions, the
 seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
-window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`,
+window), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
 `swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
@@ -106,8 +106,20 @@ the car has no room for reads `none`.
 
 ## How it works
 
-`spec.py` -> `plan.py` (pure Python, no bpy) -> `build.py` (the only bpy module).
+`spec.py` -> `plan.py` (the car as data) -> `geometry.py` (its meshes, at a `core.mesh.Detail`)
+-> `build.py`. Only the last imports `bpy`.
 
+**A kind is one module in `kinds/`**: its numbers (a `Kind`, `kind.py`) and its `recipe`, the
+function that puts a car together. The recipe picks tools from `shape.py` for the body and from
+`dress.py` for what the body wears, and does itself what only its kind has (a van's windows, a
+pickup's cab). To give one kind another nose, tail or part, change the call in its recipe, or
+write the new piece there; it moves to `shape.py` or `dress.py` once a second kind wants it.
+**No module outside `kinds/` asks which kind or roofline a car is**: `tests/pure_cars.py` holds
+that (`kind_tests`).
+
+- `shape.py`: the tools for a body: its key stations and heights (`stance`, `bonnet`, `boot` or
+  `hatch`), the line over the car, the nose and the tail, the side windows, and `body`, which draws
+  the `Layout` round them.
 - `body.py`: the body is one closed shell lofted along the length. Every station has the
   same half cross-section (`ROWS` points), driven by side-view curves (top centreline,
   beltline, floor), a plan-view half-width curve and the side-glass lean. The ends are
@@ -116,9 +128,15 @@ the car has no room for reads `none`.
   close together where the line is sharp and apart where it fades. Material regions
   follow rows and stations (side glass is the band between two rows, the windscreen the
   top rows between two stations).
-- `parts.py`: wheels (lathed tyre and rim, spokes), the lip round each wheel arch, the
-  cutters of the arches and the pickup bed, and the optional parts.
-- `laid.py`: drawing on the shell. A `Face` is the shell seen along one direction: a flat
+- `structure.py`: the car as data. A `Part` is the function that makes it, where it goes (a
+  `Place`) and its measures; a recipe fills a `Draft` with them, the lights, the lines, the wheels
+  and a `Footprint` per part, which the sweep holds apart from each other and from windows, lines
+  and wheel arches.
+- `geometry.py`: makes every part of a plan. A coarser `Detail` turns the round parts, the
+  wheels among them, with fewer sides; the shell has one level, and the sidecar is the same at any.
+- `parts.py`: wheels (turned tyre and rim, spokes), the lip round each wheel arch, the
+  arches and the pickup bed, and the optional parts.
+- `laid.py`: drawing on the shell. A `Face` is the shell (`Skin`) seen along one direction: a flat
   outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
   From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
   grooves and mouldings.
@@ -126,13 +144,11 @@ the car has no room for reads `none`.
   housing round the front corner, its bowls, and a fluted pane where the body turns to the
   side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
   surround, or round units), the other parts (grille, intake, plate, badge, handle, sill,
-  mirror, wiper, exhaust), and the shut lines. Each returns its cutter and its meshes. A
-  lamp that spans the boot's line is parted there.
-- `dress.py`: where they go. It walks the front, the rear and the sides, sizes each part
-  from the room the body leaves, and gives a `Dressing`: named cutters and parts, the
-  lights, the lines, and a `Footprint` per part, which the sweep holds apart from each other
-  and from windows, lines and wheel arches.
-- `mesh.py`: the plain-data Mesh, a few primitives and the rays cast at a shell.
+  mirror, wiper, exhaust), and the shut lines. Each is a function of where it goes and its own
+  measures, and returns its cutter and its meshes. A lamp that spans the boot's line is parted there.
+- `dress.py`: where they go, a function per region (front, rear, sides, axles, bed, options) that
+  a recipe calls. It sizes each part from the room the body leaves, measured on the shell at full
+  detail (`Draft.on`).
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the
   paint), subtracts the cutters one by one with the MANIFOLD boolean (EXACT left one cut in

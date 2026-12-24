@@ -8,14 +8,19 @@ its normals: a shut line, a bumper's edge, a moulding.
 """
 import math
 from collections.abc import Sequence
+from dataclasses import dataclass
 
-from .mesh import (Mesh, MeshBuilder, RayMesh, Vec3, add, cross, dot, norm, outward, scale, sub)
+from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, dot, flipped, loft, norm,
+                       outward, scale, sub, sweep)
+from core.rays import RayMesh
 
 Point2 = tuple[float, float]
 Outline = list[Point2]                  # closed, counter-clockwise in (a, b)
 Path = list[tuple[Vec3, Vec3]]          # points on the shell, each with its outward normal
+Made = tuple[Mesh | None, Sequence[Mesh]]       # what makes a part gives: its cutter, its meshes
 
 CLEAR_OUT = 0.05        # a pocket's cutter starts this far outside the body, m
+VIEW_CELL = 0.14        # side of a View's grid cells, m
 
 
 # ---------- outlines -------------------------------------------------------
@@ -52,11 +57,6 @@ def rounded(points: Sequence[Point2], radius: float | Sequence[float], step: flo
 
 def _toward(p: Point2, q: Point2, t: float) -> Point2:
     return (p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t)
-
-
-def ellipse(hw: float, hh: float, n: int = 24) -> Outline:
-    return [(hw * math.cos(2 * math.pi * k / n), hh * math.sin(2 * math.pi * k / n))
-            for k in range(n)]
 
 
 def shifted(points: Sequence[Point2], a: float, b: float) -> Outline:
@@ -136,11 +136,111 @@ def centre_of(points: Sequence[Point2]) -> Point2:
 
 # ---------- the shell seen along one direction -----------------------------
 
+@dataclass(frozen=True)
+class Place:
+    """Where on the body a part goes: at `centre` as seen along `toward`, on whatever surface the
+    shell has there."""
+
+    centre: Vec3
+    toward: Vec3
+
+
+class Skin(RayMesh):
+    """The car's shell as parts are laid on it, at the `detail` they are made with."""
+
+    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
+        super().__init__(shell)
+        self.detail = detail
+        self._views: dict[Vec3, View] = {}
+        self._faces: dict[Place, Face] = {}
+
+    def view(self, direction: Vec3) -> "View":
+        """The triangles seen along `direction` (a unit vector), kept for the next caller."""
+        if direction not in self._views:
+            self._views[direction] = View(self.verts, self.corners, direction)
+        return self._views[direction]
+
+    def face(self, at: Place) -> "Face":
+        """The shell seen from a place, kept with the rays cast there."""
+        if at not in self._faces:
+            self._faces[at] = Face(self, at.centre, at.toward)
+        return self._faces[at]
+
+
+class View:
+    """Triangles seen along one direction, for many rays along it: each is laid flat on the
+    two axes across (`ua`, `ub`), so a ray is a point on a grid. Only triangles in the
+    nearer half (all of them from above) that face the view count, as on a closed shell seen
+    from outside."""
+
+    def __init__(self, verts: Sequence[Vec3], tris: Sequence[tuple[int, int, int]], d: Vec3
+                 ) -> None:
+        if abs(d[2]) > 0.99:
+            ua, ub = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+        else:                                   # ua points to +X, or to +Y from the side
+            ua = norm(cross(d, (0.0, 0.0, 1.0)))
+            if ua[0] < -1e-9 or (abs(ua[0]) <= 1e-9 and ua[1] < 0):
+                ua = scale(ua, -1.0)
+            ub = cross(ua, d)
+            ub = ub if ub[2] > 0 else scale(ub, -1.0)
+        self.d, self.ua, self.ub = d, ua, ub
+        self.flip = dot(cross(ua, ub), d) > 0   # counter-clockwise in (a, b) faces away
+        self.verts, self.tris = verts, tris
+        a0, a1, a2 = ua
+        b0, b1, b2 = ub
+        d0, d1, d2 = d
+        self.flat = flat = [(x * a0 + y * a1 + z * a2, x * b0 + y * b1 + z * b2,
+                             x * d0 + y * d1 + z * d2) for x, y, z in verts]
+        self.cells: dict[tuple[int, int], list[int]] = {}
+        cells, sign = self.cells, -1.0 if self.flip else 1.0
+        depths = [p[2] for p in flat]
+        # from above a low bonnet can lie in the farther half
+        middle = 0.5 * (min(depths) + max(depths)) if abs(d[2]) < 0.99 else max(depths)
+        for k, (i, j, m) in enumerate(tris):
+            pa, pb, pd = flat[i]
+            if pd > middle:
+                continue
+            qa, qb, _ = flat[j]
+            ra, rb, _ = flat[m]
+            if ((qa - pa) * (rb - pb) - (qb - pb) * (ra - pa)) * sign <= 1e-12:
+                continue
+            v0 = math.floor(min(pb, qb, rb) / VIEW_CELL)
+            v1 = math.floor(max(pb, qb, rb) / VIEW_CELL)
+            for u in range(math.floor(min(pa, qa, ra) / VIEW_CELL),
+                           math.floor(max(pa, qa, ra) / VIEW_CELL) + 1):
+                for v in range(v0, v1 + 1):
+                    cells.setdefault((u, v), []).append(k)
+
+    def hit(self, a: float, b: float) -> tuple[float, Vec3] | None:
+        """(distance along the view from the origin's plane, outward normal) of the nearest
+        triangle at (a, b), or None."""
+        best, found = 1e30, -1
+        for k in self.cells.get((math.floor(a / VIEW_CELL), math.floor(b / VIEW_CELL)), ()):
+            i, j, m = self.tris[k]
+            pa, pb, pd = self.flat[i]
+            qa, qb, qd = self.flat[j]
+            ra, rb, rd = self.flat[m]
+            e1a, e1b, e2a, e2b = qa - pa, qb - pb, ra - pa, rb - pb
+            inv = 1.0 / (e1a * e2b - e1b * e2a)
+            u = ((a - pa) * e2b - (b - pb) * e2a) * inv
+            v = (e1a * (b - pb) - e1b * (a - pa)) * inv
+            if u < -1e-7 or v < -1e-7 or u + v > 1 + 1e-7:
+                continue
+            depth = pd + u * (qd - pd) + v * (rd - pd)
+            if depth < best:
+                best, found = depth, k
+        if found < 0:
+            return None
+        p, q, r = (self.verts[i] for i in self.tris[found])
+        return best, norm(cross(sub(q, p), sub(r, p)))
+
+
 class Face:
     """The shell seen along `direction`, with (0, 0) at `centre`."""
 
-    def __init__(self, rays: RayMesh, centre: Vec3, direction: Vec3) -> None:
-        self.view = view = rays.view(norm(direction))
+    def __init__(self, skin: Skin, centre: Vec3, direction: Vec3) -> None:
+        self.detail = skin.detail
+        self.view = view = skin.view(norm(direction))
         self.d, self.ua, self.ub, self.flip = view.d, view.ua, view.ub, view.flip
         self.centre = centre
         self._from = dot(centre, self.ua), dot(centre, self.ub), dot(centre, self.d)
@@ -249,24 +349,18 @@ class Bridge(Face):
 
 # ---------- solids and surfaces on a face ----------------------------------
 
-def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3 | None,
-           roles: Sequence[str], start: Vec3 | None = None) -> Mesh:
+def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Sequence[str],
+           start: Vec3 | None = None) -> Mesh:
     """Rings joined by quads, each band in its role, from the outside in as the view sees
     them; `middle` closes the last ring and `start` the first."""
     mb = MeshBuilder()
-    ids = [[mb.vert(p) for p in ring] for ring in rings]
-    n = len(ids[0])
+    ids = [mb.ring(ring) for ring in rings]
     for outer, inner, role in zip(ids, ids[1:], roles):
-        for k in range(n):
-            j = (k + 1) % n
-            mb.face(face._wind([outer[k], outer[j], inner[j], inner[k]]), role)
-    for ring, point, turn in ((ids[-1], middle, 1), (ids[0], start, -1)):
-        if point is not None:
-            c = mb.vert(point)
-            role = roles[-1] if turn == 1 else roles[0]
-            for k in range(n):
-                mb.face(face._wind([ring[k], ring[(k + 1) % n], c][::turn]), role)
-    return mb.mesh()
+        mb.band(outer, inner, role)
+    mb.fan(ids[-1], roles[-1], middle)
+    if start is not None:
+        mb.fan(ids[0][::-1], roles[0], start)
+    return flipped(mb.mesh()) if face.flip else mb.mesh()
 
 
 def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor: str) -> Mesh:
@@ -400,7 +494,7 @@ def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, fl
     rings = []
     for (a, b), (na, nb) in zip(points, _edge_normals(points)):
         rings.append([face.at(a + na * out, b + nb * out, sink) for out, sink in section])
-    return outward(_tube(rings, role, closed=True))
+    return loft(rings, role, closed=True)
 
 
 def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]], role: str,
@@ -415,42 +509,15 @@ def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]]
         a, b = _toward(p, q, k / m)
         depth = face.depth(a, b)
         rings.append([face.plane(a + na * u, b + nb * u, depth + sink) for u, sink in section])
-    return outward(_tube(rings, role))
+    return loft(rings, role)
 
 
 # ---------- along a path ---------------------------------------------------
 
-def _tube(rings: Sequence[Sequence[Vec3]], role: str | Sequence[str], closed: bool = False
-          ) -> Mesh:
-    """A solid through rings of equal size, joined end to end or capped. `role` may be one a
-    side of the ring; a cap wears the first."""
-    mb = MeshBuilder()
-    ids = [[mb.vert(p) for p in ring] for ring in rings]
-    n = len(ids[0])
-    roles = [role] * n if isinstance(role, str) else role
-    for one, two in zip(ids, [*ids[1:], ids[0]] if closed else ids[1:]):
-        for k in range(n):
-            j = (k + 1) % n
-            mb.face([one[k], two[k], two[j], one[j]], roles[k])
-    if not closed:
-        mb.face(ids[0], roles[0])
-        mb.face(ids[-1][::-1], roles[0])
-    return mb.mesh()
-
-
 def ribbon(path: Path, section: Sequence[tuple[float, float]], role: str | Sequence[str],
            closed: bool = False) -> Mesh:
     """A solid swept along a path: `section` is a loop of (across, out of the body)."""
-    n = len(path)
-    rings = []
-    for i, (p, normal) in enumerate(path):
-        before = path[i - 1 if closed or i else 0][0]
-        after = path[(i + 1) % n if closed or i < n - 1 else i][0]
-        t = norm(sub(after, before))
-        up = norm(sub(normal, scale(t, dot(normal, t))))
-        side = cross(up, t)
-        rings.append([add(p, add(scale(side, u), scale(up, v))) for u, v in section])
-    return outward(_tube(rings, role, closed))
+    return sweep([p for p, _ in path], section, [n for _, n in path], role, closed)
 
 
 PANEL_EDGE = 0.003      # the bevel at each side of a shut line, m

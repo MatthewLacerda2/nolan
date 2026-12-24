@@ -15,6 +15,8 @@ import bmesh
 import bpy
 
 from core.materials import hex_to_linear, paint, role_material
+from core.mesh import loft
+from core.objects import mesh_object
 from core.shapes import add_box
 from core.uv import box_uvs
 
@@ -60,11 +62,6 @@ def _make_object(name: str, boxes: Sequence[Box], collection: bpy.types.Collecti
         add_box(bm, b.lo, b.hi, b.faces)
     for q in quads:
         bm.faces.new([bm.verts.new(p) for p in q.pts])
-    return _object_from(bm, name, collection)
-
-
-def _object_from(bm: bmesh.types.BMesh, name: str,
-                 collection: bpy.types.Collection) -> bpy.types.Object:
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -76,15 +73,9 @@ def _object_from(bm: bmesh.types.BMesh, name: str,
 def _prism(tier: Tier, name: str, collection: bpy.types.Collection) -> bpy.types.Object:
     """A tier given by its outline: closed, with a flat or sloping top."""
     a, b, c = tier.slope or (0.0, 0.0, tier.hi[2])
-    bm = bmesh.new()
-    low = [bm.verts.new((x, y, tier.lo[2])) for x, y in tier.outline]
-    high = [bm.verts.new((x, y, a * x + b * y + c)) for x, y in tier.outline]
-    bm.faces.new(reversed(low))
-    bm.faces.new(high)
-    for i in range(len(low)):
-        j = (i + 1) % len(low)
-        bm.faces.new((low[i], low[j], high[j], high[i]))
-    return _object_from(bm, name, collection)
+    rings = [[(x, y, tier.lo[2]) for x, y in tier.outline],
+             [(x, y, a * x + b * y + c) for x, y in tier.outline]]
+    return mesh_object(name, loft(rings, tier.role), collection)
 
 
 def _cut_solid(tier: Tier, name: str, collection: bpy.types.Collection) -> bpy.types.Object:

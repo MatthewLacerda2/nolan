@@ -29,7 +29,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from .mesh import Mesh, MeshBuilder, RayMesh, Vec3
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3
+
+from .laid import Face, Place, Skin
 
 # half-section rows, bottom centre to top centre
 ROWS = 31
@@ -162,6 +164,7 @@ class Zones:
     rear_glass: tuple[float, float] | None
     cowl: tuple[float, float]                       # black cowl panel below the windscreen
     side_windows: tuple[tuple[float, float], ...]
+    doors: tuple[tuple[str, float], ...]            # each side door, front first: where it ends
     black_pillars: tuple[tuple[float, float], ...]  # pillars clad in black trim
     sunroof: tuple[float, float] | None
     bumper_front: float                             # front bumper ends at this station
@@ -574,8 +577,12 @@ class Surface:
     """The built shell as parts are placed on it: each query casts a ray at the shell, so
     a part follows whatever shape the body takes. A ray that misses raises."""
 
-    def __init__(self, shell: Mesh) -> None:
-        self.rays = RayMesh(shell)
+    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
+        self.shell, self.detail = shell, detail
+        self.skin = Skin(shell, detail)
+
+    def face(self, at: Place) -> Face:
+        return self.skin.face(at)
 
     def cast(self, axis: int, a: float, b: float) -> Vec3 | None:
         """Where the ray along `axis`, coming from its positive end, meets the shell; a and b
@@ -584,7 +591,7 @@ class Surface:
         origin, direction = [a, b], [0.0, 0.0]
         origin.insert(axis, 9.0)
         direction.insert(axis, -1.0)
-        hit = self.rays.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
+        hit = self.skin.near(ua, ub, (a, a, b, b)).cast(tuple(origin), tuple(direction))
         return hit and hit[0]
 
     def _hit(self, axis: int, a: float, b: float) -> float:
@@ -603,7 +610,7 @@ class Surface:
 
     def nose(self, x: float, z: float) -> float:
         """The y of the body's front face at (x, z), seen from ahead."""
-        hit = self.rays.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
+        hit = self.skin.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
             (x, -9.0, z), (0.0, 1.0, 0.0))
         if hit is None:
             raise ValueError(f"no body at ({x}, {z}), looking from ahead")
