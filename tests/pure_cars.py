@@ -22,14 +22,14 @@ from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, face_no
                        signed_volume, sub, triangles)
 from core.rays import RayMesh
 from families import cars
+from families.cars import parts
 from families.cars import plan as plan_module
-from families.cars.body import J_CREASE, glass_columns, half_section, roof_y, stations
+from families.cars.body import J_CREASE, Surface, glass_columns, half_section, roof_y, stations
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
-from families.cars.laid import Face, Skin, across
-from families.cars.lamps import UNITS, fog_lamp, outline
-from families.cars.parts import (ARCH_SEGMENTS, WELD, arch_cutter, arch_lip, cylinder_y, rod, well_core,
-                                 wheel_mesh)
+from families.cars.laid import Place, across
+from families.cars.lamps import UNITS, Shape, fog_lamp
+from families.cars.parts import ARCH_SEGMENTS, WELD, wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
@@ -63,18 +63,19 @@ def _sweep_problem(plan):
     (the first two cutters, the arch cylinders), a light off the body or at the wrong end, a
     window edge whose frame has no room, a part that is missing, loose, without area or
     across another, a spoiler off the body, or a sidecar that disagrees with the shell."""
-    kind, d = KINDS[plan.spec.kind], plan.dims
+    kind, d, car = KINDS[plan.spec.kind], plan.dims, plan.meshes()
     for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
                                   (d.height, kind.height, "height"),
                                   (d.wheelbase, kind.wheelbase, "wheelbase"),
                                   (2 * d.wheel_radius, kind.wheel_diameter, "wheel diameter")):
         if not lo - 1e-3 <= value <= hi + 1e-3:
             return f"{what} {value} is outside the kind's {lo}-{hi}"
-    blo, bhi = bounds([plan.shell, *(part.mesh for part in plan.parts)])
-    if problem := (_frame_problem(plan.layout) or _part_problem(plan)
-                   or _footprint_problem(plan) or _line_problem(plan)
-                   or _winding_problem(plan) or _tail_problem(plan)
-                   or _variant_problem(plan) or _spoiler_problem(plan) or _sidecar_problem(plan)):
+    blo, bhi = bounds([car.shell, *(part.mesh for part in car.parts)])
+    if problem := (_frame_problem(plan.layout) or _part_problem(plan, car)
+                   or _footprint_problem(plan, car) or _line_problem(plan)
+                   or _winding_problem(plan, car) or _tail_problem(plan, car)
+                   or _variant_problem(plan, car) or _spoiler_problem(plan, car)
+                   or _sidecar_problem(plan, car)):
         return problem
     if blo[2] < 0.0:
         return f"the body reaches {blo[2]:.4f} m below the ground"
@@ -83,7 +84,7 @@ def _sweep_problem(plan):
             return f"{w.name} stands out of the body's width"
         if abs(w.hub[2] - w.radius) > TOL:
             return f"{w.name} does not stand on the ground"
-        alo, ahi = bounds([plan.cutters[0 if w.steers else 1][1]])
+        alo, ahi = bounds([car.cutters[0 if w.steers else 1][1]])
         centre = ((alo[1] + ahi[1]) / 2, (alo[2] + ahi[2]) / 2)
         inner = (ahi[1] - alo[1]) / 2 * math.cos(math.pi / ARCH_SEGMENTS)   # the apothem
         if math.dist(centre, w.hub[1:]) + w.radius > inner + 1e-6:
@@ -148,6 +149,12 @@ def _plan(kind, seed):
     return plan_car(CarSpec(kind, seed))
 
 
+@functools.cache
+def _car(kind, seed):
+    """Its meshes."""
+    return _plan(kind, seed).meshes()
+
+
 class _Inside:
     """Whether a point is in the uncut body, seen from its sides, its ends and above."""
 
@@ -183,15 +190,15 @@ def _expected(v):
     return names, lines
 
 
-def _part_problem(plan):
+def _part_problem(plan, car):
     """The first part the variants name that is not there, the first face without area, and
     the first piece that touches neither the body nor a piece of its own part that does."""
     names, lines = _expected(plan.variants)
-    if missing := (names - {p.name for p in plan.parts}) | (lines - {n.name for n in plan.lines}):
+    if missing := (names - {p.name for p in car.parts}) | (lines - {n.name for n in plan.lines}):
         return f"no {sorted(missing)[0]}, though the car has one"
     inside = _Inside(plan.surface.skin)
     held, loose = {}, []
-    for part in plan.parts:
+    for part in car.parts:
         mesh = part.mesh
         for f in mesh.faces[:len(mesh.faces) // (2 if part.mirrored else 1)]:
             if face_area(mesh, f) < (MIN_LAMP_FACE if "light" in part.name else MIN_FACE):
@@ -259,7 +266,7 @@ def _overlap(one, two):
                     for axes in map(_seen_from, (one.toward, two.toward))))
 
 
-def _footprint_problem(plan):
+def _footprint_problem(plan, car):
     """The first two parts that cover the same place, or a part across a window, a shut line
     or the bonnet's or a bumper's edge, or in a wheel arch; or a lens that bridges the line
     of the boot."""
@@ -269,8 +276,8 @@ def _footprint_problem(plan):
             if (_meet(box, other, 0.02) and (one.name, two.name) not in LAID_OVER
                     and _overlap(one, two)):
                 return f"{one.name} crosses {two.name}"
-    glass = [tuple(plan.shell.verts[i] for i in f) for f, role in
-             zip(plan.shell.faces, plan.shell.roles) if role in ("glass", "window", "window_pillar")]
+    glass = [tuple(car.shell.verts[i] for i in f) for f, role in
+             zip(car.shell.faces, car.shell.roles) if role in ("glass", "window", "window_pillar")]
     glass = [(face, _box(face)) for face in glass]
     drawn = []          # (line's name, a piece's ends and middle, its box)
     for line in plan.lines:
@@ -282,7 +289,7 @@ def _footprint_problem(plan):
                 drawn.append((line.name, ends, _box(ends)))
     ledge = plan.layout.z_bumper[1]
     arches = [(w.hub[1], w.radius, max(v[2] for v in arch.verts) - w.radius)
-              for w, (_, arch) in zip(plan.wheels[::2], plan.cutters)]
+              for w, (_, arch) in zip(plan.wheels[::2], car.cutters)]
     for f, box in prints:
         axes = _seen_from(f.toward)
         outline = _flat(f.outline, axes)
@@ -302,7 +309,7 @@ def _footprint_problem(plan):
                 for hub, height, radius in arches:
                     if math.hypot(y - hub, z - height) < radius:
                         return f"{f.name} hangs in a wheel arch"
-    return _bridge_problem(plan)
+    return _bridge_problem(plan, car)
 
 
 def _normal(face):
@@ -324,12 +331,12 @@ def _hull(points):
     return chains
 
 
-def _bridge_problem(plan):
+def _bridge_problem(plan, car):
     """A piece of a tail lamp on both sides of the rear opening's line, or None."""
     line = next((n for n in plan.lines if n.name in ("rear", "tailgate")))
     drawn = [p for p, _ in line.path if p[0] > 0]
     drawn += [scale(add(p, q), 0.5) for p, q in zip(drawn, drawn[1:]) if math.dist(p, q) < 0.2]
-    for mesh in _halves(plan, "taillight"):
+    for mesh in _halves(car, "taillight"):
         for faces in _pieces(mesh, lambda role: True):
             points = _points(mesh, faces)
             box = _box(points)
@@ -346,10 +353,10 @@ def _bridge_problem(plan):
     return None
 
 
-def _halves(plan, name):
+def _halves(car, name):
     """The +X half of each mesh of a part."""
     out = []
-    for part in plan.parts:
+    for part in car.parts:
         if part.name == name:
             m, n = part.mesh, 2 if part.mirrored else 1
             out.append(replace(m, verts=m.verts[:len(m.verts) // n], faces=m.faces[:len(m.faces) // n],
@@ -377,10 +384,10 @@ def _line_problem(plan):
 
 # ---------- the variants, read back from what was made ----------------------
 
-def _built(plan):
+def _built(plan, car):
     """What the parts, cutters, lights and lines show of the fields of `Variants`."""
     seen, spread = {}, {}
-    pieces = {name: [(mesh, faces) for mesh in _halves(plan, name)
+    pieces = {name: [(mesh, faces) for mesh in _halves(car, name)
                      for faces in _pieces(mesh, lambda role: True)]
               for name in ("headlight", "taillight", "grille", "intake", "intake_side", "handle",
                            "sill", "exhaust")}
@@ -388,7 +395,7 @@ def _built(plan):
         spread[name] = [(bounds([replace(m, verts=tuple(_points(m, f)))]), {m.roles[m.faces.index(g)]
                                                                            for g in f[:1] + f[-1:]},
                          len(_points(m, f)), m, f) for m, f in found]
-    floors = {name: {r for n, m in plan.cutters if n == f"{name}_main" for r in m.roles}
+    floors = {name: {r for n, m in car.cutters if n == name for r in m.roles}
               for name in ("headlight", "taillight")}
     roof, doors = ROOFS.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
     if roof and roof.doors == len(doors):
@@ -459,7 +466,7 @@ def _built(plan):
                           "arch" if low < 0.98 * high else
                           "wide" if high < 0.992 * low else "slot")
         width = max(p[2] for p in outline[0]) - max(
-            v[2] for n, m in plan.cutters if n == "grille" for v in m.verts)
+            v[2] for n, m in car.cutters if n == "grille" for v in m.verts)
         role = next(iter(frame[1]))
         seen["grille_frame"] = {"chrome": "chrome" if width > 0.012 else "slim", "trim": "black",
                                 "body": "body"}[role]
@@ -479,17 +486,17 @@ def _built(plan):
     seen["intake_fill"] = _fill(middle or aside) if middle or aside else "none"
 
     # bumpers, wheels and the sides
-    names = {p.name for p in plan.parts}
-    low = {role for f, role in zip(plan.shell.faces, plan.shell.roles)
-           if max(plan.shell.verts[i][1] for i in f) < plan.layout.front.y + 0.05
-           and max(plan.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005}
-    strips = [v[1] for m in _halves(plan, "strip") for v in m.verts]
+    names = {p.name for p in car.parts}
+    low = {role for f, role in zip(car.shell.faces, car.shell.roles)
+           if max(car.shell.verts[i][1] for i in f) < plan.layout.front.y + 0.05
+           and max(car.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005}
+    strips = [v[1] for m in _halves(car, "strip") for v in m.verts]
     along = any(plan.wheels[0].hub[1] + 0.5 < y < plan.wheels[2].hub[1] - 0.5 for y in strips)
     seen["bumper"] = ("strip_side" if along else "strip" if strips else "chrome" if "chrome" in low
                       else "black" if "trim" in low else "painted")
     pulls = {n for _, _, n, _, _ in spread["handle"]}
     seen["handles"] = "pull" if 50 in pulls else "flap"
-    seen["handle_finish"] = next(iter(sorted({r for m in _halves(plan, "handle") for r in m.roles}
+    seen["handle_finish"] = next(iter(sorted({r for m in _halves(car, "handle") for r in m.roles}
                                              - {"chrome"})), "chrome")
     seen["sill"] = next(iter(spread["sill"][0][1]))
     seen["repeater"] = "wing" if "repeater" in names else "none"
@@ -515,10 +522,10 @@ def _fill(pieces):
 UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # held by tests of their own
 
 
-def _tail_problem(plan):
+def _tail_problem(plan, car):
     """A tail lamp whose clear section is larger than its red one, seen from behind."""
     area = {"reverse": [0.0], "taillight": [0.0]}
-    for mesh in _halves(plan, "taillight"):
+    for mesh in _halves(car, "taillight"):
         for faces in _pieces(mesh, lambda role: role in area):
             role = mesh.roles[mesh.faces.index(faces[0])]
             area[role].append(sum(max(0.0, face_normal(mesh, f)[1]) for f in faces) / 2)
@@ -528,16 +535,16 @@ def _tail_problem(plan):
     return None
 
 
-def _winding_problem(plan):
+def _winding_problem(plan, car):
     """The first piece of the car whose faces do not point outward: a neighbour wound the other
     way, or no volume once the openings of an open one (a lens, a bowl) are closed; or an
     open one on the body that looks into it."""
-    wheel, first = plan.wheel_mesh, {}      # the build welds its rings, so they count as one
+    wheel, first = car.wheel, {}      # the build welds its rings, so they count as one
     same = [first.setdefault(tuple(round(c / WELD) for c in v), i) for i, v in enumerate(wheel.verts)]
     wheel = replace(wheel, faces=tuple(tuple(same[i] for i in f) for f in wheel.faces))
     inside = _Inside(plan.surface.skin)
-    for name, mesh in (("shell", plan.shell), ("wheel", wheel), *plan.cutters,
-                       *((p.name, p.mesh) for p in plan.parts)):
+    for name, mesh in (("shell", car.shell), ("wheel", wheel), *car.cutters,
+                       *((p.name, p.mesh) for p in car.parts)):
         for faces in _pieces(mesh, lambda role: True):
             edges = [(a, b) for f in faces for a, b in zip(f, (*f[1:], f[0]))]
             once = set(edges)
@@ -564,9 +571,9 @@ def _winding_problem(plan):
     return None
 
 
-def _variant_problem(plan):
+def _variant_problem(plan, car):
     """A field of `variants` that is not what was built, or None."""
-    seen = _built(plan)
+    seen = _built(plan, car)
     for f in fields(plan.variants):
         said = getattr(plan.variants, f.name)
         if f.name not in UNSEEN and said != seen.get(f.name, "not shown"):
@@ -574,12 +581,12 @@ def _variant_problem(plan):
     return None
 
 
-def _spoiler_problem(plan):
+def _spoiler_problem(plan, car):
     """The first spoiler that floats or hangs past the tail; narrow pieces are a wing's
     struts."""
     if not any(o.startswith("spoiler") for o in plan.variants.options):
         return None
-    pieces = [_points(part.mesh, f) for part in plan.parts if part.name == "spoiler"
+    pieces = [_points(part.mesh, f) for part in car.parts if part.name == "spoiler"
               for f in _pieces(part.mesh, lambda role: True)]
     shell = plan.surface
 
@@ -624,31 +631,31 @@ def _outside(p, polygon):
     return 0.0 if inside else near
 
 
-def _sidecar_problem(plan):
+def _sidecar_problem(plan, car):
     doc = json.loads(json.dumps(plan_to_dict(plan)))
     for light in plan.lights:       # a round one may turn away from the view, by a third
         if light.shape == "round" and max(light.size) > 1.5 * min(light.size):
             return f"the {light.kind} {light.role} is called round, and measures {light.size}"
-    return _glass_problem(plan) or _screen_problem(plan, doc) or _door_problem(plan, doc)
+    return _glass_problem(plan, car) or _screen_problem(plan, car, doc) or _door_problem(plan, car, doc)
 
 
-def _glass_problem(plan):
+def _glass_problem(plan, car):
     """The first glass the plan announces that the shell does not have, or has besides."""
     zones = plan.layout.zones
-    screens = len(_pieces(plan.shell, lambda role: role == "glass"))
+    screens = len(_pieces(car.shell, lambda role: role == "glass"))
     want = [n for n in ("windscreen", "rear_glass", "sunroof") if getattr(zones, n)]
     if screens != len(want):
         return f"the plan has {want}, the shell {screens} of them"
-    sides = len(_pieces(plan.shell, lambda role: role == "window"))
+    sides = len(_pieces(car.shell, lambda role: role == "window"))
     if sides != 2 * len(zones.side_windows):
         return f"the plan has {len(zones.side_windows)} windows a side, the shell {sides} in all"
     return None
 
 
-def _screen_problem(plan, doc):
+def _screen_problem(plan, car, doc):
     """The first screen or sunroof that is not where the sidecar says, on the centreline."""
-    screens = sorted([y for x, y, _ in _points(plan.shell, faces) if abs(x) < 1e-9]
-                     for faces in _pieces(plan.shell, lambda role: role == "glass"))
+    screens = sorted([y for x, y, _ in _points(car.shell, faces) if abs(x) < 1e-9]
+                     for faces in _pieces(car.shell, lambda role: role == "glass"))
     names = [n for n in ("windscreen", "sunroof", "rear") if doc["glass"][n]]
     if len(screens) != len(names):
         return f"the shell has {len(screens)} screens, the sidecar {names}"
@@ -658,11 +665,11 @@ def _screen_problem(plan, doc):
     return None
 
 
-def _door_problem(plan, doc):
+def _door_problem(plan, car, doc):
     """The first side door whose outline does not hold its window, or stands off it."""
-    windows = sorted([(y, z) for x, y, z in _points(plan.shell, faces)]
-                     for faces in _pieces(plan.shell, lambda role: role == "window")
-                     if plan.shell.verts[faces[0][0]][0] < 0)
+    windows = sorted([(y, z) for x, y, z in _points(car.shell, faces)]
+                     for faces in _pieces(car.shell, lambda role: role == "window")
+                     if car.shell.verts[faces[0][0]][0] < 0)
     doors = [d for d in doc["doors"] if d["side"] == "right"]
     for window, door in zip(windows, doors):        # any more windows are fixed
         out = max(_outside(p, door["outline"]) for p in window)
@@ -770,6 +777,12 @@ def drawn_runs(count, seed=0):
     return runs
 
 
+def _flat_made(made):
+    """The meshes of a part as its function gives them, the cutter among them."""
+    cutter, meshes = made
+    return [*([cutter] if cutter else []), *meshes]
+
+
 class PlanTests(unittest.TestCase):
     def _sweep(self, runs):
         start = time.time()
@@ -815,7 +828,7 @@ class PlanTests(unittest.TestCase):
     def test_the_sweep_flags_parts_laid_across_others(self):
         """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a
         wheel arch or another part."""
-        plan = _plan("sedan", 8)        # with a strip along its bumpers
+        plan, car = _plan("sedan", 8), _car("sedan", 8)     # with a strip along its bumpers
         prints = {f.name: f for f in plan.footprints if f.outline[0][0] > 0 or f.name == "plate"}
 
         def moved(name, dy, dz):
@@ -823,7 +836,7 @@ class PlanTests(unittest.TestCase):
             return replace(f, outline=tuple(
                 (plan.surface.side(y + dy, z + dz) if name == "handle" else x, y + dy, z + dz)
                 for x, y, z in f.outline))
-        self.assertIsNone(_footprint_problem(plan))
+        self.assertIsNone(_footprint_problem(plan, car))
         hub, (_, y, z) = plan.wheels[2].hub, prints["handle"].outline[0]
         for bad, words in ((moved("handle", -0.5, 0.25), "a window"),
                            (moved("handle", 0.07, 0.0), "the line door"),
@@ -831,14 +844,13 @@ class PlanTests(unittest.TestCase):
                            (moved("headlight_main", 0.0, -0.12), "headlight_main"),
                            (moved("taillight_main", 0.0, -0.25), "taillight_main")):
             found = _footprint_problem(replace(plan, footprints=(
-                *(f for f in plan.footprints if f is not prints[bad.name]), bad)))
+                *(f for f in plan.footprints if f is not prints[bad.name]), bad)), car)
             self.assertIn(words, found or "")
         van = _plan("van", 0)
         self.assertIsNone(_line_problem(van))
         self.assertIn("twin rear doors", _line_problem(replace(van, lines=tuple(
             line for line in van.lines if line.name != "doors_rear"))) or "")
-        bar = plan.parts
-        lens = next(p for p in bar if p.name == "taillight")
+        lens = next(p for p in car.parts if p.name == "taillight")
         joint = next(n for n in plan.lines if n.name == "rear").path
         x, y, z = min((p for p, _ in joint if p[0] > 0 and p[2] > 0.8), key=lambda p: p[2])
         half = len(lens.mesh.verts) // 2
@@ -846,48 +858,48 @@ class PlanTests(unittest.TestCase):
         shift = (x - c[0], y - c[1], z - c[2])
         verts = tuple(tuple(a + b for a, b in zip(v, shift)) for v in lens.mesh.verts[:half])
         bridge = replace(lens, mesh=replace(lens.mesh, verts=(*verts, *lens.mesh.verts[half:])))
-        self.assertIn("bridges", _bridge_problem(replace(plan, parts=(*plan.parts, bridge))) or "")
+        self.assertIn("bridges", _bridge_problem(plan, replace(car, parts=(*car.parts, bridge))) or "")
 
     def test_the_sweep_flags_a_piece_that_is_inside_out(self):
-        plan = _plan("sedan", 1)
-        self.assertIsNone(_winding_problem(plan))
+        plan, car = _plan("sedan", 1), _car("sedan", 1)
+        self.assertIsNone(_winding_problem(plan, car))
         for name in ("mirror", "badge", "taillight", "well_core"):
             parts = [replace(p, mesh=replace(p.mesh, faces=tuple(f[::-1] for f in p.mesh.faces)))
-                     if p.name == name else p for p in plan.parts]
-            self.assertIn(f"a piece of {name}", _winding_problem(replace(plan, parts=parts)) or "")
-        one = next(i for i, p in enumerate(plan.parts) if p.name == "mirror")
-        mesh = plan.parts[one].mesh         # the housing's sides alone, as they once were
-        parts = list(plan.parts)
+                     if p.name == name else p for p in car.parts]
+            self.assertIn(f"a piece of {name}", _winding_problem(plan, replace(car, parts=parts)) or "")
+        one = next(i for i, p in enumerate(car.parts) if p.name == "mirror")
+        mesh = car.parts[one].mesh         # the housing's sides alone, as they once were
+        parts = list(car.parts)
         parts[one] = replace(parts[one], mesh=replace(mesh, faces=tuple(
             f[::-1] if len(f) == 4 else f for f in mesh.faces)))
-        self.assertIn("a piece of mirror", _winding_problem(replace(plan, parts=parts)) or "")
+        self.assertIn("a piece of mirror", _winding_problem(plan, replace(car, parts=parts)) or "")
 
     def test_spokes_that_all_but_touch_stay_apart(self):
         """Two spokes 0.01 mm apart: the weld of a rim's rings must not join them."""
         wheel = wheel_mesh("split5", 0.40981153651289687, 0.2615974647528224, 0.6334901567385847)
-        plan = replace(_plan("pickup", 0), wheel_mesh=wheel)
-        self.assertIsNone(_winding_problem(plan))
+        plan, car = _plan("pickup", 0), replace(_car("pickup", 0), wheel=wheel)
+        self.assertIsNone(_winding_problem(plan, car))
         with mock.patch(f"{__name__}.WELD", 1e-5):
-            self.assertIn("a piece of wheel", _winding_problem(plan) or "")
+            self.assertIn("a piece of wheel", _winding_problem(plan, car) or "")
 
     def test_the_sweep_flags_a_large_reversing_light(self):
-        plan = _plan("sedan", 1)
+        plan, car = _plan("sedan", 1), _car("sedan", 1)
         swap = {"taillight": "reverse", "reverse": "taillight"}
         parts = [replace(p, mesh=replace(p.mesh, roles=tuple(swap.get(r, r) for r in p.mesh.roles)))
-                 if p.name == "taillight" else p for p in plan.parts]
-        self.assertIsNone(_tail_problem(plan))
-        self.assertIsNotNone(_tail_problem(replace(plan, parts=parts)))
+                 if p.name == "taillight" else p for p in car.parts]
+        self.assertIsNone(_tail_problem(plan, car))
+        self.assertIsNotNone(_tail_problem(plan, replace(car, parts=parts)))
 
     def test_the_sweep_flags_a_variant_that_was_not_built(self):
-        plan = _plan("sedan", 1)
-        self.assertIsNone(_variant_problem(plan))
+        plan, car = _plan("sedan", 1), _car("sedan", 1)
+        self.assertIsNone(_variant_problem(plan, car))
         for f in fields(plan.variants):
             if f.name not in UNSEEN:
                 said = getattr(plan.variants, f.name)
                 wrong = not said if isinstance(said, bool) else said + 1 if isinstance(said, int) \
                     else "wrong"
                 self.assertIn(f"variants say {f.name}", _variant_problem(
-                    replace(plan, variants=replace(plan.variants, **{f.name: wrong}))) or "")
+                    replace(plan, variants=replace(plan.variants, **{f.name: wrong})), car) or "")
 
     def test_every_seed_plans_with_each_crease_option_forced(self):
         """The sweep's rules on the sedan with each shoulder style alone, every option
@@ -934,26 +946,28 @@ class PlanTests(unittest.TestCase):
         path = [(0.4, y, 1.5 + 0.1 * (0 < y < 2)) for y in (0.0, 0.5, 1.5, 2.0)]
         made = {
             "wheel": lambda d: [wheel_mesh(style, r, 0.2, 0.65, d) for style in WHEEL_STYLES],
-            "arch": lambda d: [arch_cutter(0.0, r, ra, 1.2, d), well_core(0.0, r, ra, 0.5, 0.25, d)],
-            "arch lip": lambda d: [arch_lip(plan.surface.skin, plan.wheels[2].hub[1], r, ra, 0.3, d)],
-            "rod": lambda d: [rod(path, 0.02, "trim", d)],
-            "spare wheel": lambda d: [cylinder_y((0.0, 2.0, 1.0), 0.35, 0.24, "trim", 0.02, d)],
-            "exhaust": lambda d: exhaust((0.4, 2.0, 0.3), 0.4, "oval", d),
-            "wiper": lambda d: wiper([(0.1 * k, 0.0, 1.0) for k in range(5)], [(0.0, 0.0, 1.0)] * 5,
-                                     (0.2, -0.2, 0.9), d),
         }
+        for name, make, size in (
+                ("arch", parts.arch, (0.0, r, ra, 1.2)), ("core", parts.well_core, (0.0, r, ra, 0.5, 0.25)),
+                ("lip", parts.arch_lip, (plan.wheels[2].hub[1], r, ra, 0.3)),
+                ("rod", parts.tube, (path, 0.02, "trim")),
+                ("spare wheel", parts.spare_wheel, ((0.0, 2.0, 1.0), 0.35, 0.24, "trim")),
+                ("exhaust", exhaust, ((0.4, 2.0, 0.3), 0.4, "oval")),
+                ("wiper", wiper, ([(0.1 * k, 0.0, 1.0) for k in range(5)], [(0.0, 0.0, 1.0)] * 5,
+                                  (0.2, -0.2, 0.9)))):
+            made[name] = lambda d, make=make, size=size: _flat_made(
+                make(Surface(plan.surface.shell, d), *size))
 
         def lamps_at(detail):
-            face = Face(Skin(plan.shell, detail), (0.5, -2.0, 0.6), (0.0, 1.0, 0.0))
-            lamp = fog_lamp(face, outline(face, "round", 0.05, 0.05))
-            return [lamp.cutter, *lamp.meshes, badge(face, 0.2)[0]]
+            face = Surface(plan.surface.shell, detail).face(Place((0.5, -2.0, 0.6), (0.0, 1.0, 0.0)))
+            return _flat_made(fog_lamp(face, Shape("round", 0.05, 0.05))) + _flat_made(badge(face, 0.2))
         made["fog lamp and badge"] = lamps_at
         for name, make in made.items():
             full, less = make(FULL), make(coarse)
             self.assertLess(sum(map(triangles, less)), 0.8 * sum(map(triangles, full)), name)
             for mesh in less:
                 if name == "wheel":
-                    self.assertIsNone(_winding_problem(replace(plan, wheel_mesh=mesh)))
+                    self.assertIsNone(_winding_problem(plan, replace(_car("suv", 3), wheel=mesh)))
                 elif name != "fog lamp and badge":      # whose lenses are open behind
                     self.assertTrue(all(n == 2 for n in _edges(mesh.faces).values()), name)
                     self.assertGreater(signed_volume(mesh), 0.0, name)
@@ -1006,7 +1020,7 @@ class PlanTests(unittest.TestCase):
         the same hit and normal. Rays run through shell vertices (an exact tie between
         triangles) and on a grid, along the axes the decals use and off them."""
         for kind in KINDS:
-            rm = RayMesh(plan_car(CarSpec(kind, 3)).shell)
+            rm = RayMesh(_plan(kind, 3).surface.shell)
             verts = sorted({p for tri in rm.tris for p in tri})
             for d in ((0.0, -1.0, 0.0), (1.0, 0.0, 0.0), norm((-0.6, 1.0, 0.05))):
                 ua = norm(cross(d, (0.0, 0.0, 1.0)))
@@ -1032,17 +1046,17 @@ class PlanTests(unittest.TestCase):
     def test_every_kind_plans_a_closed_outward_shell(self):
         for kind in KINDS:
             for seed in range(4):
-                plan = _plan(kind, seed)
-                edges = _edges(plan.shell.faces)
+                car = _car(kind, seed)
+                edges = _edges(car.shell.faces)
                 self.assertTrue(all(n == 2 for n in edges.values()), (kind, seed))
-                self.assertGreater(signed_volume(plan.shell), 2.0, (kind, seed))
-                for _, cutter in plan.cutters:
+                self.assertGreater(signed_volume(car.shell), 2.0, (kind, seed))
+                for _, cutter in car.cutters:
                     self.assertGreater(signed_volume(cutter), 0.0, (kind, seed))
 
     def test_shell_has_no_degenerate_faces(self):
         for kind in KINDS:
             for seed in range(4):
-                shell = _plan(kind, seed).shell
+                shell = _car(kind, seed).shell
                 smallest = min(face_area(shell, f) for f in shell.faces)
                 self.assertGreater(smallest, 1e-5, (kind, seed))
 
@@ -1054,7 +1068,7 @@ class PlanTests(unittest.TestCase):
 
     def test_seed_changes_geometry(self):
         for kind in KINDS:
-            shells = {_plan(kind, s).shell.verts for s in range(6)}
+            shells = {_car(kind, s).shell.verts for s in range(6)}
             self.assertEqual(len(shells), 6, kind)
 
     def test_seed_changes_structure(self):
@@ -1080,7 +1094,7 @@ class PlanTests(unittest.TestCase):
         paints = set()
         for cs in range(10):
             other = plan_car(CarSpec("sedan", 3, color_seed=cs))
-            self.assertEqual(other.shell, base.shell)
+            self.assertEqual(other.layout, base.layout)
             self.assertEqual(other.parts, base.parts)
             self.assertEqual(other.variants, base.variants)
             paints.add(other.colors["body"])
@@ -1099,17 +1113,17 @@ class PlanTests(unittest.TestCase):
 
     def test_planned_geometry_is_symmetric(self):
         for kind in KINDS:
-            plan = _plan(kind, 2)
-            pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in plan.shell.verts}
+            car = _car(kind, 2)
+            pts = {(round(x, 5), round(y, 5), round(z, 5)) for x, y, z in car.shell.verts}
             self.assertTrue(all((round(-x, 5), y, z) in pts for x, y, z in pts), kind)
-            for part in plan.parts:     # one-sided parts apart, a part is its mirror image
+            for part in car.parts:      # one-sided parts apart, a part is its mirror image
                 if part.mirrored:
                     half = len(part.mesh.verts) // 2
                     self.assertEqual(part.mesh.verts[half:],
                                      tuple((-x, y, z) for x, y, z in part.mesh.verts[:half]))
             one_sided = {"exhaust", "wipers", "handle"}     # a van slides one door only
-            for name in sorted({p.name for p in plan.parts} - one_sided):
-                pts = [v for p in plan.parts if p.name == name for v in p.mesh.verts]
+            for name in sorted({p.name for p in car.parts} - one_sided):
+                pts = [v for p in car.parts if p.name == name for v in p.mesh.verts]
                 rough = {tuple(round(c * 1e4) + d for c, d in zip(v, step)) for v in pts
                          for step in itertools.product((-1, 0, 1), repeat=3)}
                 lost = [v for v in pts
@@ -1127,7 +1141,7 @@ class PlanTests(unittest.TestCase):
                     self.assertAlmostEqual(w.hub[2], w.radius, places=4)
                     self.assertEqual(w.steers, w.name.startswith("Wheel_F"))
                     self.assertEqual(w.side, "left" if w.hub[0] > 0 else "right")
-                lo = min(min(p[2] for p in plan.shell.verts), min(p[2] for p in plan.fittings.verts))
+                lo = min(p[2] for m in (_car(kind, seed).shell, _car(kind, seed).fittings) for p in m.verts)
                 self.assertGreater(lo, 0.05, kind)
 
     def test_invalid_specs_rejected(self):

@@ -10,8 +10,8 @@ from dataclasses import dataclass
 
 from core.mesh import Mesh, ellipse
 
-from .laid import (Face, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens, pocket,
-                   relief, rounded, shifted, spread)
+from .laid import (Face, Made, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens,
+                   pocket, relief, rounded, shifted, spread)
 
 DEPTH = 0.055           # of a head lamp's pocket, m
 GAP = 0.004             # between a lamp's lens and the edge of its pocket, m
@@ -42,18 +42,26 @@ def outline(face: Face, shape: str, hw: float, hh: float) -> Outline:
 
 
 @dataclass(frozen=True)
-class Lamp:
-    """One lamp on the +X side (or across the car): its cutter, the meshes in it and the
-    outline of its pocket on its face."""
+class Shape:
+    """An outline by its name and half sizes, about (a, b) of its face: as data, so that each
+    level of detail draws its own."""
 
-    cutter: Mesh
-    meshes: tuple[Mesh, ...]
-    face: Face
-    points: Outline
+    name: str                   # one of SHAPES, oval or round
+    hw: float
+    hh: float
+    a: float = 0.0
+    b: float = 0.0
+    beyond: tuple[float, float] | None = None   # (slope, least): kept where a >= slope * b + least
 
-    def centre(self) -> tuple[float, float, float]:
-        a0, a1, b0, b1 = spread(self.points)
-        return self.face.at((a0 + a1) / 2, (b0 + b1) / 2)
+    def on(self, face: Face) -> Outline:
+        points = outline(face, self.name, self.hw, self.hh)
+        if self.beyond:
+            points = clip(points, -1.0, self.beyond[0], -self.beyond[1])
+        return shifted(points, self.a, self.b)
+
+    def fitted(self, face: Face) -> Outline:
+        """What it covers of the body: drawn in where the body turns away."""
+        return hull(face.fit(self.on(face)))
 
 
 # ---------- units ----------------------------------------------------------
@@ -131,11 +139,11 @@ LIP = ((-0.003, 0.012), (-0.003, 0.001), (-0.001, -0.001), (0.001, -0.001), (0.0
        (0.003, 0.012))  # the edge of the glass: (out, sink)
 
 
-def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str) -> Lamp:
+def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -> Made:
     """A head lamp of `units` in a `housing` of role trim (smoked) or chrome (bright). Where
     the body curves away to the side its outer end is a ribbed pane: `clear`, with an `amber`
     foot, or parted from the units by an amber `stripe`."""
-    points = hull(face.fit(points))
+    points = shape.fitted(face)
     cutter = pocket(face, points, DEPTH, "trim", housing)
     inner = inset(points, GAP + 0.0015)
     meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")]
@@ -144,7 +152,7 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str
 
     if a1 - a0 < 1.3 * (b1 - b0):           # one bowl fills a round lamp
         meshes += _reflector(face, inner, DEPTH, "projector" if units == "projector" else "bulb")
-        return Lamp(cutter, tuple(meshes), face, points)
+        return cutter, meshes
 
     end = a1 - 0.13 * (a1 - a0)
     p, q = (a0 + t * (a1 - a0) for t in (0.1, 0.45))
@@ -189,7 +197,7 @@ def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str
         part = inset(part, 0.001) if len(part) > 2 else []
         meshes += _cell(face, part, "chrome", 0 if glass else 1, 0.004 if glass else 0.012,
                         (0.021, 0.008) if glass else (0.015, 0.0034))
-    return Lamp(cutter, tuple(meshes), face, points)
+    return cutter, meshes
 
 
 def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float = 0.002,
@@ -207,28 +215,27 @@ def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float 
 
 # ---------- small lamps ----------------------------------------------------
 
-def fog_lamp(face: Face, points: Outline) -> Lamp:
-    points = face.fit(points)
+def fog_points(face: Face, shape: Shape | Outline) -> Outline:
+    """What a fog lamp covers of the body; an outline without a round in it is given as it is."""
+    return face.fit(shape.on(face) if isinstance(shape, Shape) else shape)
+
+
+def fog_lamp(face: Face, shape: Shape | Outline) -> Made:
+    points = fog_points(face, shape)
     cutter = pocket(face, points, 0.045, "trim", "trim")
     a0, a1, b0, b1 = spread(inset(points, 0.007))
     r = 0.5 * min(a1 - a0, b1 - b0)
     cell = shifted(ellipse(r, r, 24, face.detail), (a0 + a1) / 2, (b0 + b1) / 2)
-    return Lamp(cutter, tuple(_reflector(face, cell, 0.045, "projector")), face, points)
+    return cutter, _reflector(face, cell, 0.045, "projector")
 
 
-def reflector(face: Face, points: Outline) -> Mesh:
+def reflector(face: Face, shape: Shape) -> Made:
     """A red reflector standing on the bumper."""
-    return lens(face, points, ((1.0, 0.004), (1.0, -0.003), (0.9, -0.005), (0.4, -0.006)),
-                "taillight")
+    return None, [lens(face, shape.on(face), ((1.0, 0.004), (1.0, -0.003), (0.9, -0.005), (0.4, -0.006)),
+                       "taillight")]
 
 
-def repeater(face: Face, points: Outline) -> Mesh:
+def repeater(face: Face, shape: Shape) -> Made:
     """A side turn signal: a small amber lens standing on the wing."""
-    return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.85, -0.007), (0.4, -0.008)),
-                "indicator")
-
-
-def bounds_of(lamp: Lamp) -> tuple[float, float]:
-    a0, a1, b0, b1 = spread(lamp.points)
-    return a1 - a0, b1 - b0
-
+    return None, [lens(face, shape.on(face), ((1.0, 0.004), (1.0, -0.004), (0.85, -0.007), (0.4, -0.008)),
+                       "indicator")]

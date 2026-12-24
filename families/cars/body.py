@@ -29,9 +29,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from core.mesh import Mesh, MeshBuilder, Vec3
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3
 
-from .laid import Skin
+from .laid import Face, Place, Skin
 
 # half-section rows, bottom centre to top centre
 ROWS = 31
@@ -164,6 +164,7 @@ class Zones:
     rear_glass: tuple[float, float] | None
     cowl: tuple[float, float]                       # black cowl panel below the windscreen
     side_windows: tuple[tuple[float, float], ...]
+    doors: tuple[tuple[str, float], ...]            # each side door, front first: where it ends
     black_pillars: tuple[tuple[float, float], ...]  # pillars clad in black trim
     sunroof: tuple[float, float] | None
     bumper_front: float                             # front bumper ends at this station
@@ -576,8 +577,12 @@ class Surface:
     """The built shell as parts are placed on it: each query casts a ray at the shell, so
     a part follows whatever shape the body takes. A ray that misses raises."""
 
-    def __init__(self, shell: Mesh) -> None:
-        self.skin = Skin(shell)
+    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
+        self.shell, self.detail = shell, detail
+        self.skin = Skin(shell, detail)
+
+    def face(self, at: Place) -> Face:
+        return self.skin.face(at)
 
     def cast(self, axis: int, a: float, b: float) -> Vec3 | None:
         """Where the ray along `axis`, coming from its positive end, meets the shell; a and b

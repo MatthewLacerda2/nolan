@@ -3,10 +3,11 @@ mouldings, mirrors, wipers and the exhaust. Pure Python, +X side where a part ha
 from collections.abc import Sequence
 from dataclasses import replace
 
-from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, moved,
-                       revolve, scale, turned)
+from core.mesh import (Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, moved, revolve, scale,
+                       turned)
 
-from .laid import (Bridge, Face, Outline, Path, across, bar, bead, lens, pocket, ribbon, rounded,
+from .body import Surface
+from .laid import (Bridge, Face, Made, Outline, Path, across, bar, bead, lens, pocket, ribbon, rounded,
                    shifted, slab, spread)
 from .parts import DOWN
 
@@ -66,19 +67,20 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
     return out
 
 
-def grille(face: Face, points: Outline, style: str, bar_role: str, frame: str, split: bool,
-           crosses: bool) -> tuple[Mesh, list[Mesh]]:
-    """(cutter, meshes): the grille's pocket, what fills it and its frame; `split` lays a
-    body-coloured bar across the middle, and one that `crosses` the bumper's edge bridges it."""
+def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, bar_role: str,
+           frame: str) -> Made:
+    """The grille's pocket, what fills it and its frame. A `split` one has a body-coloured bar
+    across its middle, and a `tall` one bridges the bumper's edge."""
+    points = grille_outline(face, shape, hw, b0, b1)
     cutter = pocket(face, points, GRILLE_DEPTH, "trim", "trim")
     over = 0.01
-    if crosses:         # it hangs over the bumper's edge, straight
+    if shape == "tall":     # it hangs over the bumper's edge, straight
         _, _, b0, b1 = spread(points)
         face, over = Bridge(face, b0 - 0.004, b1 + 0.004), 0.05
     meshes = fill(face, points, style, bar_role, GRILLE_DEPTH)
     width, role = FRAMES[frame]
     meshes.append(bead(face, points, frame_section(width, over), role))
-    if split:
+    if shape == "split":
         a0, a1, b0, b1 = spread(points)
         ends = across(points, 1, (b0 + b1) / 2)
         half = min(0.022, 0.2 * (b1 - b0))
@@ -95,7 +97,7 @@ def frame_section(width: float, over: float = 0.01) -> tuple[tuple[float, float]
             (width, 0.001), (width, over))
 
 
-def intake(face: Face, points: Outline, style: str) -> tuple[Mesh, list[Mesh]]:
+def intake(face: Face, points: Outline, style: str) -> Made:
     points = face.fit(points)
     return (pocket(face, points, INTAKE_DEPTH, "trim", "trim"),
             fill(face, points, style, "trim", INTAKE_DEPTH))
@@ -108,39 +110,53 @@ def plate_outline(b: float, margin: float = 0.0) -> Outline:
     return shifted(rounded([(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)], 0.012, step=0.08), 0.0, b)
 
 
-def plate(face: Face, b: float, proud: float = 0.004) -> tuple[list[Mesh], Vec3]:
-    """A number plate at height b in a black holder, and the middle of its face."""
-    holder = plate_outline(b, 0.008)
-    front = min(face.depth(*p) for p in (*holder, (0.0, b))) - proud
-    depth = front - 0.0025
-    return [slab(face, holder, "trim", 0.0, bevel=0.003, front=front),
-            slab(face, plate_outline(b), "plate", 0.0, bevel=0.001, front=depth)], \
-        face.plane(0.0, b, depth)
+PLATE_OUT = 0.0025              # a plate's face stands this far out of its holder's, m
 
 
-def plate_recess(face: Face, b: float) -> tuple[Mesh, Outline]:
-    """The hollow a rear plate sits in, wider at its foot: (cutter, outline)."""
+def _holder_front(face: Face, b: float, sunk: bool) -> float:
+    """How far along the view the face of a plate's holder lies."""
+    front = min(face.depth(*p) for p in (*plate_outline(b, 0.008), (0.0, b)))
+    return front - (-0.012 if sunk else 0.004)
+
+
+def plate_centre(face: Face, b: float, sunk: bool = False) -> Vec3:
+    """The middle of a plate's face."""
+    return face.plane(0.0, b, _holder_front(face, b, sunk) - PLATE_OUT)
+
+
+def plate(face: Face, b: float, sunk: bool = False) -> Made:
+    """A number plate at height b in a black holder, `sunk` in a hollow or standing on the body."""
+    front = _holder_front(face, b, sunk)
+    return pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None, [
+        slab(face, plate_outline(b, 0.008), "trim", 0.0, bevel=0.003, front=front),
+        slab(face, plate_outline(b), "plate", 0.0, bevel=0.001, front=front - PLATE_OUT)]
+
+
+def recess_outline(b: float) -> Outline:
+    """The hollow a sunk plate sits in, wider at its foot."""
     hw, hh = PLATE[0] + 0.05, PLATE[1] + 0.022
-    points = shifted(rounded([(-hw, -hh), (hw, -hh), (hw - 0.03, hh), (-hw + 0.03, hh)], 0.025,
-                             step=0.06), 0.0, b)
-    return pocket(face, points, 0.02, "body", "body"), points
+    return shifted(rounded([(-hw, -hh), (hw, -hh), (hw - 0.03, hh), (-hw + 0.03, hh)], 0.025,
+                           step=0.06), 0.0, b)
 
 
-def badge(face: Face, b: float) -> tuple[Mesh, Outline]:
+def badge_outline(face: Face, b: float) -> Outline:
+    return shifted(ellipse(0.058, 0.036, 28, face.detail), 0.0, b)
+
+
+def badge(face: Face, b: float) -> Made:
     """A plain oval badge at height b: a bright rim round a dark field with a bright bar."""
-    points = shifted(ellipse(0.058, 0.036, 28, face.detail), 0.0, b)
-    return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.93, -0.007), (0.8, -0.007),
-                               (0.74, -0.0035), (0.36, -0.0035), (0.3, -0.007)),
-                ("chrome", "chrome", "chrome", "chrome", "trim", "chrome", "chrome")), points
+    return None, [lens(face, badge_outline(face, b), (
+        (1.0, 0.004), (1.0, -0.004), (0.93, -0.007), (0.8, -0.007), (0.74, -0.0035), (0.36, -0.0035),
+        (0.3, -0.007)), ("chrome", "chrome", "chrome", "chrome", "trim", "chrome", "chrome"))]
 
 
 # ---------- the sides ------------------------------------------------------
 
-def moulding(path: Path, height: float, out: float, role: str) -> Mesh:
+def moulding(on: Surface, path: Path, height: float, out: float, role: str) -> Made:
     """A strip with rounded edges along a path, sunk a little into the body."""
     h = height / 2
-    return ribbon(path, ((-h, -0.012), (h, -0.012), (h, 0.4 * out), (0.7 * h, out),
-                         (-0.7 * h, out), (-h, 0.4 * out)), role)
+    return None, [ribbon(path, ((-h, -0.012), (h, -0.012), (h, 0.4 * out), (0.7 * h, out),
+                                (-0.7 * h, out), (-h, 0.4 * out)), role)]
 
 
 HANDLES = ("pull", "flap")
@@ -149,8 +165,8 @@ HANDLES = ("pull", "flap")
 HANDLE = (0.115, 0.036)     # half the length of what a handle covers of the door, half its height
 
 
-def handle(face: Face, a: float, b: float, style: str, role: str) -> tuple[Mesh, list[Mesh]]:
-    """A door handle about (a, b): (the hollow behind it, its parts). A `pull` is a bar that
+def handle(face: Face, a: float, b: float, style: str, role: str) -> Made:
+    """A door handle about (a, b), over a hollow. A `pull` is a bar that
     stands clear of the door over a black hollow; a `flap` lies in a black tray. One that is
     not chrome has a bright edge, so that it stands out from any paint."""
     edge = "chrome"
@@ -183,10 +199,15 @@ def handle(face: Face, a: float, b: float, style: str, role: str) -> tuple[Mesh,
     return pocket(face, hollow, 0.018, "trim", "trim"), bar
 
 
-def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
+def mirror_tip(on: Surface, y: float, z: float, reach: float, height: float) -> Vec3:
+    """The outer end of a `mirror`."""
+    return on.side(y, z) + 0.045 + reach, y, z + 0.045 + height / 2
+
+
+def mirror(on: Surface, y: float, z: float, reach: float, height: float, role: str) -> Made:
     """A door mirror on the +X side: a housing with a rounded back, its glass looking
-    rearward out of a rim, on a stalk from `root`, on the door's skin, up and out."""
-    rx, ry, rz = root
+    rearward out of a rim, on a stalk from the door's skin at (y, z), up and out."""
+    rx, ry, rz = on.side(y, z), y, z
     x0, zc = rx + 0.045, rz + 0.045 + height / 2
     hw, hh = reach / 2, height / 2
     corners = [(-hw, -0.72 * hh), (0.8 * hw, -hh), (hw, 0.75 * hh), (-0.86 * hw, hh)]
@@ -209,13 +230,12 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
         sections.append([(x, ry - 0.03 + u * d / 2, z + v * h / 2) for u, v in
                          ((1, -0.6), (1, 0.6), (0.6, 1), (-0.5, 1), (-1, 0.4), (-1, -0.4),
                           (-0.5, -1), (0.6, -1))])
-    return [shell.mesh(), glass, loft(sections, role, fan=True)]
+    return None, [shell.mesh(), glass, loft(sections, role, fan=True)]
 
 
 # ---------- wipers and exhaust ---------------------------------------------
 
-def wiper(blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3, detail: Detail = FULL
-          ) -> list[Mesh]:
+def wiper(on: Surface, blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3) -> Made:
     """A wiper: its blade along points on the glass, its arm from the pivot in the cowl."""
     path = list(zip(blade, normals))
     rubber = ribbon(path, ((-0.005, -0.002), (0.005, -0.002), (0.004, 0.012), (-0.004, 0.012)),
@@ -227,21 +247,21 @@ def wiper(blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Vec3, detail: D
             (mid, normals[k]), (head, normals[k])]
     arm = ribbon(line, ((-0.008, -0.004), (0.008, -0.004), (0.006, 0.005), (-0.006, 0.005)), "trim")
     post = revolve(((0.0, 0.024), (0.012, 0.022), (0.016, 0.0), (0.016, -0.03), (0.0, -0.03)), 12,
-                   "trim", detail)
-    return [rubber, arm, moved(post, pivot)]
+                   "trim", on.detail)
+    return None, [rubber, arm, moved(post, pivot)]
 
 
 TIPS = ("round", "oval", "twin")
 
 
-def exhaust(centre: Vec3, reach: float, style: str, detail: Detail = FULL) -> list[Mesh]:
+def exhaust(on: Surface, centre: Vec3, reach: float, style: str) -> Made:
     """A hollow tail pipe that ends at `centre` and runs `reach` forward under the car."""
     r = {"round": 0.032, "oval": 0.03, "twin": 0.026}[style]
     pipe = turned(revolve(
         ((0.0, -reach), (r, -reach), (r, -0.004), (r - 0.002, 0.0), (r - 0.005, 0.0),
          (r - 0.006, -0.004), (r - 0.006, -0.1), (0.0, -0.1)), 24,
-        ("chrome",) * 6 + ("trim",), detail, DOWN), "y")
+        ("chrome",) * 6 + ("trim",), on.detail, DOWN), "y")
     if style == "oval":
         pipe = replace(pipe, verts=tuple((1.6 * x, y, z) for x, y, z in pipe.verts))
     offsets = (-0.034, 0.034) if style == "twin" else (0.0,)
-    return [moved(pipe, add(centre, (dx, 0.0, 0.0))) for dx in offsets]
+    return None, [moved(pipe, add(centre, (dx, 0.0, 0.0))) for dx in offsets]

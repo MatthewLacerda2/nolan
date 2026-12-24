@@ -64,7 +64,8 @@ def _shell_facts(shell):
 
 
 def _built(spec, plan=None):
-    """The car's plan, its objects by name in build order, and the facts of its shell."""
+    """The car's plan, its objects by name in build order, and the facts of its shell, the planned
+    meshes among them."""
     _fresh_scene()
     plan = plan or plan_car(spec)
     seen, dissolved = [], []
@@ -74,9 +75,9 @@ def _built(spec, plan=None):
         dissolved.append(real_dissolve(body))
         return dissolved[-1]
 
-    def shell_then_facts(*args):
-        shell = build_shell(*args)
-        seen.append(_shell_facts(shell) | {"dissolved": dissolved[0]})
+    def shell_then_facts(plan, car, collection):
+        shell = build_shell(plan, car, collection)
+        seen.append(_shell_facts(shell) | {"dissolved": dissolved[0], "car": car})
         return shell
     with (mock.patch.object(build, "build_shell", shell_then_facts),
           mock.patch.object(build, "_dissolve_slivers", dissolve)):
@@ -116,7 +117,8 @@ class EveryKindTests(unittest.TestCase):
                            ("hatchback", 47)):
             _fresh_scene()
             with mock.patch.object(build, "_dissolve_slivers", dissolve):
-                shell = build_shell(plan_car(CarSpec(kind, seed)), bpy.context.scene.collection)
+                plan = plan_car(CarSpec(kind, seed))
+                shell = build_shell(plan, plan.meshes(), bpy.context.scene.collection)
             with self.subTest(kind=kind, seed=seed):
                 facts = _shell_facts(shell)
                 self.assertEqual(facts["skipped"], "")
@@ -173,8 +175,8 @@ class EveryKindTests(unittest.TestCase):
     def rule_glass(self, plan, objs, shell):
         """All glass lies below the body's surface and none of it is folded over; a bright
         frame, where the seed fits one, is Chrome beside the side windows."""
-        tree = BVHTree.FromPolygons([Vector(v) for v in plan.shell.verts],
-                                    [list(f) for f in plan.shell.faces])
+        tree = BVHTree.FromPolygons([Vector(v) for v in shell["car"].shell.verts],
+                                    [list(f) for f in shell["car"].shell.faces])
         for p in objs["Glass"].data.polygons:
             if p.area < 1e-5:
                 continue
@@ -191,7 +193,7 @@ class EveryKindTests(unittest.TestCase):
     def rule_no_daylight(self, plan, objs, shell):
         """Looking along an axle through the gap beside a tyre, something stops the eye."""
         for w in plan.wheels[::2]:
-            top = max(v[2] for v in plan.cutters[0 if w.steers else 1][1].verts)
+            top = max(v[2] for v in shell["car"].cutters[0 if w.steers else 1][1].verts)
             gap = 0.5 * (w.radius + (top - w.radius))
             for side in (-1, 1):
                 start = Vector((3.0, w.hub[1] + side * gap, w.radius))
@@ -253,7 +255,7 @@ class GeometryTests(unittest.TestCase):
             alone_parts = ("exhaust", "wipers", *(("handle",) if sliding else ()))
             alone = tree_of([p for line in plan.lines for p, _ in line.path
                              if line.name in ("fuel_filler", "door_sliding")]
-                            + [p for part in plan.parts if part.name in alone_parts
+                            + [p for part in plan.meshes().parts if part.name in alone_parts
                                for p in part.mesh.verts])
             grooves = tree_of([lerp(p, q, k / 5) for line in plan.lines
                                for (p, _), (q, _) in zip(line.path, line.path[1:]) for k in range(6)])
@@ -271,7 +273,7 @@ class GeometryTests(unittest.TestCase):
         ceiling means the car needs optimising, not a shape trimmed to fit."""
         for name, kind in KINDS.items():
             wheels = max(WHEEL_STYLES, key=lambda w: triangles(
-                plan_car(CarSpec(name, 0, wheels=w)).wheel_mesh))
+                plan_car(CarSpec(name, 0, wheels=w)).meshes().wheel))
             for roof in sorted(set(kind.roofs)):
                 for seed in range(3):
                     _fresh_scene()
@@ -336,7 +338,7 @@ class GeometryTests(unittest.TestCase):
             for (mesh, material), rgbs in found.items():
                 role = material.removeprefix("CarGen_")
                 want = {rgb[role]}
-                if role == "rim" and "rim_recess" in plan.wheel_mesh.roles:
+                if role == "rim" and "rim_recess" in plan.meshes().wheel.roles:
                     want.add(rgb["rim_recess"])
                     recessed.add(style)
                 self.assertEqual(rgbs, want, (style, mesh, material))

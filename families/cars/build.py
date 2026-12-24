@@ -1,6 +1,6 @@
 """Turns a car Plan into Blender objects. The only module that needs bpy for geometry.
 
-The body shell is built as one closed mesh, the cutters (wheel arches, shut lines,
+geometry.py makes the meshes; here the body shell is one closed mesh, the cutters (wheel arches, shut lines,
 lamps, grille, intakes, pickup bed) are subtracted one by one, and the result plus the
 parts is split into one object per material role: Body, Glass, Trim, Chrome, HeadLights,
 TailLights, Indicators, ReverseLights, Plates, Underside (only the roles the car uses).
@@ -21,10 +21,11 @@ import bpy
 import numpy as np
 
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
-from core.mesh import Mesh, mirror_x
+from core.mesh import FULL, Detail, Mesh, mirror_x
 from core.objects import mesh_object
 from core.uv import box_uvs
 
+from .geometry import Car
 from .parts import WELD
 from .plan import ROLES, Plan, plan_car
 from .spec import CarSpec
@@ -177,20 +178,20 @@ def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, wi
             f.material_index = slot
 
 
-def _glaze(body: bpy.types.Object, plan: Plan) -> None:
+def _glaze(body: bpy.types.Object, roles: Sequence[str], bright: bool) -> None:
     """Frame the glass and set it in from the body: one strip round all the side windows
-    (or each, where the pillars between them are painted), a black one round the screens."""
+    (or each, where the pillars between them are painted), of chrome where `bright`, a black
+    one round the screens. `roles` are those of the shell's faces."""
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.faces.ensure_lookup_table()
 
     def having(*roles: str) -> list[bmesh.types.BMFace]:
-        return [f for f, role in zip(shell_faces, plan.shell.roles) if role in roles]
+        return [f for f, role in zip(shell_faces, roles) if role in roles]
 
     shell_faces = bm.faces[:]
     trim = ROLES.index("trim")
-    bright = ROLES.index("chrome") if "window_chrome" in plan.variants.options else trim
-    _inset(bm, having("window", "window_pillar"), bright, FRAME)
+    _inset(bm, having("window", "window_pillar"), ROLES.index("chrome") if bright else trim, FRAME)
     _inset(bm, having("glass"), trim, FRAME)
     _inset(bm, having("window", "glass"), trim, *SEAL)
     bm.to_mesh(body.data)
@@ -275,27 +276,28 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
     obj[f"{TAG}_seed"] = plan.spec.seed
 
 
-def build_shell(plan: Plan, collection: bpy.types.Collection) -> bpy.types.Object:
+def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", plan.shell, ROLES, collection, SHELL_SLOTS)
-    _glaze(body, plan)
+    body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_SLOTS)
+    _glaze(body, car.shell.roles, "window_chrome" in plan.variants.options)
     _keep_normals(body)
-    body["skipped_cuts"] = " ".join(_cut(body, plan.cutters, collection))
+    body["skipped_cuts"] = " ".join(_cut(body, car.cutters, collection))
     return body
 
 
 def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
-              plan: Plan | None = None) -> list[bpy.types.Object]:
-    """Build one car into `collection` (created if omitted).
+              plan: Plan | None = None, detail: Detail = FULL) -> list[bpy.types.Object]:
+    """Build one car into `collection` (created if omitted), at a level of detail.
 
     Returns the body objects in ROLES order, then the four wheels."""
     plan = plan or plan_car(spec)
+    car = plan.meshes(detail)
     if collection is None:
         collection = bpy.data.collections.new(f"CarGen_{spec.kind}_{spec.seed}")
         bpy.context.scene.collection.children.link(collection)
 
-    body = build_shell(plan, collection)
-    parts = _mesh_object("CarParts", plan.fittings, ROLES, collection)
+    body = build_shell(plan, car, collection)
+    parts = _mesh_object("CarParts", car.fittings, ROLES, collection)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     parts.select_set(True)
@@ -307,9 +309,8 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     bpy.data.meshes.remove(me)
 
     recess = {"rim_recess": "rim"}
-    left = _mesh_object("WheelLeft", plan.wheel_mesh, WHEEL_ROLES, collection, recess)
-    right = _mesh_object("WheelRight", mirror_x(plan.wheel_mesh), WHEEL_ROLES, collection,
-                         recess)
+    left = _mesh_object("WheelLeft", car.wheel, WHEEL_ROLES, collection, recess)
+    right = _mesh_object("WheelRight", mirror_x(car.wheel), WHEEL_ROLES, collection, recess)
     meshes = {"left": left.data, "right": right.data}
     for me in meshes.values():      # weld the parts of the rim, so it shades as one piece
         bm = bmesh.new()
@@ -322,7 +323,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         meshes[side].name = f"Wheel{side.title()}"
         _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan)
         col = src.data.color_attributes[COLOR_ATTR].data
-        for poly, role in zip(src.data.polygons, plan.wheel_mesh.roles):
+        for poly, role in zip(src.data.polygons, car.wheel.roles):
             if role == "rim_recess":
                 for li in poly.loop_indices:
                     col[li].color = dark
