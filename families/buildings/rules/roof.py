@@ -124,6 +124,10 @@ def side_wall_problem(plan):
                 return Problem("side wall", "its relief runs into a corner", f"{c}")
             if any(c.lo[1] < b - EPS and a + EPS < c.hi[1] for a, b in stacks):
                 return Problem("chimney", "stands on no breast", f"{c} under it")
+        for c in cuts:
+            for tier in plan.tiers:
+                if any(d not in cuts and boxes_meet((c.lo, c.hi), (d.lo, d.hi), 0.0) for d in tier.cutters):
+                    return Problem("side wall", "its relief runs into an opening", f"{c}")
         if len(cuts) > 1 and len(cuts) - 1 > max(1, len(stacks)):
             return Problem("side wall", "has a breast too many", f"{cuts}")
     for solid in plan.solids:

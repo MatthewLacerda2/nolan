@@ -538,7 +538,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
 
     roof, sides, relief = _top(st, v, n, tlo, thi, levels, raised, storey_z[1] if n > 1 else None, seeded)
     parts += sides
-    tiers[-1] = replace(tiers[-1], cutters=(*tiers[-1].cutters, *relief))
+    tiers = [replace(t, cutters=(*t.cutters, *(c for c in relief if c.lo[2] < t.hi[2]))) for t in tiers]
 
     for face, bays in runs.items():
         dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
@@ -577,7 +577,8 @@ def plan_building(spec: BuildingSpec) -> Plan:
 def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[str, str], raised: bool,
          second: float | None, seeded: Streams) -> tuple[Roof, list[Box], list[Box]]:
     """What is over the roof of a row building whose top tier is lo..hi: the parts on it, the parapets
-    of its blank faces, and what is cut from that tier for their relief, over the floor at `second`."""
+    of its blank faces, and what is cut from the tiers for their relief, which begins over the floor at `second`
+    but where an old neighbour stood."""
     crest = PROFILES[v.cornice][-1][1]
     walled = {f: level == "full" or level == "plain" and v.cornice == "parapet" for f, level in levels.items()}
     # how far each face's parapet reaches in

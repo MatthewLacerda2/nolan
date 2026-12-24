@@ -204,7 +204,7 @@ class GeometryTests(unittest.TestCase):
     def test_materials_shared_between_buildings(self):
         roles = {"roof"}
         for seed in (1, 2):
-            roles |= {o.name for o in build_building(BuildingSpec(archetype="brownstone", seed=seed))}
+            roles |= {o.name.partition(".")[0] for o in build_building(BuildingSpec("brownstone", seed=seed))}
         names = sorted(m.name for m in bpy.data.materials if m.name.startswith("CityGen_"))
         self.assertEqual(len(names), len(roles), names)   # one a role, no .001 copies
         self.assertTrue(all("." not in n for n in names), names)

@@ -2,7 +2,8 @@
 
 It never leaves its plane and has no openings. Its relief is cut in: the wall between the chimney
 breasts, the corners and the top lies RELIEF deeper, so the breasts, which carry the stacks on the
-roof, stay in the plane of the lot. In that wall the brick of a lower house that once stood here may show.
+roof, stay in the plane of the lot. In that wall the brick of a lower house that once stood here may show,
+from the ground up.
 Over the roof a parapet steps down from the cornice to the back, round the stacks.
 """
 from collections.abc import Sequence
@@ -26,7 +27,7 @@ FOOT: float = 0.3
 FIELD_MIN: float = 0.5          # the narrowest field worth cutting
 BREAST: tuple[float, float] = (1.0, 2.0)        # a breast's width where it has no stack
 BESIDE: float = 0.12            # and how much wider than its stack it is
-OLD_MIN: float = 3.0            # the shallowest old house
+OLD_MIN: float = 5.0            # the shallowest old house
 OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 
 
@@ -34,7 +35,7 @@ OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 class SideWall:
     boxes: tuple[Box, ...]
     solids: tuple[Solid, ...]
-    cutters: tuple[Box, ...]    # from the top tier
+    cutters: tuple[Box, ...]    # from every tier they reach: one under an old house goes down past the ground
 
 
 def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]],
@@ -98,6 +99,8 @@ def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: f
     solids: list[Solid] = []
     if fields and fields[0][0] < lo[1] + CORNER + 1e-6 and seeded("old neighbour", face).chance(0.4):
         solids = _old_house(lo, hi, face, fields[0], z0, z1, seeded)
+        if solids:
+            cutters[0] = face_box(lo, hi, face, *fields[0], -0.1, z1, 0.1, -RELIEF, "cut")
     return SideWall(tuple(boxes), tuple(solids), tuple(cutters))
 
 
@@ -113,7 +116,7 @@ def _old_house(lo: Vec3, hi: Vec3, face: str, span: tuple[float, float], z0: flo
         return []
     z = z0 + (z1 - z0) * eave
     rise = min(size.draw((0.3, 0.5)) * (u1 - u0) / 2, z1 - z - 0.05)
-    line = [(u0, z0), (u1, z0), (u1, z), *([((u0 + u1) / 2, z + rise)] if gable else []), (u0, z)]
+    line = [(u0, 0.0), (u1, 0.0), (u1, z), *([((u0 + u1) / 2, z + rise)] if gable else []), (u0, z)]
     ring = [face_pt(lo, hi, face, u, h, -RELIEF - 0.01) for u, h in line]
     out = tuple(q - p for p, q in zip(ring[0], face_pt(lo, hi, face, *line[0], OLD_OUT - RELIEF)))
     return [Solid(extrude(ring, out, "brick"), "old_neighbour")]
