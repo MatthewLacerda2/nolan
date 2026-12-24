@@ -43,11 +43,12 @@ class Roof:
     label: str
     doors: int                  # side doors per side
     rear_run: Range = (0.1, 0.1)    # horizontal run of the rear glass or hatch
-    deck: Range = (0.0, 0.0)        # boot deck behind the rear glass, before the tail rounding
-    deck_rise: Range = (0.0, 0.0)   # boot deck height above the beltline
+    deck: Range = (0.0, 0.0)        # boot deck behind the rear glass, before the tail rounding; of a hatch, the ledge
+    deck_rise: Range = (0.0, 0.0)   # boot deck height above the beltline, of a hatch above the least it can be
     quarter: float = 0.0        # chance of a quarter window behind the last door window
     window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
     pillar: Range = (0.12, 0.24)        # behind the last side glass, with no quarter window, m
+    broad: Range = (0.0, 0.0)           # how much sooner the last side glass of a two-door ends than it could, m
     size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 
@@ -154,6 +155,7 @@ class Kind:
     rear_taper: Range = (0.01, 0.04)
     nose_bow: Range = (0.02, 0.04)      # how far the sides stand back from the nose's middle
     tail_bow: Range = (0.0, 0.0)
+    tail_lean: Range = (0.05, 0.2)      # rear face lean (m forward per m up)
     screen_bow: Range = (0.0, 0.0)      # how far a screen's middle stands ahead of its edges
     shelf: tuple[Range, Range] = ((0.06, 0.06), (0.06, 0.06))   # ledge below the windows:
                                         # at the windscreen, at the rear glass
@@ -171,6 +173,7 @@ class Kind:
     barrel: Range = (0.0, 0.0)          # how far the side curves in towards the sill and the windows
     shoulder_drop: Range = (0.1, 0.14)  # the shoulder line under the beltline
     belt_kick: Range = (0.0, 0.0)       # a step up of the beltline over the rear door
+    long_door: Range = (1.22, 1.4)      # the one side door of a two-door, m
     wheel_inset: Range = (0.016, 0.026)     # a tyre's face inside the body just over its arch, m
     arch_form: float = 2.0              # a wheel arch's outline: 2 a circle, more is squarer
     bumper_out: float = 0.022           # how far the bumpers stand proud of the body

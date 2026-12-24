@@ -18,7 +18,7 @@ def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     return shape.body(
         kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
-        windows=lambda start: shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded))
+        windows=shape.side_windows(kind, v, k, seeded))
 
 
 def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
@@ -30,7 +30,7 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     dress.side_doors(car)
     dress.axles(car)
     dress.front(car)
-    dress.rear(car, dress.hatch(car))
+    dress.rear(car, dress.hatch(car), grip=True)
     dress.exhaust(car)
     dress.sides(car)
     dress.options(car)

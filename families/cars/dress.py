@@ -56,6 +56,7 @@ def front(car: Draft) -> None:
     car.points["plate_front"] = rounded_off(fittings.plate_centre(face, plate))
 
 
+ROUND = {"round": 1, "round_pair": 2}       # head lamps of round units, each a lamp of its own: how many a side
 LAMP_LONG = 1.5         # a head lamp that is not round, its length over its height at least
 
 
@@ -71,9 +72,9 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
     hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
     inner = w * lamp.draw(kind.lamp_inner)
     wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, kind.lamp_wrap))
-    if shape == "round_pair":
+    if shape in ROUND:
         at = Place((w - 0.045 - hh, y0, hz), (-0.2, 1.0, 0.0))
-        shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))]
+        shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:ROUND[shape]]
     else:                               # from beside the grille round into the wing
         p = (inner, on.nose(inner, hz), hz)
         y = p[1] + 0.06 + wrap
@@ -212,8 +213,9 @@ def bed_gate(car: Draft) -> Opening:
     return Opening("tailgate", _rear_line(car, car.lay.rear.y - 0.12, False), _tail_top(car))
 
 
-def rear(car: Draft, opening: Opening, badge: bool = True) -> None:
-    """The opening's line and its door, tail lamps, plate, badge and reflectors."""
+def rear(car: Draft, opening: Opening, badge: bool = True, grip: bool = False) -> None:
+    """The opening's line and its door, tail lamps, plate, badge and reflectors, and a `grip` to lift a
+    tailgate by, over the plate where that is on it."""
     k, lay, line, top = car.k, car.lay, opening.line, opening.top
     ledge = lay.z_bumper[1] + LEDGE
     if _tail_top(car) - lay.z_bumper[1] - LEDGE <= 2 * fittings.PLATE[1] + 0.09:
@@ -232,6 +234,8 @@ def rear(car: Draft, opening: Opening, badge: bool = True) -> None:
     car.points["plate_rear"] = rounded_off(fittings.plate_centre(face, b, sunk))
     # a badge over the plate, where nothing else is
     low, high = max(max(z for _, z in plate), ledge) + 0.05, top - 0.055
+    if grip:
+        low = _grip(car, line, low - 0.05, top)
     if badge and high > low and v.taillights != "bar" and "spare_wheel" not in v.options:
         car.badge(middle, low + 0.7 * (high - low))
     if v.bumper in ("painted", "black"):
@@ -240,6 +244,28 @@ def rear(car: Draft, opening: Opening, badge: bool = True) -> None:
         shape = Shape("slim", 0.075, 0.017)
         car.wear("reflector", lamps.reflector, at, BOTH, shape=shape)
         car.footprint("reflector", car.on.face(at), shape.on(car.on.face(at)), BOTH)
+
+
+def _grip(car: Draft, line: Line, low: float, top: float) -> float:
+    """The grip of a tailgate, over `low`; beside a spare wheel, which hides the middle, a short one at the
+    edge that opens. Returns the least height of a badge over it."""
+    v, (half, hh) = car.v, fittings.GRIP
+    z = low + 0.012 + hh
+    a = 0.0
+    if "spare_wheel" in v.options:
+        z = car.lay.z_bumper[1] + 0.03 + SPARE * car.k.r
+        z, half = min(z, top - hh - 0.02), 0.08
+        edge = min(_line_x(line, z - hh, z + hh)[0], *(x for f in _tail_prints(car) for x, _, _ in f if x > 0.0))
+        a = edge - half - 0.03
+        if a - half < SPARE * car.k.r + 0.01:
+            return low + 0.05
+    elif v.taillights == "bar" or z + hh > top - 0.02:      # no room: it opens by the plate's hollow
+        return low + 0.05
+    at = Place((a, car.k.y1, z), REAR)
+    points = fittings.grip_outline(half, hh)
+    car.wear("grip", fittings.grip, at, half=half, hh=hh, role=v.handle_finish)
+    car.footprint("grip", car.on.face(at), points)
+    return z + hh + 0.045
 
 
 def exhaust(car: Draft) -> None:
@@ -379,14 +405,22 @@ def _tails(car: Draft, line: Line, w: float, ledge: float, top: float) -> list[_
 
 
 def _round_tails(car: Draft, line: Line, w: float, ledge: float, top: float) -> None:
-    """Two round lamps a side, one on each side of the lid's line where there is room."""
+    """Two round lamps a side, one on each side of the lid's line where there is room, both behind the filler's
+    place (as in `_tail`)."""
     r = min(0.085, (top - ledge) / 2 - MARGIN)
     z = top - 0.02 - r
     near, far = _line_x(line, z - r, z + r)
+
+    def clear(x: float) -> bool:
+        face = car.on.face(Place((x, car.on.tail(x, z), z), tails.turned(14.0)))
+        return min(face.at(a, b)[1] for a, b in tails.round_points(face, r)) > car.door_end + 0.085 + 2 * FILLER
     outer = w - 0.015 - r
+    while not clear(outer) and outer > 3 * r + 0.05:
+        outer -= 0.01
     inner = outer - 2 * r - 0.03
     if near - r - 0.01 < outer < far + r + 0.01:
-        outer = max(far + r + 0.012, w - r) if far + r + 0.012 < w + 0.02 else near - r - 0.012
+        outside = max(far + r + 0.012, w - r)
+        outer = outside if far + r + 0.012 < w + 0.02 and clear(outside) else near - r - 0.012
         inner = outer - 2 * r - 0.03
     if near - r - 0.01 < inner < far + r + 0.01:
         inner = near - r - 0.012
@@ -656,15 +690,29 @@ def options(car: Draft) -> None:
         _bull_bar(car)
     if "spare_wheel" in fitted:
         r = SPARE * k.r
-        car.wear("spare_wheel", parts.spare_wheel, centre=(0.0, k.y1 - 0.06, lay.z_bumper[1] + 0.03 + r),
-                 radius=r, depth=0.24, role=seeded("spare wheel cover").pick(("body", "trim")))
+        z = lay.z_bumper[1] + 0.03 + r
+        y = parts.tail_reach(car.on, z, r)[0] - 0.005       # against the tailgate all round
+        car.wear("spare_wheel", parts.spare_wheel, centre=(0.0, y, z), radius=r, depth=k.y1 + 0.18 - y,
+                 role=seeded("spare wheel cover").pick(("body", "trim")))
     if "running_boards" in fitted:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
                  y1=k.yr - k.ra - 0.08, z=k.clear)
     name, make = ("arch_flare", parts.arch_flare) if "arch_flares" in fitted else ("arch_lip", parts.arch_lip)
-    form = {} if "arch_flares" in fitted else {"form": k.form}      # a flare is round
     for y in (k.yf, k.yr):
-        car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, z_low=lay.floor.at(y) + 0.03, **form)
+        car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, form=k.form, z_low=lay.floor.at(y) + 0.03)
+    if "rear_wiper" in fitted:
+        _rear_wiper(car)
+
+
+def _rear_wiper(car: Draft) -> None:
+    """One wiper parked along the foot of the rear glass, on a post in the panel under it."""
+    k, lay = car.k, car.lay
+    foot = glass_ends(lay, lay.zones.rear_glass)[1]
+    face = car.on.face(Place((0.0, foot, k.deck), (0.0, -1.0, -0.5)))
+    b0 = dot(sub(row_line(lay, ROWS - 1, [foot])[0], face.centre), face.ub)
+    path = face.path([(0.05 + 0.034 * i, b0 + 0.05 + 0.004 * i) for i in range(9)])
+    car.wear("wiper_rear", fittings.wiper, blade=[p for p, _ in path], normals=[n for _, n in path],
+             pivot=face.at(0.0, b0 - 0.03, 0.012))
 
 
 def _roof_load(car: Draft, rack: bool) -> None:

@@ -12,8 +12,9 @@ from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, nor
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import LEAN_ROOM, roof_y, stations
+from .dress import ROUND
 from .laid import across
-from .parts import ARCH_SEGMENTS, WELD, arch_reach
+from .parts import ARCH_SEGMENTS, WELD, arch_reach, tail_reach
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
@@ -24,12 +25,13 @@ MAX_FRONT_DOOR = 1.6        # the front side door over the rear one
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
+MIN_SPARE = 0.12            # how far a spare wheel stands out of the tail, at least, m
 MIRRORS = 0.6               # what both mirrors add to a car's width, at most, m
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
 OPTION_PARTS = {"roof_rails": "rails", "roof_rack": "rack", "bull_bar": "bull_bar",
                 "spare_wheel": "spare_wheel", "running_boards": "running_board",
-                "arch_flares": "arch_flare", "bed_cover": "bed_cover"}
+                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "rear_wiper": "wiper_rear"}
 STANDS_ON = {"rack": "rails"}       # a part that another holds, not the body
 # what may lie over what, on purpose
 LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate may stand before
@@ -55,7 +57,7 @@ def car_problem(plan):
         if problem := rule(plan):
             return problem
     for rule in (_light_problem, _part_problem, _footprint_problem, _bridge_problem, _winding_problem,
-                 _tail_problem, _variant_problem, _spoiler_problem, _sidecar_problem):
+                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _sidecar_problem):
         if problem := rule(plan, car):
             return problem
     return None
@@ -417,7 +419,7 @@ def _built(plan, car):
     seen["headlight_housing"] = "chrome" if "chrome" in floors["headlight"] else "trim"
     bowls, eyes = cups.count(7 * 28 + 1), sum(
         n == 7 * 20 + 1 and "headlight" in roles for _, roles, n, _, _ in spread["headlight"])
-    pair = seen["headlights"] == "round_pair"
+    pair = seen["headlights"] in ROUND
     if pair:
         seen["headlight_units"] = "projector" if eyes else "bowls"
     elif bowls:
@@ -488,7 +490,8 @@ def _built(plan, car):
     names = {p.name for p in car.parts}
     low = {role for f, role in zip(car.shell.faces, car.shell.roles)
            if max(car.shell.verts[i][1] for i in f) < plan.layout.front.y + 0.05
-           and max(car.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005}
+           and max(car.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005
+           and (not plan.layout.zones.clad or max(car.shell.verts[i][2] for i in f) > plan.layout.z_bumper[0] + 0.01)}
     strips = [v[1] for m in _halves(car, "strip") for v in m.verts]
     along = any(plan.wheels[0].hub[1] + 0.5 < y < plan.wheels[2].hub[1] - 0.5 for y in strips)
     seen["bumper"] = ("strip_side" if along else "strip" if strips else "chrome" if "chrome" in low
@@ -629,6 +632,19 @@ def _spoiler_problem(plan, car):
     if wing and min(max(z for _, _, z in p) for p in pieces if struts(p)) < \
             min(z for _, _, z in wing[0]):
         return Problem("spoiler", "floats", "the wing stands clear of its struts")
+    return None
+
+
+def _spare_problem(plan, car):
+    """A spare wheel that does not sit against the tailgate all round: behind the lowest of the tail it covers."""
+    for part in car.parts:
+        if part.name == "spare_wheel":
+            (x0, y, z0), (x1, end, z1) = bounds([part.mesh])
+            lowest, highest = tail_reach(plan.surface, (z0 + z1) / 2, (x1 - x0) / 2)
+            if y > lowest + 1e-3:
+                return Problem(part.name, "floats", f"{y - lowest:.3f} m behind the tailgate")
+            if end < highest + MIN_SPARE:
+                return Problem(part.name, "sunk in the tailgate", f"it stands {end - highest:.3f} m out")
     return None
 
 

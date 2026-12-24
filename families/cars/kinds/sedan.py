@@ -1,4 +1,4 @@
-"""A three-box saloon: bonnet, cabin and boot, four doors."""
+"""A three-box saloon: bonnet, cabin and boot, four doors. Its recipe makes the two-door coupe too."""
 from dataclasses import replace
 
 from core.streams import Streams
@@ -11,7 +11,7 @@ from ..structure import Draft
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     return shape.body(
         kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
-        windows=lambda start: shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded),
+        windows=shape.side_windows(kind, v, k, seeded),
         cabin_end=k.y_rg1 + 0.3, rear_bow=-0.7)
 
 

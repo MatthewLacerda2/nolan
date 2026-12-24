@@ -204,17 +204,17 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low:
     return None, [loft(rings, "body", fan=True)]
 
 
-def arch_flare(on: Surface, y: float, z: float, radius: float, z_low: float) -> Made:
+def arch_flare(on: Surface, y: float, z: float, radius: float, form: float, z_low: float) -> Made:
     """A black plastic flare round one wheel arch, on the +X side, down to height z_low."""
-    n = on.detail.steps(14)
+    n = on.detail.steps(14 if form == 2.0 else 24)      # the corners of a squarer one take more
     rings = []
     a0 = math.asin(max(-1.0, min(1.0, (z_low - z) / (radius + 0.06))))
     for i in range(n + 1):
         t = math.pi - a0 - (math.pi - 2 * a0) * i / n
-        c, s = math.cos(t), math.sin(t)
-        y_in, z_in = y + radius * c, z + radius * s
-        y_out, z_out = y + (radius + 0.07) * c, z + (radius + 0.07) * s
-        x = on.side(y + (radius + 0.035) * c, z + (radius + 0.035) * s)
+        c, s, edge = math.cos(t), math.sin(t), radius * arch_reach(form, t)
+        y_in, z_in = y + edge * c, z + edge * s
+        y_out, z_out = y + (edge + 0.07) * c, z + (edge + 0.07) * s
+        x = on.side(y + (edge + 0.035) * c, z + (edge + 0.035) * s)
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
     return None, [loft(rings, "trim", fan=True)]
@@ -322,6 +322,13 @@ def running_board(on: Surface, y0: float, y1: float, z: float) -> Made:
     """A step along the sill on the +X side, over the underside at height z."""
     x = on.side(0.5 * (y0 + y1), z + 0.05)
     return None, [box((x - 0.1, y0, z - 0.02), (x + 0.03, y1, z + 0.03), "trim")]
+
+
+def tail_reach(on: Surface, z: float, radius: float) -> tuple[float, float]:
+    """The least and the greatest y of the tail behind a disc on its middle: what a spare wheel sits against."""
+    ys = [on.tail(r * radius * math.cos(a), z + r * radius * math.sin(a)) for r in (0.0, 0.5, 0.97)
+          for a in (math.pi * k / 8 for k in range(-4, 5))]
+    return min(ys), max(ys)
 
 
 def spare_wheel(on: Surface, centre: Vec3, radius: float, depth: float, role: str) -> Made:
