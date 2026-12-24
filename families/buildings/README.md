@@ -12,7 +12,7 @@ from the repository root.
 | `brownstone`   | Row house, 2-3 bays, flat front: base of one of three heights, with garden windows where it is high, a stoop to a side door on the parlor floor, an entrance under about half of the stoops, bracketed cornice |
 | `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, up a few steps on some seeds, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
 | `storefront`   | Mixed-use loft: shops between cast-iron piers on whole bays, a narrow upper-floor door bay, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
-| `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of four crowns. See *Deco towers* |
+| `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of five crowns. See *Deco towers* |
 | `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: curtain wall on a modelled module grid (about 1.5 m, whole number per face), double-height lobby set back behind columns, louvred plant floors, one of five tops. See *Glass towers* |
 
 Row styles (all but the towers) keep every part inside their side planes, so they can

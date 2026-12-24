@@ -25,7 +25,7 @@ WALK_UP: int = 6                # most storeys that mains pressure and stairs se
 TALL: float = 1.5               # a part higher than this stands back from the street
 BACK: tuple[float, float] = (2.0, 0.25)     # by so many metres, and so much of the roof's depth
 GAP: float = 0.3                # between two parts
-SMALL: tuple[str, ...] = ("skylight", "hatch", "unit", "pipe")
+SMALL = {"skylight": skylight, "hatch": hatch, "unit": unit, "pipe": pipes}     # by falling size, what makes each
 AREA_EACH: float = 130.0        # m2 of roof for one more of a small part, and for a second tank six times that
 MOST: int = 5
 STEPS: tuple[int, int] = (15, 31)
@@ -128,7 +128,7 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
             half = (bounds(stack)[1][0] - bounds(stack)[0][0]) / 2
             roof.put({"chimney": stack}, _spot(seeded("chimney place", face)),
                      (plane + (half if face == "left" else -half),))
-    for kind in SMALL:
+    for kind, make in SMALL.items():
         wanted = seeded(f"any {kind}").chance(small.get(kind, 0.0))
         if kind == "pipe" and len({p.kind for p in roof.parts}) < 2:
             wanted = True       # no roof is bare
@@ -137,8 +137,8 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         for k in range(min(MOST, 1 + int(area * seeded(f"many {kind}").draw((0.5, 1.3)) / AREA_EACH))):
             place = _spot(seeded(f"{kind} place", k))
             if kind == "unit":
-                made, duct = unit(seeded, k)
+                made, duct = make(seeded, k)
                 if not (seeded("ducted", k).chance(0.65) and roof.put({"unit": made, "duct": duct}, place)):
                     roof.put({"unit": made}, _spot(seeded("unit place alone", k)))
             else:
-                roof.put({kind: {"skylight": skylight, "hatch": hatch, "pipe": pipes}[kind](seeded, k)}, place)
+                roof.put({kind: make(seeded, k)}, place)
