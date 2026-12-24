@@ -187,7 +187,10 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
                           "fluted": (1, False, "bulb")}[units]
     tall = max(t - b for a in (m0 + 0.75 * (m1 - m0),) for b, t in (across(main, 0, a),))
     count = max(1 if units == "fluted" else 2, min(count, round((m1 - m0) / tall)))
-    row = unit_row(face, main, m0 + 0.002, m1 - 0.002, count, square, 0.11)
+    largest = 0.11
+    while len(row := unit_row(face, main, m0 + 0.002, m1 - 0.002, count, square, largest)) < min(count, 2) \
+            and largest > 0.016:
+        largest *= 0.85         # one large unit left a narrow lamp no room for its second
     for k, cell in enumerate(row):
         meshes += _reflector(face, cell, DEPTH,
                              "bulb" if units == "projector" and k else eye)

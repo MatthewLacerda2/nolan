@@ -54,8 +54,9 @@ Least / median / greatest (number of cars). "Front share" is the front overhang'
   the pillar, and its angle is the chord of the glass there, so the design draws both on the centreline.
 - **The side's lean** aims at the side *glass* figure. The crash-test figure is taken from the sill to the
   window's top, over the shoulder, and reads a few degrees more.
-- **The sedan's six classes** (A to F below) are not kinds of their own: the sedan's span is all of them and
-  the makers' forms together, its design draws from the middle. A class is a `Design` drawn from its rows.
+- **The sedan's six classes** (A to F below) are its six designs, in that order: `eighties`, `nineties`,
+  `sporty`, `executive`, `compact`, `streamline` (`kinds/sedan.py`). Each is held to its own class's span where
+  that has at least four cars, else to the sedan's: all the classes and the makers' forms together.
 
 Too thin for a span (one to three cars, taken as a point to move toward):
 

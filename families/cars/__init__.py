@@ -6,7 +6,7 @@ inside `generate`, so `import families.cars.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = "Traffic cars of about 1995-2015: sedan, hatchback, coupe, SUV, pickup, van"
+DESCRIPTION = "Traffic cars of about 1985-2015: sedan, hatchback, coupe, SUV, pickup, van"
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:

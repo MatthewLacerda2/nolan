@@ -494,9 +494,9 @@ class PlanTests(unittest.TestCase):
         self.assertLess(_apart(typical["compact"], [sum(c) / len(c) for c in zip(*same)]), usual)
 
     def test_twelve_sedans_differ_at_the_face(self):
-        """Lamps, grille and intake make twelve faces of twelve seeds, not a few."""
+        """Design, lamps, grille and intake make twelve faces of twelve seeds, not a few."""
         plans = [pick_variants(CarSpec("sedan", s)) for s in range(12)]
-        faces = {(v.headlights, v.headlight_units, v.grille, v.grille_fill, v.intake) for v in plans}
+        faces = {(v.design, v.headlights, v.headlight_units, v.grille, v.grille_fill, v.intake) for v in plans}
         self.assertEqual(len(faces), 12)
         self.assertGreaterEqual(len({(v.headlights, v.grille) for v in plans}), 9)
 
@@ -542,8 +542,8 @@ class PlanTests(unittest.TestCase):
             "wheel": lambda d: [wheel_mesh(style, r, 0.2, 0.65, d) for style in WHEEL_STYLES],
         }
         for name, make, size in (
-                ("arch", parts.arch, (0.0, r, ra, 1.2)), ("core", parts.well_core, (0.0, r, ra, 0.5, 0.25)),
-                ("lip", parts.arch_lip, (plan.wheels[2].hub[1], r, ra, 0.3)),
+                ("arch", parts.arch, (0.0, r, ra, 2.0, 1.2)), ("core", parts.well_core, (0.0, r, ra, 2.5, 0.5, 0.25)),
+                ("lip", parts.arch_lip, (plan.wheels[2].hub[1], r, ra, 2.0, 0.3)),
                 ("rod", parts.tube, (path, 0.02, "trim")),
                 ("spare wheel", parts.spare_wheel, ((0.0, 2.0, 1.0), 0.35, 0.24, "trim")),
                 ("exhaust", exhaust, ((0.4, 2.0, 0.3), 0.4, "oval")),
