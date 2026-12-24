@@ -657,7 +657,7 @@ def _roof_load(car: Draft, rack: bool) -> None:
     """The roof rails, and the bars of a rack across them: their top is the car's highest point,
     the body's height + ROOF_EXTRA."""
     k = car.k
-    ya, yb = k.y_ws + 0.12, k.y_rw - (0.02 if k.y_rg1 - k.y_rw < 0.3 else 0.15)
+    ya, yb = k.y_ws + 0.12, k.y_rw - (0.02 if k.steep else 0.15)
     x = car.on.side(0.5 * (k.y_ws + k.y_rw), k.height - 0.1) - 0.12
     bars = k.height + parts.ROOF_EXTRA["roof_rack"] - parts.RACK
     z = bars - 0.026 if rack else k.height + parts.ROOF_EXTRA["roof_rails"] - parts.RAIL
@@ -681,18 +681,19 @@ def _bull_bar(car: Draft) -> None:
         car.wear("bull_bar", parts.tube, None, sides, path=path, radius=radius, role=role)
 
 
-def _bed_ends(car: Draft) -> dict[str, float]:
-    return {"y0": car.k.y_bed, "y1": car.k.y1 - 0.07, "top": car.k.deck}
+def _bed_ends(car: Draft, start: float) -> dict[str, float]:
+    return {"y0": start, "y1": car.k.y1 - 0.07, "top": car.k.deck}
 
 
-def bed_cover(car: Draft) -> None:
+def bed_cover(car: Draft, start: float) -> None:
+    """The lid over a bed that starts at y = `start`, where the seed fitted one."""
     if "bed_cover" in car.v.options:
-        car.wear("bed_cover", parts.bed_cover, **_bed_ends(car))
+        car.wear("bed_cover", parts.bed_cover, **_bed_ends(car, start))
 
 
-def bed(car: Draft) -> None:
-    """A pickup's bed behind the cab, open unless it has a cover."""
-    k, ends = car.k, _bed_ends(car)
+def bed(car: Draft, start: float) -> None:
+    """A pickup's bed from y = `start` to the tail, open unless it has a cover."""
+    k, ends = car.k, _bed_ends(car, start)
     floor = max(k.r + k.ra + 0.05, k.clear + 0.4)
     if "bed_cover" not in car.v.options:
         car.arches.append(Part("bed", parts.bed, size={**ends, "floor": floor, "over": k.height + 1.0}))

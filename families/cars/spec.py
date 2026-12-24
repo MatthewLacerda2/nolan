@@ -2,7 +2,7 @@
 import re
 from dataclasses import dataclass
 
-from .kinds import KINDS
+from .kinds import DEFAULT, KINDS
 
 WHEEL_STYLES = ("steel", "hubcap", "spoke5", "spoke6", "spoke7", "spoke10", "split5")
 
@@ -16,11 +16,11 @@ class CarSpec:
     `seed` picks proportions, roofline, lights, grille, bumpers, wheels and options;
     `color_seed` picks the paint only (None = same as `seed`), so a run of identical
     cars can differ in colour. `roof`, `wheels` and `paint` override the seed's
-    choice: a roof variant of this kind (see ROOFS in kinds.py), a wheel style and a
+    choice: a roof variant of this kind (its `rooflines` in kinds/), a wheel style and a
     "#rrggbb" body colour.
     """
 
-    kind: str = "sedan"
+    kind: str = DEFAULT
     seed: int = 0
     color_seed: int | None = None
     roof: str | None = None

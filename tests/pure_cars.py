@@ -6,11 +6,14 @@ plain Python:
 What needs a built mesh is in tests/test_cars.py.
 """
 import argparse
+import ast
 import functools
 import itertools
 import json
 import math
+import pathlib
 import random
+import re
 import sys
 import time
 import unittest
@@ -22,11 +25,11 @@ from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, face_no
                        signed_volume, sub, triangles)
 from core.rays import RayMesh
 from families import cars
-from families.cars import parts
-from families.cars import plan as plan_module
+from families.cars import parts, shape
 from families.cars.body import J_CREASE, Surface, glass_columns, half_section, roof_y, stations
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
-from families.cars.kinds import KINDS, PALETTES, ROOFS, SHOULDERS
+from families.cars.kind import PAINTS, SHOULDERS
+from families.cars.kinds import KINDS
 from families.cars.laid import Place, across
 from families.cars.lamps import UNITS, Shape, fog_lamp
 from families.cars.parts import ARCH_SEGMENTS, WELD, wheel_mesh
@@ -397,11 +400,11 @@ def _built(plan, car):
                          len(_points(m, f)), m, f) for m, f in found]
     floors = {name: {r for n, m in car.cutters if n == name for r in m.roles}
               for name in ("headlight", "taillight")}
-    roof, doors = ROOFS.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
+    roof, doors = KINDS[plan.spec.kind].rooflines.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
     if roof and roof.doors == len(doors):
         seen["roof"] = plan.variants.roof
     seen["doors"] = len(doors)
-    seen["quarter_window"] = ("van" not in str(roof and roof.side_windows)
+    seen["quarter_window"] = (all(d.kind != "sliding" for d in plan.doors)
                               and len(plan.layout.zones.side_windows) > len(doors))
 
     # lamps
@@ -777,6 +780,34 @@ def drawn_runs(count, seed=0):
     return runs
 
 
+KIND_EXCUSED = re.compile(r"#\s*kind-ok:\s*\S")
+
+
+def kind_tests(source, where):
+    """The lines of a module that name a kind of car or one of its rooflines, one sentence each: a
+    string that is one, or a word of one compared with or looked for (`startswith`), or a name
+    like `k.pickup`. A test that names none (`doors == 2`, `deck > 0`) is not seen."""
+    names = {n.lower() for key, kind in KINDS.items() for n in (key, kind.label, *kind.rooflines)}
+    lines, found = source.splitlines(), set()
+    for node in ast.walk(ast.parse(source, where)):
+        words, whole = [], True
+        if isinstance(node, ast.Constant):
+            words = [node.value]
+        elif isinstance(node, ast.Compare):
+            words, whole = [getattr(n, "value", "") for n in ast.walk(node)], False
+        elif isinstance(node, ast.Call) and getattr(node.func, "attr", "") in ("startswith", "endswith"):
+            words, whole = [getattr(n, "value", "") for a in node.args for n in ast.walk(a)], False
+        elif isinstance(node, (ast.Attribute, ast.Name, ast.arg)):
+            words = [getattr(node, "attr", getattr(node, "id", getattr(node, "arg", "")))]
+        words = [w.lower().strip("_") for w in words if isinstance(w, str)]
+        if any(w in names or not whole and len(w) > 2 and any(n.startswith(w) or w in n.split("_") for n in names)
+               for w in words) \
+                and not KIND_EXCUSED.search(lines[node.lineno - 1]):
+            found.add(node.lineno)
+    return [f"{where} line {n} asks for a kind of car or a roofline: let the recipe in families/cars/kinds/ "
+            f"ask for what differs, or say why not on that line (`# kind-ok: <why>`)" for n in sorted(found)]
+
+
 def _flat_made(made):
     """The meshes of a part as its function gives them, the cutter among them."""
     cutter, meshes = made
@@ -815,13 +846,13 @@ class PlanTests(unittest.TestCase):
             def columns(*args):
                 found.append(glass_columns(*args))
                 return found[-1]
-            with mock.patch.object(plan_module, "glass_columns", columns):
+            with mock.patch.object(shape, "glass_columns", columns):
                 self.assertIsNone(_run_problem((spec, None, None)))
             self.assertIn([], found, lost.format(spec, "a rear glass with no columns"))
         with self.subTest("a length drawn so short that the rounded ends would go below the kind's"):
             spec = CarSpec("sedan", 41)
             self.assertIsNone(_run_problem((spec, None, None)))
-            with mock.patch.object(plan_module, "END_SHORT", 0.0):
+            with mock.patch.object(shape, "END_SHORT", 0.0):
                 free = plan_car(spec).dims.length
             self.assertLess(free, plan_car(spec).dims.length, lost.format(spec, "the least length"))
 
@@ -931,6 +962,32 @@ class PlanTests(unittest.TestCase):
         faces = {(v.headlights, v.headlight_units, v.grille, v.grille_fill, v.intake) for v in plans}
         self.assertEqual(len(faces), 12)
         self.assertGreaterEqual(len({(v.headlights, v.grille) for v in plans}), 9)
+
+    def test_only_a_recipe_asks_for_a_kind(self):
+        """Every module of the family but those in kinds/, and what `kind_tests` must flag and pass."""
+        problems = [p for path in sorted(pathlib.Path(cars.__file__).parent.glob("*.py"))
+                    for p in kind_tests(path.read_text(encoding="utf-8"), path.name)]
+        self.assertFalse(problems, "\n".join(problems))
+        for bad in ('if roof.startswith("van"): pass', 'x = kind.label == "Van"', "x = 1 if k.pickup else 2",
+                    'x = "hatch" in v.roof', 'x = {"suv": 0.2}.get(kind, 0.1)', "def f(van): pass"):
+            self.assertTrue(kind_tests(bad, "bad"), bad)
+        for good in ('x = door.kind == "sliding"', 'x = d.side == "right"', 'x = "spare_wheel" in options', "x = roof.doors",
+                     'DEFAULT = "sedan"  # kind-ok: what the command line builds unasked'):
+            self.assertFalse(kind_tests(good, "good"), good)
+
+    def test_a_coarser_car_is_whole_and_its_sidecar_the_same(self):
+        """Every kind made at a coarser detail: fewer triangles, the same parts and cuts, each
+        wound outward, and a plan that did not change."""
+        for kind in KINDS:
+            for seed in (1, 2):
+                plan, full = _plan(kind, seed), _car(kind, seed)
+                before, car = plan_to_dict(plan), plan.meshes(Detail(0.4))
+                self.assertEqual(plan_to_dict(plan), before)
+                self.assertEqual([n for n, _ in car.cutters], [n for n, _ in full.cutters])
+                self.assertEqual({p.name for p in car.parts}, {p.name for p in full.parts})
+                self.assertLess(sum(map(triangles, (car.fittings, car.wheel))),
+                                0.9 * sum(map(triangles, (full.fittings, full.wheel))), (kind, seed))
+                self.assertIsNone(_winding_problem(plan, car), (kind, seed))
 
     def test_kinds_name_only_what_the_parts_know(self):
         for name, kind in KINDS.items():
@@ -1109,7 +1166,7 @@ class PlanTests(unittest.TestCase):
         share = sum(p in neutral for p in picks) / len(picks)
         self.assertGreater(share, 0.62)
         self.assertLess(share, 0.9)
-        self.assertTrue(set(picks) <= {c for c, _ in PALETTES["car"]})
+        self.assertTrue(set(picks) <= {c for c, _ in PAINTS})
 
     def test_planned_geometry_is_symmetric(self):
         for kind in KINDS:

@@ -14,9 +14,10 @@ from core.streams import Streams
 
 from . import fittings, lamps
 from .body import J_ROCKER, Layout, Surface, build_shell, wrap_lines
-from .kinds import Kind
+from .kind import Kind, Variants
 from .laid import Face, Path, Place, Point2, spread
 from .lines import Line, shut_line
+from .shape import Keys
 
 LEFT, RIGHT, BOTH = (1,), (-1,), (1, -1)        # `Part.sides`: as drawn, its mirror image, both
 
@@ -81,12 +82,12 @@ class Draft:
     """A car being put together on its body: what dress.py's functions read and add to."""
 
     kind: Kind
-    v: Any                      # plan.Variants; what the body has no room for is taken out of it
-    k: Any
+    v: Variants                 # what the body has no room for is taken out of it
+    k: Keys
     lay: Layout
     seeded: Streams
-    on: Surface = None          # the shell at full detail, which places and sizes are measured on
-    ends: dict[bool, dict[int, list[Vec3]]] = None      # body.wrap_lines of the front and the rear
+    on: Surface = field(init=False)         # the shell at full detail, to measure places and sizes on
+    ends: dict[bool, dict[int, list[Vec3]]] = field(init=False)     # body.wrap_lines, front and rear
     arches: list[Part] = field(default_factory=list)    # the large cuts, made before all others
     parts: list[Part] = field(default_factory=list)
     lines: list[Line] = field(default_factory=list)
