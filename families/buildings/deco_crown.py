@@ -4,7 +4,8 @@
 `fins`      one block whose piers shoot past its roof, a smaller one inside
 `lantern`   a slender glazed shaft on a block, under a stepped cap with a mast
 `pyramid`   a steep ribbed metal roof on a block
-`parapet`   the roof's own parapet and a bulkhead: low buildings, and roofs too small
+`tank`      a flat roof behind the parapet, with a water tank, the lift's machine room and cooling units
+`parapet`   the same with what its floors and its room allow: low buildings, and roofs too small
 
 A block is walled like the tower under it (`deco_wall.clad`), on a closer grid of its own.
 Its glass and louvres are not openings: there is no floor behind them.
@@ -14,8 +15,9 @@ from dataclasses import dataclass
 from core.streams import Streams
 
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad
-from .face import OUT_ONLY, Box, Quad, Tier
+from .face import OUT_ONLY, Box, Quad, RoofPart, Solid, Tier
 from .grid import Footprint
+from .roof.place import WALK_UP, Roof, plan_roof
 from .tower_top import MAST_FOOT, mast_boxes
 
 WALK: float = 1.8                # from the roof's edge to the crown
@@ -23,6 +25,8 @@ ROOM_MIN: float = 4.2            # narrowest crown
 BLOCK_MIN: float = 2.6           # and narrowest block on it
 MAST_SHARE: float = 0.8          # widest foot of a mast, of the block it stands on
 CROWN_FLOORS: int = 6            # lower buildings have a parapet
+FLAT_WALK: float = 1.2           # from the roof's edge to what stands on a flat one
+TANK_ROOM: tuple[float, float] = (4.0, 7.6)     # such a roof with a tank and the lift, the two ways
 FULL = dict.fromkeys(("front", "back", "left", "right"), "full")
 
 
@@ -31,14 +35,16 @@ class Crown:
     tiers: tuple[Tier, ...]
     boxes: tuple[Box, ...]
     quads: tuple[Quad, ...]
+    solids: tuple[Solid, ...] = ()
+    rooftop: tuple[RoofPart, ...] = ()
 
 
-def room(shape: Shape, g: Grid) -> Footprint:
-    """The rectangle of roof inside the walk and clear of cut corners, where they are cut
+def room(shape: Shape, g: Grid, walk: float = WALK) -> Footprint:
+    """The rectangle of roof inside the `walk` and clear of cut corners, where they are cut
     deepest: across the way that leaves the wider crown."""
     pts = shape.points(g)
-    x0, x1 = min(p[0] for p in pts) + WALK, max(p[0] for p in pts) - WALK
-    y0, y1 = min(p[1] for p in pts) + WALK, max(p[1] for p in pts) - WALK
+    x0, x1 = min(p[0] for p in pts) + walk, max(p[0] for p in pts) - walk
+    y0, y1 = min(p[1] for p in pts) + walk, max(p[1] for p in pts) - walk
     if not shape.corners:
         return x0, x1, y0, y1
     dx, dy = shape.cut[0] * (g.xs[1] - g.xs[0]), shape.cut[1] * (g.ys[1] - g.ys[0])
@@ -52,6 +58,10 @@ def _least(fp: Footprint) -> float:
 
 def settle(kind: str, shape: Shape, g: Grid, floors: int) -> str:
     """The crown this roof has room for."""
+    if kind == "tank":
+        x0, x1, y0, y1 = room(shape, g, FLAT_WALK)
+        fits = floors > WALK_UP and all(a >= b for a, b in zip(sorted((x1 - x0, y1 - y0)), TANK_ROOM))
+        return kind if fits else "parapet"
     return kind if floors >= CROWN_FLOORS and _least(room(shape, g)) >= ROOM_MIN else "parapet"
 
 
@@ -159,9 +169,16 @@ class _Builder:
         self.boxes += _mast(peak, top + 0.5, 0.3 * rise)
 
 
-def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: Look,
-               seeded: Streams) -> Crown:
-    """The crown `settle` allowed, on the roof of `shape` at height z."""
+def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors: int, look: Look,
+               small: dict[str, float], seeded: Streams) -> Crown:
+    """The crown `settle` allowed, on the roof of `shape` at height z. `small` has the odds
+    of the small parts on a flat one."""
+    if kind in ("tank", "parapet"):
+        clear, ys = room(shape, g, FLAT_WALK), [p[1] for p in shape.points(g)]
+        roof = Roof(clear, min(ys), max(ys) - min(ys), z)
+        if _least(clear) > 1.0:
+            plan_roof(roof, floors, small, {}, seeded)
+        return Crown((), (), (), tuple(roof.solids), tuple(roof.parts))
     b = _Builder(look)
     fp = room(shape, g)
     small = _least(fp)
@@ -191,10 +208,4 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, look: 
         z = b.block(fp, z, 1.2 * storey, "glass", 1.0)
         fp = _shrunk(fp, 0.7)
         b.spire(fp, z, _least(fp) * seeded("spire").draw((1.15, 1.6)))
-    elif small >= 2.6:
-        fp = _middle(fp, 3.2, 4.4)
-        b.boxes.append(Box("facade", (fp[0], fp[2], z), (fp[1], fp[3], z + 2.6),
-                           ("+x", "+y", "-x", "-y"), "bulkhead"))
-        b.boxes.append(Box("base", (fp[0] - 0.08, fp[2] - 0.08, z + 2.6), (fp[1] + 0.08, fp[3] + 0.08, z + 2.78),
-                           None, "bulkhead"))
     return Crown(tuple(b.tiers), tuple(b.boxes), tuple(b.quads))

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
+from core.mesh import Mesh
+
 FACES: tuple[str, ...] = ("front", "back", "left", "right")
 NORMAL_AXIS: dict[str, int] = {"front": 1, "back": 1, "left": 0, "right": 0}
 _SIGN: dict[str, float] = {"front": -1.0, "back": 1.0, "left": -1.0, "right": 1.0}
@@ -21,7 +23,7 @@ STEP_FACES: tuple[str, ...] = ("out", "u-", "u+", "z+")
 Vec3 = tuple[float, float, float]
 OpeningKind = Literal["window", "shopfront", "door"]
 BoxRole = Literal["facade", "base", "curtain", "trim", "frame", "glass", "door", "metal",
-                  "blind", "ac", "awning", "shutter", "cut"]
+                  "blind", "ac", "awning", "shutter", "brick", "wood", "cut"]
 
 
 @dataclass(frozen=True)
@@ -57,6 +59,26 @@ class Quad:
     role: BoxRole
     pts: tuple[Vec3, Vec3, Vec3, Vec3]
     tag: str = ""
+
+
+@dataclass(frozen=True)
+class Solid:
+    """A mesh made with the operations of core/mesh.py, in metres on the building; its faces name their roles."""
+    mesh: Mesh
+    tag: str
+
+
+@dataclass(frozen=True)
+class RoofPart:
+    """Something that stands on the roof: the middle of its foot and its size along x, y and z."""
+    kind: str
+    position: Vec3
+    size: Vec3
+
+    @property
+    def box(self) -> tuple[Vec3, Vec3]:
+        (x, y, z), (w, d, h) = self.position, self.size
+        return (x - w / 2, y - d / 2, z), (x + w / 2, y + d / 2, z + h)
 
 
 @dataclass(frozen=True)

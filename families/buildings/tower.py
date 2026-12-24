@@ -15,7 +15,7 @@ from core.streams import streams
 
 from . import lobby, tower_top
 from .curtain import CURTAINS, Curtain, louvres, upright_lines
-from .face import FACES, Box, Opening, Quad, Tier
+from .face import FACES, Box, Opening, Quad, RoofPart, Solid, Tier
 from .grid import (Footprint, bays_between, bounds, footprint_at, module_layout,
                    setback_footprints)
 from .outline import (HAIR, Outline, Wall, band, cut_corners, inset, prism, rectangle, ring, sweep,
@@ -46,6 +46,8 @@ class Tower:
     bays: tuple[tuple[int, str, tuple[tuple[float, float], ...]], ...]
     modules: dict[str, float]
     mechanical: tuple[int, ...]
+    solids: tuple[Solid, ...] = ()
+    rooftop: tuple[RoofPart, ...] = ()
 
 
 # ---------- the shape of the shaft -----------------------------------------

@@ -1,7 +1,8 @@
 """Turns a Plan into Blender objects. The only module that needs bpy for geometry.
 
 Output is one object per material role: Facade, Base (if the style has one),
-Curtain (glass towers), Trim, Frame, Glass, Door, Ironwork, Awning, Shutter, Blind, AirConditioner. Solids (Facade, Base,
+Curtain (glass towers), Trim, Frame, Glass, Door, Ironwork, Awning, Shutter, Blind, AirConditioner,
+Brick, Wood. Solids (Facade, Base,
 Curtain) are made per tier and boolean-cut with their cutters (EXACT solver), then
 joined per role. Detail meshes only build the faces that can be seen.
 
@@ -15,19 +16,19 @@ import bmesh
 import bpy
 
 from core.materials import hex_to_linear, paint, role_material
-from core.mesh import loft
+from core.mesh import Mesh, loft
 from core.objects import mesh_object
 from core.shapes import add_box
 from core.uv import box_uvs
 
-from .plan import Box, Plan, Quad, Tier, plan_building
+from .plan import Box, Plan, Quad, Solid, Tier, plan_building
 from .spec import BuildingSpec
 
 # one object per role; the Facade object also carries the Roof material
 ROLE_NAMES: dict[str, str] = {"facade": "Facade", "base": "Base", "curtain": "Curtain",
                               "trim": "Trim", "frame": "Frame", "glass": "Glass",
                               "door": "Door", "metal": "Ironwork", "awning": "Awning", "shutter": "Shutter",
-                              "blind": "Blind", "ac": "AirConditioner"}
+                              "blind": "Blind", "ac": "AirConditioner", "brick": "Brick", "wood": "Wood"}
 SOLID_ROLES = ("facade", "curtain")   # objects that carry the roof material
 ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     # role: (roughness, metallic)
@@ -44,6 +45,8 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "shutter": (0.55, 0.3),
     "blind": (0.2, 0.0),   # cloth seen through the pane: pale, with the glass's shine
     "ac": (0.5, 0.0),
+    "brick": (0.9, 0.0),
+    "wood": (0.85, 0.0),
 }
 DOUBLE_SIDED = ("metal", "awning")   # bars, slats and cloth are single quads, seen from both sides
 TAG: str = "city_gen"   # custom property set on every generated object
@@ -56,12 +59,16 @@ def _material(role: str) -> bpy.types.Material:
 
 
 def _make_object(name: str, boxes: Sequence[Box], collection: bpy.types.Collection,
-                 quads: Sequence[Quad] = ()) -> bpy.types.Object:
+                 quads: Sequence[Quad] = (), meshes: Sequence[Mesh] = ()) -> bpy.types.Object:
     bm = bmesh.new()
     for b in boxes:
         add_box(bm, b.lo, b.hi, b.faces)
     for q in quads:
         bm.faces.new([bm.verts.new(p) for p in q.pts])
+    for mesh in meshes:
+        verts = [bm.verts.new(p) for p in mesh.verts]
+        for face in mesh.faces:
+            bm.faces.new([verts[i] for i in face])
     me = bpy.data.meshes.new(name)
     bm.to_mesh(me)
     bm.free()
@@ -76,6 +83,19 @@ def _prism(tier: Tier, name: str, collection: bpy.types.Collection) -> bpy.types
     rings = [[(x, y, tier.lo[2]) for x, y in tier.outline],
              [(x, y, a * x + b * y + c) for x, y in tier.outline]]
     return mesh_object(name, loft(rings, tier.role), collection)
+
+
+def _by_role(solids: Sequence[Solid]) -> dict[str, list[Mesh]]:
+    """The solids of a plan, each split into the faces of one role and the points they use."""
+    out: dict[str, list[Mesh]] = {}
+    for solid in solids:
+        mesh = solid.mesh
+        for role in dict.fromkeys(mesh.roles):
+            faces = [f for f, r in zip(mesh.faces, mesh.roles) if r == role]
+            at = {i: k for k, i in enumerate(dict.fromkeys(i for f in faces for i in f))}
+            out.setdefault(role, []).append(Mesh(tuple(mesh.verts[i] for i in at),
+                                                 tuple(tuple(at[i] for i in f) for f in faces), (role,) * len(faces)))
+    return out
 
 
 def _cut_solid(tier: Tier, name: str, collection: bpy.types.Collection) -> bpy.types.Object:
@@ -148,9 +168,10 @@ def build_building(spec: BuildingSpec, collection: bpy.types.Collection | None =
         extra_boxes.setdefault(part.role, []).append(part)
     for quad in plan.quads:
         extra_quads.setdefault(quad.role, []).append(quad)
-    for role in [*extra_boxes, *(r for r in extra_quads if r not in extra_boxes)]:
+    extra_meshes = _by_role(plan.solids)
+    for role in dict.fromkeys((*extra_boxes, *extra_quads, *extra_meshes)):
         groups[role].append(_make_object(f"{ROLE_NAMES[role]}_extra", extra_boxes.get(role, []),
-                                         collection, extra_quads.get(role, ())))
+                                         collection, extra_quads.get(role, ()), extra_meshes.get(role, ())))
 
     result: list[bpy.types.Object] = []
     for role in ROLE_NAMES:
