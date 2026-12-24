@@ -97,7 +97,7 @@ roofs are always built. No face is left open, because the walls are closed solid
 
 Lot guarantees: nothing crosses the plane of a face that is not `full` (a fire escape may
 hang off a `plain` rear), and a `full` face may project by at most its style's
-`allowance` (brownstone 3.3 m for the stoop, the rest 1.5 m). `width` is the lot width and
+`allowance` (brownstone 3.6 m for the stoop, the rest 1.5 m). `width` is the lot width and
 `depth` the building's depth. The allowance and levels are in the sidecar.
 
 ## Headless generation
@@ -177,7 +177,7 @@ archetype), the spec, the glazing pattern the seed chose
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder), the `shops` (each one's hole, layout, door, stall riser,
-transom, sign and awning), the `stoop` (its kind, railing, step count, floor height and extent; null without one) and, for glass towers, a
+transom, sign and awning), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
 A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
@@ -290,6 +290,8 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `windows.py` a frame with one pane, and the stone dressing around a window
 - `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
+- `measured.py` what real buildings have of a number (`SPANS`) and the same read off a plan; the seed sweeps
+  hold one to the other. `REFERENCES.md` has the buildings, the laws and their sources, and the known differences
 - `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on
   top of the ones for all (`lot.py`, `planes.py`). A new kind of part on a row building names in
   `street.JOINED` what it may be joined with, as any two others may not run through each other, and in

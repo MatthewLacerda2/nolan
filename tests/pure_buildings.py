@@ -261,7 +261,7 @@ class LotTests(unittest.TestCase):
         for spec, name, target, values in (
                 (row, "stoop riser", stoop, {"RISER": 0.26}), (row, "stoop tread", stoop, {"TREAD": 0.2}),
                 (iron, "balcony", fire_escape, {"ESC_DEPTH": 0.9}), (iron, "tread", fire_escape, {"TREAD": 0.15}),
-                (iron, "rise", fire_escape, {"RISER": 0.24}), (iron, "brackets", fire_escape, {"BRACKET_GAP": 1.5})):
+                (iron, "rise", fire_escape, {"RISER": 0.26}), (iron, "brackets", fire_escape, {"BRACKET_GAP": 1.5})):
             self.assertIn(name, problem(spec, target, **values), values)
         for name, value in (("stoop landing", {"landing": 0.55}), ("upper storey", {"storey_height": 3.6})):
             with mock.patch.dict(STYLES, {"brownstone": replace(STYLES["brownstone"], **value)}):
@@ -284,7 +284,7 @@ class LotTests(unittest.TestCase):
 
     def test_a_shop_keeps_its_choices_whatever_stands_beside_it(self):
         """Its streams are named after the bay it starts at, not after how many shops come before."""
-        bays = [Bay(2.0 * n, 2.0 * n + 2.0) for n in range(7)]
+        bays = [Bay(2.0 * n, 2.0 * n + 2.0, 1) for n in range(7)]
         for seed in range(20):
             seeded = streams("buildings", "storefront", seed)
             alone = shopfront.group(bays, [bays[3:]], (0.0, 14.0), seeded)

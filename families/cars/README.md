@@ -17,7 +17,7 @@ Commands below run from the repository root.
 | `coupe`     | Low two-door, long bonnet, short deck, 1.27-1.38 m tall        | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
 | `pickup`    | Cab and open bed, 5.2-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
-| `van`       | Tall van, short bonnet, steep windscreen                       | `van_panel`, `van_windowed`                |
+| `van`       | Tall van, short bonnet, windscreen foot at the front axle           | `van_panel`, `van_windowed`                |
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
 `kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
@@ -114,12 +114,22 @@ function that puts a car together. The recipe picks tools from `shape.py` for th
 `dress.py` for what the body wears, and does itself what only its kind has (a van's windows, a
 pickup's cab). To give one kind another nose, tail or part, change the call in its recipe, or
 write the new piece there; it moves to `shape.py` or `dress.py` once a second kind wants it.
+
+**A kind's proportions are its `Design`** (`kind.py`): four numbers lead (the wheelbase, the height over the
+width, how far the windscreen's foot is behind the front axle, the beltline over the height) and the rest are
+shares of them, so no seed puts a low roof over a high beltline. The front door starts past the wheel arch;
+where the pillar's foot is ahead of that, a fixed pane fills the corner. A recipe takes any design:
+`replace(kind, design=...)`.
+
 **No module outside `kinds/` asks which kind or roofline a car is**: `tests/pure_cars.py` holds
 that (`kind_tests`).
 
 - `shape.py`: the tools for a body: its key stations and heights (`stance`, `bonnet`, `boot` or
   `hatch`), the line over the car, the nose and the tail, the side windows, and `body`, which draws
   the `Layout` round them.
+- `measured.py`: the numbers a car is compared with real ones by, read off its plan. `REFERENCES.md` has
+  the real cars and their sources, and what is judged by eye; `MEASURED` in a kind's module is the span
+  of each number, and the seed sweep holds every car inside them, whatever the design's ranges say.
 - `body.py`: the body is one closed shell lofted along the length. Every station has the
   same half cross-section (`ROWS` points), driven by side-view curves (top centreline,
   beltline, floor), a plan-view half-width curve and the side-glass lean. The ends are

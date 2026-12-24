@@ -34,7 +34,7 @@ SPANS: dict[str, dict[str, dict[str, Range]]] = {
 
 def spans(plan: Plan) -> dict[str, Range]:
     """The spans of the parts this building has."""
-    has = {"storeys": True, "stoop": plan.stoop is not None, "escape": bool(plan.escapes)}
+    has = {"storeys": plan.spec.floors > 1, "stoop": plan.stoop is not None, "escape": bool(plan.escapes)}
     return {name: span for part, found in SPANS.get(plan.spec.archetype, {}).items() if has[part]
             for name, span in found.items()}
 
