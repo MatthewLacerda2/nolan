@@ -9,10 +9,8 @@ the next run. Exit code 0 means every test passed.
 """
 import filecmp
 import os
-import shutil
 import subprocess
 import sys
-import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +18,7 @@ sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
 
+from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
@@ -42,11 +41,8 @@ def differing(a: str, b: str) -> list[str]:
 
 class RepeatTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.mkdtemp(prefix="nolan_repeat_")
+        self.tmp = temp_dir(self)
         self.here, self.there = (os.path.join(self.tmp, d) for d in ("here", "there"))
-
-    def tearDown(self):
-        shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_every_family_repeats_in_another_process(self):
         log_path = os.path.join(self.tmp, "there.log")

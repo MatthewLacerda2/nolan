@@ -12,7 +12,6 @@ other stream must decide the same things with the same numbers.
 import sys
 import unittest
 from collections import Counter, defaultdict
-from concurrent.futures import ProcessPoolExecutor
 from unittest import mock
 
 from core import streams as module
@@ -26,11 +25,11 @@ from families.cars.spec import CarSpec
 from families.vessels.kinds import FORMS
 from families.vessels.plan import plan_vessel
 from families.vessels.spec import VesselSpec
+from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
 SHARE = 8           # a seed moves one in so many of its streams, so each is moved a few times
-PROCESSES = 4
 
 
 def _car(kind, seed):
@@ -141,10 +140,8 @@ class FamilyTests(unittest.TestCase):
         self.assertEqual(sorted(FAMILIES), sorted(contract.families()),
                          "add the new family to FAMILIES: what plans one seed of a kind, and its kinds")
         jobs = [(family, kind) for family, (_, kinds) in FAMILIES.items() for kind in kinds]
-        with ProcessPoolExecutor(PROCESSES) as pool:
-            for job, problems in zip(jobs, pool.map(_kind_problems, jobs)):
-                with self.subTest(kind=job):
-                    self.assertFalse(problems, "\n".join(problems[:9]))
+        found = sweep_problems(_kind_problems, jobs, chunk=1)
+        self.assertFalse(found, "\n".join(f"{job}: {p}" for job, problems in found for p in problems[:5]))
 
     def test_a_new_storey_leaves_the_windows_below_alone(self):
         """A window's blind hangs on its place, not on how many are drawn before it."""

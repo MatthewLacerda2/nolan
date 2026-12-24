@@ -1,5 +1,5 @@
 """Tests for core/revolve.py, without Blender: the profile and the solid it spins into,
-before `build_revolve`. Run with the system's Python:
+before `build_revolve`. Run with plain Python:
 
     make test-pure T=tests/pure_core_revolve.py
 
@@ -8,8 +8,8 @@ What needs a built mesh is in tests/test_core_revolve.py.
 import math
 import os
 import random
-import shutil
 import subprocess
+import sys
 import unittest
 from dataclasses import replace
 
@@ -114,11 +114,8 @@ def _jitter(profile, rng):
 
 class PureTests(unittest.TestCase):
     def test_imports_without_blender(self):
-        python = shutil.which("python3")
-        if python is None:
-            self.skipTest("no system python3")
         code = "import sys, core.revolve; assert 'bpy' not in sys.modules"
-        subprocess.run([python, "-c", code], cwd=ROOT, check=True, timeout=60)
+        subprocess.run([sys.executable, "-c", code], cwd=ROOT, check=True, timeout=60)
 
     def test_cylinder_matches_its_formula(self):
         r, h, t = 0.04, 0.09, 0.003

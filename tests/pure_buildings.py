@@ -1,5 +1,5 @@
 """Tests for the buildings family (City Gen), without Blender: its plans, sidecar and seed
-sweep. Run with the system's Python:
+sweep. Run with plain Python:
 
     make test-pure T=tests/pure_buildings.py
 
@@ -21,6 +21,7 @@ from families.buildings.glazing import AC_OUT, glaze
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
+from tests.sweep import sweep_problems
 
 
 class PlanTests(unittest.TestCase):
@@ -383,6 +384,18 @@ def _forced_styles():
                                         escape_rear_chance=escape)
 
 
+def _run_problem(run):
+    """What is wrong with one plan of the sweep, or None. A run is (spec, a style to put in
+    place of its archetype's, or None); quads are checked on the styles as they are."""
+    spec, style = run
+    try:
+        with mock.patch.dict(STYLES, {spec.archetype: style or STYLES[spec.archetype]}):
+            plan = plan_building(spec)
+            return _sweep_problem(plan) or (None if style else _quad_problem(plan))
+    except Exception as e:  # noqa: BLE001 - any raise is a seed to report
+        return f"does not plan: {e!r}"
+
+
 class LotTests(unittest.TestCase):
     def test_every_seed_plans_inside_its_lot(self):
         """The sweep: `sweep_specs` and DRAWN_SPECS `drawn_specs` of every style, and every
@@ -390,28 +403,19 @@ class LotTests(unittest.TestCase):
         floors. Each plans without raising and keeps the lot's rules (`_sweep_problem`). A
         seed that cannot plan is a range to fix, never one to skip."""
         start = time.time()
-        count = 0
-        for name, st in STYLES.items():
-            if st.layout != "row":
-                continue        # tests/pure_glass_towers.py and tests/pure_deco.py
-            for spec in [*sweep_specs(name, SWEEP_SEEDS), *drawn_specs(name, DRAWN_SPECS)]:
-                try:
-                    plan = plan_building(spec)
-                except Exception as e:  # noqa: BLE001 - any raise is a seed to report
-                    self.fail(f"{spec} does not plan: {e!r}")
-                self.assertIsNone(_sweep_problem(plan) or _quad_problem(plan), spec)
-                count += 1
+        # tests/pure_glass_towers.py and tests/pure_deco.py sweep the other layouts
+        runs = [(spec, None) for name, st in STYLES.items() if st.layout == "row"
+                for spec in [*sweep_specs(name, SWEEP_SEEDS), *drawn_specs(name, DRAWN_SPECS)]]
         sizes = [(w, f) for w in (WIDTH_MIN, None) for f in (FLOORS_MIN, 2, None)]
-        for name, st in _forced_styles():
-            with mock.patch.dict(STYLES, {name: st}):
-                for width, floors in sizes:
-                    for seed in range(FORCED_SEEDS):
-                        spec = BuildingSpec(name, width or st.max_width, 14.0,
-                                            floors or st.max_floors, seed)
-                        self.assertIsNone(_sweep_problem(plan_building(spec)),
-                                          (spec, st.windows, st.escape_chance))
-                        count += 1
-        print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+        runs += [(BuildingSpec(name, width or st.max_width, 14.0, floors or st.max_floors, seed), st)
+                 for name, st in _forced_styles() for width, floors in sizes
+                 for seed in range(FORCED_SEEDS)]
+        problems = sweep_problems(_run_problem, runs)
+        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
+        if problems:
+            self.fail(f"{len(problems)} plans:\n" + "\n".join(
+                f"{spec}{f' with {st.windows}, escapes {st.escape_chance}' if st else ''}: {p}"
+                for (spec, st), p in problems[:9]))
 
     def specs(self, seeds=range(6), floors=(3, 9)):
         for name in STYLES:

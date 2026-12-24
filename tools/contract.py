@@ -1,6 +1,6 @@
 """The family contract that tools/generate.py relies on, and its check. Plain Python.
 
-    python3 tools/contract.py        # `make contract`: checks every family, exit 1 on a breach
+    python3 tools/contract.py        # `make contract`: checks every family and test file, exit 1 on a breach
 
 A family is a subpackage of families/ whose __init__.py defines REQUIRED. The options
 in `add_common_arguments` belong to the tool (it steps `--seed` through a batch), so a
@@ -12,10 +12,14 @@ Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without
 and holds the family's own rules on each (`check_sweep`).
 
 Every random number comes from core/streams.py: no other module of families/ or core/ uses
-`random` (`check_random`). A line that must says why, in a comment on it: `# random: <why>`.
+`random` (`check_random`). A line that must says why, in a comment on it: `# random-ok: <why>`.
+
+Another check is on every test file rather than a family: none makes a temp folder it leaves
+behind (`check_temp`).
 """
 import argparse
 import ast
+import glob
 import importlib
 import os
 import pkgutil
@@ -29,7 +33,10 @@ SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 SWEEP_PREFIX = "test_every_seed_"
 STREAMS = os.path.join("core", "streams.py")       # the one module that may use `random`
 RANDOM = {"random", "secrets"}
-RANDOM_EXCUSED = re.compile(r"#\s*random:\s*\S")
+RANDOM_EXCUSED = re.compile(r"#\s*random-ok:\s*\S")
+LEAKS: tuple[str, ...] = ("mkdtemp", "mkstemp")     # tempfile's calls that leave removal to the caller
+KEEPERS: tuple[str, ...] = ("NamedTemporaryFile", "TemporaryDirectory")    # these too, with delete=False
+LEAK_OK = re.compile(r"#\s*temp-ok:\s*\S")            # an exception, with its reason, on the same line
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -119,7 +126,7 @@ def check_random(source: str, rel: str) -> list[str]:
         if RANDOM & set(names) and not RANDOM_EXCUSED.search(lines[node.lineno - 1]):
             found.add(node.lineno)
     return [f"{rel} line {n} uses `random`: draw from a stream of core/streams.py named after the "
-            f"part or the choice, or say why not on that line (`# random: <why>`)" for n in sorted(found)]
+            f"part or the choice, or say why not on that line (`# random-ok: <why>`)" for n in sorted(found)]
 
 
 def check_modules() -> list[str]:
@@ -135,6 +142,38 @@ def check_modules() -> list[str]:
     return problems
 
 
+def check_temp(source: str, where: str) -> list[str]:
+    """The lines of a test file that name one of LEAKS, or call one of KEEPERS with
+    delete=False, one sentence each."""
+    lines = source.splitlines()
+    problems = []
+    for node in ast.walk(ast.parse(source, where)):
+        names = [a.name for a in node.names] if isinstance(node, ast.ImportFrom) else []
+        if isinstance(node, ast.Attribute):
+            names = [node.attr]
+        found = [n for n in names if n in LEAKS]
+        if isinstance(node, ast.Call):
+            called = getattr(node.func, "attr", getattr(node.func, "id", None))
+            if called in KEEPERS and any(k.arg == "delete" and getattr(k.value, "value", None) is False
+                                         for k in node.keywords):
+                found = [f"{called}(delete=False)"]
+        for name in found:
+            if not LEAK_OK.search(lines[node.lineno - 1]):
+                problems.append(f"{where}, line {node.lineno}: {name} leaves its files in the temp "
+                                f"directory; use temp_dir(self) of tests/temp.py, removed when the "
+                                f"test ends (or end the line with `# temp-ok: <reason>`)")
+    return problems
+
+
+def check_test_files() -> list[str]:
+    """`check_temp` over every file in tests/."""
+    problems = []
+    for path in sorted(glob.glob(os.path.join(ROOT, "tests", "*.py"))):
+        with open(path, encoding="utf-8") as f:
+            problems += check_temp(f.read(), os.path.relpath(path, ROOT))
+    return problems
+
+
 def families() -> dict:
     """Every subpackage of families/, by name."""
     import families as pkg
@@ -146,7 +185,7 @@ def main() -> int:
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
-    problems += check_modules()
+    problems += check_test_files() + check_modules()
     for msg in problems:
         print(f"contract: {msg}")
     if not problems:

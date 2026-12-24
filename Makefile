@@ -3,7 +3,7 @@
 #   make gates                       everything, fastest-failing first
 #   make test T=tests/test_cars.py        one Blender test file
 #   make test-pure T=tests/pure_cars.py   one test file that needs no Blender
-#   make gates BLENDER=/path/to/blender
+#   make gates BLENDER=/path/to/blender PYTHON=/path/to/python
 
 BLENDER ?= blender
 # Test files run at once. Two, no more: the render tests share one GPU and the time budgets
@@ -11,32 +11,45 @@ BLENDER ?= blender
 # for a few seconds; it renders nothing.)
 JOBS ?= 2
 PURE_JOBS ?= 4
-export BLENDER
+# The gates outside Blender run on CI's Python version, stated once, in .python-version (the
+# workflow reads it too): what a newer Python lets through fails here and not only on CI.
+# A machine without it runs its python3, and `make python` says so.
+PY_VERSION := $(shell cat .python-version)
+ifndef PYTHON
+PYTHON := $(shell python$(PY_VERSION) -c "" 2>/dev/null && echo python$(PY_VERSION) || echo python3)
+endif
+export BLENDER PYTHON
 PY_DIRS := core families tools tests
 
-.PHONY: help gates syntax pure contract test-pure test clean
+.PHONY: help gates python syntax pure contract test-pure test clean
 
 help:
 	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on"
+	@echo "make python   which Python the gates outside Blender run on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
-	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep"
-	@echo "make test-pure every tests/pure_*.py with the system's Python, no Blender (T=<file> for one); logs in .gates/"
+	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
+	@echo "make test-pure every tests/pure_*.py in plain Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
 gates: syntax pure contract test-pure test
 	@echo "gates: all green"
 
-syntax:
-	@python3 -m compileall -q $(PY_DIRS) || { echo "syntax: a file does not compile; the lines above name it"; exit 1; }
+python:
+	@$(PYTHON) -c "import sys; have = '%d.%d' % sys.version_info[:2]; \
+	print('python: ' + sys.version.split()[0] + ' ($(PYTHON))' + ('' if have == '$(PY_VERSION)' else \
+	    '; CI runs $(PY_VERSION) (.python-version) and may fail what passes here: put python$(PY_VERSION) on PATH'))"
+
+syntax: python
+	@$(PYTHON) -m compileall -q $(PY_DIRS) || { echo "syntax: a file does not compile; the lines above name it"; exit 1; }
 	@echo "syntax: ok"
 
 # Only a family's build.py (and a Blender add-on, addon.py) may import bpy: every other
-# module of a family is plain Python and must import with the system's interpreter,
+# module of a family is plain Python and must import with a plain interpreter,
 # where there is no bpy. A failure here means one of them started importing Blender.
-pure:
-	@python3 -c "import importlib, pkgutil, families; \
+pure: python
+	@$(PYTHON) -c "import importlib, pkgutil, families; \
 	fams = [m.name for m in pkgutil.iter_modules(families.__path__) if m.ispkg]; \
 	names = [f'families.{f}' for f in fams] + [f'families.{f}.{m.name}' for f in fams \
 	    for m in pkgutil.iter_modules(importlib.import_module(f'families.{f}').__path__) \
@@ -47,15 +60,16 @@ pure:
 
 # The family contract (tools/contract.py): every family defines the names the tool
 # uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, and has a
-# seed sweep (a test_every_seed_* test in tests/pure_<family>.py).
-contract:
-	@python3 tools/contract.py
+# seed sweep (a test_every_seed_* test in tests/pure_<family>.py). No test file makes a temp
+# folder that it leaves behind (tests/temp.py).
+contract: python
+	@$(PYTHON) tools/contract.py
 
-# tools/run_test.sh runs one test file, its name choosing the interpreter (pure_* the
-# system's Python, test_* headless Blender), and fails when the file does. xargs starts
+# tools/run_test.sh runs one test file, its name choosing the interpreter (pure_*
+# $(PYTHON), test_* headless Blender), and fails when the file does. xargs starts
 # the next file as one ends, runs them all and fails if any did.
 test-pure: T ?= $(sort $(wildcard tests/pure_*.py))
-test-pure:
+test-pure: python
 	@printf '%s\n' $(T) | xargs -n 1 -P $(PURE_JOBS) sh tools/run_test.sh
 
 test: T ?= $(sort $(wildcard tests/test_*.py))

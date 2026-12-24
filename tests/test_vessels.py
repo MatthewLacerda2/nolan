@@ -10,7 +10,6 @@ import math
 import os
 import struct
 import sys
-import tempfile
 import time
 import unittest
 
@@ -28,6 +27,7 @@ from families.vessels.kinds import FORMS, KINDS  # noqa: E402
 from families.vessels.plan import pick_variants, plan_vessel  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.pure_vessels import handled  # noqa: E402
+from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -154,7 +154,7 @@ class BuildTests(unittest.TestCase):
 
     def test_glb_structure(self):
         objs = build_vessel(VesselSpec(form="teacup", seed=4, saucer=True))
-        path = os.path.join(tempfile.mkdtemp(prefix="vessels_"), "c.glb")
+        path = os.path.join(temp_dir(self), "c.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
             magic, version, length = struct.unpack("<4sII", f.read(12))
