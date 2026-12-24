@@ -3,7 +3,8 @@
 It never leaves its plane and has no openings. Its relief is cut in: the wall between the chimney
 breasts, the corners and the top lies RELIEF deeper, so the breasts, which carry the stacks on the
 roof, stay in the plane of the lot. In that wall the brick of a lower house that once stood here may show,
-from the ground up.
+from the pavement
+or the base up, a shade off the wall's own colour.
 Over the roof a parapet steps down from the cornice to the back, round the stacks.
 """
 from collections.abc import Sequence
@@ -27,7 +28,9 @@ FOOT: float = 0.3
 FIELD_MIN: float = 0.5          # the narrowest field worth cutting
 BREAST: tuple[float, float] = (1.0, 2.0)        # a breast's width where it has no stack
 BESIDE: float = 0.12            # and how much wider than its stack it is
-OLD_MIN: float = 5.0            # the shallowest old house
+OLD_LENGTH: tuple[float, float] = (5.0, 15.0)   # of an old house, from the street back
+OLD_STOREYS: tuple[float, float] = (1.0, 4.0)   # and its height, in storeys of this building
+OLD_CHANCE: float = 0.14        # of a wall; many have no room for one
 OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 
 
@@ -35,7 +38,7 @@ OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 class SideWall:
     boxes: tuple[Box, ...]
     solids: tuple[Solid, ...]
-    cutters: tuple[Box, ...]    # from every tier they reach: one under an old house goes down past the ground
+    cutters: tuple[Box, ...]    # from the top tier: one under an old house goes down past its foot
 
 
 def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]],
@@ -67,10 +70,11 @@ def _steps(seeded: Streams, face: str, a: float, b: float, crest: float) -> list
 
 
 def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: float, stacks: Sequence[RoofPart],
-              field_foot: float, seeded: Streams) -> SideWall:
+              field_foot: float, storey: float, seeded: Streams) -> SideWall:
     """The blank `face`, left or right, of the top tier lo..hi. `ends` are where the parapets of the front
     and the back end, `crest` is the height of the cornice over the roof, `stacks` are the chimneys in
-    this wall, `field_foot` is where the relief may begin."""
+    this wall, `field_foot` is where the relief may begin,
+    `storey` the height of one."""
     stood = sorted((c.box[0][1], c.box[1][1]) for c in stacks)
     breasts = [(a - BESIDE, b + BESIDE, True) for a, b in stood]
     if not breasts:
@@ -97,26 +101,29 @@ def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: f
     fields = [(a, b) for a, b in zip(edges[::2], edges[1::2]) if b - a > FIELD_MIN] if z1 - z0 > 1.0 else []
     cutters = [face_box(lo, hi, face, a, b, z0, z1, 0.1, -RELIEF, "cut") for a, b in fields]
     solids: list[Solid] = []
-    if fields and fields[0][0] < lo[1] + CORNER + 1e-6 and seeded("old neighbour", face).chance(0.4):
-        solids = _old_house(lo, hi, face, fields[0], z0, z1, seeded)
+    if fields and fields[0][0] < lo[1] + CORNER + 1e-6 and seeded("old neighbour", face).chance(OLD_CHANCE):
+        solids = _old_house(lo, hi, face, fields[0], z1, storey, seeded)
         if solids:
-            cutters[0] = face_box(lo, hi, face, *fields[0], -0.1, z1, 0.1, -RELIEF, "cut")
+            cutters[0] = face_box(lo, hi, face, *fields[0], lo[2] - 0.1, z1, 0.1, -RELIEF, "cut")
     return SideWall(tuple(boxes), tuple(solids), tuple(cutters))
 
 
-def _old_house(lo: Vec3, hi: Vec3, face: str, span: tuple[float, float], z0: float, z1: float,
+def _old_house(lo: Vec3, hi: Vec3, face: str, span: tuple[float, float], most: float, storey: float,
                seeded: Streams) -> list[Solid]:
-    """The outline, in other brick, of the house that stood against this wall from the street to the first
-    chimney breast at the most: its roof flat, or a gable. None where there is no room for a house."""
+    """The outline, in the shade its shelter left, of the house that stood against this wall from the
+    street to the first chimney breast at the most: its roof flat, or a gable, under the height `most`.
+    None where there is no room for a house."""
     gable = seeded("old roof", face).chance(0.5)
     size = seeded("old house", face)
     eave, back = size.draw((0.25, 0.7)), size.draw((0.75, 1.0))
-    u0, u1 = span[0], span[0] + back * (span[1] - span[0])
-    if u1 - u0 < OLD_MIN:
+    u0, u1 = span[0], span[0] + min(back * (span[1] - span[0]), OLD_LENGTH[1])
+    # its foot on this tier: over a base in another colour its trace is not a shade of the wall
+    z0, least, most = lo[2], lo[2] + OLD_STOREYS[0] * storey, min(most - 0.05, OLD_STOREYS[1] * storey)
+    if u1 - u0 < OLD_LENGTH[0] or most < least:
         return []
-    z = z0 + (z1 - z0) * eave
-    rise = min(size.draw((0.3, 0.5)) * (u1 - u0) / 2, z1 - z - 0.05)
-    line = [(u0, 0.0), (u1, 0.0), (u1, z), *([((u0 + u1) / 2, z + rise)] if gable else []), (u0, z)]
+    z = least + (most - least) * eave
+    rise = min(size.draw((0.3, 0.5)) * (u1 - u0) / 2, most - z)
+    line = [(u0, z0), (u1, z0), (u1, z), *([((u0 + u1) / 2, z + rise)] if gable else []), (u0, z)]
     ring = [face_pt(lo, hi, face, u, h, -RELIEF - 0.01) for u, h in line]
     out = tuple(q - p for p, q in zip(ring[0], face_pt(lo, hi, face, *line[0], OLD_OUT - RELIEF)))
-    return [Solid(extrude(ring, out, "brick"), "old_neighbour")]
+    return [Solid(extrude(ring, out, "old_wall"), "old_neighbour")]

@@ -23,7 +23,7 @@ STEP_FACES: tuple[str, ...] = ("out", "u-", "u+", "z+")
 Vec3 = tuple[float, float, float]
 OpeningKind = Literal["window", "shopfront", "door"]
 BoxRole = Literal["facade", "base", "curtain", "trim", "frame", "glass", "door", "metal",
-                  "blind", "ac", "awning", "shutter", "brick", "wood", "cut"]
+                  "blind", "ac", "awning", "shutter", "brick", "wood", "old_wall", "cut"]
 
 
 @dataclass(frozen=True)

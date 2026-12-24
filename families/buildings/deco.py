@@ -309,7 +309,8 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
             cl.quads += ring(outline(lot, g, levels), lambda w: ((inner, z0), (out, z0), (out, z1), (inner, z1))
                              if w.full else None, "base", "belt")
 
-    crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, n, look, dict(st.rooftop), seeded)
+    crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, n, look, dict(st.rooftop),
+                       st.tank_chance, seeded)
     roofs = {t.hi[2] for t in (*tiers, *crown.tiers)}
     mast = [b for b in crown.boxes if b.tag == "mast"]
     boxes, quads = [*cl.boxes, *crown.boxes], [*cl.quads, *crown.quads]

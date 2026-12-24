@@ -12,7 +12,7 @@ from the repository root.
 | `brownstone`   | Row house, 2-3 bays, flat front: base of one of three heights, with garden windows where it is high, a stoop to a side door on the parlor floor, an entrance under about half of the stoops, bracketed cornice |
 | `tenement`     | Flat-fronted red-brick walk-up: central door with stone surround, up a few steps on some seeds, bay rhythms, ground shops, attic storey, raised parapet, fire escape on most seeds |
 | `storefront`   | Mixed-use loft: shops between cast-iron piers on whole bays, a narrow upper-floor door bay, wide loft windows (or a wide triple in the centre), fire escape on some seeds |
-| `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of five crowns. See *Deco towers* |
+| `deco_setback` | Free-standing tower of limestone or brick: piers from the pavement to past the parapet, dark spandrels between them, a stone base with a portal, setbacks of whole bays at up to three heights, one of four crowns or a roof with a water tank. See *Deco towers* |
 | `glass_tower`  | Modern office tower, 20-60 floors and several lots wide: curtain wall on a modelled module grid (about 1.5 m, whole number per face), double-height lobby set back behind columns, louvred plant floors, one of five tops. See *Glass towers* |
 
 Row styles (all but the towers) keep every part inside their side planes, so they can
@@ -56,12 +56,13 @@ of its foot) and `size` (its width along the street, depth and height).
 | `unit`, `duct` | an air-conditioning unit and the duct it feeds: storefronts and deco towers |
 
 A row building has at least two kinds. Which it has, their form, size and place each come from the seed; all stand clear
-of the parapets and of each other, and what is over 1.5 m high stands back from the street. A deco tower has such a roof
+of the parapets and of each other, what is over 1.5 m high stands back from the street, and a bulkhead's door has 0.9 m
+of clear roof before it. A deco tower has such a roof
 under its `parapet` and `tank` crowns. A glass tower's plant belongs to its crown, and its `rooftop` is empty.
 
 A `blank` side of a row building is where a lower neighbour stands, or stood. It has a coped parapet, stepped on some
-seeds, and shallow relief in the wall: a chimney's breast runs down it, and some walls keep the outline of a neighbour
-that is gone, in another brick. All of it is inside the lot.
+seeds, and shallow relief in the wall: a chimney's breast runs down it, and about one wall in ten keeps the outline of a
+house that is gone, one to four storeys high and a shade off the wall's own colour. All of it is inside the lot.
 
 **On a corner, set the side that faces the street to `full`** (`--left full` or `--right full`): a `blank` side has no
 windows.
@@ -72,7 +73,7 @@ windows.
 |---|---|
 | `massing` | `setbacks`: every side steps in, by turns where bays are wide. `shaft`: a tall tower on a low block. `shoulders`: the corners step in deeper as it rises. `slab`: none of them, where the lot has no room |
 | `corner` | `square`, `stepped` (one bay cut out from the base to the roof, or the shoulders) |
-| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal, `tank` (a flat roof with a water tank and the lift's machine room, over 6 floors); `parapet` under 6 floors and on a roof too small |
+| `crown` | `ziggurat` of louvred blocks, `fins` (piers shooting past the roof), `lantern` (a glazed shaft with a stepped cap and a mast that fits it), `pyramid` of ribbed metal, `tank` (a flat roof with a water tank and the lift's machine room: about one tower in six over 6 floors, by a draw of its own); `parapet` under 6 floors and on a roof too small |
 | `rhythm` | windows between two main piers: `single`, `pair`, `triple`, slim piers between them |
 | `pier` | its front: `flat`, `ribbed`, `fluted`, `prow` |
 | `spandrel` | what is cast in the panel under a window: `plain`, `ribbed`, `panel`, `chevron` |
@@ -149,8 +150,8 @@ Output is one object per material: `Facade`, `Base` (stone base or clad ground f
 if the style has one), `Curtain` (glass towers), `Trim`, `Frame`, `Glass`, `Door`,
 `Ironwork` (fire escapes, stoop railings, door handles, sign lamps, awning frames), `Awning` and
 `Shutter` (shops, some seeds), `Blind` (all but the glass tower), `AirConditioner` (in a tenement's
-windows, on a storefront's or a deco tower's roof), `Brick` (chimneys, bulkheads, a gone neighbour's outline) and
-`Wood` (water tanks), where the seed put any. `Facade` and `Curtain` have a
+windows, on a storefront's or a deco tower's roof), `Brick` (chimneys, bulkheads),
+`Wood` (water tanks) and `OldWall` (a gone neighbour's outline), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
 the roof. Every object carries the custom property
 `city_gen = True`. Detail meshes (every other object) only build faces

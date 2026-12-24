@@ -64,7 +64,7 @@ class GeometryTests(unittest.TestCase):
         spec = BuildingSpec(archetype="tenement", width=8.0, depth=16.0, floors=5)
         objs = build_building(spec)
         names = sorted(o.name for o in objs)
-        some = ("Awning", "Shutter", "Blind", "AirConditioner", "Wood")      # on some seeds
+        some = ("Awning", "Shutter", "Blind", "AirConditioner", "Wood", "OldWall")      # on some seeds
         self.assertEqual([n for n in names if n not in some],
                          ["Brick", "Door", "Facade", "Frame", "Glass", "Ironwork", "Trim"])
         self.assertTrue(all(o.get("city_gen") for o in objs))

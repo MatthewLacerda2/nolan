@@ -204,7 +204,8 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_shutter` | a shop's closed roll-down shutter, its slats modelled | plain painted metal |
 | `CityGen_blind` | a drawn blind, in the plane of the pane | none needed; keep the glass's low roughness |
 | `CityGen_ac` | window air conditioners, rooftop units and their ducts, a glass tower's cooling plant | plain painted metal |
-| `CityGen_brick` | what is brick whatever the front is made of: chimneys, bulkheads, the outline of a gone neighbour on a side wall | brick |
+| `CityGen_brick` | what is brick whatever the front is made of: chimneys, bulkheads | brick |
+| `CityGen_old_wall` | the outline of a gone neighbour on a blank side wall, a shade off the wall | the wall's own (`CityGen_facade`) |
 | `CityGen_wood` | the staves, and some roofs, of a water tank | weathered planks |
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |

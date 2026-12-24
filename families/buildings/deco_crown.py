@@ -4,7 +4,7 @@
 `fins`      one block whose piers shoot past its roof, a smaller one inside
 `lantern`   a slender glazed shaft on a block, under a stepped cap with a mast
 `pyramid`   a steep ribbed metal roof on a block
-`tank`      a flat roof behind the parapet, with a water tank, the lift's machine room and cooling units
+`tank`      drawn apart from the others, over 6 floors: a flat roof behind the parapet, with a water tank, the lift's machine room and cooling units
 `parapet`   the same with what its floors and its room allow: low buildings, and roofs too small
 
 A block is walled like the tower under it (`deco_wall.clad`), on a closer grid of its own.
@@ -26,6 +26,7 @@ BLOCK_MIN: float = 2.6           # and narrowest block on it
 MAST_SHARE: float = 0.8          # widest foot of a mast, of the block it stands on
 CROWN_FLOORS: int = 6            # lower buildings have a parapet
 FLAT_WALK: float = 1.2           # from the roof's edge to what stands on a flat one
+HEADROOM: tuple[float, float] = (0.5, 36.0)     # a crown rises by this share of the roof's height and so many metres at most
 FULL = dict.fromkeys(("front", "back", "left", "right"), "full")
 
 
@@ -58,8 +59,6 @@ def _least(fp: Footprint) -> float:
 
 def settle(kind: str, shape: Shape, g: Grid, floors: int) -> str:
     """The crown this roof has room for."""
-    if kind == "tank":      # and whether there is room for one, `plan_crown` finds out
-        return kind if floors > WALK_UP else "parapet"
     return kind if floors >= CROWN_FLOORS and _least(room(shape, g)) >= ROOM_MIN else "parapet"
 
 
@@ -168,19 +167,22 @@ class _Builder:
 
 
 def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors: int, look: Look,
-               small: dict[str, float], seeded: Streams) -> Crown:
-    """The crown `settle` allowed, on the roof of `shape` at height z. `small` has the odds
-    of the small parts on a flat one."""
-    if kind in ("tank", "parapet"):
+               small: dict[str, float], tank_chance: float, seeded: Streams) -> Crown:
+    """The crown `settle` allowed, on the roof of `shape` at height z, or a tank where the seed draws
+    one and it fits. `small` has the odds of the small parts on a flat roof."""
+    tank = floors > WALK_UP and seeded("tank crown").chance(tank_chance)
+    if tank or kind == "parapet":
         clear, ys = room(shape, g, FLAT_WALK), [p[1] for p in shape.points(g)]
         roof = Roof(clear, min(ys) + 0.45, max(ys) - min(ys), z)      # the core's front, inside the piers
         if _least(clear) > 1.0:
-            plan_roof(roof, floors, small, {}, seeded)
-        found = "tank" if any(p.kind == "tank" for p in roof.parts) else "parapet"
-        return Crown(found, (), (), (), tuple(roof.solids), tuple(roof.parts))
+            plan_roof(roof, floors, small, {}, seeded, tank)
+        tank = any(p.kind == "tank" for p in roof.parts)
+        if tank or kind == "parapet":
+            return Crown("tank" if tank else "parapet", (), (), (), tuple(roof.solids), tuple(roof.parts))
     b = _Builder(look)
     fp = room(shape, g)
     small = _least(fp)
+    top = z + HEADROOM[0] * z + HEADROOM[1]
     # a taller building wears a taller crown
     scale = min(1.7, max(0.85, (z / 70.0) ** 0.5)) * seeded("crown height").draw((0.9, 1.15))
     if kind == "ziggurat":
@@ -206,5 +208,7 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors
         fp = _middle(fp, 1.35 * small, 1.35 * small)
         z = b.block(fp, z, 1.2 * storey, "glass", 1.0)
         fp = _shrunk(fp, 0.7)
-        b.spire(fp, z, _least(fp) * seeded("spire").draw((1.15, 1.6)))
+        # its mast is 0.3 of it: over a broad low tower it is less steep, not taller than the tower can carry
+        rise = _least(fp) * seeded("spire").draw((1.15, 1.6))
+        b.spire(fp, z, min(rise, (top - z - 0.6) / 1.3))
     return Crown(kind, tuple(b.tiers), tuple(b.boxes), tuple(b.quads))

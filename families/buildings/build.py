@@ -2,7 +2,7 @@
 
 Output is one object per material role: Facade, Base (if the style has one),
 Curtain (glass towers), Trim, Frame, Glass, Door, Ironwork, Awning, Shutter, Blind, AirConditioner,
-Brick, Wood. Solids (Facade, Base,
+Brick, Wood, OldWall. Solids (Facade, Base,
 Curtain) are made per tier and boolean-cut with their cutters (EXACT solver), then
 joined per role. Detail meshes only build the faces that can be seen.
 
@@ -28,7 +28,8 @@ from .spec import BuildingSpec
 ROLE_NAMES: dict[str, str] = {"facade": "Facade", "base": "Base", "curtain": "Curtain",
                               "trim": "Trim", "frame": "Frame", "glass": "Glass",
                               "door": "Door", "metal": "Ironwork", "awning": "Awning", "shutter": "Shutter",
-                              "blind": "Blind", "ac": "AirConditioner", "brick": "Brick", "wood": "Wood"}
+                              "blind": "Blind", "ac": "AirConditioner", "brick": "Brick", "wood": "Wood",
+                              "old_wall": "OldWall"}
 SOLID_ROLES = ("facade", "curtain")   # objects that carry the roof material
 ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     # role: (roughness, metallic)
@@ -47,6 +48,7 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "ac": (0.5, 0.0),
     "brick": (0.9, 0.0),
     "wood": (0.85, 0.0),
+    "old_wall": (0.85, 0.0),
 }
 DOUBLE_SIDED = ("metal", "awning")   # bars, slats and cloth are single quads, seen from both sides
 TAG: str = "city_gen"   # custom property set on every generated object

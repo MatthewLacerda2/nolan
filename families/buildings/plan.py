@@ -20,6 +20,7 @@ Order of work in plan_building for a row style:
 Every part and every choice draws from a stream of its own (`core.streams`); one that
 repeats (a window's blind, a shop) has its place in the stream's name.
 """
+import math
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
@@ -82,6 +83,7 @@ DOOR_COLORS: dict[str, tuple[str, ...]] = {
 
 # a tank's staves: new cedar goes from brown to silver grey
 WOOD_COLORS: tuple[str, ...] = ("#6e5340", "#7d6a55", "#5a4636", "#857a6c", "#6b6259", "#8a6a48")
+MOST_OFF: float = 30.0                 # of 255: between a wall and the trace of its old neighbour
 CLEAR: float = 0.18                    # between a parapet and what stands on the roof
 
 BayRow = tuple[int, str, tuple[tuple[float, float], ...]]   # (tier index, face, bays)
@@ -184,6 +186,16 @@ def pick_variants(st: Style, spec: BuildingSpec) -> Variants:
     )
 
 
+def _shade(color: str, way: str, share: float) -> str:
+    """A colour a little off `color`: by no more than MOST_OFF in any channel."""
+    rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+    grey, by = sum(rgb) / 3, 0.6 + 0.4 * share
+    aim = {"darker": [0.72 * c for c in rgb], "lighter": [c + 0.3 * (255 - c) for c in rgb],
+           "duller": [c + 0.45 * (grey - c) - 8 for c in rgb]}[way]
+    off = [max(-MOST_OFF, min(MOST_OFF, by * (a - c))) for a, c in zip(aim, rgb)]
+    return "#" + "".join(f"{max(0, min(255, round(c + d))):02x}" for c, d in zip(rgb, off))
+
+
 def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
     """The palette comes from color_seed (default: seed), so geometry and paint vary apart."""
     paint = streams("buildings", spec.archetype,
@@ -203,6 +215,8 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
         "wood": paint("wood colour").pick(WOOD_COLORS),
         "ac": paint("air conditioner colour").pick(("#b8b3a4", "#a3a6a6", "#c6c1b4")),
     }
+    old = paint("old wall colour")
+    colors["old_wall"] = _shade(colors["facade"], old.pick(("darker", "lighter", "duller")), old.share())
     if st.awning_colors:
         colors["awning"] = paint("awning colour").pick(st.awning_colors)
         colors["shutter"] = paint("shutter colour").pick(("#8d9092", "#6f7476", "#5b6163"))
@@ -538,7 +552,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
 
     roof, sides, relief = _top(st, v, n, tlo, thi, levels, raised, storey_z[1] if n > 1 else None, seeded)
     parts += sides
-    tiers = [replace(t, cutters=(*t.cutters, *(c for c in relief if c.lo[2] < t.hi[2]))) for t in tiers]
+    tiers[-1] = replace(tiers[-1], cutters=(*tiers[-1].cutters, *relief))
 
     for face, bays in runs.items():
         dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
@@ -577,7 +591,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
 def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[str, str], raised: bool,
          second: float | None, seeded: Streams) -> tuple[Roof, list[Box], list[Box]]:
     """What is over the roof of a row building whose top tier is lo..hi: the parts on it, the parapets
-    of its blank faces, and what is cut from the tiers for their relief, which begins over the floor at `second`
+    of its blank faces, and what is cut from that tier for their relief, which begins over the floor at `second`
     but where an old neighbour stood."""
     crest = PROFILES[v.cornice][-1][1]
     walled = {f: level == "full" or level == "plain" and v.cornice == "parapet" for f, level in levels.items()}
@@ -603,7 +617,7 @@ def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[s
             continue
         stacks = [p for p in roof.parts if p.kind == "chimney" and (p.position[0] < (lo[0] + hi[0]) / 2) == (face == "left")]
         side = side_wall(lo, hi, face, (lo[1] + wall["front"], hi[1] - wall["back"]), crest, stacks,
-                         lo[2] + 1.2 if second is None else second, seeded)
+                         lo[2] + 1.2 if second is None else second, v.storey_height if floors > 1 else math.inf, seeded)
         boxes += side.boxes
         relief += side.cutters
         roof.solids += side.solids

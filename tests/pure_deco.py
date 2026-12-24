@@ -47,19 +47,42 @@ def _forced_towers():
     k = 0
     for massing in dict.fromkeys(st.massing):
         for corner in st.corners:
-            for crown in st.crowns:
+            for crown in (*st.crowns, "tank"):
                 for rhythm in dict.fromkeys(st.rhythms):
                     w, d, floors = sizes[k % len(sizes)]
                     levels = LEVEL_CASES[k % len(LEVEL_CASES)] if k % 3 == 0 else {}
-                    yield ({"massing": (massing,), "corners": (corner,), "crowns": (crown,),
+                    yield ({"massing": (massing,), "corners": (corner,), "crowns": st.crowns if crown == "tank" else (crown,),
+                            "tank_chance": float(crown == "tank"),
                             "rhythms": (rhythm,), "piers": (st.piers[k % 4],),
                             "spandrels": (st.spandrels[k // 2 % 4],), "portals": (st.portals[k % 3],),
                             "windows": (st.windows[k % 3],)},
                            BuildingSpec(STYLE, w, d, floors, k, **levels))
                     k += 1
+    # a low tower on the largest lots, where a crown as steep as on a slim one would be out of proportion
+    for crown in (*st.crowns, "tank"):
+        for width, depth in ((40.0, DEPTH_RANGE[1]), (40.0, 40.0)):
+            for floors in (6, 7, 10):
+                for seed in range(6):
+                    yield ({"crowns": (crown,) if crown != "tank" else st.crowns, "tank_chance": float(crown == "tank")},
+                           BuildingSpec(STYLE, width, depth, floors, seed))
 
 
 class DecoTests(unittest.TestCase):
+    def test_a_tank_replaces_a_crown_and_changes_no_other(self):
+        """About one tower in six ends in a tank; the rest have the crown they would have without the draw."""
+        bare = replace(STYLES[STYLE], tank_chance=0.0)
+        tanks = 0
+        for seed in range(240):
+            spec = BuildingSpec(STYLE, 20.0, 24.0, (6, 7, 12, 20)[seed % 4], seed)
+            crown = plan_building(spec).variants.crown
+            with mock.patch.dict(STYLES, {STYLE: bare}):
+                other = plan_building(spec).variants.crown
+            tanks += crown == "tank"
+            self.assertNotEqual(other, "tank")
+            self.assertIn(crown, (other, "tank"), spec)
+            self.assertFalse(crown == "tank" and spec.floors == 6, spec)
+        self.assertTrue(0.1 < tanks / 180 < 0.24, tanks)
+
     def test_every_seed_stands_and_keeps_to_its_walls(self):
         """The sweep: `sweep_specs`, DRAWN_SPECS `drawn_specs`, and every massing with every
         corner, crown and rhythm. Each plans without raising and keeps `deco_problem`'s rules."""

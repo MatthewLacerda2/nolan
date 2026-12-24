@@ -88,7 +88,8 @@ class Style:
     # the roof: the odds of each small part (roof.place.SMALL) and of a chimney at either side wall
     rooftop: tuple[tuple[str, float], ...] = ()
     chimney_chance: float = 0.0
-    brick_colors: tuple[str, ...] = ("#8a4a38",)     # common brick: chimneys, bulkheads, an old neighbour's trace
+    tank_chance: float = 0.0    # a tower that ends in a flat roof with a water tank, whatever crown it drew
+    brick_colors: tuple[str, ...] = ("#8a4a38",)     # common brick: chimneys, bulkheads
     # what a pedestrian walks past, on the row styles
     door_styles: tuple[str, ...] = ("none",)     # leaves: six_panel four_panel half_glass full_glass
     transoms: tuple[str, ...] = ("none",)        # light over a street door: none light bars
@@ -222,7 +223,7 @@ STYLES = {
         doors=("double",),
         courses=(),
         rhythms=("single", "pair", "pair", "triple"),
-        crowns=("ziggurat", "fins", "lantern", "pyramid", "tank"),
+        crowns=("ziggurat", "fins", "lantern", "pyramid"),
         corners=("square", "stepped"),
         shops_chance=0.0, attic_chance=0.0, parapet_chance=0.0,
         rear_flat_chance=0.3,
@@ -239,7 +240,7 @@ STYLES = {
         piers=("flat", "ribbed", "fluted", "prow"),
         spandrels=("plain", "ribbed", "panel", "chevron"),
         portals=("stepped", "fluted", "corbelled"),
-        rooftop=(("unit", 0.85), ("pipe", 0.7)),
+        rooftop=(("unit", 0.85), ("pipe", 0.7)), tank_chance=0.17,
         brick_colors=("#a88a6c", "#94806a", "#a3988a", "#8a6a54"),
     ),
     "glass_tower": Style(
