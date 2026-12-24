@@ -171,6 +171,7 @@ class Kind:
     barrel: Range = (0.0, 0.0)          # how far the side curves in towards the sill and the windows
     shoulder_drop: Range = (0.1, 0.14)  # the shoulder line under the beltline
     belt_kick: Range = (0.0, 0.0)       # a step up of the beltline over the rear door
+    wheel_inset: Range = (0.016, 0.026)     # a tyre's face inside the body just over its arch, m
     arch_form: float = 2.0              # a wheel arch's outline: 2 a circle, more is squarer
     bumper_out: float = 0.022           # how far the bumpers stand proud of the body
     bumper_top: float = 0.4             # a bumper's upper edge, as a share of the way from the

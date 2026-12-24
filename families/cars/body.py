@@ -250,7 +250,9 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     def curved(z: float) -> float:
         """How far the side stands in at height z."""
         return lay.barrel * ((z - zw) / (zs - zw if z > zw else zw - zf)) ** 2
-    x_wide = w - 0.004 - 0.5 * hollow
+    short = 0.004 + 0.5 * hollow
+    w += min(short, curved(zc))         # so that one row or the other is as wide as the car
+    x_wide = w - short
     x_shoulder = w - 0.008 - cs.turn * sharp * (zs - zc) - curved(zs)
     under = (w - 0.001 - hollow - curved(zc - UNDERCUT), zc - UNDERCUT)
     side = (x_shoulder, zs)

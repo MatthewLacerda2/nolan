@@ -618,8 +618,7 @@ def axles(car: Draft) -> None:
     width = 2 * k.r * seeded("tyre width").draw(kind.design.tyre)
     car.wheel = {"style": car.v.wheels, "radius": k.r, "width": width,
                  "rim_ratio": seeded("rim size").draw(kind.rim_ratio)}
-    # a tyre's face stands this far inside the body just over its arch
-    inset, half = seeded("wheel inset").draw((0.016, 0.026)), k.width / 2
+    inset, half = seeded("wheel inset").draw(kind.wheel_inset), k.width / 2
     if "arch_flares" in car.v.options:      # and a little less under a flare
         inset -= 0.2 * parts.FLARE_OUT
     for axle, y in (("front", k.yf), ("rear", k.yr)):

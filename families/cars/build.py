@@ -62,7 +62,7 @@ SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by up to this, as bent faces are split anew
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
-WALLS_MIN: float = 2e-5      # m2: a cut leaves at least this much of its cutter's lining
+WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leaves in the body at least
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
@@ -132,10 +132,11 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
     Each step is checked all the same: the body must stay closed, get more of what lines the cutter's
-    inside (a cutter all in the body's paint, a plate's recess, must take volume out) and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none. A cut that fails, on two
-    faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
-    the skipped cutters. Slivers are dissolved last, only the thinner ones where that would open the
-    body. An open body is raised, never returned."""
+    inside, WALLS_SHARE of that lining at least (a cutter all in the body's paint, a plate's recess, must take out
+    more than VOLUME_NOISE), and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none.
+    A cut that fails, on two faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and
+    reported. Returns the names of the skipped cutters. Slivers are dissolved last, only the thinner ones where
+    that would open the body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
     if volume is None:
         raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
@@ -144,13 +145,13 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
         most = _closed_volume(tool.data) or 0.0
         inner = {role for role in m.roles if role != "body"}
+        walls = _walls(body.data, inner) + WALLS_SHARE * _walls(tool.data, inner)
         for dz in CUT_NUDGES:
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
             if (new_volume is not None and -VOLUME_NOISE < volume - new_volume <= most + VOLUME_NOISE
-                    and (_walls(result, inner) > _walls(body.data, inner) + WALLS_MIN if inner
-                         else new_volume < volume)):
+                    and (_walls(result, inner) > walls if inner else volume - new_volume > VOLUME_NOISE)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break

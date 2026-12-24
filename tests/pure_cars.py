@@ -470,8 +470,8 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(set(picked), set(designs))
         self.assertGreaterEqual(min(picked.values()), 4)
         for seed in range(12):
-            asked = pick_variants(CarSpec("sedan", seed, roof="six_light"))
-            self.assertIn("six_light", designs[asked.design].roofs)
+            asked = pick_variants(CarSpec("sedan", seed, roof="sixlight"))
+            self.assertIn("sixlight", designs[asked.design].roofs)
         self.assertEqual(plan_to_dict(plan_car(CarSpec("sedan", 1, design="executive")))["variants"]["design"], "executive")
         self.assertEqual(pick_variants(CarSpec("van", 1)).design, "none")
 
