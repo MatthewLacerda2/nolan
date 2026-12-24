@@ -201,6 +201,6 @@ class BuilderTests(unittest.TestCase):
         """What a wheel does: bands that end where the next starts, and a fan over the last."""
         mb = MeshBuilder()
         mb.spin(((0.0, 0.0), (1.0, 0.0), (1.0, 1.0)), 12, "a")
-        mb.fan(list(range(13, 25)), (0.0, 0.0, 1.0), "b")
+        mb.fan(list(range(13, 25)), "b")
         self.assertIsNone(problem(mb.mesh()))
         self.assertEqual(Counter(mb.roles), {"a": 24, "b": 12})

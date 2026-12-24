@@ -128,8 +128,8 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
                 r -= 0.002
             a = (max(p for p, _ in sides) + min(q for _, q in sides)) / 2
             r *= 0.75 if eye == "indicator" else 1.0
-            meshes += _unit(face, [(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28, face.detail), a, b)],
-                            eye)
+            unit = shifted(ellipse(r, r, 28, face.detail), a, b)
+            meshes += _unit(face, [(p * squeeze, q) for p, q in unit], eye)
         return meshes
     if ends[1]:         # the turn signal closes the outer end, where the body curves away
         a0, a1, _, _ = spread(rooms[-1])

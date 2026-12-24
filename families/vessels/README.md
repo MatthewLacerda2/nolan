@@ -75,8 +75,9 @@ modelled (it is seen); glass is an opaque surface, as everywhere in Nolan.
 
 Materials are shared per role, `Vessel_ceramic`, `Vessel_glass`, `Vessel_metal`,
 `Vessel_plastic`, with the cup's colours in the corner colour attribute `COLOR_0`.
-UVs: one `UVMap` in metres, around and along the profile and along the handle. Every object carries `vessel_gen`, `vessel_gen_kind`, `vessel_gen_form` and
-`vessel_gen_seed` custom properties.
+UVs: one `UVMap` in metres, around and along the profile and along the handle. Every object
+carries `vessel_gen`, `vessel_gen_kind`, `vessel_gen_form` and `vessel_gen_seed` custom
+properties.
 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `form`, the `variants` the
 seed chose, the `material`, the `parts` present (`body`, `handle`, `saucer`),

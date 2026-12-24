@@ -339,9 +339,9 @@ def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Seq
     ids = [mb.ring(ring) for ring in rings]
     for outer, inner, role in zip(ids, ids[1:], roles):
         mb.band(outer, inner, role)
-    mb.fan(ids[-1], middle, roles[-1])
+    mb.fan(ids[-1], roles[-1], middle)
     if start is not None:
-        mb.fan(ids[0][::-1], start, roles[0])
+        mb.fan(ids[0][::-1], roles[0], start)
     return flipped(mb.mesh()) if face.flip else mb.mesh()
 
 

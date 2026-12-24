@@ -88,9 +88,11 @@ class MeshBuilder:
             quad = (one[s], one[t], two[t], two[s])
             self.face([v for i, v in enumerate(quad) if v != quad[i - 1]], role)
 
-    def fan(self, ring: Sequence[int], point: Sequence[float], role: str) -> None:
-        """Triangles that close a ring at `point`, facing who sees it counter-clockwise."""
-        middle = self.vert(point)
+    def fan(self, ring: Sequence[int], role: str, point: Vec3 | None = None) -> None:
+        """Triangles that close a ring at `point`, or at its middle, facing who sees it
+        counter-clockwise."""
+        middle = self.vert(point or scale(tuple(map(sum, zip(*(self.verts[i] for i in ring)))),
+                                          1.0 / len(ring)))
         for s, v in enumerate(ring):
             self.face((v, ring[(s + 1) % len(ring)], middle), role)
 
@@ -275,8 +277,7 @@ def _loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: b
             mb.face((one[k], two[k], two[j], one[j]), roles[k])
     for cap in () if closed else (ids[0], ids[-1][::-1]):
         if fan:
-            middle = scale(tuple(map(sum, zip(*(mb.verts[i] for i in cap)))), 1.0 / n)
-            mb.fan(cap, middle, roles[0])
+            mb.fan(cap, roles[0])
         else:
             mb.face(cap, roles[0])
     return mb.mesh()

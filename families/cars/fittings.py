@@ -200,8 +200,7 @@ def mirror(root: Vec3, reach: float, height: float, role: str) -> list[Mesh]:
     ids = [shell.ring(ring) for ring in rings]
     for one, two in zip(ids, ids[1:]):
         shell.band(one, two, role)
-    nose = rings[0]
-    shell.fan(ids[0][::-1], [sum(c) / len(nose) for c in zip(*nose)], role)
+    shell.fan(ids[0][::-1], role)
     glass = extrude(rings[-1], (0.0, -0.004, 0.0), "chrome")
     sections = []
     for t, h, d in ((0.0, 0.05, 0.075), (0.35, 0.036, 0.062), (0.7, 0.03, 0.055), (1.0, 0.03, 0.05)):
