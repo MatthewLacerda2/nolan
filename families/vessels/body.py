@@ -6,6 +6,7 @@ inside follows at the wall's thickness, which thins evenly from the floor to the
 foot, stem and bowl are one curve, so the stem swells into both without a join.
 """
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from .kinds import BOWLS, FORMS, MATERIALS
@@ -19,6 +20,7 @@ BELLY_WALLS: float = 2.0            # a convex wall curves no tighter than this 
 CURVE_SPAN: int = 6                 # points per span of a curved wall
 FINE_SPAN: int = 24                 # and of the curve that points between those are read from
 ROW: float = 0.006                  # the most height between two rows of a wall's points, m
+THIN: float = 3e-5                 # a point this near the line between its neighbours is dropped, m
 LEAST_ROW: float = 4e-4             # and the least, m
 FIRST_ROW: float = 1.15             # a wall's first row stands this many rounds over its corner
 SHOULDER: float = 0.004             # a heavy base runs into the wall in this height, m
@@ -120,14 +122,14 @@ def _foot(v: Variants, spec: VesselSpec, height: float, rim_r: float) -> _Foot:
     base_r = rim_r * (seeded("straight base").draw((0.96, 0.995)) if straight else base) \
         + (0.0 if straight or v.foot == "pedestal" else corner)
     if v.foot == "flat":
-        return _Foot((Point(0.0, 0.0),), (min(base_r, most + 0.2 * base_round), 0.0), 0.0, base_r, base_round)
+        return _Foot((Point(0.0, 0.0),), (min(base_r, most), 0.0), 0.0, base_r, base_round)
     if v.foot == "heavy":
-        bulge, tall = foot.draw((0.0014, 0.0026)), min(foot.draw((0.011, 0.018)), 0.17 * height)
-        base_r = min(base_r, most + 0.2 * base_round)
+        bulge, tall = foot.draw((0.0012, 0.0021)), min(foot.draw((0.011, 0.018)), 0.17 * height)
+        base_r = min(base_r, most)
         return _Foot((Point(0.0, 0.0),), (base_r - bulge, 0.0), 0.0, base_r, base_round, (bulge, tall))
     if v.foot == "ring":
         recess, width = foot.draw((0.0015, 0.003)), foot.draw((0.004, 0.007))
-        base_r = min(base_r, most + 0.5 * corner)
+        base_r = min(base_r, most)
         return _Foot((Point(0.0, recess), *_ring(base_r - width, recess)), (base_r, 0.0), recess, base_r,
                      corner)
     if v.foot == "set_in":      # a narrower ring under a wall that turns in to it
@@ -355,7 +357,7 @@ def _stemmed(v: Variants, spec: VesselSpec, scale: float, t: float
     controls = [(foot_r - 0.0012, edge + 0.0003), (foot_r * 0.62, edge + dome * 0.3),
                 (max(foot_r * 0.3, stem_r * 2.0), edge + dome * 0.75), (stem_r * 1.45, edge + dome + 0.004),
                 (stem_r * 1.08, edge + dome + 0.012), (stem_r, low), *middle, (stem_r, high),
-                (stem_r * 1.12, bowl_z - 0.009), (stem_r * 1.6, bowl_z - 0.0015)]
+                (stem_r * 1.22, bowl_z - 0.011), (stem_r * 1.8, bowl_z - 0.0032)]
     start = controls[-1]
     controls += [(wide * r, up(f)) for r, f in bowl.curve]
     if v.wall in ("tulip", "balloon"):      # it draws in to the rim along an even curve
@@ -365,11 +367,23 @@ def _stemmed(v: Variants, spec: VesselSpec, scale: float, t: float
     line = curve(controls, CURVE_SPAN)
     split = controls.index(start) * CURVE_SPAN
     under = (Point(0.0, 0.0), Point(foot_r, 0.0, round=0.0007), Point(foot_r, edge, round=0.0007),
-             *line[1:split])
-    wall = [(p.r, p.z) for p in line[split:]]
+             *_thinned(line[1:split + 1])[:-1])
+    wall = [(p.r, p.z) for p in _thinned(line[split:])]
     top = wall[-1][1] - 0.0022                  # room for the rim's round
     wall = [*(p for p in wall[:-1] if p[1] < top), wall[-1]]
     return height, rim_r, _Foot(under, wall[0], bowl_z, foot_r, 0.0), wall, bowl_z
+
+
+def _thinned(points: Sequence[Point]) -> list[Point]:
+    """`points` less those a straight run between two others passes within THIN of."""
+    first, last = points[0], points[-1]
+    if len(points) < 3:
+        return list(points)
+    far, k = max((_from_segment((p.r, p.z), (first.r, first.z), (last.r, last.z)), i)
+                 for i, p in enumerate(points[1:-1], 1))
+    if far <= THIN:
+        return [first, last]
+    return [*_thinned(points[:k + 1])[:-1], *_thinned(points[k:])]
 
 
 # ---------- measures -------------------------------------------------------

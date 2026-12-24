@@ -12,15 +12,16 @@ from dataclasses import dataclass, replace
 from core.mesh import Mesh
 from core.streams import Streams
 
-ARCH_REACH: float = 2.6     # how far from a cut's end its arch still moves points, in arches
+ARCH_REACH: float = 2.6     # how far from a cut's top its arch still moves points, in arches
 FACET_FADE: float = 0.0012  # a facet ends in this height, a flute in FLUTE_FADE, m
 FLUTE_FADE: float = 0.004
-# shape: (how many round the cup, points across one, depth in m; a facet's follows its count)
+# shape: (how many round the cup, points across one, depth as a share of its width; a facet's
+# follows from its count)
 CUTS: dict[str, tuple[tuple[int, ...], int, tuple[float, float]]] = {
     "facets": ((8, 9, 10, 12), 6, (0.0, 0.0)),
-    "flutes": ((12, 14, 16, 20), 5, (0.0009, 0.0014)),
-    "ribs": ((14, 18, 22), 5, (0.0008, 0.0013)),
-    "swirl": ((14, 16, 20), 5, (0.0009, 0.0014)),
+    "flutes": ((12, 14, 16, 20), 6, (0.08, 0.12)),
+    "ribs": ((14, 18, 22), 6, (0.08, 0.12)),
+    "swirl": ((14, 16, 20), 6, (0.08, 0.12)),
 }
 
 Shift = Callable[[float], float]    # height to metres outward
@@ -42,7 +43,7 @@ class Cut:
     lo: float           # below 0 where the cuts run down to the ground
     hi: float
     fade: float         # the height in which each end comes to nothing
-    arch: float         # how much lower a cut's end stands at its edges than at its middle, m
+    arch: float         # how much lower a cut's top stands at its edges than at its middle, m
     twist: float        # how far round the cuts turn from lo to hi, radians
 
     @property
@@ -143,14 +144,14 @@ def _cut(shape: str, seeded: Streams, lo: float, hi: float, radius: float, to_gr
     base = -1.0 if grounded and to_ground else lo
     hi = lo + (hi - lo) * high
     arch = arched * math.pi * radius / count
-    made = Cut(shape, count, across, 1 - math.cos(math.pi / count) if facet else deep / radius,
+    made = Cut(shape, count, across, 1 - math.cos(math.pi / count) if facet else deep * 2 * math.pi / count,
                base, hi, fade, arch, turn if shape == "swirl" else 0.0)
 
     def inside(z: float) -> float:      # as deep behind the cut, and back to thin above it
         return -made.depth * radius * (1 - smooth((z - hi) / 0.014))
     ends = [hi] if base < 0 else [hi, lo]
     rows = [e + s * fade * f for e in ends for s in [1 if e == lo else -1] for f in (0.0, 0.5, 1.0)]
-    rows += [e + arch * f for e in ends for f in (-2.0, -1.0, 1.0, 2.0)]
+    rows += [hi + arch * f for f in (-2.0, -1.0, 1.0, 2.0)]
     if shape == "swirl":
         rows += [lo + (hi - lo) * i / 24 for i in range(25)]
     return Relief(inside=inside, rows=tuple(rows), creases=tuple(ends) if facet else (), cut=made)
@@ -161,7 +162,6 @@ def carve(mesh: Mesh, outline: list[tuple[float, float]], top: int, segments: in
     outline's point `top`. A cut's edges shade hard."""
     verts, hard = list(mesh.verts), list(mesh.sharp)
     outer = outline[1:top + 1]
-    ends = [cut.hi] if cut.lo < 0 else [cut.hi, cut.lo]
 
     def ring(k: int, s: int) -> int:
         return 1 + (k - 1) * segments + s % segments
@@ -169,16 +169,18 @@ def carve(mesh: Mesh, outline: list[tuple[float, float]], top: int, segments: in
         r0, z0 = outline[k]
         for s in range(segments):
             u = (s * cut.count / segments) % 1.0
-            z = z0
-            for end in ends:            # an end is an arch, so its points lie on a curve
-                near = max(0.0, 1.0 - abs(z0 - end) / (ARCH_REACH * cut.arch))
-                z += (1 if end == cut.lo else -1) * cut.arch * (2 * u - 1) ** 2 * near
+            # the top of a cut is an arch, so its points lie on a curve
+            near = max(0.0, 1.0 - abs(z0 - cut.hi) / (ARCH_REACH * cut.arch))
+            z = z0 - cut.arch * (2 * u - 1) ** 2 * near
             r = (r0 if z == z0 else _radius(outer, z)) * (1.0 - cut.sink(u) * cut.reach(z0))
             a = math.pi / 2 + 2 * math.pi * s / segments
             a += cut.twist * min(1.0, max(0.0, (z0 - max(0.0, cut.lo)) / (cut.hi - max(0.0, cut.lo))))
             verts[ring(k, s)] = (r * math.cos(a), r * math.sin(a), z)
         if k < top and max(cut.reach(r[1]) for r in outline[k:k + 2]) > 0.4 and segments % cut.count == 0:
             hard += [(ring(k, s), ring(k + 1, s)) for s in range(0, segments, segments // cut.count)]
+    if cut.twist:       # the rim's two edges stay face to face, so the inside turns as far
+        c, t = math.cos(cut.twist), math.sin(cut.twist)
+        verts[ring(top + 1, 0):] = [(x * c - y * t, x * t + y * c, z) for x, y, z in verts[ring(top + 1, 0):]]
     return replace(mesh, verts=tuple(verts), sharp=tuple(hard))
 
 

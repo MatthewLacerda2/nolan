@@ -31,7 +31,7 @@ APRON: float = 0.0009               # a last ring lies on the wall this far roun
 JOIN_GAP: float = 0.0015            # and the body's rows leave this much round that, m
 LEAN: float = math.radians(12)
 BEND: float = 1.6                   # the line bends no tighter than this many half thicknesses
-SLENDER: float = 1.2                # how much wider than high half of a round handle curves; its tip pinches else
+SLENDER: float = 1.1                # how much wider than high half of a round handle curves; its tip pinches else
 SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3)     # sizes tried over a saucer, largest first
 
 RZ = tuple[float, float]
@@ -120,7 +120,7 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
     half_t, half_b = _joint_half(a, 0), _joint_half(a, 1)
     top = min(wall[-1][1] - 0.17 * (wall[-1][1] - wall[0][1]), body.clear[1] - half_t)
     arm = far - a - radius_at(wall, top)    # the room for a finger, across
-    least_tall = max(5.2 * a, half_t + half_b)
+    least_tall = max(5.7 * a, half_t + half_b)
     if v.handle == "loop":                  # a ring for one finger, or two
         tall = shrink * grip.draw((1.05, 1.3)) * (arm + a)
     else:

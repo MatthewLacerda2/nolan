@@ -84,10 +84,12 @@ MATERIALS: dict[str, Material] = {
     "glass": Material(
         "Glass (opaque surface by convention)", min_rim=0.001, rim_taper=(0.4, 0.6), max_rim=0.0015, rims=("plain", "cut", "flared"),
         base_round=(0.001, 0.002), floor_round=(0.003, 0.008), handle_section=1.1,
-        roughness=0.05, metallic=0.0,
+        roughness=0.02, metallic=0.0,
         schemes={"solid": 10, "rim_band": 1},
-        palette=(("#dfe9ea", 14), ("#cfdfe0", 5), ("#b8cdb6", 2), ("#a7b9cc", 2),
-                 ("#c79a5a", 1.5), ("#8a9e8c", 1), ("#c9a3ad", 0.8))),
+        # darker than clear glass is said to be: opaque, it reads as glass by what it reflects,
+        # and on a pale body the reflections drown
+        palette=(("#8fa3a6", 12), ("#7b9094", 6), ("#a4b5b4", 4), ("#5f8069", 2), ("#42618f", 1.6),
+                 ("#9c6a35", 1.5), ("#565d61", 1.5), ("#96606c", 0.8))),
     "metal": Material(
         "Metal (stainless steel, pewter, copper)", min_rim=0.0006, rim_taper=(1.0, 1.0), rims=("plain", "rolled", "flared"),
         no_features=("grooves", "facets", "flutes", "ribs", "swirl"),
