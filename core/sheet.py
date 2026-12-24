@@ -1,11 +1,23 @@
-"""Contact sheets: many assets on a grid in one scene, to judge variety in one image."""
+"""Contact sheets: many assets in one picture, to judge variety and find what is broken."""
 import math
+import os
+import tempfile
 from collections.abc import Sequence
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
+from .preview import Frame, choose_render_device, render_preview, shared_frame
 from .views import DEFAULT_VIEW, DIRECTIONS
+
+COLUMNS, ROWS = 8, 6        # of a full sheet
+CELL_MAX = (300, 400)       # pixels, one asset's part of a sheet: a full one is 2400 wide
+CELL_MIN = 80               # pixels, room for the label of a slender asset
+LABEL_SIZE = 24             # pixels
+BLANK = 0.75                # the lines between cells, and the cells past the last asset
+STAMPS = ("camera", "date", "filename", "frame", "frame_range", "hostname", "lens", "marker",
+          "memory", "note", "render_time", "scene", "sequencer_strip", "time")
 
 GAP_SHARE: float = 0.15     # the default gap between cells, as a share of the largest asset
 
@@ -61,24 +73,92 @@ def lay_out_grid(cells: Sequence[Sequence[Sequence[bpy.types.Object]]],
     return out
 
 
-def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]], columns: int,
-                 max_size: tuple[int, int] = (1280, 720), samples: int = 16,
-                 view: tuple[float, float, float] = DIRECTIONS[DEFAULT_VIEW],
-                 device: str | None = None, see_through: Sequence[str] = ()) -> str:
-    """Lay `assets` (each a list of objects built at the origin) out in rows of
-    `columns` and render them in one orthographic picture, shaped like the grid as the
-    camera sees it and no larger than `max_size` pixels. Returns the device used."""
-    from .preview import render_preview
-    cells = [assets[i:i + columns] for i in range(0, len(assets), columns)]
-    objs = lay_out_grid(cells, view)
-    # the picture's shape: the grid's extent across and up the camera's view
-    d = Vector(view).normalized()
+def _cell_size(frame: Frame, view: str) -> tuple[int, int]:
+    """(width, height) in pixels of one cell: the shape of what `frame` holds as `view`
+    sees it, within CELL_MAX."""
+    if view not in DIRECTIONS:                  # the camera stands among the assets
+        return CELL_MAX[0], CELL_MAX[0] * 3 // 4
+    d = Vector(DIRECTIONS[view]).normalized()
     right = Vector((0.0, 0.0, 1.0)).cross(d).normalized()
     up = d.cross(right)
-    pts = [o.matrix_world @ Vector(c) for o in objs for c in o.bound_box]
-    aspect = ((max(p.dot(right) for p in pts) - min(p.dot(right) for p in pts))
-              / max(1e-6, max(p.dot(up) for p in pts) - min(p.dot(up) for p in pts)))
-    width = min(max_size[0], round(max_size[1] * aspect))
-    height = min(max_size[1], round(width / aspect))
-    return render_preview(path, objs, width=width, height=height, samples=samples,
-                          device=device, view=view, see_through=see_through, ortho=True)
+    across, high = (max(c.dot(axis) for c in frame.corners)
+                    - min(c.dot(axis) for c in frame.corners) for axis in (right, up))
+    scale = min(CELL_MAX[0] / across, CELL_MAX[1] / high)
+    return max(CELL_MIN, round(across * scale)), max(CELL_MIN, round(high * scale))
+
+
+def _read_pixels(path: str) -> np.ndarray:
+    """A picture's rows from the top, RGBA."""
+    image = bpy.data.images.load(path)
+    width, height = image.size
+    flat = np.empty(width * height * 4, dtype=np.float32)
+    image.pixels.foreach_get(flat)
+    bpy.data.images.remove(image)
+    return flat.reshape(height, width, 4)[::-1]
+
+
+def _write_pixels(path: str, pixels: np.ndarray) -> None:
+    height, width = pixels.shape[:2]
+    image = bpy.data.images.new("Sheet", width, height)
+    image.pixels.foreach_set(pixels[::-1].ravel())
+    image.file_format = "PNG"
+    image.save(filepath=path)
+    bpy.data.images.remove(image)
+
+
+def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
+                 labels: Sequence[str], view: str = DEFAULT_VIEW, samples: int = 16,
+                 device: str | None = None, see_through: Sequence[str] = (),
+                 plain: bool = False) -> str:
+    """One picture of `assets` (each a list of objects built at the origin, all in this
+    scene), COLUMNS to a row, each with its label (its seed) in the corner.
+
+    Every asset is rendered on its own, from the same angle at the same scale, so sizes
+    compare, any view of core/views.py works and the graphics card holds one asset at a
+    time. `plain` and `see_through` are `render_preview`'s. Returns the device used."""
+    if not assets or len(assets) != len(labels):
+        raise ValueError(f"a sheet needs assets and one label each, "
+                         f"not {len(assets)} and {len(labels)}")
+    frame = shared_frame(assets, view)
+    width, height = _cell_size(frame, view)
+    columns = min(COLUMNS, len(assets))
+    rows = math.ceil(len(assets) / columns)
+    sheet = np.full((rows * height, columns * width, 4), BLANK, dtype=np.float32)
+    sheet[..., 3] = 1.0
+
+    device = device or choose_render_device()
+    hidden = [(o, o.hide_render) for objs in assets for o in objs]
+    render = bpy.context.scene.render
+    for name in STAMPS:         # Blender's own burned-in text, showing the label alone
+        setattr(render, f"use_stamp_{name}", name == "note")
+    render.use_stamp, render.use_stamp_labels = True, False
+    render.stamp_font_size = LABEL_SIZE
+    # the best denoising takes two thirds of a cell's time and shows no more at this size
+    cycles = bpy.context.scene.cycles
+    cycles.denoising_quality, cycles.denoising_prefilter = "FAST", "NONE"
+    render.stamp_foreground, render.stamp_background = (1, 1, 1, 1), (0, 0, 0, 0.6)
+    try:
+        for o, _ in hidden:
+            o.hide_render = True
+        with tempfile.TemporaryDirectory(prefix="nolan_sheet_") as tmp:
+            cell = os.path.join(tmp, "cell.png")
+            for i, (objs, label) in enumerate(zip(assets, labels)):
+                for o in objs:
+                    o.hide_render = False
+                render.stamp_note_text = label
+                device = render_preview(cell, objs, width=width, height=height,
+                                        samples=samples, device=device, view=view,
+                                        see_through=see_through, ortho=view in DIRECTIONS,
+                                        plain=plain, frame=frame)
+                for o in objs:
+                    o.hide_render = True
+                top, left = i // columns * height, i % columns * width
+                # a line of BLANK stays between cells
+                sheet[top:top + height - 1, left:left + width - 1] = (
+                    _read_pixels(cell)[:-1, :-1])
+    finally:
+        render.use_stamp = False
+        for o, was in hidden:
+            o.hide_render = was
+    _write_pixels(path, sheet)
+    return device

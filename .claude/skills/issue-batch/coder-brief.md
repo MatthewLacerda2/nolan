@@ -43,15 +43,19 @@ A branch that changes what a generator makes works in a loop: generate, render, 
 the image with `Read`, write down what is wrong, fix, repeat.
 
 - **Render small and cheap, always.** Nothing above 1280x720; 16 samples or fewer
-  while iterating and 32 at most for a final example; weak denoising is enough.
-- **Look close and look at many.** One asset in each view of `core/views.py`
+  while iterating and 32 at most for a final example; weak denoising is enough. The one
+  exception is the review sheet below, about 2400 pixels wide.
+- **Look close.** One asset in each view of `core/views.py`
   (`tools/generate.py --preview <png> --view <name>`): `front`, `side`, `rear`, `above`,
-  `eye-level`, `close-up`; then a sheet of many seeds of one kind, which is where
-  sameness shows. In smooth paint and glass, follow the horizon line: it bends where the
-  surface does, so a dent or a crease that shading hides shows there.
+  `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
+  where the surface does, so a dent or a crease that shading hides shows there.
+- **Before readying, 48 seeds of each kind you changed, in grey and in colour**:
+  `tools/generate.py -- <family> <kind options> --count 48 --plain --view <name> --out-dir
+  <scratch>` writes both sheets. Read the grey one first: colour hides sameness. Open a
+  seed that looks wrong on its own. While iterating, a smaller `--count` is enough.
 - **Judge it against the real thing**: would someone name the kind from its silhouette?
-  Is every part where it sits on a real one, at a believable size? In a sheet of twelve
-  seeds, how many distinct assets do you see?
+  Is every part where it sits on a real one, at a believable size? In the grey sheet,
+  how many distinct assets do you see?
 - **Fix what is plainly wrong before readying**: a hole, a dent, a face inside-out, a
   part floating or sunk, parts that z-fight.
 - **Before and after.** A change to an existing generator renders the same specs on
@@ -101,7 +105,8 @@ Beyond what changed, why, the effect and the decisions:
   why.
 - **A `Looked at` line** on a branch that changes what a generator makes: what was
   rendered (kinds, seeds, views; before and after for a change) and what you saw, in a
-  sentence or two. Say what you did *not* check. Your look catches broken; the operator
+  sentence or two: of the 48 in grey, how many distinct assets, and which seeds were
+  wrong and how. Say what you did *not* check. Your look catches broken; the operator
   judges good. The independent review treats a missing line as a finding.
 - **Triangle counts and seconds per asset** when the branch adds or changes a
   generator: a typical seed and the heaviest spec, beside the kind's suggestion and

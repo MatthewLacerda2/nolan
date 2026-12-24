@@ -17,7 +17,8 @@ Three families so far, each documented in its own folder:
   - `export.py` GLB export, the JSON sidecar, triangle counts
   - `preview.py` low-cost Cycles preview renders, with the CPU/GPU choice
   - `views.py` the named preview views, one list for every tool
-  - `sheet.py` contact sheets: many assets on a grid in one scene
+  - `sheet.py` contact sheets: many assets in one picture, each rendered on its own from
+    the same angle at the same scale
   - `materials.py` shared per-role materials and the `COLOR_0` colour attribute
   - `uv.py` box-projected UVs in metres
   - `shapes.py` axis-aligned boxes built into a BMesh
@@ -46,8 +47,8 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
 
 Options common to every family: `--seed` (default 0), `--out` (GLB; the sidecar
 `<out>.json` is written next to it), `--preview` (PNG), `--view` (what the preview shows,
-below), `--preview-device auto|CPU|GPU` (`auto` picks whichever is less busy), `--blend`
-(.blend, saved uncompressed). It prints
+below), `--plain` (the preview in one grey), `--preview-device auto|CPU|GPU` (`auto` picks
+whichever is less busy), `--blend` (.blend, saved uncompressed). It prints
 the triangle count per object, and the total beside the kind's suggestion and ceiling.
 `-- --help` lists the families and `-- buildings --help` the family's options.
 
@@ -55,7 +56,9 @@ A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the defa
 `side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
 stand; a tall building runs out of the top) and `close-up` (a part by its front, filling
 the picture). A preview judges shape: it has no textures, its sky puts a horizon in paint
-and glass, and smooth materials wear a clear coat for the render alone.
+and glass, and smooth materials wear a clear coat for the render alone. With `--plain`
+everything is one matt grey, glass a darker one, so only shape speaks; the GLB keeps its
+colours. Glass is a material whose role is in `GLASS_ROLES` (`core/materials.py`).
 
 ## Generating a batch
 
@@ -72,11 +75,22 @@ process, into `--out-dir`:
 - `manifest.json`: the family, `argv` (the arguments as given, less `--out-dir`, so
   `generate.py -- <argv> --out-dir <dir>` rebuilds the batch) and per asset its seed, file
   names, total triangles and the `variants` its seed chose. Nothing from the machine.
-- `sheet.png`, a contact sheet of the whole batch at 1280 x 720 at most: 6 columns by 4
-  rows, so past 24 assets `sheet_01.png`, `sheet_02.png`, ... `--no-sheet` skips it.
+- `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed,
+  all from the same angle (`--view`, any of the above) at the same scale, so sizes
+  compare. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
+  `sheet_01.png`, `sheet_02.png`, ... `--plain` adds the same sheet in one grey,
+  `sheet_plain.png`, where sameness that colour hides shows. `--no-sheet` skips them.
+
+The sheet to review a kind by, about a minute of rendering per picture on top of building
+the batch:
+
+```sh
+blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
+    --count 48 --plain --view side --out-dir out/cars/sedan_review
+```
 
 A batch is one kind; the family's other options apply to every asset. `--out`,
-`--preview`, `--view` and `--blend` are for one asset and are refused with `--count`.
+`--preview` and `--blend` are for one asset and are refused with `--count`.
 
 ## Tests and gates
 
