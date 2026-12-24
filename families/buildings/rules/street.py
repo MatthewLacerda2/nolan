@@ -16,7 +16,9 @@ from .lot import EPS, SAID, lot_problem, nothing, quad_problem, within_opening
 from .planes import plane_problem
 
 HAIR = 0.004                # parts that go into each other by less touch, m
-WALL = 0.02                 # a part this near the wall is fixed to it
+TOUCH = 0.012               # a part this near another is fixed to it, m
+ESCAPE_GAP = 0.06           # a fire escape's ladder hangs this near the platform's edge at most, m
+WALL = 0.02                 # what fills a hole reaches this far past it at most, m
 RHYTHMS = ("uniform", "wide_center", "paired_outer")
 CAPPED = ("cornice", "teeth", "course", "water_table", "surround", "pier", "sign", "lamp", "canopy")
 # every kind of part there is on a front, and with which others it is joined: any other two must never
@@ -29,6 +31,16 @@ JOINED = {
     "teeth": ("parapet",), "parapet": ("raised",), "raised": (), "bulkhead": (),
     "dressing": ("awning", "awning_frame", "escape"),       # the escape's bars slope: lot.py has their test
 }
+# what each of them hangs on or stands on: the wall (or the roof), a hole in it, the ground or another
+# part. A new tag goes in here too, or the sweep fails
+HELD = {
+    "escape": ("wall",), "awning": ("awning_frame",), "awning_frame": ("wall",), "lamp": ("sign",),
+    "sign": ("wall",), "shop": ("hole",), "pier": ("ground",), "door": ("hole",), "surround": ("hole",),
+    "canopy": ("wall",), "stoop": ("ground",), "under_door": ("ground",), "water_table": ("wall",),
+    "course": ("wall",), "cornice": ("wall", "parapet", "raised"), "teeth": ("cornice",),
+    "parapet": ("wall",), "raised": ("parapet",), "bulkhead": ("wall",), "dressing": ("hole",),
+}
+FILLS = ("door", "shop")    # they stand inside their holes
 APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
 FRAMING = ("surround", "pier", "sign", "course", "water_table")      # what may not cover a hole
 WINDOW_MIN = 0.5
@@ -47,17 +59,32 @@ def _tags(plan):
 
 
 def _held_problem(plan, boxes):
-    """A piece of the front that touches neither the wall nor the ground, directly or through
-    others, or None."""
-    wall = -plan.spec.depth / 2
-    for tag in ("stoop", "surround", "awning_frame", "awning", "lamp", "sign", "canopy", "pier"):
-        fixed = boxes.get("sign", []) if tag == "lamp" else []
-        left = [*boxes.get(tag, ()), *(boxes.get("awning_frame", ()) if tag == "awning" else ())]
-        held = [b[0][2] < 0.02 or b[1][1] > wall - WALL for b in left]
-        left = unheld(fixed + [b for b, h in zip(left, held) if h], [b for b, h in zip(left, held) if not h], -0.012)
+    """A part that floats: a piece of it touches nothing that HELD names, not even through the part's
+    other pieces, or it has left its hole. Or None."""
+    holes = [_hole(plan, o) for o in plan.openings]
+    fixed = {"wall": [(t.lo, t.hi) for t in plan.tiers], "hole": holes,
+             "ground": [((-1e3, -1e3, -1.0), (1e3, 1e3, 0.0))]}
+    for tag, pieces in boxes.items():
+        if tag not in HELD:
+            return Problem(tag, "not in HELD", "the table says nowhere what holds it")
+        on = [box for h in HELD[tag] for box in fixed.get(h) or boxes.get(h, ())]
+        left = unheld(on, pieces, -ESCAPE_GAP if tag == "escape" else -TOUCH)
         if left:
-            return Problem(tag, "is held by nothing", f"a piece at {left[0]}")
+            return Problem(tag, "is held by nothing", f"a piece at {left[0]} is off the {' and the '.join(HELD[tag])}")
+        if tag in FILLS:
+            for lo, hi in pieces:
+                if not any(a[0] - WALL <= lo[0] and hi[0] <= b[0] + WALL and a[2] - WALL <= lo[2]
+                           and hi[2] <= b[2] + WALL for a, b in holes):
+                    return Problem(tag, "is held by nothing", f"a piece at {(lo, hi)} is out of its hole")
     return None
+
+
+def _hole(plan, o):
+    """The box an opening cuts out of the wall."""
+    w2, d2, r = plan.spec.width / 2, plan.spec.depth / 2, o.recess
+    lo, hi = {"front": ((o.u0, -d2), (o.u1, r - d2)), "back": ((o.u0, d2 - r), (o.u1, d2)),
+              "left": ((-w2, o.u0), (r - w2, o.u1)), "right": ((w2 - r, o.u0), (w2, o.u1))}[o.face]
+    return (*lo, o.z0), (*hi, o.z1)
 
 
 def _apart_problem(plan, boxes):
@@ -224,21 +251,14 @@ def _flush_problem(plan):
 
 def _corner_problem(plan):
     """Two openings of neighbouring faces that run into each other behind the corner, or None."""
-    w2, d2 = plan.spec.width / 2, plan.spec.depth / 2
-
-    def hole(o):
-        r = o.recess
-        lo, hi = {"front": ((o.u0, -d2), (o.u1, r - d2)), "back": ((o.u0, d2 - r), (o.u1, d2)),
-                  "left": ((-w2, o.u0), (r - w2, o.u1)), "right": ((w2 - r, o.u0), (w2, o.u1))}[o.face]
-        return (*lo, o.z0), (*hi, o.z1)
-
+    w2 = plan.spec.width / 2
     for one in ("front", "back"):
         for other in ("left", "right"):
             end = w2 if other == "right" else -w2
             near = [o for o in plan.openings if o.face == one and min(abs(o.u0 - end), abs(o.u1 - end)) < 1.0]
             for o in near:
                 for q in plan.openings:
-                    if q.face == other and _into(hole(o), hole(q)):
+                    if q.face == other and _into(_hole(plan, o), _hole(plan, q)):
                         return Problem(o.kind, "meets another behind the corner", f"{o} and {q}")
     return None
 

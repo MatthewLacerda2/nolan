@@ -12,6 +12,7 @@ Materials are shared: one `CarGen_<role>` material per scene, reused by every
 car. The car's own colours live in the corner colour attribute COLOR_0 that the
 material reads and the GLB exports.
 """
+import itertools
 import math
 from collections.abc import Sequence
 from dataclasses import replace
@@ -61,6 +62,7 @@ SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
+NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -151,7 +153,58 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         if _dissolve_slivers(body, thin):
             _dissolve_slivers(body, thin)       # what the first pass merges can leave a needle
             break
+    _close_needles(body)
     return skipped
+
+
+def _close_needles(body: bpy.types.Object) -> None:
+    """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves: long ones, whose corners all
+    but lie on one line. One that cannot go without opening the body stays, and the car is refused."""
+    kept = 0
+    while True:
+        bm = bmesh.new()
+        bm.from_mesh(body.data)
+        needles = [f for f in bm.faces
+                   if 2.0 * f.calc_area() <= NEEDLE * max(e.calc_length() for e in f.edges)][kept:]
+        if needles:
+            _close_needle(bm, needles[0])
+            tidy = body.data.copy()
+            bm.to_mesh(tidy)
+        bm.free()
+        if not needles:
+            return
+        if _closed_volume(tidy) is None:
+            bpy.data.meshes.remove(tidy)
+            kept += 1
+        else:
+            old, body.data = body.data, tidy
+            bpy.data.meshes.remove(old)
+
+
+def _close_needle(bm: bmesh.types.BMesh, face: bmesh.types.BMFace) -> None:
+    """Take the face out and sew its two long sides together: each is split where the other has a corner,
+    then the corners of one are pulled onto the other's. Of a face that is no such needle a hole is left."""
+    verts = face.verts[:]
+    first, last = max(itertools.combinations(range(len(verts)), 2),
+                      key=lambda pair: (verts[pair[0]].co - verts[pair[1]].co).length)
+    along = verts[last].co - verts[first].co
+    length = along.length
+
+    def side(corners: list) -> list[tuple[float, bmesh.types.BMVert]]:
+        return [((v.co - verts[first].co).dot(along) / length, v) for v in corners]
+    one, other = side(verts[first:last + 1]), side([verts[first], *reversed(verts[last:] + verts[:first])])
+    bmesh.ops.delete(bm, geom=[face], context="FACES_ONLY")
+    for here, there in ((one, other), (other, one)):
+        for at, _ in here:
+            if min(abs(at - place) for place, _ in there) <= NEEDLE:
+                continue
+            k = next(i for i, (place, _) in enumerate(there) if place > at)
+            (low, start), (high, end) = there[k - 1:k + 1]
+            edge = bm.edges.get((start, end))
+            if edge:
+                there.insert(k, (at, bmesh.utils.edge_split(edge, start, (at - low) / (high - low))[1]))
+    if len(one) == len(other):
+        bmesh.ops.weld_verts(bm, targetmap={b: a for (_, a), (_, b) in zip(one, other) if a is not b})
 
 
 def _dissolve_slivers(body: bpy.types.Object, thin: float) -> bool:
