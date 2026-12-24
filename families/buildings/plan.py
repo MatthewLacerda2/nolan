@@ -83,7 +83,7 @@ DOOR_COLORS: dict[str, tuple[str, ...]] = {
 
 # a tank's staves: new cedar goes from brown to silver grey
 WOOD_COLORS: tuple[str, ...] = ("#6e5340", "#7d6a55", "#5a4636", "#857a6c", "#6b6259", "#8a6a48")
-MOST_OFF: float = 30.0                 # of 255: between a wall and the trace of its old neighbour
+MOST_OFF: float = 20.0                 # of 255: between a wall and the trace of its old neighbour
 CLEAR: float = 0.18                    # between a parapet and what stands on the roof
 
 BayRow = tuple[int, str, tuple[tuple[float, float], ...]]   # (tier index, face, bays)
@@ -190,8 +190,8 @@ def _shade(color: str, way: str, share: float) -> str:
     """A colour a little off `color`: by no more than MOST_OFF in any channel."""
     rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
     grey, by = sum(rgb) / 3, 0.6 + 0.4 * share
-    aim = {"darker": [0.72 * c for c in rgb], "lighter": [c + 0.3 * (255 - c) for c in rgb],
-           "duller": [c + 0.45 * (grey - c) - 8 for c in rgb]}[way]
+    aim = {"darker": [0.82 * c for c in rgb], "lighter": [1.16 * c for c in rgb],
+           "duller": [0.94 * (c + 0.25 * (grey - c)) for c in rgb]}[way]
     off = [max(-MOST_OFF, min(MOST_OFF, by * (a - c))) for a, c in zip(aim, rgb)]
     return "#" + "".join(f"{max(0, min(255, round(c + d))):02x}" for c, d in zip(rgb, off))
 

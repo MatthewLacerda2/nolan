@@ -6,7 +6,7 @@ from ..roof.place import GAP, TALL, WALK_UP, kinds_on, tall_back
 from ..side_wall import CORNER, LOWEST, OLD_LENGTH, OLD_STOREYS, RELIEF
 from .lot import EPS, projection
 
-MOST_OFF = 30               # of 255, in a channel, between a wall and the trace on it
+MOST_OFF = 20               # of 255, in a channel, between a wall and the trace on it
 KINDS = ("tank", "lift_bulkhead", "stair_bulkhead", "chimney", "skylight", "hatch", "unit", "duct", "pipe")
 WALL_PARTS = ("side_parapet", "side_coping")
 CLEAR = 0.1                 # between a part and whatever else stands over the roof, m
