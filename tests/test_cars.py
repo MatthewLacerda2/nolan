@@ -129,21 +129,31 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
-    def test_a_needle_left_by_dissolving_is_closed(self):
-        """Dissolving leaves each of these bodies a long needle; `_close_needles` takes it, and the car
-        would be refused with it."""
-        for kind, seed in (("van", 1005), ("suv", 2006)):
-            plan = plan_car(CarSpec(kind, seed))
+    def test_the_needles_left_by_dissolving_are_closed(self):
+        """Dissolving leaves each of these bodies two long needles; `_close_needles` takes both, and a
+        car that kept one could be refused."""
+        def needles(body):
+            bm = bmesh.new()
+            bm.from_mesh(body.data)
+            found = sum(2.0 * f.calc_area() <= build.NEEDLE * max(e.calc_length() for e in f.edges) for f in bm.faces)
+            bm.free()
+            return found
+        close, seen = build._close_needles, []
 
-            def problem():
-                _fresh_scene()
-                return built_problem(build_car(plan.spec, plan=plan),
-                                     Validation(kind, None, size_ranges(plan), OPEN), KINDS[kind].triangle_ceiling)
-            with self.subTest(kind=kind, seed=seed):
-                self.assertIsNone(problem())
-                with mock.patch.object(build, "_close_needles", lambda body: None):
-                    self.assertIn("without area", str(problem()),
-                                  "this body has no needle now: name a seed whose has")
+        def counted(body):
+            before = needles(body)
+            close(body)
+            seen.append((before, needles(body)))
+        for kind, seed in (("van", 2021), ("coupe", 3018)):
+            _fresh_scene()
+            plan = plan_car(CarSpec(kind, seed))
+            seen.clear()
+            with self.subTest(kind=kind, seed=seed), mock.patch.object(build, "_close_needles", counted):
+                self.assertIsNone(built_problem(build_car(plan.spec, plan=plan),
+                                                Validation(kind, None, size_ranges(plan), OPEN),
+                                                KINDS[kind].triangle_ceiling))
+                self.assertGreater(seen[0][0], 0, "this body has no needle now: name a seed whose has")
+                self.assertEqual(seen[0][1], 0)
 
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
