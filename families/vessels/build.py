@@ -117,7 +117,12 @@ def join_handle(body: bpy.types.Object, handle: bpy.types.Object, fillet: float)
             and e.link_faces[0][layer] != e.link_faces[1][layer]]
     if seam and fillet > 0:
         _bevel_seam(bm, seam, fillet)
-    # both leave needles where two edges all but meet
+        # the bevel frees faces in the order of their memory addresses, and the next step's new ones
+        # take those places, so their order would change between runs: go on from a fresh copy
+        bm.to_mesh(joined)
+        bm.clear()
+        bm.from_mesh(joined)
+    # the union and the bevel leave needles where two edges all but meet
     bmesh.ops.dissolve_degenerate(bm, dist=NEEDLE, edges=bm.edges[:])
     bm.to_mesh(joined)
     bm.free()

@@ -53,7 +53,8 @@ class RepeatTests(unittest.TestCase):
                     f"Find the first build step whose mesh data changes between runs (hash it "
                     f"after each step) and make that step's result independent of order: a "
                     f"set, a hash or a Blender operator that averages in memory order "
-                    f"(families.vessels.build._bevel_seam is one)"))
+                    f"(families.vessels.build._bevel_seam is one), or that frees faces "
+                    f"in that order, whose places the next operator's faces take (join_handle)"))
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),
