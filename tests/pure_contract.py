@@ -9,6 +9,7 @@ import os
 import types
 import unittest
 
+from core.rules import Problem, Validation
 from tests.temp import temp_dir
 from tools import contract
 
@@ -29,16 +30,35 @@ class ContractTests(unittest.TestCase):
             parser.add_argument("--kind")
             parser.add_argument("--seed", type=int)
         fake = _family(DESCRIPTION="x", add_arguments=add_arguments, generate=print,
-                       triangle_targets=print)
+                       triangle_targets=print, validate=print)
         problems = contract.check_family("fake", fake)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("--seed", problems[0])
 
     def test_a_family_missing_a_name_is_flagged(self):
-        fake = _family(DESCRIPTION="x", add_arguments=lambda p: None, generate=print)
+        fake = _family(DESCRIPTION="x", add_arguments=lambda p: None, generate=print, validate=print)
         problems = contract.check_family("fake", fake)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("triangle_targets", problems[0])
+
+    def test_every_family_validates_its_default_asset_without_blender(self):
+        for name, family in contract.families().items():
+            self.assertEqual(contract.check_validate(name, family), [], name)
+
+    def test_a_family_that_does_not_validate_is_flagged(self):
+        size = ((0.0, 1.0),) * 3
+
+        def needs_blender(args):
+            import bpy_missing  # noqa: F401
+        for validate, words in ((needs_blender, "without Blender"), (lambda args: True, "not a Validation"),
+                                (lambda args: Validation("x", Problem("leg", "floats", "at 3"), size),
+                                 "leg: floats")):
+            fake = _family(add_arguments=lambda p: None, validate=validate)
+            problems = contract.check_validate("fake", fake)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(words, problems[0])
+        fake = _family(add_arguments=lambda p: None, validate=lambda args: Validation("x", None, size))
+        self.assertEqual(contract.check_validate("fake", fake), [])
 
     def test_every_family_has_a_seed_sweep(self):
         for name in contract.families():

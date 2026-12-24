@@ -20,12 +20,15 @@ sys.path.insert(0, ROOT)
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
+from core.built import built_problem  # noqa: E402
 from core.export import export_glb, triangle_counts  # noqa: E402
-from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
+from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from core.rules import Validation  # noqa: E402
 from core.shapes import add_box  # noqa: E402
 from families.buildings.build import ROLE_NAMES, SOLID_ROLES, build_building  # noqa: E402
 from families.buildings.plan import plan_building, plan_to_dict  # noqa: E402
+from families.buildings.rules import OPEN, size_ranges  # noqa: E402
 from families.buildings.spec import DEPTH_RANGE, BuildingSpec  # noqa: E402
 from families.buildings.styles import STYLES  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402
@@ -68,7 +71,7 @@ class GeometryTests(unittest.TestCase):
         # solid body spans the frontage exactly (cornice is in Trim)
         self.assertAlmostEqual(max(xs) - min(xs), 8.0, places=3)
 
-    def test_every_variant_builds_watertight_with_uvs(self):
+    def test_every_variant_keeps_the_rules_on_built_objects(self):
         """Solids (Facade, Base, Curtain) are closed; detail meshes only build visible faces.
         A tower's piers, bands and parapets are open boxes joined into them, so its tiers
         are looked at without."""
@@ -84,15 +87,9 @@ class GeometryTests(unittest.TestCase):
                     plan = replace(plan_building(spec), parts=(), quads=())
                 else:
                     plan = plan_building(spec)
-                for o in build_building(spec, plan=plan):
-                    self.assertEqual(len(o.data.uv_layers), 1, o.name)
-                    self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
-                    if o.name not in ("Facade", "Base", "Curtain"):
-                        continue
-                    bm = bmesh.new()
-                    bm.from_mesh(o.data)
-                    self.assertTrue(all(e.is_manifold for e in bm.edges), (name, seed, o.name))
-                    bm.free()
+                told = Validation(name, None, tuple((0.0, most) for _, most in size_ranges(plan)), OPEN)
+                self.assertIsNone(built_problem(build_building(spec, plan=plan), told, style.triangle_ceiling),
+                                  (name, seed))
 
     def test_row_buildings_stay_inside_side_planes(self):
         for name in ("brownstone", "tenement", "storefront"):

@@ -95,4 +95,5 @@ height, the flat the cup stands on, `rest_height`) or null, and the colours.
 - `profile.py` the cross-section and the rules of its wall, and the solid it turns into; pure
   Python
 - `path.py` the line a handle follows; pure Python
+- `rules.py` what every plan is held to, in the sweep and on each one the command line makes
 - `build.py` the Blender objects: boolean union, seam bevel, materials

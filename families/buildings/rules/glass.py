@@ -170,9 +170,9 @@ def _variant_problem(plan, parts, shaft, roof):
     steps = len({(t.lo[:2], t.hi[:2]) for t in walls}) - 1
     order = ("front", "right", "back", "left")
     free = sum(plan.levels[order[i]] == plan.levels[order[i - 1]] == "full" for i in range(4))
-    edges = [(b[0] - a[0], b[1] - a[1]) for a, b in edges(walls[-1].outline)]
-    slants = sum(abs(x) > EPS and abs(y) > EPS for x, y in edges)
-    inward = sum(a[0] * b[1] - a[1] * b[0] < 0 for a, b in edges(edges))
+    ways = [(b[0] - a[0], b[1] - a[1]) for a, b in edges(walls[-1].outline)]
+    slants = sum(abs(x) > EPS and abs(y) > EPS for x, y in ways)
+    inward = sum(a[0] * b[1] - a[1] * b[0] < 0 for a, b in edges(ways))
     cut = free - (v.massing == "notch")
     rooms = sum(t.lo[2] > roof - EPS for t in shaft)
     doors = [q for q in plan.quads if q.tag == "door"]

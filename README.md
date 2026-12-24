@@ -25,6 +25,9 @@ Three families so far, each documented in its own folder:
     and the operations that make one, without Blender: box, extrude, loft, sweep, revolve, the
     copies (mirrored, moved, turned), and `Detail`, how finely round things are cut
   - `objects.py` that mesh as a Blender object
+  - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
+    and the tests that several families' rules share (what floats, what runs into what)
+  - `built.py` the rules every built asset keeps, held on its Blender objects
   - `rays.py` rays cast at a mesh, and the faces of a part that lie buried in another
   - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
@@ -61,6 +64,11 @@ whichever is less busy), `--blend` (.blend, saved uncompressed). It prints
 the triangle count per object, and the total beside the kind's suggestion and ceiling.
 `-- --help` lists the families and `-- buildings --help` the family's options.
 
+**A bad asset is refused.** Every asset is held to its family's own rules (`rules` in its
+package) and to those of `core/built.py`. One that breaks a rule, or whose generator raises, is not
+written: the run prints the family, the kind, the seed, the part, the rule and where, and ends with
+exit code 1.
+
 A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the default),
 `side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
 stand; a tall building runs out of the top) and `close-up` (a part by its front, filling
@@ -82,7 +90,8 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
   the same asset built alone with `--seed` and `--out`.
 - `manifest.json`: the family, `argv` (the arguments as given, less `--out-dir` and
   `--jobs`, so `generate.py -- <argv> --out-dir <dir>` rebuilds the batch) and per asset
-  its seed, file names, total triangles and the `variants` its seed chose. Nothing from the machine.
+  its seed, file names, total triangles and the `variants` its seed chose; under `rejected`, per
+  refused seed, the part, the rule it broke and the detail. Nothing from the machine.
 - `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed,
   all from the same angle (`--view`, any of the above) at the same scale, so sizes
   compare. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
@@ -92,7 +101,9 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
 
 Each asset is built once, for its files and the sheet alike. `--jobs N` shares the builds out
 over N headless Blenders, 3 by default and fewer for a small batch; the files are the same
-whatever N is. A build that fails, or a process that dies, fails the command and names the seed.
+whatever N is. A refused seed gets no files and no place in the sheet, no other seed takes its place,
+and the batch goes on; its last line says how many were refused, and it ends with exit code 1. A
+process that dies or a file that cannot be written ends the batch at once, and names the seed.
 
 The sheets to review a kind by:
 
@@ -215,10 +226,15 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   `family`, `kind` and `variants` (the choices the seed made): a batch names its files
   and fills its manifest from them, and the tool stops on a sidecar without one
   (`tools.contract.check_sidecar`).
+- `validate(args) -> Validation` (`core/rules.py`) what the plan of that same asset says of it: its
+  kind, the first of the family's rules it breaks, the least and the most it may measure, and which
+  objects are open meshes on purpose, each with the reason. The rules are plain functions in the
+  family's `rules` module that give a `Problem(part, rule, detail)` or None. `make contract` calls it
+  without Blender; make the plan once for it and `generate` (`_plan` in each family).
 - `triangle_targets(args) -> (suggestion, ceiling)` the chosen kind's two triangle
   counts. Keep them in the kind's data: the **suggestion** is what a typical seed takes
   (a signal, printed beside the actual count), the **ceiling** a hard limit set several
-  times higher, which the family's tests hold for the heaviest spec. Reaching it means
+  times higher, over which an asset is refused; the family's tests build the heaviest spec. Reaching it means
   the asset needs optimising, never trimming the shape to fit.
 - `PREVIEW_SEE_THROUGH` (optional) material names drawn partly transparent in previews.
 
@@ -234,7 +250,7 @@ and a `tests/pure_<name>.py` for the plan's tests (`make test-pure`), with a **s
 test named `test_every_seed_*` that plans every kind over thousands of seeds (each
 structural option forced over a shorter run, a few huge seeds, and sizes drawn from the
 whole range a spec accepts, as faults hide between the ones picked by hand) and
-holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
+holds the family's rules (the ones `validate` runs) on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
 sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/sweep.py`) shares a
 long one over processes. `tests/test_repeat.py` picks the new

@@ -448,7 +448,8 @@ def plan_building(spec: BuildingSpec) -> Plan:
         triple: list[int] = []
         if v.loft_triple and face == "front" and storey > 0 and nb >= 3:
             triple = [nb // 2] if nb % 2 else [nb // 2 - 1, nb // 2]
-            if any(bays[i].entrance for i in triple):
+            # nor over two bays where an escape's bracket stands between them
+            if any(bays[i].entrance or len(triple) == 2 and bays[i] in runs.get(face, ()) for i in triple):
                 triple = []
         for i, b in enumerate(bays):
             if i in triple:

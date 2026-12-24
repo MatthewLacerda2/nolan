@@ -130,7 +130,7 @@ that (`kind_tests`).
   top rows between two stations).
 - `structure.py`: the car as data. A `Part` is the function that makes it, where it goes (a
   `Place`) and its measures; a recipe fills a `Draft` with them, the lights, the lines, the wheels
-  and a `Footprint` per part, which the sweep holds apart from each other and from windows, lines
+  and a `Footprint` per part, which the rules hold apart from each other and from windows, lines
   and wheel arches.
 - `geometry.py`: makes every part of a plan. A coarser `Detail` turns the round parts, the
   wheels among them, with fewer sides; the shell has one level, and the sidecar is the same at any.
@@ -152,8 +152,12 @@ that (`kind_tests`).
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the
   paint), subtracts the cutters one by one with the MANIFOLD boolean (EXACT left one cut in
-  ten open), checks each and names a skipped one in the shell's `skipped_cuts`, adds the parts,
+  ten open), checks each and names a skipped one in `skipped_cuts`, for which the car is refused, adds the parts,
   splits by role, builds the four wheels, paints and unwraps.
+- `rules.py`: what every car is held to, in the sweep and on each one the command line makes: parts
+  that touch the body or what they stand on, kept off each other, the lines and the windows, faces
+  that point outward, `variants` that say what was built. A part every car wears is named in `ALWAYS`,
+  an option's in `OPTION_PARTS`, and a crossing on purpose in `LAID_OVER` or `LINE_UNDER`.
 
 ## Tests
 

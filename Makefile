@@ -28,7 +28,7 @@ help:
 	@echo "make python   which Python the gates outside Blender run on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
-	@echo "make contract every family defines what tools/generate.py uses, declares none of its options and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
+	@echo "make contract every family defines what tools/generate.py uses, declares none of its options, validates its default asset without Blender and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
 	@echo "make test-pure every tests/pure_*.py in plain Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
@@ -59,7 +59,8 @@ pure: python
 	|| { echo "pure: a family module other than build.py or addon.py does not import without Blender; keep bpy in build.py and import it inside generate()"; exit 1; }
 
 # The family contract (tools/contract.py): every family defines the names the tool
-# uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, and has a
+# uses, leaves the tool's own options (--seed, --out, --count, ...) to the tool, validates its
+# default asset without Blender, and has a
 # seed sweep (a test_every_seed_* test in tests/pure_<family>.py). No test file makes a temp
 # folder that it leaves behind (tests/temp.py).
 contract: python

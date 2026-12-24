@@ -60,7 +60,7 @@ FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
-SLIVER: float = 8e-4          # m: what is thinner after the cuts is dissolved
+SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -122,7 +122,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     Each step is checked all the same: the body must stay closed, get other faces and lose
     volume, no more than the cutter's own. A cut that fails, on two faces all but touching, is
     tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
-    the skipped cutters. Slivers are dissolved last, and kept where dissolving them opens the
+    the skipped cutters. Slivers are dissolved last, only the thinner ones where that would open the
     body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
     if volume is None:
@@ -147,17 +147,18 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         tool_mesh = tool.data
         bpy.data.objects.remove(tool, do_unlink=True)
         bpy.data.meshes.remove(tool_mesh)
-    for _ in range(2):    # what the first pass merges can leave a needle, which goes in the second
-        if not _dissolve_slivers(body):
+    for thin in SLIVERS:
+        if _dissolve_slivers(body, thin):
+            _dissolve_slivers(body, thin)       # what the first pass merges can leave a needle
             break
     return skipped
 
 
-def _dissolve_slivers(body: bpy.types.Object) -> bool:
-    """Drop the slivers a cut can leave where surfaces nearly touch, if the body stays closed."""
+def _dissolve_slivers(body: bpy.types.Object, thin: float) -> bool:
+    """Drop the slivers under `thin` that a cut can leave where surfaces nearly touch, if the body stays closed."""
     bm, tidy = bmesh.new(), body.data.copy()
     bm.from_mesh(tidy)
-    bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
+    bmesh.ops.dissolve_degenerate(bm, dist=thin, edges=bm.edges[:])
     bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
     bm.to_mesh(tidy)
     bm.free()

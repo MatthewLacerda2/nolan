@@ -12,7 +12,7 @@ from .rules import Problem, Range, Validation
 
 SKIPPED: str = "skipped_cuts"       # custom property: the cuts that a build had to leave out, by name
 GROUND: float = 1e-4                # how far below z = 0 rounding may put a point, m
-LEAST_AREA: float = 1e-12           # of a face, m2
+NEEDLE: float = 1e-6                # a face is wider than this, m
 SIZE_SLACK: float = 1e-3            # m
 
 
@@ -88,12 +88,15 @@ def _surface_problem(obj: bpy.types.Object) -> Problem | None:
 
 
 def _face_problem(obj: bpy.types.Object, mesh: _Arrays) -> Problem | None:
-    """A face without area."""
-    k = int(np.argmin(mesh.areas))
-    if mesh.areas[k] > LEAST_AREA:
+    """A face without area, or a needle."""
+    a, b = mesh.points[mesh.edge_ends].transpose(1, 0, 2)
+    longest = np.maximum.reduceat(np.linalg.norm(b - a, axis=1)[mesh.loop_edge], mesh.starts)
+    width = 2.0 * mesh.areas / np.maximum(longest, 1e-12)
+    k = int(np.argmin(width))
+    if width[k] > NEEDLE:
         return None
     at = mesh.points[mesh.loop_vertex[mesh.starts[k]]]
-    return Problem(obj.name, "a face without area", f"{mesh.areas[k]:.1e} m2 at {_spot(at)}")
+    return Problem(obj.name, "a face without area", f"{width[k]:.1e} m wide at {_spot(at)}")
 
 
 def _winding_problem(obj: bpy.types.Object, mesh: _Arrays, may_open: bool) -> Problem | None:
