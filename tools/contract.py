@@ -10,12 +10,16 @@ family's `add_arguments` never declares one of them; `generate(args)` still read
 Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without Blender
 (`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
 and holds the family's own rules on each (`check_sweep`).
+
+Every random number comes from core/streams.py: no other module of families/ or core/ uses
+`random` (`check_random`). A line that must says why, in a comment on it: `# random: <why>`.
 """
 import argparse
 import ast
 import importlib
 import os
 import pkgutil
+import re
 import sys
 
 REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triangle_targets")
@@ -23,6 +27,9 @@ REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triang
 # `variants` (what the seed chose) into its manifest
 SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 SWEEP_PREFIX = "test_every_seed_"
+STREAMS = os.path.join("core", "streams.py")       # the one module that may use `random`
+RANDOM = {"random", "secrets"}
+RANDOM_EXCUSED = re.compile(r"#\s*random:\s*\S")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
@@ -97,6 +104,37 @@ def check_sweep(name: str, path: str | None = None) -> list[str]:
             f"test_every_seed_plans_and_no_part_meets_another"]
 
 
+def check_random(source: str, rel: str) -> list[str]:
+    """Every line of a module's source that uses `random` (Python's, numpy's, ...) rather than
+    core/streams.py, one sentence each."""
+    lines, found = source.splitlines(), set()
+    for node in ast.walk(ast.parse(source, rel)):
+        names = []
+        if isinstance(node, ast.Import):
+            names = [part for alias in node.names for part in alias.name.split(".")]
+        elif isinstance(node, ast.ImportFrom):
+            names = [*(node.module or "").split("."), *(alias.name for alias in node.names)]
+        elif isinstance(node, ast.Attribute):
+            names = [node.attr]
+        if RANDOM & set(names) and not RANDOM_EXCUSED.search(lines[node.lineno - 1]):
+            found.add(node.lineno)
+    return [f"{rel} line {n} uses `random`: draw from a stream of core/streams.py named after the "
+            f"part or the choice, or say why not on that line (`# random: <why>`)" for n in sorted(found)]
+
+
+def check_modules() -> list[str]:
+    """`check_random` of every module of core/ and families/ but core/streams.py."""
+    problems = []
+    for top in ("core", "families"):
+        for folder, _, files in sorted(os.walk(os.path.join(ROOT, top))):
+            for path in (os.path.join(folder, f) for f in sorted(files) if f.endswith(".py")):
+                rel = os.path.relpath(path, ROOT)
+                if rel != STREAMS:
+                    with open(path, encoding="utf-8") as f:
+                        problems += check_random(f.read(), rel)
+    return problems
+
+
 def families() -> dict:
     """Every subpackage of families/, by name."""
     import families as pkg
@@ -108,6 +146,7 @@ def main() -> int:
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
+    problems += check_modules()
     for msg in problems:
         print(f"contract: {msg}")
     if not problems:

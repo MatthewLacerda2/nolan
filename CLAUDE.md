@@ -212,13 +212,13 @@ In the code, everything is one of six kinds of moving part.
    value raises on construction.
 4. **Plan**: pure Python, no `bpy`. It turns a spec into a description of the geometry
    and into the sidecar. **Every part and every design choice (a roofline, a massing, the
-   overall size) draws from its own seeded stream**, named after it, so a draw added to
+   overall size) draws from its own seeded stream** (`core/streams.py`), named after it, so a draw added to
    one changes no other; the same seed gives unrelated assets across kinds and a
    `color_seed` changes paint only.
 5. **Build**: the only module that makes Blender meshes, with Blender's own tools
    (booleans, subdivision, joins) rather than copies of them.
 6. **Core**: what every family shares (`core/`): GLB export and the sidecar, previews,
-   UVs, primitive shapes, materials. A helper moves there once a second family needs
+   UVs, primitive shapes, materials, random streams. A helper moves there once a second family needs
    it, never before.
 
 Output is a **GLB plus a JSON sidecar**: the sidecar says what a game would otherwise

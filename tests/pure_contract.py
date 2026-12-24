@@ -62,6 +62,23 @@ class ContractTests(unittest.TestCase):
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
 
+    def test_no_module_draws_outside_the_streams(self):
+        self.assertEqual(contract.check_modules(), [])
+
+    def test_a_module_that_uses_random_is_flagged(self):
+        for line in ("import random", "from random import Random", "import numpy.random as r",
+                     "from numpy import random", "x = np.random.default_rng(1)", "import secrets",
+                     "import random  # random:"):
+            problems = contract.check_random(f"import math\n{line}\n", "families/fake/plan.py")
+            self.assertEqual(len(problems), 1, line)
+            self.assertIn("families/fake/plan.py line 2", problems[0])
+
+    def test_streams_and_an_excused_line_pass(self):
+        for source in ('"""Random numbers: random.random()."""\nfrom core.streams import streams\n',
+                       "x = 'random'  # random.choice\n",
+                       "import random  # random: names a scratch file, never an asset\n"):
+            self.assertEqual(contract.check_random(source, "core/fake.py"), [], source)
+
     def test_tool_owns_its_options(self):
         self.assertLessEqual({"--seed", "--out", "--out-dir", "--count", "--preview",
                               "--view", "--blend"}, contract.tool_options())

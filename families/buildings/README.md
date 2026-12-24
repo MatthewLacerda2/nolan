@@ -194,8 +194,9 @@ setback heights, flush rear, bay rhythm, tower podium/notch/slot/shaft/shoulders
 pattern, blinds, air conditioners, fire escape, tower facade, lobby columns and doors), colours, and small changes to bay width, window size and storey heights.
 `color_seed` picks the palette alone, so a run of identical row houses (one `seed`)
 can differ in paint. The options and their odds per archetype are data in `styles.py`; `pick_variants` in
-`plan.py` draws them from separate random streams per archetype and concern, so the
-same seed gives unrelated buildings in different archetypes.
+`plan.py` draws each from a random stream of its own (`core/streams.py`), so the same seed gives
+unrelated buildings in different archetypes, a style that gets one option more changes that choice
+alone, and an extra storey leaves the blinds of the windows below it as they were.
 
 `blender -b --factory-startup -P families/buildings/tools/examples.py` renders the
 example set (three per archetype) into `out/buildings/examples/`. Variety is a property of the street, so
@@ -246,7 +247,7 @@ make test T=tests/test_buildings.py        # the built meshes, the GLB, previews
 ```
 
 Covers plan determinism, spec validation, door placement, silhouette variety of the
-towers and trim variety of the row styles, per-archetype seed streams, the brownstone
+towers and trim variety of the row styles, the same seed differing between archetypes, the brownstone
 stoop, lobby entrances, box normals, footprint, closed solids (Facade, Base, Curtain),
 shared materials, build determinism, a time budget, GLB
 structure (UVs, vertex colours, double-sided metal), the plan sidecar, and previews on
