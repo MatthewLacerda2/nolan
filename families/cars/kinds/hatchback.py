@@ -60,7 +60,7 @@ KIND = Kind(
         wheelbase=(2.42, 2.56), tall=(0.845, 0.885), cowl=(0.08, 0.28), belt=(0.615, 0.636),
         width=(1.64, 1.73), overhangs=(0.56, 0.615), front_share=(0.531, 0.565), clearance=(0.135, 0.155),
         wheel=(0.395, 0.43), tyre=(0.285, 0.315), bonnet=(0.81, 0.86),
-        screen=(26, 31.5), tumblehome=(19, 23)),
+        screen=(26, 31), tumblehome=(19, 23)),
     cowl_rise=(0.03, 0.06), wedge=(0.03, 0.1), nose=(0.18, 0.26), nose_drop=(0.05, 0.08),
     tail=(0.12, 0.18), tail_drop=(0.03, 0.05), nose_lean=(0.25, 0.45), wheel_gap=(0.03, 0.045),
     rim_ratio=(0.6, 0.68),

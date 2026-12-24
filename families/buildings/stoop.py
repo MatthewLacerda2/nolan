@@ -46,6 +46,8 @@ class Stoop:
     u1: float
     out: float
     under_door: bool             # a service door under the landing
+    landing: float               # how far the landing at the door comes out
+    tread: float
 
 
 def risers(height: float) -> int:
@@ -178,8 +180,8 @@ def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
 def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str, landing: float,
                room: float, lot: tuple[float, float], reach: float, under: bool) -> tuple[list[Quad], Stoop]:
     """The steps up to a door centred on `uc` whose foot is `height` up the wall `front`, inside
-    `room` either side of it and `reach` out. `landing` is how deep that of a straight flight is. A side flight goes down towards the further end of
-    `lot`. What does not fit is built simpler, and the summary says what was built."""
+    `room` either side of it and `reach` out. `landing` is how deep that of a straight flight is. A
+    side flight goes down towards the further end of `lot`. What does not fit is built simpler, and the summary says what was built."""
     count = risers(height)
     art = Art(front, "stoop")
     half = min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
@@ -238,4 +240,5 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
     points, wall = [p for q in art.quads for p in q.pts], front.at(0.0)[1]
     u0, u1, out = min(p[0] for p in points), max(p[0] for p in points), wall - min(p[1] for p in points)
     return art.quads, Stoop(kind, railing, count, round(height, 4), round(u0, 4), round(u1, 4),
-                            round(out, 4), built)
+                            round(out, 4), built,
+                            landing if kind == "straight" else SIDE_LANDING, round(f.tread, 4))

@@ -54,7 +54,7 @@ MEASURED = {
 KIND = Kind(
     label="Coupe", description="Low two-door: long bonnet, fast roofline, short deck",
     design=Design(
-        wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.66, 0.672),
+        wheelbase=(2.46, 2.68), tall=(0.75, 0.778), cowl=(0.12, 0.48), belt=(0.664, 0.672),
         width=(1.72, 1.82), overhangs=(0.67, 0.77), front_share=(0.46, 0.53), clearance=(0.12, 0.15),
         wheel=(0.46, 0.48), tyre=(0.32, 0.335), bonnet=(0.83, 0.885),
         screen=(24, 30.5), tumblehome=(23, 30)),

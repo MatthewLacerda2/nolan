@@ -14,6 +14,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
+from families.buildings import measured
 from families.buildings.curtain import CURTAINS
 from families.buildings.outline import cut_corners, inset, points, rectangle, ring
 from families.buildings.plan import plan_building, plan_to_dict
@@ -22,6 +23,7 @@ from families.buildings.rules.lot import EPS
 from families.buildings.rules.planes import outline_area
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
+from tests.measured import span_problem
 from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem, sweep_specs
 
 SWEEP_SEEDS = 500           # at the default spec
@@ -53,7 +55,8 @@ def check(spec):
     try:
         plan = plan_building(spec)
         json.dumps(plan_to_dict(plan), allow_nan=False)
-        return building_problem(plan) or size_problem(plan)
+        return (building_problem(plan) or size_problem(plan)
+                or span_problem(measured.spans(plan), measured.ratios(plan)))
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"raises {e!r}"
 
