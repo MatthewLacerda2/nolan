@@ -13,7 +13,7 @@ ROOFS = {
                           quarter=0.45),
     "hatch_sloped": Roof("Five-door hatch, sloped tailgate", 2, rear_run=(0.36, 0.5),
                          quarter=0.3),
-    "hatch_3door": Roof("Three-door hatch", 1, rear_run=(0.2, 0.4), quarter=0.9,
+    "hatch_3door": Roof("Three-door hatch", 1, rear_run=(0.2, 0.4), quarter=1.0,
                         size=(0.0, 0.6)),
 }
 
