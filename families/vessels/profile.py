@@ -236,11 +236,12 @@ def _segments_cross(p1: RZ, p2: RZ, q1: RZ, q2: RZ) -> bool:
     return d1 * d2 < -EPS * EPS and d3 * d4 < -EPS * EPS
 
 
-def _point_segment(p: RZ, a: RZ, b: RZ) -> float:
-    ab = _sub(b, a)
-    t = max(0.0, min(1.0, ((p[0] - a[0]) * ab[0] + (p[1] - a[1]) * ab[1])
-                     / (ab[0] * ab[0] + ab[1] * ab[1])))
-    return math.dist(p, (a[0] + ab[0] * t, a[1] + ab[1] * t))
+def from_segment(p: RZ, a: RZ, b: RZ) -> float:
+    """The distance of `p` from the segment a-b."""
+    r, z, dr, dz = p[0] - a[0], p[1] - a[1], b[0] - a[0], b[1] - a[1]
+    along, whole = r * dr + z * dz, dr * dr + dz * dz
+    f = 0.0 if along <= 0 else 1.0 if along >= whole else along / whole
+    return math.hypot(r - f * dr, z - f * dz)
 
 
 def _check_simple(pts: Sequence[RZ]) -> None:
@@ -253,16 +254,16 @@ def _check_simple(pts: Sequence[RZ]) -> None:
     segs = [(loop[i], loop[(i + 1) % n]) for i in range(n)]
     # each segment's box: two segments whose boxes are more than MIN_WALL apart can
     # neither cross nor come too close, so only pairs of near boxes are checked, found
-    # by a sweep along r (an outline of n points then costs about n, not n squared)
+    # by a sweep up z, as the walls stand (an outline of n points then costs about n, not n squared)
     box = [(min(a[0], b[0]), max(a[0], b[0]), min(a[1], b[1]), max(a[1], b[1]))
            for a, b in segs]
-    order = sorted(range(n), key=lambda k: box[k][0])
+    order = sorted(range(n), key=lambda k: box[k][2])
     near = []
     for at, i in enumerate(order):
         for j in order[at + 1:]:
-            if box[j][0] > box[i][1] + MIN_WALL:
+            if box[j][2] > box[i][3] + MIN_WALL:
                 break
-            if box[i][2] <= box[j][3] + MIN_WALL and box[j][2] <= box[i][3] + MIN_WALL:
+            if box[i][0] <= box[j][1] + MIN_WALL and box[j][0] <= box[i][1] + MIN_WALL:
                 near.append((min(i, j), max(i, j)))
     near.sort()
     for i, j in near:
@@ -286,8 +287,8 @@ def _check_simple(pts: Sequence[RZ]) -> None:
         if j < i + 2 or j >= n - 1:
             continue
         (a0, a1), (b0, b1) = segs[i], segs[j]
-        gap, at = min((_point_segment(a0, b0, b1), a0), (_point_segment(a1, b0, b1), a1),
-                      (_point_segment(b0, a0, a1), b0), (_point_segment(b1, a0, a1), b1))
+        gap, at = min((from_segment(a0, b0, b1), a0), (from_segment(a1, b0, b1), a1),
+                      (from_segment(b0, a0, a1), b0), (from_segment(b1, a0, a1), b1))
         between = walk[j] - walk[i + 1]
         if gap < MIN_WALL and gap < 0.5 * between:
             raise ValueError(f"Profile: two surfaces come {gap * 1000:.2f} mm apart near "

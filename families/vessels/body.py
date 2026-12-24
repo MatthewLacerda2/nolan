@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from .kinds import BOWLS, FORMS, MATERIALS
-from .profile import ARC_STEP, Point, Profile, curve, fillet, solid_volume
+from .profile import ARC_STEP, Point, Profile, curve, fillet, from_segment, solid_volume
 from .ratios import SPANS
 from .relief import Cut, Relief, plan_relief, smooth
 from .spec import VesselSpec
@@ -330,12 +330,6 @@ def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
         elif i == len(pts) - 1:         # the rim's always stays
             out = [o for o in out if o[1] < q[1] - LEAST_ROW / 2] + [q]
     return out
-
-
-def from_segment(p: RZ, a: RZ, b: RZ) -> float:
-    dr, dz = b[0] - a[0], b[1] - a[1]
-    f = min(1.0, max(0.0, ((p[0] - a[0]) * dr + (p[1] - a[1]) * dz) / (dr * dr + dz * dz)))
-    return math.hypot(p[0] - a[0] - f * dr, p[1] - a[1] - f * dz)
 
 
 def radius_at(pts, z: float) -> float:

@@ -5,10 +5,11 @@ import math
 
 from core.rules import Problem, Range
 
-from .body import from_segment, radius_at
+from .body import radius_at
 from .handle import BEND, opening, tightest_bend
 from .kinds import FORMS, MATERIALS
 from .plan import SAUCER_CLEARANCE, Plan, clearance, surface_height
+from .profile import from_segment
 from .ratios import ratio_problem
 
 # Over a form's own ranges, which its rim and height are drawn from:
