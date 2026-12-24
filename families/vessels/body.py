@@ -83,7 +83,8 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
 
     creases = relief.creases
     points = [Point(r, z, smooth=not any(abs(z - c) < 1e-7 for c in creases)) for r, z in outer_wall]
-    outer = [*foot.under, *_corner(foot, points), *points[1:-1]]
+    corner = _corner(foot, points)
+    outer = [*foot.under, *corner, *points[1:-1]]
     low, high = core[0][1], core[-1][1]
     thick = [t_rim + (t - t_rim) * (1 - max(0.0, (z - low) / (high - low)) ** 2) for _, z in core]
     offs = _offset(core, thick)
@@ -102,7 +103,12 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
         out_r = rim_r
     inside = [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
     inner += _thinned(inside) if len(inside) > 2 else inside
-    inner += [Point(radius_at(offs, floor_z), floor_z, round=floor.draw(mat.floor_round)), Point(0.0, floor_z)]
+    at, floor_round = (radius_at(offs, floor_z), floor_z), floor.draw(mat.floor_round)
+    if floor_round < foot.round - t and _corner_wall(corner, inner[-1], at, floor_round) < mat.min_rim:
+        inner = _level_corner(inner, at, foot.round - t)
+    else:
+        inner.append(Point(*at, round=floor_round))
+    inner.append(Point(0.0, floor_z))
     return Body(Profile(outer=tuple(outer), inner=tuple(inner)), relief.cut, tuple(wall), height, out_r,
                 foot.radius, foot.top, floor_z,
                 (foot.start[1] + FIRST_ROW * foot.round + 0.0005, min(flat_top - 1.2 * t_rim - 0.0005, height - BAND[0] - 1e-4)),
@@ -181,6 +187,24 @@ def _corner(foot: _Foot, wall: list[Point]) -> list[Point]:
     share = 0.8 if foot.under[-1].round < 0.001 else 0.5
     arc = fillet(before, at, after, foot.round, share * math.dist(before, at), 0.95 * math.dist(at, after), ARC_STEP)
     return [Point(r, max(0.0, z), smooth=True) for r, z in arc]
+
+
+def _corner_wall(outer: list[Point], above: Point, at: RZ, floor_round: float) -> float:
+    """The least thickness between the `outer` corner's round and the round a `Profile` gives the
+    floor's corner `at`, under the inside's point `above`."""
+    before = above.r, above.z
+    arc = fillet(before, at, (0.0, at[1]), floor_round, math.dist(before, at) / 2, at[0] / 2, ARC_STEP)
+    sides = arc, [(p.r, p.z) for p in outer]
+    return min(from_segment(p, a, b) for one, other in (sides, sides[::-1]) for p in one for a, b in zip(other, other[1:]))
+
+
+def _level_corner(inside: list[Point], at: RZ, floor_round: float) -> list[Point]:
+    """`inside`, from the rim down, and the points of its round into the floor at `at`. The round is
+    level with the outside's, so the wall keeps its thickness; it takes the room of the points it passes."""
+    kept = [p for p in inside if p.z > at[1] + 1.1 * floor_round]
+    before = kept[-1].r, kept[-1].z
+    arc = fillet(before, at, (0.0, at[1]), floor_round, 0.95 * math.dist(before, at), at[0] / 2, ARC_STEP)
+    return [*kept, *(Point(r, z, smooth=True) for r, z in arc)]
 
 
 # ---------- the wall -------------------------------------------------------
