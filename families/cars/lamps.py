@@ -67,7 +67,7 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     front = max(face.depth(*p) for p in points[::2]) + 0.006
     back = max(face.depth(*p) for p in points) + deepest + 0.004
     deep = max(0.02, min(0.034, back - front - 0.012))
-    share = 0.62 if eye == "projector" else 0.3
+    share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
     out = [cup(face, points, front, ((1.0, back - front), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
