@@ -60,20 +60,20 @@ def car_problem(plan):
 
 
 def size_ranges(plan) -> tuple[Range, Range, Range]:
-    """The least and the most a car of this kind measures: the mirrors stand out of its width."""
-    design = KINDS[plan.spec.kind].design
+    """The least and the most a car of this design measures: the mirrors stand out of its width."""
+    design = plan.design
     return (design.width[0], design.width[1] + MIRRORS), design.length, design.height
 
 
 def _measure_problem(plan):
-    """A dimension outside the kind's range."""
-    kind, d = KINDS[plan.spec.kind].design, plan.dims
-    for value, (lo, hi), what in ((d.length, kind.length, "length"), (d.width, kind.width, "width"),
-                                  (d.height, kind.height, "height"),
-                                  (d.wheelbase, kind.wheelbase, "wheelbase"),
-                                  (2 * d.wheel_radius, kind.wheel_diameter, "wheel diameter")):
+    """A dimension outside the design's range."""
+    design, d = plan.design, plan.dims
+    for value, (lo, hi), what in ((d.length, design.length, "length"), (d.width, design.width, "width"),
+                                  (d.height, design.height, "height"),
+                                  (d.wheelbase, design.wheelbase, "wheelbase"),
+                                  (2 * d.wheel_radius, design.wheel_diameter, "wheel diameter")):
         if not lo - 1e-3 <= value <= hi + 1e-3:
-            return Problem(what, "outside the kind's range", f"{value} m, not {lo} to {hi}")
+            return Problem(what, "outside the design's range", f"{value} m, not {lo} to {hi}")
     return None
 
 
