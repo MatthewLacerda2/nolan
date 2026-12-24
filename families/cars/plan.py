@@ -92,8 +92,7 @@ def pick_variants(spec: CarSpec) -> Variants:
         options += ("pillar_black",)        # one bright frame round all the side windows
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
-    rim = "steel" if wheels == "steel" else seeded("rim finish").pick(
-        ("silver", "silver", "silver", "dark", "black"))
+    rim = {"steel": "steel", "hubcap": "silver"}.get(wheels) or seeded("rim finish").pick(kind.rims)
     units = seeded("headlight units").pick(kind.headlight_units)
     plate = seeded("rear plate place").pick(kind.rear_plates)
     if "spare_wheel" in options:
@@ -110,9 +109,9 @@ def pick_variants(spec: CarSpec) -> Variants:
     frame = seeded("grille frame").pick(kind.grille_frames)
     if grille == "none":
         fill = frame = "none"
-    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(
-        # an oval's end is too low for an amber foot
-        ("clear", "clear", "stripe" if headlights == "oval" else "amber", "stripe"))
+    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(kind.corners)
+    if headlights == "oval" and corner == "amber":
+        corner = "stripe"           # an oval's end is too low for an amber foot
     return Variants(
         design=design, roof=roof_name, doors=roof.doors,
         quarter_window=seeded("has a quarter window").chance(roof.quarter),
@@ -129,13 +128,13 @@ def pick_variants(spec: CarSpec) -> Variants:
                            "bowls": seeded("headlight housing").pick(("chrome", "trim"))}.get(
             units, "trim"),
         headlight_corner=corner, taillight_cells=cells,
-        taillight_surround=seeded("taillight surround").pick(("trim", "trim", "chrome")),
+        taillight_surround=seeded("taillight surround").pick(kind.surrounds),
         grille_fill=fill, grille_frame=frame,
         intake_fill=seeded("intake fill").pick(("slats", "blades", "mesh")),
         rear_plate=plate,
         handles=seeded("door handles").pick(kind.handles),
         handle_finish=seeded("handle finish").pick(kind.handle_finishes),
-        sill=seeded("sill").pick(("body", "trim")),
+        sill=seeded("sill").pick(kind.sills),
         repeater=seeded("repeater").pick(kind.repeaters),
         exhaust=seeded("exhaust tip").pick(kind.exhausts),
     )

@@ -13,7 +13,7 @@ from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import roof_y, stations
 from .laid import across
-from .parts import ARCH_SEGMENTS, WELD
+from .parts import ARCH_SEGMENTS, WELD, arch_reach
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
@@ -299,7 +299,8 @@ def _footprint_problem(plan, car):
         for x, y, z in f.outline:
             if abs(x) > 0.3 * plan.dims.width:
                 for hub, height, radius in arches:
-                    if math.hypot(y - hub, z - height) < radius:
+                    if math.hypot(y - hub, z - height) < radius * arch_reach(
+                            plan.kind.arch_form, math.atan2(z - height, y - hub)):
                         return Problem(f.name, "hangs in a wheel arch", f"at {(x, y, z)}")
     return None
 

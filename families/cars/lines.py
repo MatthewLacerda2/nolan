@@ -13,7 +13,7 @@ from core.mesh import Vec3, cross, dot, lerp, norm, sub
 from .body import J_BUMPER_TOP, J_EDGE, Layout, Surface, row_line, station_line
 from .laid import Face, Made, Path, Point2, Skin, groove, rounded
 
-WIDTH = 0.008           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
+WIDTH = 0.011           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
 DEPTH = 0.014
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m

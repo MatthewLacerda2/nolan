@@ -177,12 +177,20 @@ class Kind:
                                         # underside to the beltline
     chin: Range = (0.03, 0.05)          # rise of the underside to the front bumper's lip
     heel: Range = (0.05, 0.08)          # and to the rear one's
+    # head lamps, as shares: the inner end's place of the body's half width, the height of the room for it
+    lamp_inner: Range = (0.46, 0.56)
+    lamp_tall: Range = (0.8, 1.0)
+    lamp_wrap: Range = (0.08, 0.2)      # how far it runs back along the wing, m
     # what the lamps, the grille and the doors are made of (lamps.py, fittings.py)
     headlight_units: tuple[str, ...] = ("bowls", "bowls", "projector", "fluted")
     taillight_cells: tuple[str, ...] = ("stacked", "columns", "band", "rounds", "hoop")
     grille_fills: tuple[str, ...] = ("slats", "blades", "bars", "mesh")
     grille_frames: tuple[str, ...] = ("chrome", "slim", "black", "body")
     rear_plates: tuple[str, ...] = ("boot", "bumper")
+    rims: tuple[str, ...] = ("silver", "silver", "silver", "dark", "black")     # finish of an alloy wheel
+    sills: tuple[str, ...] = ("body", "trim")
+    surrounds: tuple[str, ...] = ("trim", "trim", "chrome")     # of a tail lamp's cells
+    corners: tuple[str, ...] = ("clear", "clear", "amber", "stripe")    # of a head lamp (lamps.CORNERS)
     handles: tuple[str, ...] = ("pull", "pull", "flap")
     handle_finishes: tuple[str, ...] = ("body", "chrome", "trim")
     repeaters: tuple[str, ...] = ("wing", "none")

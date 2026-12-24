@@ -62,12 +62,12 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
     v, on, y0 = car.v, car.on, car.k.y0
     w = car.lay.half_width.at(y0 + 0.3)
     room = max(0.08, top - ledge) / 2 - MARGIN      # half the height free for a lamp
-    shape, lamp = v.headlights, car.seeded("head lamp")
+    shape, lamp, kind = v.headlights, car.seeded("head lamp"), car.kind
     hh = min(room, 0.105, {"slim": lamp.draw((0.045, 0.055)), "round_pair": 0.085}.get(
-        shape, room * lamp.draw((0.8, 1.0))))
+        shape, room * lamp.draw(kind.lamp_tall)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
-    inner = w * lamp.draw((0.46, 0.56))
-    wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, (0.08, 0.2)))
+    inner = w * lamp.draw(kind.lamp_inner)
+    wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, kind.lamp_wrap))
     if shape == "round_pair":
         at = Place((w - 0.045 - hh, y0, hz), (-0.2, 1.0, 0.0))
         shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))]
@@ -334,6 +334,16 @@ def _tail(car: Draft, line: Line, t: _Tail) -> None:
              cells=v.taillight_cells, surround=v.taillight_surround, seam=seam, share=t.share)
 
 
+# of each corner lamp's shape: its share of the height over the bumper, how far it runs along the side, m,
+# and its inner end, of the tail's half width
+TAILS = {
+    "rect": ((0.6, 0.8), (0.07, 0.11), (0.48, 0.58)), "wrap": ((0.65, 0.9), (0.16, 0.24), (0.44, 0.56)),
+    "fin": ((0.9, 1.0), (0.14, 0.2), (0.5, 0.6)), "block": ((0.9, 1.0), (0.1, 0.15), (0.6, 0.68)),
+    "split": ((0.6, 0.85), (0.1, 0.18), (0.42, 0.5)), "bar": ((0.4, 0.55), (0.1, 0.16), (0.6, 0.68)),
+    "lobe": ((0.65, 0.85), (0.16, 0.24), (0.48, 0.58)), "blade": ((0.6, 0.8), (0.22, 0.3), (0.32, 0.44)),
+}
+
+
 def _tails(car: Draft, line: Line, w: float, ledge: float, top: float) -> list[_Tail]:
     """Where the corner lamps go, over the bumper and under the boot's edge; `w` is the
     tail's half width."""
@@ -344,16 +354,10 @@ def _tails(car: Draft, line: Line, w: float, ledge: float, top: float) -> list[_
     if v.taillights == "vertical":
         inner = _line_x(line, low, high)[1] + 0.014
         return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
-    share = {"rect": (0.6, 0.8), "wrap": (0.65, 0.9), "fin": (0.9, 1.0), "block": (0.9, 1.0),
-             "split": (0.6, 0.85), "bar": (0.4, 0.55)}[v.taillights]
+    share, wrap, inner = TAILS[v.taillights]
     tall = min(room, max(0.085, min(0.26, room * lamp.draw(share))))
     base = high - tall
-    wrap = {"rect": (0.07, 0.11), "wrap": (0.16, 0.24), "fin": (0.14, 0.2), "block": (0.1, 0.15),
-            "split": (0.1, 0.18), "bar": (0.1, 0.16)}[v.taillights]
-    inner = w * lamp.draw({"rect": (0.48, 0.58), "wrap": (0.44, 0.56), "fin": (0.5, 0.6),
-                              "block": (0.6, 0.68), "split": (0.42, 0.5), "bar": (0.6, 0.68)}[
-                                  v.taillights])
-    inner = max(inner, least)
+    inner = max(w * lamp.draw(inner), least)
     wrap = lamp.draw(wrap)
     near, far = _line_x(line, base, high)
     beside = False
@@ -505,7 +509,7 @@ def _handle(car: Draft, at: Place, door: Door, end: float) -> None:
     k, lay, face = car.k, car.lay, car.on.face(at)
     hw, hh = fittings.HANDLE
     aside = max(0.0, abs(end - 0.17 - k.yr) - hw)       # over the arch, near it
-    arch = k.r + math.sqrt(max(0.0, (k.ra + 0.03) ** 2 - aside ** 2)) + hh
+    arch = k.r + _arch_side(k, aside, 0.03) + hh
     z = min(max(lay.creases.shoulder.at(end - 0.17) + 0.045, arch),
             lay.belt.at(end - 0.17) - hh - 0.02)
     # the door may end ahead of its widest place at this height
@@ -517,9 +521,10 @@ def _handle(car: Draft, at: Place, door: Door, end: float) -> None:
                                    ((-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh))], sides)
 
 
-def _arch_half(k, z: float) -> float:
-    """Half the width of a wheel arch at height z."""
-    return math.sqrt(max(0.0, k.ra ** 2 - (z - k.r) ** 2))
+def _arch_side(k, d: float, clear: float = 0.0) -> float:
+    """How far a wheel arch, `clear` larger all round, reaches from its middle, up or along, where it is
+    `d` from it the other way."""
+    return max(0.0, (k.ra + clear) ** k.form - abs(d) ** k.form) ** (1.0 / k.form)
 
 
 def _filler(car: Draft, face: Face, door_end: float, wish: float) -> None:
@@ -533,7 +538,7 @@ def _filler(car: Draft, face: Face, door_end: float, wish: float) -> None:
     def room(y: float) -> tuple[float, float]:
         """The lowest and the highest place of its middle at y."""
         aside = max(0.0, abs(y - k.yr) - FILLER)
-        over = k.r + math.sqrt(max(0.0, (k.ra + 0.05) ** 2 - aside ** 2))
+        over = k.r + _arch_side(k, aside, 0.05)
         return max(over, lay.z_bumper[1] + 0.05) + FILLER, lay.belt.at(y) - 0.03 - FILLER
     places = [first + (last - first) * i / 24 for i in range(25)] if last > first else [first]
     y = min(places, key=lambda y: (max(0.0, room(y)[0] - room(y)[1]), abs(y - wish)))
@@ -556,7 +561,7 @@ def _strips(car: Draft, doors: Sequence[Door], face: Face) -> None:
     k, lay = car.k, car.lay
     height, thick = fittings.STRIP
     z = lay.z_bumper[0] + STRIP_AT * (lay.z_bumper[1] - lay.z_bumper[0])
-    clear = _arch_half(k, z) + 0.05
+    clear = _arch_side(k, z - k.r) + 0.05
     for at_front, y_arch in ((True, k.yf), (False, k.yr)):
         low, high = (car.ends[at_front][J_BUMPER_LO + d] for d in (0, 1))
         path = lines.level_path([lerp(p, q, STRIP_AT) for p, q in zip(low, high)], y_arch)
@@ -619,8 +624,8 @@ def axles(car: Draft) -> None:
         inset -= 0.2 * parts.FLARE_OUT
     for axle, y in (("front", k.yf), ("rear", k.yr)):
         car.arches.append(Part(f"arch_{axle}", parts.arch, size={
-            "y": y, "z": k.r, "radius": k.ra, "half_span": half + 0.4}))
-        car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra,
+            "y": y, "z": k.r, "radius": k.ra, "form": k.form, "half_span": half + 0.4}))
+        car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra, form=k.form,
                  half=half - inset - width - WELL_CLEAR, z_low=lay.floor.at(y) + 0.01)
         x = car.on.side(y, k.r + k.ra + 0.035) - inset - width / 2
         for side, sx in (("left", 1.0), ("right", -1.0)):
@@ -654,8 +659,9 @@ def options(car: Draft) -> None:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
                  y1=k.yr - k.ra - 0.08, z=k.clear)
     name, make = ("arch_flare", parts.arch_flare) if "arch_flares" in fitted else ("arch_lip", parts.arch_lip)
+    form = {} if "arch_flares" in fitted else {"form": k.form}      # a flare is round
     for y in (k.yf, k.yr):
-        car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, z_low=lay.floor.at(y) + 0.03)
+        car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, z_low=lay.floor.at(y) + 0.03, **form)
 
 
 def _roof_load(car: Draft, rack: bool) -> None:

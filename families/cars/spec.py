@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from .kinds import DEFAULT, KINDS
 
-WHEEL_STYLES = ("steel", "hubcap", "spoke5", "spoke6", "spoke7", "spoke10", "split5")
+WHEEL_STYLES = ("steel", "hubcap", "spoke5", "spoke6", "spoke7", "spoke10", "split5", "lattice")
 
 
 @dataclass(frozen=True)

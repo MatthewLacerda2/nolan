@@ -102,7 +102,7 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
 def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
            share: tuple[float, float]) -> list[Mesh]:
     """Round units in the surround, in a red light guide round them where `hoop`. The one
-    nearest the middle of the car (the lowest of a tall lamp) is for reversing, the outer end
+    nearest the middle of the car (the lowest of a tall lamp), or the next where that is much smaller, is for reversing, the outer end
     (or the smallest unit) the turn signal."""
     meshes: list[Mesh] = []
     squeeze = abs(face.d[1])        # a circle on the tail is this narrow, seen from the corner
@@ -157,13 +157,16 @@ def _units(face: Face, rooms: Sequence[Outline], tall: bool, hoop: bool,
         placed += [[((a - spare * (k + 1)) * squeeze, b) for a, b in unit]
                    for k, unit in enumerate(row)]
     placed.sort(key=lambda unit: spread(unit)[0])
-    if len(placed) > 1:         # the unit for reversing is no larger than the red one beside it
-        size = [spread(unit)[3] - spread(unit)[2] for unit in placed]
-        if size[0] > size[1]:
+    size = [spread(unit)[3] - spread(unit)[2] for unit in placed]
+    clear = 0
+    if len(placed) > 1 and ends[0]:         # the unit for reversing is no larger than the red one beside it
+        if size[1] < 0.75 * size[0]:        # which has little room beside the seam: they change places
+            clear = 1
+        elif size[0] > size[1]:
             (a, b), k = _middle(placed[0]), size[1] / size[0]
             placed[0] = [(a + (p - a) * k, b + (q - b) * k) for p, q in placed[0]]
     for k, unit in enumerate(placed):
-        meshes += _unit(face, unit, "reverse" if k == 0 and ends[0] else "taillight")
+        meshes += _unit(face, unit, "reverse" if k == clear and ends[0] else "taillight")
     return meshes
 
 

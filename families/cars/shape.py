@@ -20,6 +20,7 @@ from .kind import SHOULDERS, Kind, Range, Roof, Variants
 RAKE_FADE = 0.8         # steepest change of a window's lean along the car, m per m
 EDGE_GAP = 0.05         # least distance between two window edges along the car, m
 WINDOW_MIN = 0.09       # side glass starts where it is this tall, m
+GLASS_LEAST = 0.13      # and the last one ends where it is still this tall, m
 MIN_ROOF = 0.55         # least length of the roof between the two screens, m
 HEAD_BOW = 0.6          # the bow of a screen's head, as a share of its foot's
 SCREEN_ROUND = 0.045    # what the rounding at a windscreen's head and foot takes off its height, m
@@ -40,6 +41,7 @@ class Keys:
     y0: float; y1: float        # the two ends of the body
     yf: float; yr: float        # the axles
     r: float; ra: float         # radius of a wheel and of its arch
+    form: float                 # of the arch (`Kind.arch_form`)
     clear: float; belt: float; height: float
     width: float
     z_bumper: tuple[float, float]   # the band of a bumper's strip
@@ -100,7 +102,7 @@ def stance(kind: Kind, share: Range, options: Sequence[str], seeded: Streams) ->
     clear, belt = seeded("clearance").draw(d.clearance), tall * seeded("belt").draw(d.belt)
     z_bt = clear + kind.bumper_top * (belt - clear)
     return Keys(y0=y0, y1=y1, yf=-wheelbase / 2, yr=wheelbase / 2,
-                r=r, ra=r + seeded("wheel arch").draw(kind.wheel_gap), clear=clear, belt=belt,
+                r=r, ra=r + seeded("wheel arch").draw(kind.wheel_gap), form=kind.arch_form, clear=clear, belt=belt,
                 height=tall - extra, width=width, z_bumper=(z_bt - 0.1, z_bt),
                 tail_r=seeded("tail corners").draw(kind.tail),
                 chin=seeded("chin").draw(kind.chin), heel=seeded("heel").draw(kind.heel))
@@ -300,8 +302,11 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
         start += 0.01
     ahead, door_glass = front_glass(k, start)
     glass = windows(door_glass)
-    spans = (*ahead, *glass.spans)
-    lean, edges = glass.lean, [y for s in spans for y in s]
+    lean, (first, last) = glass.lean, glass.spans[-1]
+    while last - first > QUARTER_MIN and top.at(last - lean) - crown.at(last - lean) - rail - belt.at(last) < GLASS_LEAST:
+        last -= 0.01        # its rear corner would be a needle, over which its frame folds
+    spans = (*ahead, *glass.spans[:-1], (first, last))
+    edges = [y for s in spans for y in s]
     rake = Curve(((k.y0, 0.0), (glass.doors[0][1], 0.0), (edges[-1], lean), (k.y_rg1, 0.0),
                   (k.y1, 0.0))) if lean else Curve(((k.y0, 0.0), (k.y1, 0.0)))
     s_ws = _apart(k.y_ws, edges)
