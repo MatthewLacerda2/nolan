@@ -131,6 +131,20 @@ class Kind:
     shelf: tuple[Range, Range] = ((0.06, 0.06), (0.06, 0.06))   # ledge below the windows:
                                         # at the windscreen, at the rear glass
     roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
+    bumper_top: float = 0.4             # a bumper's upper edge, as a share of the way from the
+                                        # underside to the beltline
+    chin: Range = (0.03, 0.05)          # rise of the underside to the front bumper's lip
+    heel: Range = (0.05, 0.08)          # and to the rear one's
+    # what the lamps, the grille and the doors are made of (lamps.py, fittings.py)
+    headlight_units: tuple[str, ...] = ("bowls", "bowls", "projector", "fluted")
+    taillight_cells: tuple[str, ...] = ("stacked", "columns", "band", "rounds", "hoop")
+    grille_fills: tuple[str, ...] = ("slats", "blades", "bars", "mesh")
+    grille_frames: tuple[str, ...] = ("chrome", "slim", "black", "body")
+    rear_plates: tuple[str, ...] = ("boot", "bumper")
+    handles: tuple[str, ...] = ("pull", "pull", "flap")
+    handle_finishes: tuple[str, ...] = ("body", "chrome", "trim")
+    repeaters: tuple[str, ...] = ("wing", "none")
+    exhausts: tuple[str, ...] = ("round",)
 
 
 ALLOY = ("spoke5", "spoke6", "spoke7", "spoke10", "split5")
@@ -147,12 +161,12 @@ KINDS: dict[str, Kind] = {
         rim_ratio=(0.64, 0.73),
         roofs=("notchback", "notchback", "fastback"),
         wheels=(*ALLOY, *ALLOY, "steel", "hubcap", "hubcap"),
-        headlights=("rect", "swept", "swept", "oval", "slim"),
-        taillights=("rect", "wrap", "wrap", "split"),
-        grilles=("slot", "slot", "wide", "split", "none"),
-        intakes=("slot", "wide", "trio", "none"),
+        headlights=("rect", "swept", "wing", "drop", "oval", "slim"),
+        taillights=("rect", "wrap", "wrap", "split", "split", "fin", "block", "bar", "round"),
+        grilles=("slot", "wide", "split", "arch", "arch", "oval", "tall"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("painted", "painted", "painted", "strip", "strip_side"),
-        triangle_suggestion=20500, triangle_ceiling=102500,
+        triangle_suggestion=45000, triangle_ceiling=225000,
         options={"spoiler_lip": 0.2, "spoiler_wing": 0.06, "sunroof": 0.25,
                  "pillar_black": 0.6, "mirror_black": 0.15, "fog_lights": 0.4,
                  "window_chrome": 0.35, "door_crease": 0.5, "bonnet_ridge": 0.3},
@@ -160,6 +174,9 @@ KINDS: dict[str, Kind] = {
         bonnet_lift=(0.01, 0.02), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
         nose_bow=(0.08, 0.13), tail_bow=(0.05, 0.08), screen_bow=(0.09, 0.13),
         shelf=((0.06, 0.075), (0.085, 0.115)), roof_drop=(0.045, 0.075),
+        bumper_top=0.46, chin=(0.015, 0.04),
+        headlight_units=("bowls", "projector", "quad", "fluted", "strip"),
+        exhausts=("round", "round", "oval", "twin"),
     ),
     "hatchback": Kind(
         label="Hatchback", description="Short two-box car with a rear hatch; three or five doors",
@@ -173,11 +190,11 @@ KINDS: dict[str, Kind] = {
         roofs=("hatch_upright", "hatch_sloped", "hatch_3door"),
         wheels=(*ALLOY, "steel", "hubcap", "hubcap", "hubcap"),
         headlights=("rect", "swept", "oval", "round_pair", "swept"),
-        taillights=("rect", "vertical", "vertical", "wrap"),
-        grilles=("slot", "slot", "wide", "none", "split"),
-        intakes=("slot", "wide", "trio", "none"),
+        taillights=("rect", "vertical", "vertical", "wrap", "fin", "block"),
+        grilles=("slot", "slot", "wide", "arch", "split"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("painted", "painted", "strip", "strip_side", "black"),
-        triangle_suggestion=19400, triangle_ceiling=97000,
+        triangle_suggestion=43500, triangle_ceiling=217500,
         options={"spoiler_roof": 0.4, "sunroof": 0.15, "pillar_black": 0.4,
                  "mirror_black": 0.4, "fog_lights": 0.3, "roof_rails": 0.1},
     ),
@@ -193,11 +210,11 @@ KINDS: dict[str, Kind] = {
         roofs=("coupe_notch", "coupe_fastback", "coupe_fastback"),
         wheels=(*ALLOY, *ALLOY, *ALLOY),
         headlights=("swept", "swept", "oval", "slim", "round_pair"),
-        taillights=("wrap", "round", "round", "bar", "split"),
-        grilles=("slot", "none", "none", "wide"),
+        taillights=("wrap", "round", "round", "bar", "split", "fin"),
+        grilles=("slot", "none", "arch", "wide"),
         intakes=("wide", "trio", "trio", "slot"),
         bumpers=("painted",),
-        triangle_suggestion=19900, triangle_ceiling=99500,
+        triangle_suggestion=41500, triangle_ceiling=207500,
         options={"spoiler_lip": 0.35, "spoiler_wing": 0.2, "sunroof": 0.15,
                  "mirror_black": 0.2, "fog_lights": 0.3},
     ),
@@ -213,11 +230,11 @@ KINDS: dict[str, Kind] = {
         roofs=("suv_boxy", "suv_crossover", "suv_crossover"),
         wheels=(*ALLOY, "spoke5", "spoke6", "steel"),
         headlights=("rect", "rect", "swept", "oval", "round_pair"),
-        taillights=("vertical", "vertical", "wrap", "rect"),
-        grilles=("wide", "wide", "bars", "slot"),
-        intakes=("slot", "wide", "trio", "none"),
+        taillights=("vertical", "vertical", "wrap", "rect", "block"),
+        grilles=("wide", "wide", "arch", "slot"),
+        intakes=("slot", "wide", "trio"),
         bumpers=("black", "painted", "painted", "strip"),
-        triangle_suggestion=20100, triangle_ceiling=100500,
+        triangle_suggestion=46000, triangle_ceiling=230000,
         options={"roof_rails": 0.6, "roof_rack": 0.1, "spare_wheel": 0.3, "bull_bar": 0.15,
                  "running_boards": 0.3, "arch_flares": 0.4, "pillar_black": 0.5,
                  "mirror_black": 0.5, "fog_lights": 0.5, "sunroof": 0.15},
@@ -236,10 +253,10 @@ KINDS: dict[str, Kind] = {
         wheels=("steel", "steel", "spoke5", "spoke6", "spoke6", "split5"),
         headlights=("rect", "rect", "round_pair", "swept"),
         taillights=("vertical",),
-        grilles=("bars", "bars", "wide", "wide"),
-        intakes=("none", "slot", "wide"),
+        grilles=("wide", "wide", "arch", "split"),
+        intakes=("slot", "wide"),
         bumpers=("chrome", "chrome", "black", "painted"),
-        triangle_suggestion=21000, triangle_ceiling=105000,
+        triangle_suggestion=45500, triangle_ceiling=227500,
         options={"bull_bar": 0.2, "bed_cover": 0.15, "running_boards": 0.45,
                  "arch_flares": 0.35, "mirror_black": 0.7, "fog_lights": 0.3},
     ),
@@ -256,10 +273,10 @@ KINDS: dict[str, Kind] = {
         wheels=("steel", "steel", "hubcap", "hubcap", "spoke5", "spoke10"),
         headlights=("rect", "swept", "swept", "oval"),
         taillights=("vertical",),
-        grilles=("wide", "slot", "bars", "split"),
-        intakes=("slot", "wide", "none"),
+        grilles=("wide", "slot", "arch", "split"),
+        intakes=("slot", "wide"),
         bumpers=("black", "black", "painted", "strip"),
-        triangle_suggestion=21000, triangle_ceiling=105000,
+        triangle_suggestion=44000, triangle_ceiling=220000,
         options={"roof_rack": 0.25, "mirror_black": 0.8, "pillar_black": 0.3,
                  "fog_lights": 0.15},
         paints="van",

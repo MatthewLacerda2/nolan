@@ -182,8 +182,8 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-What a family leaves for textures to draw (the glazing bars of a plain face, a car's
-door seams) is in its README, with the sidecar fields that place it.
+What a family leaves for textures to draw (the glazing bars of a plain face) is in its
+README, with the sidecar fields that place it.
 
 ## Adding a family
 
