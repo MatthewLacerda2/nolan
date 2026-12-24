@@ -20,6 +20,7 @@ LIFT_HEIGHT: tuple[float, float] = (3.96, 5.8)
 COPING: float = 0.1
 OVER: float = 0.07              # it overhangs the walls
 DOOR: tuple[float, float] = (0.86, 2.0)
+TANK_ROOM: float = 4.1          # what a lift with the stairs beside it leaves of the roof's length
 SILL: float = 0.14              # a step up keeps the water out
 
 
@@ -73,7 +74,7 @@ def stair_bulkhead(seeded: Streams, room: tuple[float, float]) -> Meshes:
         out = [block(w, front, 0.0, h - COPING, "brick", 0.0, (front - d) / 2),
                *_lid(w, front, h - 0.012, (front - d) / 2),
                block(w - 0.1, d - front, 0.0, low - 0.08, "brick", 0.0, front / 2),
-               block(w, d - front + 0.05, low - 0.08, low, "metal", 0.0, front / 2 + 0.02)]
+               block(w - 0.03, d - front + 0.05, low - 0.08, low, "metal", 0.0, front / 2 + 0.02)]
     return quarter([*out, *door], turn)
 
 
@@ -85,7 +86,7 @@ def lift_bulkhead(seeded: Streams, room: tuple[float, float]) -> Meshes:
     head, deep = size.draw((2.44, 2.9)), size.draw((1.5, 2.6))
     along, across = (room[0], room[1]) if turn % 2 else (room[1], room[0])
     w, d = min(w, across - 0.4), min(d, along - 0.4)
-    joined = joined and d + deep <= along - 0.4
+    joined = joined and d + deep <= along - TANK_ROOM
     out = [block(w, d, 0.0, h - COPING, "brick"), *_lid(w, d, h - 0.012)]
     # louvres high on both sides, where the motor's heat goes out
     for x in (-w / 2, w / 2):

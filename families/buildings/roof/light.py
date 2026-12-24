@@ -13,11 +13,11 @@ def skylight(seeded: Streams, k: int) -> Meshes:
     kind, size = seeded("skylight form", k).pick(SKYLIGHTS), seeded("skylight size", k)
     turn = seeded("skylight side", k).pick((0, 1, 2, 3))
     w, d, slope = size.draw((1.0, 1.7)), size.draw((1.3, 3.2)), size.draw((0.45, 0.7))
-    half, foot = w / 2 - 0.02, KERB - 0.03
+    half = w / 2 - 0.02
 
     def line(up: float, out: float) -> tuple[tuple[float, float], ...]:
         """Across the glass, `up` higher and `out` wider."""
-        x = half + out
+        x, foot = half + out, KERB - 0.03 - out
         if kind == "ridge":
             return (-x, foot), (x, foot), (x, KERB + 0.05 + up), (0.0, KERB + 0.05 + slope * half + up), (
                 -x, KERB + 0.05 + up)

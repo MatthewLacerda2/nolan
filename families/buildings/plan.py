@@ -23,7 +23,7 @@ repeats (a window's blind, a shop) has its place in the stream's name.
 from dataclasses import asdict, dataclass, replace
 from typing import Literal
 
-from core.streams import Stream, streams
+from core.streams import Stream, Streams, streams
 
 from .art import Art, building, facade, run
 from .cornice import COURSE_OUT, PROFILES, UNDER_ESCAPE, WALL, WATER_TABLE, course, plan_cornice, shop_cornice

@@ -1,6 +1,6 @@
 """Which parts stand on a roof, and where. No bpy.
 
-`plan_roof` works from the largest part to the smallest: the water tank and the lift's machine room, or
+`plan_roof` works from the largest part to the smallest: the lift's machine room and the water tank, or
 the head of the stairs; the chimneys, by the side walls; skylights, hatches, cooling units with their
 ducts, vent pipes. A part asks for a seeded spot and gets the nearest one that is free; one that
 finds none is left out. What is tall stands back from the street.
@@ -50,26 +50,29 @@ class Roof:
         x0, x1, y0, y1 = self.zone(TALL + 1.0)
         return x1 - x0, y1 - y0
 
-    def put(self, kinds: dict[str, Meshes], place: Stream, xs: tuple[float, ...] | None = None) -> bool:
-        """Stand something, the meshes of each kind of part in it, on the free spot nearest to the one
-        `place` picks, or give up. `xs` holds it at one x."""
+    def put(self, kinds: dict[str, Meshes], at: tuple[float, float], xs: tuple[float, ...] | None = None) -> bool:
+        """Stand something, the meshes of each kind of part in it, on the free spot nearest to
+        `at`, shares of the ground from its low corner, or give up. `xs` holds it at one x."""
         everything = centred([m for meshes in kinds.values() for m in meshes])
         (_, _, _), (hx, hy, high) = bounds(everything)
         x0, x1, y0, y1 = self.zone(high)
-        fx, fy = place.share(), place.share()
         if y1 - y0 < 2 * hy or xs is None and x1 - x0 < 2 * hx:
             return False
 
         def spots(a: float, b: float, count: int, share: float) -> list[float]:
             return [a + (b - a) * share, *(a + (b - a) * i / count for i in range(count + 1))]
-        across = xs or spots(x0 + hx, x1 - hx, STEPS[0], fx)
-        along = spots(y0 + hy, y1 - hy, STEPS[1], fy)
-        for x, y in sorted(product(across, along), key=lambda p: abs(p[0] - across[0]) + abs(p[1] - along[0])):
-            if all(abs(x - p.position[0]) >= hx + p.size[0] / 2 + GAP - 1e-9
-                   or abs(y - p.position[1]) >= hy + p.size[1] / 2 + GAP - 1e-9 for p in self.parts):
-                break
-        else:
+        across = xs or spots(x0 + hx, x1 - hx, STEPS[0], at[0])
+        along = spots(y0 + hy, y1 - hy, STEPS[1], at[1])
+
+        def free(p: tuple[float, float]) -> bool:
+            return all(abs(p[0] - q.position[0]) >= hx + q.size[0] / 2 + GAP - 1e-9
+                       or abs(p[1] - q.position[1]) >= hy + q.size[1] / 2 + GAP - 1e-9 for q in self.parts)
+        wanted = across[0], along[0]
+        spot = wanted if free(wanted) else min(
+            filter(free, product(across, along)), key=lambda p: abs(p[0] - wanted[0]) + abs(p[1] - wanted[1]), default=None)
+        if spot is None:
             return False
+        x, y = spot
         rest = iter(everything)
         for kind, meshes in kinds.items():
             stood = [moved(next(rest), (x, y, self.z)) for _ in meshes]
@@ -83,6 +86,10 @@ class Roof:
 def kinds_on(parts: Sequence[RoofPart]) -> tuple[str, ...]:
     """The kinds of part on a roof, each once, by name."""
     return tuple(sorted({p.kind for p in parts}))
+
+
+def _spot(place: Stream) -> tuple[float, float]:
+    return place.share(), place.share()
 
 
 def tall_back(depth: float) -> float:
@@ -101,17 +108,25 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
     width, depth = roof.room()
     area = (roof.clear[1] - roof.clear[0]) * (roof.clear[3] - roof.clear[2])
     if floors > WALK_UP:
-        for k in range(1 + (area > 6 * AREA_EACH)):
-            roof.put({"tank": tank(seeded, k)}, seeded("tank place", k))
         if width > 2.4 and depth > 2.4:
-            roof.put({"lift_bulkhead": lift_bulkhead(seeded, (width, depth))}, seeded("lift bulkhead place"))
+            lift = {"lift_bulkhead": lift_bulkhead(seeded, (width, depth))}, _spot(seeded("lift bulkhead place"))
+            tanks = [({"tank": tank(seeded, k)}, _spot(seeded("tank place", k))) for k in range(1 + (area > 6 * AREA_EACH))]
+            # a small roof may have room for both only one way; a lift stands without a tank, not the other way
+            at_the_back = lift[0], (lift[1][0], 1.0)
+            for order in ((lift, tanks[0]), (tanks[0], lift), (at_the_back, tanks[0]), (lift,)):
+                roof.solids.clear()
+                roof.parts.clear()
+                if all([roof.put(*part) for part in order]):
+                    break
+            for more in tanks[1:]:
+                roof.put(*more)
     elif width > 1.7 and depth > 1.7:
-        roof.put({"stair_bulkhead": stair_bulkhead(seeded, (width, depth))}, seeded("stair bulkhead place"))
+        roof.put({"stair_bulkhead": stair_bulkhead(seeded, (width, depth))}, _spot(seeded("stair bulkhead place")))
     for face, (plane, wanted) in walls.items():
         if wanted:
             stack = quarter(chimney(seeded, face), 0 if face == "left" else 2)
             half = (bounds(stack)[1][0] - bounds(stack)[0][0]) / 2
-            roof.put({"chimney": stack}, seeded("chimney place", face),
+            roof.put({"chimney": stack}, _spot(seeded("chimney place", face)),
                      (plane + (half if face == "left" else -half),))
     for kind in SMALL:
         wanted = seeded(f"any {kind}").chance(small.get(kind, 0.0))
@@ -120,10 +135,10 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         if not wanted:
             continue
         for k in range(min(MOST, 1 + int(area * seeded(f"many {kind}").draw((0.5, 1.3)) / AREA_EACH))):
-            place = seeded(f"{kind} place", k)
+            place = _spot(seeded(f"{kind} place", k))
             if kind == "unit":
                 made, duct = unit(seeded, k)
                 if not (seeded("ducted", k).chance(0.65) and roof.put({"unit": made, "duct": duct}, place)):
-                    roof.put({"unit": made}, seeded("unit place alone", k))
+                    roof.put({"unit": made}, _spot(seeded("unit place alone", k)))
             else:
                 roof.put({kind: {"skylight": skylight, "hatch": hatch, "pipe": pipes}[kind](seeded, k)}, place)

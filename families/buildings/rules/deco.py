@@ -12,10 +12,11 @@ from ..styles import STYLES
 from .glass import DOOR_MIN
 from .lot import EPS, SAID, lot_problem, nothing, quad_problem, within_opening
 from .planes import edges, plane_problem
+from .roof import roof_problem
 
 STYLE = "deco_setback"
 WINDOW_MIN = 0.6            # narrowest and lowest window
-STANDING = ("pier", "corner", "finial", "cap", "mast", "bulkhead", "plinth")
+STANDING = ("pier", "corner", "finial", "cap", "mast", "plinth")
 MASONRY = ("pier", "corner", "slim", "spandrel", "parapet", "coping", "finial")
 
 
@@ -199,17 +200,13 @@ def _shown(plan, parts):
     seen["corner_size"] = max(cuts) / min(w, d)
 
     # the top
-    seen["crown"] = ("pyramid" if "spire" in tags else "lantern" if "cap" in tags else "parapet" if not blocks
+    seen["rooftop"] = tuple(sorted({solid.tag for solid in plan.solids}))
+    seen["crown"] = ("pyramid" if "spire" in tags else "lantern" if "cap" in tags else "tank" if "tank" in seen["rooftop"] else "parapet" if not blocks
                      else "ziggurat" if any(b.tag == "slot" and b.role == "trim" and b.lo[2] < roof + 3
                                             for b in plan.parts) else "fins")
-    mast, bulkhead = parts.get("mast", ()), parts.get("bulkhead", ())
+    mast = parts.get("mast", ())
     if mast:
         seen["mast"] = (max(b.hi[2] for b in mast) - min(b.lo[2] for b in mast)) / roof
-    seen["bulkhead"] = bool(bulkhead)
-    if bulkhead:
-        middles = [(b.lo[i] + b.hi[i]) / 2 - (row[0][0] + row[-1][1]) / 2 for b in bulkhead
-                   for i, row in enumerate((rows[len(shaft) - 1, "front"], rows[len(shaft) - 1, "left"]))]
-        seen["bulkhead_pos"] = (0.5, 0.5) if max(map(abs, middles)) < 0.01 else "off the middle"
     seen["raised_parapet"] = any(b.lo[2] <= roof + EPS and b.hi[2] > roof + PARAPET + EPS
                                  for b in parts.get("parapet", ()))
 
@@ -287,4 +284,4 @@ def deco_problem(plan):
     bare = replace(plan, parts=tuple(b for b in plan.parts if b.tag != "window" or b.lo[2] < z))
     return (lot_problem(bare) or quad_problem(bare) or _standing_problem(plan, parts)
             or _open_problem(parts) or _gap_problem(plan, parts) or _crossing_problem(parts)
-            or _entrance_problem(plan) or _variant_problem(plan, parts) or plane_problem(bare))
+            or _entrance_problem(plan) or _variant_problem(plan, parts) or roof_problem(plan) or plane_problem(bare))

@@ -37,21 +37,23 @@ class SideWall:
     cutters: tuple[Box, ...]    # from the top tier
 
 
-def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]]) -> list[Box]:
-    """A wall in the plane of a face with a coping, by runs of (u0, u1, height with the coping)."""
+def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]],
+             lip: float = COPING_IN) -> list[Box]:
+    """A wall in the plane of a face with a coping, by runs of (u0, u1, height with the coping).
+    The coping stands `lip` over its inside."""
     out = []
     for u0, u1, h in runs:
-        if u1 - u0 > 0.02:
+        if u1 - u0 > 0.005:
             top = hi[2] + h
             wall = face_box(lo, hi, face, u0, u1, hi[2], top - COPING, 0.0, -THICK, "facade")
-            cope = face_box(lo, hi, face, u0, u1, top - COPING, top, 0.0, -THICK - COPING_IN, "trim")
+            cope = face_box(lo, hi, face, u0, u1, top - COPING, top, 0.0, -THICK - lip, "trim")
             out += [Box("facade", wall.lo, wall.hi, None, "side_parapet"), Box("trim", cope.lo, cope.hi, None, "side_coping")]
     return out
 
 
 def end_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float]) -> list[Box]:
     """A blank front or back: a level parapet, as chimneys stand by the side walls."""
-    return _parapet(lo, hi, face, [(*ends, LOWEST)])
+    return _parapet(lo, hi, face, [(*ends, LOWEST)], 0.0)
 
 
 def _steps(seeded: Streams, face: str, a: float, b: float, crest: float) -> list[tuple[float, float, float]]:

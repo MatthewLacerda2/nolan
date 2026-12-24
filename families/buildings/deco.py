@@ -327,7 +327,7 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
         v, massing=v.massing, setback_count=v.setback_count, rear_flat=v.rear_flat,
         setback_shift=v.setback_shift if v.setback_count else 0.0,
         corner=v.corner, corner_size=round(_corner_size(spec, g, top_shape), 3),
-        crown=v.crown, mast=round((mast[-1].hi[2] - mast[0].lo[2]) / floors[n], 3) if mast else 0.0,
+        crown=crown.kind, mast=round((mast[-1].hi[2] - mast[0].lo[2]) / floors[n], 3) if mast else 0.0,
         rooftop=kinds_on(crown.rooftop),
         raised_parapet=raised > 0.0 and middle,
         storey_height=v.storey_height if n > 1 else 0.0, ground_height=v.ground_height,

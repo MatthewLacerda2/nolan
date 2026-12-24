@@ -26,12 +26,12 @@ BLOCK_MIN: float = 2.6           # and narrowest block on it
 MAST_SHARE: float = 0.8          # widest foot of a mast, of the block it stands on
 CROWN_FLOORS: int = 6            # lower buildings have a parapet
 FLAT_WALK: float = 1.2           # from the roof's edge to what stands on a flat one
-TANK_ROOM: tuple[float, float] = (4.0, 7.6)     # such a roof with a tank and the lift, the two ways
 FULL = dict.fromkeys(("front", "back", "left", "right"), "full")
 
 
 @dataclass(frozen=True)
 class Crown:
+    kind: str                   # what was built
     tiers: tuple[Tier, ...]
     boxes: tuple[Box, ...]
     quads: tuple[Quad, ...]
@@ -58,10 +58,8 @@ def _least(fp: Footprint) -> float:
 
 def settle(kind: str, shape: Shape, g: Grid, floors: int) -> str:
     """The crown this roof has room for."""
-    if kind == "tank":
-        x0, x1, y0, y1 = room(shape, g, FLAT_WALK)
-        fits = floors > WALK_UP and all(a >= b for a, b in zip(sorted((x1 - x0, y1 - y0)), TANK_ROOM))
-        return kind if fits else "parapet"
+    if kind == "tank":      # and whether there is room for one, `plan_crown` finds out
+        return kind if floors > WALK_UP else "parapet"
     return kind if floors >= CROWN_FLOORS and _least(room(shape, g)) >= ROOM_MIN else "parapet"
 
 
@@ -175,10 +173,11 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors
     of the small parts on a flat one."""
     if kind in ("tank", "parapet"):
         clear, ys = room(shape, g, FLAT_WALK), [p[1] for p in shape.points(g)]
-        roof = Roof(clear, min(ys), max(ys) - min(ys), z)
+        roof = Roof(clear, min(ys) + 0.45, max(ys) - min(ys), z)      # the core's front, inside the piers
         if _least(clear) > 1.0:
             plan_roof(roof, floors, small, {}, seeded)
-        return Crown((), (), (), tuple(roof.solids), tuple(roof.parts))
+        found = "tank" if any(p.kind == "tank" for p in roof.parts) else "parapet"
+        return Crown(found, (), (), (), tuple(roof.solids), tuple(roof.parts))
     b = _Builder(look)
     fp = room(shape, g)
     small = _least(fp)
@@ -208,4 +207,4 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors
         z = b.block(fp, z, 1.2 * storey, "glass", 1.0)
         fp = _shrunk(fp, 0.7)
         b.spire(fp, z, _least(fp) * seeded("spire").draw((1.15, 1.6)))
-    return Crown(tuple(b.tiers), tuple(b.boxes), tuple(b.quads))
+    return Crown(kind, tuple(b.tiers), tuple(b.boxes), tuple(b.quads))

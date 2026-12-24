@@ -8,6 +8,8 @@ hold every plan's `ratios` inside the spans. Metres and degrees.
 """
 import math
 
+from core.rules import box_of, boxes_meet
+
 from .fire_escape import ESC_SLAB
 from .plan import Plan
 
@@ -23,6 +25,14 @@ STOOP: dict[str, Range] = {
     "stoop riser": (0.178, 0.229), "stoop tread": (0.235, 0.318),
     "stoop landing": (1.0, 2.43),       # one was found, 2.43; the least is judged by eye: a person and an open door
 }
+# what stands on a roof, by kind of part. The parts of these that were not found are judged by eye
+ROOFTOP: dict[str, dict[str, Range]] = {
+    "tank": {"tank across": (3.0, 3.7), "tank staves": (3.0, 3.7), "tank floor over the roof": (2.0, 8.0)},
+    "stair_bulkhead": {"stair bulkhead height": (2.4, 3.1)},
+    "lift_bulkhead": {"lift bulkhead height": (3.96, 8.94)},
+    "chimney": {"chimney over the roof": (0.91, 3.96)},
+    "hatch": {"hatch, short side": (0.61, MOST), "hatch, long side": (0.91, MOST)},
+}
 # by archetype and by the part a building may not have
 SPANS: dict[str, dict[str, dict[str, Range]]] = {
     "brownstone": {"storeys": {"upper storey": (2.945, 3.38)}, "stoop": STOOP},
@@ -35,7 +45,9 @@ SPANS: dict[str, dict[str, dict[str, Range]]] = {
 def spans(plan: Plan) -> dict[str, Range]:
     """The spans of the parts this building has."""
     has = {"storeys": plan.spec.floors > 1, "stoop": plan.stoop is not None, "escape": bool(plan.escapes)}
-    return {name: span for part, found in SPANS.get(plan.spec.archetype, {}).items() if has[part]
+    kinds = {p.kind for p in plan.rooftop}
+    roof = {name: span for kind, found in ROOFTOP.items() if kind in kinds for name, span in found.items()}
+    return roof | {name: span for part, found in SPANS.get(plan.spec.archetype, {}).items() if has[part]
             for name, span in found.items()}
 
 
@@ -47,6 +59,31 @@ def ratios(plan: Plan) -> dict[str, float]:
                 "stoop landing": plan.stoop.landing}
     if plan.escapes:
         out |= _escape(plan)
+    return out | _rooftop(plan)
+
+
+def _rooftop(plan: Plan) -> dict[str, float]:
+    """The sizes in the sidecar; of a tank, its solids: the wide ones are the staves, their hoops and the roof."""
+    out: dict[str, float] = {}
+    for part in plan.rooftop:
+        w, d, h = part.size
+        if part.kind == "tank":
+            wide = [box for box in (box_of(s.mesh.verts) for s in plan.solids if s.tag == "tank")
+                    if boxes_meet(box, part.box, 0.0) and min(box[1][0] - box[0][0], box[1][1] - box[0][1]) > 2.5]
+            staves, roof = min(wide, key=lambda b: b[0][2]), max(wide, key=lambda b: b[1][2])
+            found = {"tank across": max(roof[1][0] - roof[0][0], roof[1][1] - roof[0][1]),
+                     "tank staves": staves[1][2] - staves[0][2], "tank floor over the roof": staves[0][2] - part.position[2]}
+        elif part.kind == "hatch":
+            found = {"hatch, short side": min(w, d) - 0.12, "hatch, long side": max(w, d) - 0.12}      # without its lid's lip
+        else:
+            found = {"stair_bulkhead": {"stair bulkhead height": h}, "lift_bulkhead": {"lift bulkhead height": h},
+                     "chimney": {"chimney over the roof": h}}.get(part.kind, {})
+        for name, value in found.items():       # of several, the one furthest from the middle of its span
+            lo, hi = ROOFTOP[part.kind][name]
+            middle = lo if hi == MOST else (lo + hi) / 2
+            worse = value < out[name] if hi == MOST and name in out else abs(value - middle) > abs(out.get(name, middle) - middle)
+            if name not in out or worse:
+                out[name] = value
     return out
 
 

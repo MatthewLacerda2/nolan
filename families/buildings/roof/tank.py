@@ -33,7 +33,7 @@ def tank(seeded: Streams, k: int) -> Meshes:
     r, tall, rise = size.draw(ACROSS) / 2, size.draw(HEIGHT), size.draw(RISE)
     foot = stand.draw(LOW_STAND if kind == "walls" else STAND)
     tin = seeded("tank roof", k).chance(0.4)
-    r -= EAVE / 2       # the eave and the staves share what was found across
+    r -= EAVE           # what was found across is the eave
     return [*_stand(kind, r, foot), *_vessel(r, foot, tall, rise * r, "metal" if tin else "wood"),
             *_ladder(r, foot + tall)]
 
