@@ -26,7 +26,7 @@ from families.cars.laid import across
 from families.cars.lamps import UNITS
 from families.cars.mesh import (RayMesh, add, bounds, cross, dot, face_area, face_normal,
                                 lerp, norm, scale, signed_volume, sub)
-from families.cars.parts import ARCH_SEGMENTS
+from families.cars.parts import ARCH_SEGMENTS, WELD, wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from families.cars.tails import CELLS
@@ -530,7 +530,7 @@ def _winding_problem(plan):
     way, or no volume once the openings of an open one (a lens, a bowl) are closed; or an
     open one on the body that looks into it."""
     wheel, first = plan.wheel_mesh, {}      # the build welds its lathes, so they count as one
-    same = [first.setdefault(tuple(round(c, 5) for c in v), i) for i, v in enumerate(wheel.verts)]
+    same = [first.setdefault(tuple(round(c / WELD) for c in v), i) for i, v in enumerate(wheel.verts)]
     wheel = replace(wheel, faces=tuple(tuple(same[i] for i in f) for f in wheel.faces))
     inside = _Inside(plan.surface.rays)
     for name, mesh in (("shell", plan.shell), ("wheel", wheel), *plan.cutters,
@@ -838,6 +838,14 @@ class PlanTests(unittest.TestCase):
         parts[one] = replace(parts[one], mesh=replace(mesh, faces=tuple(
             f[::-1] if len(f) == 4 else f for f in mesh.faces)))
         self.assertIn("a piece of mirror", _winding_problem(replace(plan, parts=parts)) or "")
+
+    def test_spokes_that_all_but_touch_stay_apart(self):
+        """Two spokes 0.01 mm apart: the weld of a rim's rings must not join them."""
+        wheel = wheel_mesh("split5", 0.40981153651289687, 0.2615974647528224, 0.6334901567385847)
+        plan = replace(_plan("pickup", 0), wheel_mesh=wheel)
+        self.assertIsNone(_winding_problem(plan))
+        with mock.patch(f"{__name__}.WELD", 1e-5):
+            self.assertIn("a piece of wheel", _winding_problem(plan) or "")
 
     def test_the_sweep_flags_a_large_reversing_light(self):
         plan = _plan("sedan", 1)

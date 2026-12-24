@@ -12,6 +12,8 @@ from .mesh import (Mesh, MeshBuilder, RayMesh, Vec3, add, box, lathe, loft, outw
 TYRE_SEGMENTS = 40
 RIM_SEGMENTS = 40
 ARCH_SEGMENTS = 48
+WELD = 1e-6                 # build.py welds the rings two parts of a rim share, m: far below the
+                            # gap of two spokes that all but touch, which must stay apart
 LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of the body, m
 SPOKES: dict[str, tuple[int, float, float]] = {     # count, width at the hub and at the rim
     "spoke5": (5, 0.085, 0.062), "spoke6": (6, 0.072, 0.052), "spoke7": (7, 0.06, 0.046),
