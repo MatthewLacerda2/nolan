@@ -91,6 +91,8 @@ there, never in the main checkout, which other agents share. Read the PR
 **detached**, with no local branch name:
 `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD`.
 You are read-only: no edits, commits, pushes or comments, and no Blender runs.
+Other agents share the scratchpad: work in a subfolder of your own there, and
+delete nothing outside it.
 
 A ready PR has passed its gates before it was readied, and CI runs them again on
 its head before it merges. Whether a test passes is not your question: spend the

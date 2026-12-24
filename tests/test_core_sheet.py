@@ -6,7 +6,6 @@ Exit code 0 means every test passed.
 """
 import os
 import sys
-import tempfile
 import unittest
 from unittest import mock
 
@@ -19,6 +18,7 @@ import numpy as np  # noqa: E402
 from core import sheet  # noqa: E402
 from core.materials import role_material  # noqa: E402
 from core.views import VIEWS  # noqa: E402
+from tests.temp import temp_dir  # noqa: E402
 
 
 def _block(width: float, depth: float, height: float) -> list[bpy.types.Object]:
@@ -40,11 +40,10 @@ class SheetTests(unittest.TestCase):
 
     def render(self, assets, labels=None, **kwargs) -> np.ndarray:
         """The sheet's brightness, rows from the top, at the cheapest settings."""
-        with tempfile.TemporaryDirectory() as tmp:
-            path = os.path.join(tmp, "sheet.png")
-            sheet.render_sheet(path, assets, labels or [""] * len(assets), samples=1,
-                               device="CPU", plain=True, **kwargs)
-            return sheet._read_pixels(path)[..., :3].mean(axis=2)
+        path = os.path.join(temp_dir(self), "sheet.png")
+        sheet.render_sheet(path, assets, labels or [""] * len(assets), samples=1,
+                           device="CPU", plain=True, **kwargs)
+        return sheet._read_pixels(path)[..., :3].mean(axis=2)
 
     def test_sizes_compare_across_cells(self):
         """Cubes of 1 and 2 m: the second is drawn twice as high, on the same ground line."""

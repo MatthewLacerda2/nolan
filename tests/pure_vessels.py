@@ -1,5 +1,5 @@
 """Tests for the vessels family, without Blender: its plans, sidecar and seed sweep. Run
-with the system's Python:
+with plain Python:
 
     make test-pure T=tests/pure_vessels.py
 
@@ -252,7 +252,7 @@ class PlanTests(unittest.TestCase):
         code = ("import sys; import families.vessels.plan, families.vessels.spec, "
                 "families.vessels.kinds, families.vessels.tube; "
                 "sys.exit('bpy' in sys.modules)")
-        result = subprocess.run(["python3", "-c", code], cwd=ROOT)
+        result = subprocess.run([sys.executable, "-c", code], cwd=ROOT)
         self.assertEqual(result.returncode, 0)
 
     def test_every_kind_declares_its_triangle_counts(self):

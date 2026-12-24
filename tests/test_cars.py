@@ -9,7 +9,6 @@ import json
 import os
 import struct
 import sys
-import tempfile
 import time
 import unittest
 from dataclasses import replace
@@ -35,6 +34,7 @@ from families.cars.mesh import lerp, triangles  # noqa: E402
 from families.cars.plan import ROLES, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402
+from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 os.makedirs(OUT, exist_ok=True)
@@ -209,8 +209,6 @@ class EveryKindTests(unittest.TestCase):
 class GeometryTests(unittest.TestCase):
     def setUp(self):
         _fresh_scene()
-        self.tmp = tempfile.TemporaryDirectory(prefix="cargen_")
-        self.addCleanup(self.tmp.cleanup)
 
     def test_build_is_deterministic(self):
         def fingerprint():
@@ -286,7 +284,7 @@ class GeometryTests(unittest.TestCase):
 
     def test_glb_structure(self):
         objs = build_car(CarSpec("coupe", 2))
-        path = os.path.join(self.tmp.name, "c.glb")
+        path = os.path.join(temp_dir(self), "c.glb")
         export_glb(path, objs)
         with open(path, "rb") as f:
             magic, version, length = struct.unpack("<4sII", f.read(12))
@@ -314,7 +312,7 @@ class GeometryTests(unittest.TestCase):
         for i, style in enumerate(WHEEL_STYLES):
             _fresh_scene()
             plan = plan_car(CarSpec(list(KINDS)[i % len(KINDS)], 3, wheels=style))
-            path = os.path.join(self.tmp.name, "c.glb")
+            path = os.path.join(temp_dir(self), "c.glb")
             export_glb(path, build_car(plan.spec, plan=plan))
             rgb = {role: tuple(round(c, 3) for c in hex_to_linear(h))
                    for role, h in plan_to_dict(plan)["colors"].items()}

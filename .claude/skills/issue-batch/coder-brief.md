@@ -60,7 +60,8 @@ the image with `Read`, write down what is wrong, fix, repeat.
   part floating or sunk, parts that z-fight.
 - **Before and after.** A change to an existing generator renders the same specs on
   `main` and on the branch.
-- Images stay in your scratchpad, named with the issue number. **No image goes on
+- Images stay in your scratchpad, named with the issue number. Other agents share it: work
+  in a subfolder of your own there, and delete nothing outside it. **No image goes on
   GitHub**, committed, attached or hosted: the PR carries a `Looked at` line (below).
 
 ## Ready means finished

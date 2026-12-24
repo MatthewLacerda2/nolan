@@ -28,11 +28,13 @@ Three families so far, each documented in its own folder:
   - `cars/` traffic cars: generator, contact-sheet tool and docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
-- `tools/contract.py` the family contract the command line relies on, and its check
+- `tools/contract.py` the family contract the command line relies on, and its check (also that
+  no test leaves a temp folder)
 - `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
-  `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them.
+  `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
+  `temp.py` gives a test its temp folder, `sweep.py` runs a long seed sweep over processes.
   `test_repeat.py` generates every family in two Blender processes and compares the bytes
 
 ## Generating an asset
@@ -101,10 +103,13 @@ make test-pure T=tests/pure_cars.py   # one of them
 make test T=tests/test_cars.py        # one test file inside headless Blender
 ```
 
-A test that needs no Blender goes in `tests/pure_<name>.py`, which the system's `python3`
-runs, one that needs a built mesh or a render in `tests/test_<name>.py`. Each file logs to
+A test that needs no Blender goes in `tests/pure_<name>.py`, which plain
+Python runs, one that needs a built mesh or a render in `tests/test_<name>.py`. Each file logs to
 `.gates/<file>.log`; preview images go to `tests/out/`. `BLENDER=<path>` names a Blender
-other than the one on `PATH`, `JOBS=<n>` how many Blender test files run at once (2). How
+other than the one on `PATH`, `JOBS=<n>` how many Blender test files run at once (2).
+The gates outside Blender run on the Python version in `.python-version`, which CI reads too;
+without a `python<version>` on `PATH` they run `python3` and say so (`PYTHON=<path>` names
+another). A test's temp folder is `temp_dir(self)` (`tests/temp.py`), removed when it ends. How
 work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 
 ## Conventions
@@ -217,7 +222,8 @@ structural option forced over a shorter run, a few huge seeds, and sizes drawn f
 whole range a spec accepts, as faults hide between the ones picked by hand) and
 holds the family's rules on each plan: nothing below z = 0, dimensions inside the kind's
 ranges, no part where it cannot be. `make contract` fails a family without one; the
-sweep in `tests/pure_vessels.py` is the model. `tests/test_repeat.py` picks the new
+sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/sweep.py`) shares a
+long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
 
 ## Files
