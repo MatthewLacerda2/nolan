@@ -9,7 +9,7 @@ import math
 import random
 import unittest
 
-from core.mesh import box, ellipse, extrude, revolve, sweep
+from core.mesh import Mesh, box, ellipse, extrude, revolve, signed_volume, sweep
 from core.rays import Inside, buried_faces
 
 UNIT = box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), "a")
@@ -50,6 +50,34 @@ class BuriedTests(unittest.TestCase):
             solid = type(ell)(ell.verts, (*ell.faces[:-1], cap[turn:] + cap[:turn]), ell.roles)
             self.assertEqual(_buried((0.5, 0.5, 0.4), (0.7, 0.7, 0.6), solid), set())
             self.assertEqual(_buried((0.05, 0.05, 0.4), (0.15, 0.15, 0.6), solid), set(SIDES))
+
+    def test_a_face_in_the_open_between_its_corners_is_seen(self):
+        """A trough with a rib down its middle: a box through both walls and the rib shows the two
+        stretches between them, though its corners and its middle are all inside."""
+        trough = extrude([(0, 0, 0), (0, 0, 1), (0.2, 0, 1), (0.2, 0, 0.2), (0.9, 0, 0.2), (0.9, 0, 1),
+                          (1.1, 0, 1), (1.1, 0, 0.2), (1.8, 0, 0.2), (1.8, 0, 1), (2, 0, 1), (2, 0, 0)],
+                         (0, 1, 0), "a")
+        self.assertEqual(_buried((0.1, 0.3, 0.5), (1.9, 0.7, 0.7), trough), {"-x", "+x"})
+        self.assertEqual(_buried((0.1, 0.3, 0.05), (1.9, 0.7, 0.15), trough), set(SIDES))
+        self.assertEqual(_buried((0.1, 0.3, 0.1), (1.9, 0.7, 0.2), trough), set(SIDES) - {"+z"})
+
+    def test_a_hole_in_the_middle_of_a_face_shows_it(self):
+        """A shaft down a block, clear of a plate's corners and sides."""
+        n, ring = 8, [(0.5 + 0.1 * math.cos(t), 0.5 + 0.1 * math.sin(t)) for t in
+                      (2 * math.pi * k / 8 for k in range(8))]
+        square = [(0, 0), (1, 0), (1, 1), (0, 1)]
+        verts = [(x, y, z) for z in (0, 1) for x, y in (*square, *ring)]
+        near = [min(range(4), key=lambda i: math.dist(square[i], ring[k])) for k in range(n)]
+        faces = [(i, (i + 1) % 4, (i + 1) % 4 + 12, i + 12) for i in range(4)]
+        faces += [(4 + (k + 1) % n, 4 + k, 16 + k, 16 + (k + 1) % n) for k in range(n)]
+        for k in range(n):
+            j = (k + 1) % n
+            top = [(near[k], 4 + j, 4 + k)] + ([(near[k], near[j], 4 + j)] if near[k] != near[j] else [])
+            faces += [tuple(i + 12 for i in f) for f in top] + [f[::-1] for f in top]
+        block = Mesh(tuple(verts), tuple(faces), ("a",) * len(faces))
+        self.assertAlmostEqual(signed_volume(block), 1 - 8 * 0.5 * 0.01 * math.sin(math.pi / 4))
+        self.assertEqual(_buried((0.2, 0.2, 0.4), (0.9, 0.9, 0.6), block), {"-y", "+x", "+y", "-x"})
+        self.assertEqual(_buried((0.7, 0.2, 0.4), (0.9, 0.9, 0.6), block), set(SIDES))
 
     def test_inside_agrees_with_the_shape_at_random_points(self):
         """A bent bar: a point is in it when it is near its centre line."""

@@ -251,14 +251,15 @@ towers and trim variety of the row styles, the same seed differing between arche
 stoop, lobby entrances, box normals, footprint, closed solids (Facade, Base, Curtain),
 shared materials, build determinism, a time budget, GLB
 structure (UVs, vertex colours, double-sided metal), the plan sidecar, and previews on
-both devices. The lot rules each have a test: no geometry past the plane of a face that
+both devices. The rules (`rules/`) also run on every building the command line makes, which refuses one that
+breaks any. The lot rules each have a test: no geometry past the plane of a face that
 is not `full`, projection inside the allowance, no trim on such faces, no openings on
 `blank` faces, openings on the bay grid with each tier's grid nested in the one below,
 no projecting or recessed bays on row styles, `color_seed` changing paint only, fire
 escape placement and open railings, modelled windows inside their openings, glass tower module fit, variety and shared modules (more
 storeys add fewer triangles than module cells, or than one quad a cell where corners are cut),
 glass tower parts that stand on something and keep to their wall, usable doors, two materials
-never in one plane where they overlap and `variants` that match the parts (`tower_problem`), a floor
+never in one plane where they overlap and `variants` that match the parts (`glass_problem`), a floor
 line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), the street side of the row
 styles (`street_problem`: held up, no two kinds of part through each other, a door in every shop, no slit windows, the stoop's
 footprint as the sidecar gives it, doors usable, steps climbable, awnings over head height, no open
@@ -289,8 +290,12 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `windows.py` a frame with one pane, and the stone dressing around a window
 - `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
+- `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on
+  top of the ones for all (`lot.py`, `planes.py`). A new kind of part on a row building names in
+  `street.JOINED` what it may be joined with, as any two others may not run through each other, and in
+  `street.HELD` what it hangs on or stands on, as no part may float
 - `build.py` the only module that builds geometry with bpy (boxes and UVs come from `core/`)
-- `__init__.py` the family's CLI options and `generate` for `tools/generate.py`
+- `__init__.py` the family's CLI options, `generate` and `validate` for `tools/generate.py`
 - `addon.py` add-on registration, panel and operators
 - `tools/` `lineup.py` (seeds side by side), `street.py` (street and skyline), `examples.py`
 - GLB and sidecar export, triangle counts and preview renders are in `core/export.py` and

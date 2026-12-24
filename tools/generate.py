@@ -29,6 +29,9 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --jobs N          Blender processes that share out a batch's builds (default: JOBS, fewer
                       for a small batch); the files are the same whatever it is
 
+An asset that breaks a rule or fails to build is refused: nothing of it is written, what an
+earlier run left under its names is removed, a batch goes on without it, and the exit code is 1.
+
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
 and optionally PREVIEW_SEE_THROUGH; its sidecar carries top-level `family`, `kind` and
 `variants`, which name a batch's files and fill its manifest.
@@ -52,7 +55,9 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
+from core.built import built_problem  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from core.rules import Problem  # noqa: E402
 from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
 from core.views import DEFAULT_VIEW  # noqa: E402
 from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
@@ -66,21 +71,39 @@ SHARE = "--share"                # how a process is told to build a share of a b
 ASSET_END = "[nolan] ----"       # the line after all that a share printed about one asset
 
 
+class Refused(Exception):
+    """An asset that breaks a rule or could not be made. Its text names the family, the kind and
+    the seed, then the `Problem`."""
+
+    def __init__(self, args, problem: Problem) -> None:
+        super().__init__(f"{args.family} {args.kind} seed {args.seed} is refused: {problem}")
+        self.problem = problem
+
+
 def _triangle_line(total: int, family, args) -> str:
-    """The count beside the kind's suggestion (a signal) and ceiling (what the tests hold)."""
+    """The count beside the kind's suggestion (a signal) and ceiling."""
     suggestion, ceiling = family.triangle_targets(args)
-    over = "; OVER THE CEILING, optimise it" if total > ceiling else ""
-    return f"{total} triangles (suggestion {suggestion}, ceiling {ceiling}{over})"
+    return f"{total} triangles (suggestion {suggestion}, ceiling {ceiling})"
 
 
 def _build(family, args) -> tuple[list, dict]:
     """One asset in a fresh, empty scene, as a single run builds it: nothing left from
-    an earlier asset can rename this one's objects (`Body.001`) in the GLB."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
-    objs, doc = family.generate(args)
-    problems = check_sidecar(args.family, doc)
-    if problems:
-        raise SystemExit("[nolan] " + "; ".join(problems))
+    an earlier asset can rename this one's objects (`Body.001`) in the GLB. Raises `Refused` for
+    one that breaks a rule of its family's plan or of core/built.py, or that fails to build."""
+    try:
+        told = family.validate(args)
+        problem = told.problem
+        if not problem:
+            bpy.ops.wm.read_factory_settings(use_empty=True)
+            objs, doc = family.generate(args)
+            problem = built_problem(objs, told, family.triangle_targets(args)[1])
+    except Exception as err:
+        traceback.print_exc()
+        problem = Problem("asset", "its generator raised", repr(err))
+    if problem:
+        raise Refused(args, problem)
+    if breaches := check_sidecar(args.family, doc):
+        raise SystemExit("[nolan] " + "; ".join(breaches))
     return objs, doc
 
 
@@ -111,14 +134,29 @@ def _manifest_argv(argv: list[str]) -> list[str]:
     return out
 
 
+def _remove(*paths: str) -> None:
+    """Remove what an earlier run left where this one would have written a refused asset."""
+    for path in paths:
+        if os.path.isfile(path):
+            os.remove(path)
+
+
+def _sidecar_path(glb: str) -> str:
+    return os.path.splitext(glb)[0] + ".json"
+
+
 def single(family, args) -> None:
-    objs, sidecar_doc = _build(family, args)
+    try:
+        objs, sidecar_doc = _build(family, args)
+    except Refused as err:
+        _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.preview, args.blend)))
+        raise SystemExit(f"[nolan] {err}; nothing is written")
     tris = triangle_counts(objs)
     print(f"[nolan] {args.family}: built {_triangle_line(sum(tris.values()), family, args)}: "
           f"{tris}")
     if args.out:
         export_glb(args.out, objs)
-        sidecar = os.path.splitext(args.out)[0] + ".json"
+        sidecar = _sidecar_path(args.out)
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
     if args.preview:
@@ -135,7 +173,8 @@ def single(family, args) -> None:
 def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     """Build one asset of a batch and write what the run asks for: its GLB and sidecar, and
     its objects into `tmp` for the sheet. The files are written in `tmp` and moved to their
-    names once whole, so a build cut off leaves none there. Returns its manifest entry."""
+    names once whole, so a build cut off leaves none there. Returns its manifest entry; a refused
+    asset has no files, an earlier run's removed, and its entry has a `rule`."""
     one = argparse.Namespace(**{**vars(args), "seed": seed})
     start = time.perf_counter()
     try:
@@ -149,6 +188,11 @@ def _batch_asset(family, args, seed: int, tmp: str) -> dict:
             write_sidecar(os.path.join(tmp, stem + ".json"), doc)
             for name in (stem + ".glb", stem + ".json"):
                 os.replace(os.path.join(tmp, name), os.path.join(args.out_dir, name))
+    except Refused as err:
+        print(f"[nolan] {err}", flush=True)
+        if not args.sheet_only:
+            _remove(*(os.path.join(args.out_dir, f"{args.kind}_{seed}{end}") for end in (".glb", ".json")))
+        return {"seed": seed, **err.problem._asdict()}
     except (Exception, SystemExit) as err:
         traceback.print_exc()
         raise SystemExit(f"[nolan] {args.family}: seed {seed} failed: {err}")
@@ -202,25 +246,25 @@ def _build_in_processes(args, argv: list[str], seeds: range, tmp: str, jobs: int
     that fails or is killed ends the others and the run, naming the seed it was at."""
     lock = threading.Lock()
     with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
-        running = {}
+        started, running = [], {}
         try:
             for share in (seeds[i::jobs] for i in range(jobs)):
-                process = subprocess.Popen(
+                started.append(subprocess.Popen(
                     [bpy.app.binary_path, "-b", "--factory-startup", "--python-exit-code", "1",
                      "-P", os.path.abspath(__file__), "--", SHARE, tmp,
                      f"{share.start}:{share.stop}:{share.step}", *argv],
                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
-                    errors="replace")
-                running[pool.submit(_forward, process, lock)] = process, share
+                    errors="replace"))
+                running[pool.submit(_forward, started[-1], lock)] = share
             for done in concurrent.futures.as_completed(running):
-                share = running[done][1]
+                share = running[done]
                 missing = [s for s in share if not os.path.exists(_entry(tmp, s))]
                 if done.result() != 0 or missing:
                     at = f"seed {missing[0]}" if missing else f"after seed {share[-1]}"
                     raise SystemExit(f"[nolan] {args.family}: {at} failed: its process ended "
                                      f"with status {done.result()} (what it printed is above)")
         finally:        # before the pool waits for its threads, which wait for these
-            for process, _ in running.values():
+            for process in started:
                 process.kill()
     entries = []
     for seed in seeds:
@@ -231,7 +275,9 @@ def _build_in_processes(args, argv: list[str], seeds: range, tmp: str, jobs: int
 
 def batch(family, args, argv: list[str]) -> None:
     """`args.count` assets from consecutive seeds, each written as a single run would
-    write it, the contact sheet(s) of those same builds, then manifest.json. It goes a sheet
+    write it, the contact sheet(s) of those same builds, then manifest.json. A refused one leaves
+    its seed out of all three and under the manifest's `rejected`, no other seed takes its place,
+    and the run ends with exit code 1. It goes a sheet
     at a time, so what waits in the temporary folder is never more than one sheet's assets.
     That folder is inside `out_dir`: moving a file out of it is a rename, and the system's
     own temporary folder is often memory."""
@@ -245,17 +291,25 @@ def batch(family, args, argv: list[str]) -> None:
         jobs = min(args.jobs or min(JOBS, len(chunk) // SEEDS_PER_JOB), len(chunk))
         with tempfile.TemporaryDirectory(prefix=".nolan_batch_", dir=args.out_dir) as tmp:
             if jobs > 1:
-                entries += _build_in_processes(args, argv, chunk, tmp, jobs)
+                made = _build_in_processes(args, argv, chunk, tmp, jobs)
             else:
-                entries += [_batch_asset(family, args, seed, tmp) for seed in chunk]
-            if name:
-                sheets(family, args, name, chunk, tmp)
-    if args.sheet_only:
-        return
-    manifest = {"family": args.family, "argv": _manifest_argv(argv), "assets": entries}
-    with open(manifest_path, "w") as f:
-        json.dump(manifest, f, indent=1)
-    print(f"[nolan] wrote {len(entries)} assets and manifest.json to {args.out_dir}")
+                made = [_batch_asset(family, args, seed, tmp) for seed in chunk]
+            entries += made
+            good = [e["seed"] for e in made if "rule" not in e]
+            if name and good:
+                sheets(family, args, name, good, tmp)
+            elif name:
+                _remove(*sheet_paths(args, name))
+    rejected = [e for e in entries if "rule" in e]
+    if not args.sheet_only:
+        assets = [e for e in entries if "rule" not in e]
+        manifest = {"family": args.family, "argv": _manifest_argv(argv), "assets": assets, "rejected": rejected}
+        with open(manifest_path, "w") as f:
+            json.dump(manifest, f, indent=1)
+        print(f"[nolan] wrote {len(assets)} assets and manifest.json to {args.out_dir}", flush=True)
+    if rejected:
+        raise SystemExit(f"[nolan] {len(rejected)} of {len(entries)} {args.family} refused, seeds "
+                         f"{', '.join(str(e['seed']) for e in rejected)}")
 
 
 def sheet_chunks(seeds: Sequence[int]) -> list[tuple[str, Sequence[int]]]:
@@ -267,17 +321,21 @@ def sheet_chunks(seeds: Sequence[int]) -> list[tuple[str, Sequence[int]]]:
     return [(f"sheet_{n:02d}.png", c) for n, c in enumerate(chunks, 1)]
 
 
+def sheet_paths(args, name: str) -> list[str]:
+    """Where the contact sheet `name` goes, and with --plain its grey one."""
+    names = [name, name.replace(".png", "_plain.png")] if args.plain else [name]
+    return [os.path.join(args.out_dir, n) for n in names]
+
+
 def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
     """The contact sheet `name` of the assets kept in `tmp`, and with --plain its grey one."""
     device = None if args.preview_device == "auto" else args.preview_device
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
-    for plain in (False, True) if args.plain else (False,):
-        path = os.path.join(args.out_dir,
-                            name.replace(".png", "_plain.png") if plain else name)
+    for plain, path in enumerate(sheet_paths(args, name)):
         start = time.perf_counter()
         used = render_sheet(path, assets, [str(s) for s in seeds],
-                            view=args.view or DEFAULT_VIEW, device=device, plain=plain,
+                            view=args.view or DEFAULT_VIEW, device=device, plain=bool(plain),
                             see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
         print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, rendered on {used} "
               f"in {time.perf_counter() - start:.0f} s)")

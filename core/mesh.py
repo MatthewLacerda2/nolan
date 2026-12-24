@@ -2,10 +2,11 @@
 Pure Python: `core/objects.py` turns a `Mesh` into a Blender object.
 
 An operation (`box`, `extrude`, `loft`, `sweep`, `revolve`) gives a closed mesh whose faces
-point outward, whichever way its outline or its path was drawn, or raises ValueError. It cannot
-see everything: a path that turns tighter than its section is wide, or rings that run opposite
-ways, still cross themselves. A shape left open on purpose, where the opening is out of sight,
-is put together in a `MeshBuilder`, whose faces wind as they are given.
+point outward, whichever way its outline or its path was drawn, or raises ValueError, as it does
+for an outline that crosses itself. It cannot see everything: a path that turns tighter than its
+section is wide, or rings that run opposite ways, still cross themselves. A shape left open on
+purpose, where the opening is out of sight, is put together in a `MeshBuilder`, whose faces wind
+as they are given.
 
 How round a thing is comes from a `Detail`: a part asks for the segments it wants at full
 detail and gets what the level allows. Only code that makes geometry takes one.
@@ -218,11 +219,11 @@ def mirror_x(mesh: Mesh) -> Mesh:
 
 
 def with_mirror(mesh: Mesh) -> Mesh:
-    """The mesh plus its mirror image across the YZ plane."""
-    mb = MeshBuilder()
-    mb.add(mesh)
-    mb.add(mirror_x(mesh))
-    return mb.mesh()
+    """The mesh plus its mirror image across the YZ plane, UVs and sharp edges with it."""
+    twin, n = mirror_x(mesh), len(mesh.verts)
+    return Mesh(mesh.verts + twin.verts, mesh.faces + tuple(tuple(i + n for i in f) for f in twin.faces),
+                mesh.roles + twin.roles, mesh.uvs + twin.uvs,
+                mesh.sharp + tuple((a + n, b + n) for a, b in twin.sharp))
 
 
 # ---------- operations -------------------------------------------------------
@@ -250,7 +251,8 @@ def box(lo: Vec3, hi: Vec3, roles: str | Mapping[str, str]) -> Mesh:
 
 def extrude(outline: Sequence[Vec3], along: Vec3, role: str) -> Mesh:
     """A flat outline pushed `along`."""
-    return loft((outline, [add(p, along) for p in outline]), role)
+    _check_ring(outline, "extrude")
+    return _solid(_loft((outline, [add(p, along) for p in outline]), role, closed=False))
 
 
 def loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bool = False,
@@ -259,6 +261,8 @@ def loft(rings: Sequence[Sequence[Vec3]], roles: str | Sequence[str], closed: bo
     last ring to the first. `roles` is one, or one per side of the ring; a cap wears the first.
     A cap is one face, or a `fan` round its middle where the sides turn softly into it: smooth
     shading leans to the widest face, and one wide cap would pull theirs along."""
+    for ring in rings:
+        _check_ring(ring, "loft")
     return _solid(_loft(rings, roles, closed, fan))
 
 
@@ -308,13 +312,16 @@ def sweep(path: Sequence[Vec3], section: Sequence[Vec2], ups: Sequence[Vec3],
     for i, p in enumerate(path):
         before = path[i - 1 if closed or i else 0]
         after = path[(i + 1) % n if closed or i < n - 1 else i]
-        t = _direction(sub(after, before), "sweep: the path stops or turns back on itself")
+        along, bend = sub(after, before), mitre and before != p != after
+        if bend:        # square to the middle of the turn, however long the two sides of it are
+            t0, t1 = norm(sub(p, before)), norm(sub(after, p))
+            along = add(t0, t1)
+        t = _direction(along, "sweep: the path stops or turns back on itself")
         up = _direction(sub(ups[i], scale(t, dot(ups[i], t))), "sweep: an up runs along the path")
         side = cross(up, t)
         size = grow[i] if grow else 1.0
         ring = [add(scale(side, u * size), scale(up, v * size)) for u, v in section]
-        if mitre and before != p != after:
-            t0, t1 = norm(sub(p, before)), norm(sub(after, p))
+        if bend:
             turn = sub(t1, t0)
             turn = sub(turn, scale(t, dot(turn, t)))
             if dot(turn, turn) > 1e-12:
@@ -378,7 +385,24 @@ def _check_outline(points: Sequence[Vec2], who: str) -> None:
     sides = [(p, points[(k + 1) % n]) for k, p in enumerate(points)]
     if any(math.dist(p, q) < 1e-9 for p, q in sides):
         raise ValueError(f"{who}: two points in a row coincide in {list(points)}")
+    _check_crossing(sides, who)
 
+
+def _check_ring(ring: Sequence[Vec3], who: str) -> None:
+    """Raise where two sides of a closed outline in space cross, seen square to the plane that a
+    point, the one furthest from it and the one furthest from the line of both lie in."""
+    if len(ring) < 4:
+        return
+    first = ring[0]
+    reach = max((sub(p, first) for p in ring), key=lambda v: dot(v, v))
+    normal = max((cross(reach, sub(p, first)) for p in ring), key=lambda v: dot(v, v))
+    k = max(range(3), key=lambda i: abs(normal[i]))
+    flat = [(p[(k + 1) % 3], p[(k + 2) % 3]) for p in ring]
+    _check_crossing(list(zip(flat, (*flat[1:], flat[0]))), who)
+
+
+def _check_crossing(sides: Sequence[tuple[Vec2, Vec2]], who: str) -> None:
+    """Raise where two of a closed outline's sides cross."""
     def left(p: Vec2, side: tuple[Vec2, Vec2]) -> float:
         (ax, ay), (bx, by) = side
         return (bx - ax) * (p[1] - ay) - (by - ay) * (p[0] - ax)

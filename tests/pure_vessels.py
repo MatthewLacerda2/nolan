@@ -11,50 +11,20 @@ import math
 import os
 import sys
 import time
+import types
 import unittest
 from dataclasses import replace
 
 from families import vessels
 from families.vessels.kinds import FORMS, KINDS, MATERIALS, Form
-from families.vessels.plan import (SAUCER_CLEARANCE, clearance, pick_variants, plan_to_dict,
-                                   plan_vessel, radius_at, surface_height)
+from families.vessels.plan import SAUCER_CLEARANCE, clearance, pick_variants, plan_to_dict, plan_vessel
+from families.vessels.rules import size_ranges, vessel_problem
 from families.vessels.spec import VesselSpec
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SEEDS = range(40)
 OVERRIDE_SEEDS = 100        # per form and forced option, in the sweep
-
-
-def _meets(plan) -> str | None:
-    """What part of the plan meets another, or lies below the ground, or None."""
-    form = FORMS[plan.variants.form]
-    if not form.capacity[0] <= plan.capacity_ml <= form.capacity[1]:
-        return f"capacity {plan.capacity_ml:.0f} ml outside {form.capacity}"
-    outline = plan.profile.outline
-    if min(p.z for p in outline) < -1e-12:
-        return "below the ground"
-    top = max(range(len(outline)), key=lambda i: (outline[i].z, -i))
-    if plan.saucer:
-        if min(p.z for p in plan.saucer.profile.outline) < -1e-12:
-            return "saucer below the ground"
-        for p in outline[1:top]:
-            if plan.rest_height + p.z < surface_height(plan.saucer.profile, p.r) - 1e-6:
-                return f"cup meets the saucer at r={p.r:.4f}"
-    h = plan.handle
-    if h:
-        if plan.saucer and clearance(h, plan.saucer) < SAUCER_CLEARANCE - 1e-9:
-            return f"handle {clearance(h, plan.saucer) * 1000:.2f} mm from the saucer"
-        a = h.section[0] / 2
-        if plan.rest_height + min(z for _, z in h.path) - a * 1.3 < 0:
-            return "handle below the ground"
-        outer = [(p.r, p.z) for p in outline[1:top + 1]]
-        for x, z in h.path:
-            if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
-                continue        # where it joins the wall
-            if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
-                return f"handle meets the body at z={z:.4f}"
-    return None
 
 
 def handled() -> list[tuple[str, str]]:
@@ -83,9 +53,53 @@ class PlanTests(unittest.TestCase):
                     plan = plan_vessel(spec)
                 except ValueError as e:
                     self.fail(f"{spec} does not plan: {e}")
-                self.assertEqual(_meets(plan), None, spec)
+                self.assertIsNone(vessel_problem(plan), spec)
                 count += 1
         print(f"sweep: {count} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
+    def test_the_rules_catch_what_they_are_for(self):
+        """Each rule fails on a plan broken in its own way, and names the part."""
+        plan = plan_vessel(VesselSpec(form="teacup", seed=3, handle="ear", saucer=True))
+        self.assertIsNone(vessel_problem(plan))
+        mug = plan_vessel(VesselSpec(form="mug", seed=3, handle="d"))
+        h = plan.handle
+
+        def sunk(profile, by):
+            return types.SimpleNamespace(outline=tuple(replace(p, z=p.z - by) for p in profile.outline))
+
+        def bent(of, k, dx):
+            path = list(of.handle.path)
+            path[k] = path[k][0] + dx, path[k][1]
+            return replace(of, handle=replace(of.handle, path=tuple(path)))
+
+        def handle(of, dx, dz):
+            return replace(of, handle=replace(of.handle, path=tuple((x + dx, z + dz) for x, z in of.handle.path)))
+        for broken, part, words in (
+                (replace(plan, capacity_ml=9000.0), "body", "too much"),
+                (replace(plan, profile=sunk(plan.profile, 0.01)), "body", "below the ground"),
+                (replace(plan, saucer=replace(plan.saucer, profile=sunk(plan.saucer.profile, 0.01))),
+                 "saucer", "below the ground"),
+                (replace(plan, rest_height=0.0), "body", "goes into the saucer"),
+                (replace(plan, rest_height=plan.rest_height + 0.05), "body", "floats over the saucer"),
+                (handle(mug, 0.01, 0.0), "handle", "floats off the body"),
+                (bent(mug, 0, 0.01), "handle", "floats off the body"),
+                (bent(mug, -1, 0.01), "handle", "floats off the body"),
+                (handle(plan, 0.02, -h.bottom_z), "handle", "too near the saucer"),
+                (handle(mug, 0.0, -mug.handle.bottom_z), "handle", "below the ground"),
+                (handle(mug, -0.035, 0.0), "handle", "goes into the body")):
+            found = vessel_problem(broken)
+            self.assertIsNotNone(found, words)
+            self.assertEqual(found.part, part)
+            self.assertIn(words, found.rule)
+
+    def test_the_size_ranges_hold_the_plan(self):
+        for name in FORMS:
+            for seed in SEEDS:
+                plan = plan_vessel(VesselSpec(form=name, seed=seed))
+                for (lo, hi) in size_ranges(plan):
+                    self.assertLess(0.0, lo)
+                    self.assertLess(lo, hi)
+                self.assertLess(plan.dims.width, size_ranges(plan)[0][1], (name, seed))
 
     def test_forcing_what_the_seed_picked_changes_nothing(self):
         """Each part draws from its own stream: forcing the material, handle or saucer

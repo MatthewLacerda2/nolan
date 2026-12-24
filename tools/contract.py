@@ -7,6 +7,10 @@ in `add_common_arguments` belong to the tool (it steps `--seed` through a batch)
 family's `add_arguments` never declares one of them; `generate(args)` still reads them,
 `args.seed` above all.
 
+`validate(args)` gives the family's `Validation` (core/rules.py) of the asset that `generate(args)`
+makes, from its plan alone: it runs without Blender (`check_validate`). The tool refuses an asset
+that breaks one of its rules, or one of core/built.py on the finished meshes.
+
 Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without Blender
 (`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
 and holds the family's own rules on each (`check_sweep`).
@@ -26,7 +30,7 @@ import pkgutil
 import re
 import sys
 
-REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triangle_targets")
+REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triangle_targets", "validate")
 # top-level sidecar keys the tool reads: a batch names its files `<kind>_<seed>` and copies
 # `variants` (what the seed chose) into its manifest
 SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
@@ -40,6 +44,7 @@ LEAK_OK = re.compile(r"#\s*temp-ok:\s*\S")            # an exception, with its r
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from core.rules import Validation  # noqa: E402
 from core.views import DEFAULT_VIEW, VIEWS  # noqa: E402
 
 
@@ -89,6 +94,28 @@ def check_family(name: str, family) -> list[str]:
             problems.append(f"{where}: add_arguments declares {opt}, which tools/generate.py "
                             f"owns; remove it (generate(args) still reads it from args)")
     return problems
+
+
+def check_validate(name: str, family) -> list[str]:
+    """Whether `validate` answers for the family's default asset, one sentence each."""
+    where = f"families/{name}/__init__.py"
+    p = argparse.ArgumentParser(add_help=False)
+    family.add_arguments(p)
+    add_common_arguments(p)
+    args = p.parse_args([])
+    try:
+        told = family.validate(args)
+    except Exception as err:  # noqa: BLE001 - any raise is a breach to report
+        return [f"{where}: validate(args) raises {err!r} on the default asset; it reads the plan alone, "
+                f"without Blender"]
+    if not isinstance(told, Validation):
+        return [f"{where}: validate(args) returns {type(told).__name__}, not a Validation (core/rules.py)"]
+    if getattr(args, "kind", None) != told.kind:
+        return [f"{where}: args.kind is {getattr(args, 'kind', None)!r} where validate(args) says {told.kind!r}; the "
+                f"option that picks the kind stores it there (dest=\"kind\"), for the tool to name a refused asset"]
+    if told.problem:
+        return [f"{where}: the default asset is refused: {told.problem}"]
+    return []
 
 
 def check_sidecar(name: str, doc: dict) -> list[str]:
@@ -190,6 +217,7 @@ def main() -> int:
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
+    problems += [] if problems else [m for name, fam in sorted(found.items()) for m in check_validate(name, fam)]
     problems += check_test_files() + check_modules()
     for msg in problems:
         print(f"contract: {msg}")

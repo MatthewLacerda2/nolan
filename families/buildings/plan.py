@@ -30,7 +30,7 @@ from .cornice import COURSE_OUT, UNDER_ESCAPE, WATER_TABLE, course, plan_cornice
 from .deco import plan_deco
 from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
 from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, Tier, Vec3, face_box, face_ring
-from .fire_escape import Escape, escape_run, fire_escape
+from .fire_escape import IRON, Escape, escape_run, fire_escape
 from .glazing import air_conditioner_fits, glaze
 from .grid import bays_between
 from .outline import Wall
@@ -40,7 +40,7 @@ from .stoop import Stoop, plan_stoop
 from .styles import STYLES, Style
 from .tower import plan_tower
 from .variants import Variants, only
-from .windows import DRESS_REACH, framed, window_dressing
+from .windows import DRESS_OUT, DRESS_REACH, framed, window_dressing
 
 PLAN_VERSION: int = 2
 
@@ -448,7 +448,8 @@ def plan_building(spec: BuildingSpec) -> Plan:
         triple: list[int] = []
         if v.loft_triple and face == "front" and storey > 0 and nb >= 3:
             triple = [nb // 2] if nb % 2 else [nb // 2 - 1, nb // 2]
-            if any(bays[i].entrance for i in triple):
+            # nor over two bays where an escape's bracket stands between them
+            if any(bays[i].entrance or len(triple) == 2 and bays[i] in runs.get(face, ()) for i in triple):
                 triple = []
         for i, b in enumerate(bays):
             if i in triple:
@@ -460,9 +461,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     out.append(dressed(Opening("window", face, m - ww / 2, m + ww / 2, w0, w1,
                                                st.recess, m, dress), storey, i, 0))
             elif storey > 0 or face != "front" or b in shopless and not (b.entrance and entrance):
+                low_u, high_u = ends if face in ("front", "back") else (-d2, d2)
+                if b in runs.get(face, ()):         # an escape's brackets stand on the ends of its bays
+                    low_u, high_u = max(low_u, b.u0 + IRON + DRESS_REACH), min(high_u, b.u1 - IRON - DRESS_REACH)
                 if storey == 0 and face == "front" and st.shopfront:       # between the piers
                     b = replace(b, u0=b.u0 + PIER / 2, u1=b.u1 - PIER / 2)
-                spans = _window_spans(b, v, ratio, ends if face in ("front", "back") else (-d2, d2))
+                spans = _window_spans(b, v, ratio, (low_u, high_u))
                 for k, (a, c) in enumerate(spans):
                     out.append(dressed(Opening("window", face, a, c, w0, w1, st.recess, (a + c) / 2, dress),
                                        storey, i, k))
@@ -535,8 +539,10 @@ def plan_building(spec: BuildingSpec) -> Plan:
         roof_levels.append(bhi[2])
 
     for face, bays in runs.items():
+        dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
         iron, strips, info = fire_escape(tlo, thi, face, bays, storey_z, v.escape_dir,
-                                         COURSE_OUT if plain_courses and face in full else 0.0)
+                                         COURSE_OUT if plain_courses and face in full else 0.0,
+                                         max(dressed, default=0.0))
         parts += iron
         quads += strips
         escapes.append(info)

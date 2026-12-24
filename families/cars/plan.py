@@ -7,8 +7,8 @@ The car is symmetric about the YZ plane, apart from the exhaust and the fuel fil
 "Left" and "right" are the driver's: facing -Y, left is +X.
 
 The seed picks the variants; the kind's recipe (kinds/) then puts the car together: stations,
-curves and zones of the body (shape.py), and the parts it wears (dress.py). The plan holds no
-mesh: `Plan.meshes` makes them, at a level of detail (geometry.py).
+curves and zones of the body (shape.py), and the parts it wears (dress.py). `Plan.meshes` gives
+the geometry at a level of detail (geometry.py); the plan is measured on the full one and keeps it.
 
 Every part and every choice draws from a stream of its own (`core.streams`).
 """
@@ -62,10 +62,11 @@ class Plan:
     doors: tuple[Door, ...]
     points: dict[str, Vec3]         # fuel filler, exhaust, plates, mirrors...
     surface: Surface = field(compare=False, repr=False)     # the shell, which places are found on
+    full: geometry.Car = field(compare=False, repr=False)   # its meshes at full detail, made once
 
     def meshes(self, detail: Detail = FULL) -> geometry.Car:
         """The car's geometry at a level of detail; the plan and its sidecar are the same at all."""
-        return geometry.make(self.surface, self.parts, self.wheel, detail)
+        return self.full if detail == FULL else geometry.make(self.surface, self.parts, self.wheel, detail)
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -160,11 +161,12 @@ def plan_car(spec: CarSpec) -> Plan:
     kind = KINDS[spec.kind]
     car = kind.recipe(kind, pick_variants(kind, spec), streams("cars", spec.kind, spec.seed))
     made = car.all_parts()
+    full = geometry.make(car.on, made, car.wheel)
     return Plan(spec=spec, variants=car.v, colors=pick_colors(kind, spec, car.v),
-                dims=_measure(car, geometry.make(car.on, made, car.wheel)), layout=car.lay, parts=made,
+                dims=_measure(car, full), layout=car.lay, parts=made,
                 lines=tuple(car.lines), footprints=tuple(car.footprints), wheel=car.wheel,
                 wheels=tuple(car.wheels), lights=tuple(car.lights), doors=tuple(car.doors),
-                points=car.points, surface=car.on)
+                points=car.points, surface=car.on, full=full)
 
 
 def _measure(car: Draft, full: geometry.Car) -> Dims:

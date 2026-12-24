@@ -23,15 +23,18 @@ from mathutils import Vector  # noqa: E402
 from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.kdtree import KDTree  # noqa: E402
 
+from core.built import built_problem  # noqa: E402
 from core.export import export_glb, triangle_counts  # noqa: E402
-from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
+from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from core.rules import Validation  # noqa: E402
 from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
 from families.cars.laid import PANEL_EDGE  # noqa: E402
 from core.mesh import lerp, triangles  # noqa: E402
 from families.cars.plan import ROLES, plan_car, plan_to_dict  # noqa: E402
+from families.cars.rules import OPEN, size_ranges  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -71,8 +74,8 @@ def _built(spec, plan=None):
     seen, dissolved = [], []
     real_dissolve = build._dissolve_slivers
 
-    def dissolve(body):
-        dissolved.append(real_dissolve(body))
+    def dissolve(body, thin):
+        dissolved.append(real_dissolve(body, thin))
         return dissolved[-1]
 
     def shell_then_facts(plan, car, collection):
@@ -105,11 +108,11 @@ class EveryKindTests(unittest.TestCase):
 
     def test_more_bodies_are_whole(self):
         """No cut skipped and the body closed: on more sedans, which bear the most cuts, and
-        where dissolving the slivers would open it (the last six)."""
+        where dissolving all the slivers would open it (the last six)."""
         real_dissolve, kept = build._dissolve_slivers, []
 
-        def dissolve(body):
-            done = real_dissolve(body)
+        def dissolve(body, thin):
+            done = real_dissolve(body, thin)
             kept.extend([] if done else [(kind, seed)])
             return done
         for kind, seed in (*(("sedan", seed) for seed in range(9, 19)),
@@ -126,6 +129,19 @@ class EveryKindTests(unittest.TestCase):
                 self.assertGreater(facts["volume"], 2.0)
         self.assertTrue(kept, "none of these bodies keeps its slivers now: name seeds whose do")
 
+    def test_a_needle_between_two_others_is_closed(self):
+        """Dissolving leaves this body two long needles side by side; `_close_needles` takes both, and
+        would leave the car refused if it took neither."""
+        plan = plan_car(CarSpec("sedan", 500025))
+
+        def problem():
+            _fresh_scene()
+            return built_problem(build_car(plan.spec, plan=plan), Validation("sedan", None, size_ranges(plan), OPEN),
+                                 KINDS["sedan"].triangle_ceiling)
+        self.assertIsNone(problem())
+        with mock.patch.object(build, "_close_needles", lambda body: None):
+            self.assertIn("without area", str(problem()), "this body has no needle now: name a seed whose has")
+
     def test_glass_with_every_option_fitted(self):
         """A bright window frame and every other option at once, on the sedan."""
         every = replace(KINDS["sedan"], options=dict.fromkeys(KINDS["sedan"].options, 1.0))
@@ -138,6 +154,8 @@ class EveryKindTests(unittest.TestCase):
 
     def rule_objects(self, plan, by_name, shell):
         kind, objs = plan.spec.kind, list(by_name.values())
+        told = Validation(kind, None, size_ranges(plan), OPEN)
+        self.assertIsNone(built_problem(objs, told, KINDS[kind].triangle_ceiling))
         names = list(by_name)
         self.assertEqual(names[-4:], list(WHEELS))
         for need in ("Body", "Glass", "Trim", "HeadLights", "TailLights", "Underside"):
@@ -145,8 +163,6 @@ class EveryKindTests(unittest.TestCase):
         for o in objs:
             self.assertTrue(o.get("car_gen"), o.name)
             self.assertEqual(o.get("car_gen_kind"), kind)
-            self.assertEqual(len(o.data.uv_layers), 1, o.name)
-            self.assertIn(COLOR_ATTR, o.data.color_attributes, o.name)
         for o in objs[:-4]:
             self.assertEqual(len(o.data.materials), 1, o.name)
             self.assertTrue(o.data.materials[0].name.startswith("CarGen_"), o.name)
@@ -157,7 +173,7 @@ class EveryKindTests(unittest.TestCase):
         self.assertEqual(shell["skipped"], "")
         self.assertTrue(shell["closed"])
         self.assertGreater(shell["volume"], 2.0)
-        if shell["dissolved"]:      # else a sliver stays: without it the body would be open
+        if shell["dissolved"]:      # else some stay: without them the body would be open
             self.assertGreater(shell["smallest"], 1e-7)
 
     def rule_shut_lines_are_cut(self, plan, objs, shell):

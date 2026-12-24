@@ -19,12 +19,15 @@ sys.path.insert(0, ROOT)
 import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
+from core.built import built_problem  # noqa: E402
 from core.export import export_glb, triangle_counts  # noqa: E402
 from core.materials import COLOR_ATTR  # noqa: E402
 from core.preview import render_preview  # noqa: E402
+from core.rules import Validation  # noqa: E402
 from families.vessels.build import PREFIX, build_vessel  # noqa: E402
 from families.vessels.kinds import FORMS, KINDS  # noqa: E402
 from families.vessels.plan import pick_variants, plan_vessel  # noqa: E402
+from families.vessels.rules import size_ranges  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.pure_vessels import handled  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -90,11 +93,10 @@ class BuildTests(unittest.TestCase):
         for form in FORMS:
             for seed in range(4):
                 _fresh_scene()
-                objs = build_vessel(VesselSpec(form=form, seed=seed))
-                for obj in objs:
-                    open_edges, volume = _closed(obj)
-                    self.assertEqual(open_edges, 0, (form, seed, obj.name))
-                    self.assertGreater(volume, 0, (form, seed, obj.name))
+                plan = plan_vessel(VesselSpec(form=form, seed=seed))
+                objs = build_vessel(plan.spec, plan)
+                told = Validation("cup", None, size_ranges(plan))
+                self.assertIsNone(built_problem(objs, told, KINDS["cup"].triangle_ceiling), (form, seed))
                 lowest = min((o.matrix_world @ v.co).z for o in objs for v in o.data.vertices)
                 self.assertAlmostEqual(lowest, 0.0, places=6)
 

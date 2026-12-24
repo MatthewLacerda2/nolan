@@ -31,6 +31,7 @@ TAG: str = "vessel_gen"         # custom property set on every generated object
 PART: str = "nolan_part"        # face attribute telling body from handle through the boolean
 SEAM_FILLET: float = 0.35       # the seam's bevel width, as a share of the handle's thickness
 SEAM_SEGMENTS: int = 2
+NEEDLE: float = 3e-5            # m: a face or an edge thinner than this is dissolved after the join
 UV_MERGE: float = 1e-3          # metres: a vertex's corner UVs closer than this are one point
 
 
@@ -116,6 +117,13 @@ def join_handle(body: bpy.types.Object, handle: bpy.types.Object, fillet: float)
             and e.link_faces[0][layer] != e.link_faces[1][layer]]
     if seam and fillet > 0:
         _bevel_seam(bm, seam, fillet)
+        # the bevel frees faces in the order of their memory addresses, and the next step's new ones
+        # take those places, so their order would change between runs: go on from a fresh copy
+        bm.to_mesh(joined)
+        bm.clear()
+        bm.from_mesh(joined)
+    # the union and the bevel leave needles where two edges all but meet
+    bmesh.ops.dissolve_degenerate(bm, dist=NEEDLE, edges=bm.edges[:])
     bm.to_mesh(joined)
     bm.free()
     joined.attributes.remove(joined.attributes[PART])

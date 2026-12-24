@@ -15,6 +15,7 @@ import sys
 import time
 import types
 import unittest
+from dataclasses import replace
 from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -22,6 +23,7 @@ sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
 
+from core.rules import Problem, Validation  # noqa: E402
 from core.sheet import CELL_MAX  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
@@ -167,6 +169,76 @@ class BatchTests(unittest.TestCase):
         self.assertTrue(100 < height <= CELL_MAX[1], height)
 
 
+class RefusalTests(unittest.TestCase):
+    """A bad asset: seeds 1, 2 and 3 of the vessels break a rule of the plan, of the built mesh, or raise."""
+
+    def setUp(self):
+        self.out = os.path.join(temp_dir(self), "out")
+        vessels = contract.families()["vessels"]
+        validate, build = vessels.validate, vessels.generate
+
+        def told(args):
+            found = validate(args)
+            return replace(found, problem=Problem("handle", "floats", "at 0.1")) if args.seed == 1 else found
+
+        def built(args):
+            if args.seed == 3:
+                raise RuntimeError("no such cup")
+            objs, doc = build(args)
+            if args.seed == 2:
+                objs[0].location.z -= 0.01
+            return objs, doc
+        for name, fake in (("validate", told), ("generate", built)):
+            patch = mock.patch.object(vessels, name, fake)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def files_of_an_earlier_run(self, *names):
+        os.makedirs(self.out, exist_ok=True)
+        for name in names:
+            with open(os.path.join(self.out, name), "w") as f:
+                f.write("an earlier run's")
+
+    def test_a_single_run_writes_nothing_and_keeps_nothing_old(self):
+        path = os.path.join(self.out, "a")
+        for seed, words in (("1", "vessels cup seed 1 is refused: handle: floats: at 0.1"),
+                            ("2", "vessels cup seed 2 is refused: Cup: below the ground"),
+                            ("3", "vessels cup seed 3 is refused: asset: its generator raised: .*no such cup")):
+            self.files_of_an_earlier_run("a.glb", "a.json", "a.png", "a.blend", "ab.glb", "manifest.json")
+            with self.assertRaisesRegex(SystemExit, words):
+                generate.main([*VESSELS, "--seed", seed, "--out", path + ".glb", "--preview", path + ".png",
+                               "--blend", path + ".blend"])
+            self.assertEqual(sorted(os.listdir(self.out)), ["ab.glb", "manifest.json"])
+
+    def test_a_batch_goes_on_without_it(self):
+        shown = []
+        self.files_of_an_earlier_run(*(f"cup_{seed}{end}" for seed in (1, 2, 3) for end in (".glb", ".json")))
+        with mock.patch.object(generate, "render_sheet",
+                               lambda path, assets, labels, **_: shown.append((len(assets), labels)) or "CPU"), \
+                self.assertRaisesRegex(SystemExit, "3 of 5 vessels refused, seeds 1, 2, 3"):
+            generate.main([*VESSELS, "--count", "5", "--jobs", "1", "--out-dir", self.out])
+        self.assertEqual(shown, [(2, ["0", "4"])])
+        self.assertEqual(sorted(os.listdir(self.out)), ["cup_0.glb", "cup_0.json", "cup_4.glb", "cup_4.json",
+                                                        "manifest.json"])
+        with open(os.path.join(self.out, "manifest.json")) as f:
+            manifest = json.load(f)
+        self.assertEqual([a["seed"] for a in manifest["assets"]], [0, 4])
+        self.assertEqual([(r["seed"], r["part"], r["rule"]) for r in manifest["rejected"]],
+                         [(1, "handle", "floats"), (2, "Cup", "below the ground"),
+                          (3, "asset", "its generator raised")])
+
+    def test_a_sheet_of_refused_seeds_alone_goes(self):
+        old = ["cup_1.glb", "cup_1.json", "cup_9.glb", "sheet.png", "sheet_01.png", "sheet_plain.png"]
+        for argv, left in ((["--sheet-only"], ["cup_1.glb", "cup_1.json", "cup_9.glb", "sheet_01.png",
+                                               "sheet_plain.png"]),
+                           (["--no-sheet"], ["cup_9.glb", "manifest.json", *old[3:]]),
+                           (["--plain"], ["cup_9.glb", "manifest.json", "sheet_01.png"])):
+            self.files_of_an_earlier_run(*old)
+            with self.assertRaisesRegex(SystemExit, "3 of 3 vessels refused"):
+                generate.main([*VESSELS, "--seed", "1", "--count", "3", "--jobs", "1", "--out-dir", self.out, *argv])
+            self.assertEqual(sorted(os.listdir(self.out)), left, argv)
+
+
 class ProcessTests(unittest.TestCase):
     """A batch shared out over processes; that its files are the same is in test_repeat.py."""
 
@@ -250,7 +322,7 @@ class ProcessTests(unittest.TestCase):
                 except ProcessLookupError:
                     pass
 
-    def test_a_build_that_raises_fails_the_command_and_names_its_seed(self):
+    def test_a_build_that_raises_is_refused_and_fails_the_command(self):
         for jobs in ("1", "2"):
             run = subprocess.run(
                 [bpy.app.binary_path, "-b", "--factory-startup", "-P", generate.__file__, "--",
@@ -258,8 +330,12 @@ class ProcessTests(unittest.TestCase):
                  "--out-dir", self.out],
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
             self.assertNotEqual(run.returncode, 0, run.stdout)
-            self.assertRegex(run.stdout, r"buildings: seed [01] failed")
+            self.assertIn("buildings brownstone seed 1 is refused: asset: its generator raised", run.stdout)
             self.assertIn("ValueError", run.stdout)             # the reason is shown
+            self.assertIn("2 of 2 buildings refused, seeds 0, 1", run.stdout)
+            with open(os.path.join(self.out, "manifest.json")) as f:
+                manifest = json.load(f)
+            self.assertEqual((manifest["assets"], [r["seed"] for r in manifest["rejected"]]), ([], [0, 1]))
 
     def test_small_batches_stay_in_one_process(self):
         asked = []
@@ -268,7 +344,7 @@ class ProcessTests(unittest.TestCase):
             asked.append((len(seeds), jobs))
             return []
         with mock.patch.object(generate, "_build_in_processes", fake), \
-                mock.patch.object(generate, "_batch_asset", lambda *_: {}):
+                mock.patch.object(generate, "_batch_asset", lambda *_: {"seed": 0}):
             for count, jobs in ((7, None), (8, None), (48, None), (2, "5"), (48, "1")):
                 self.run_tool(VESSELS, "--no-sheet", *(["--jobs", jobs] if jobs else []),
                               count=count)
@@ -288,9 +364,11 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("'kind'", problems[0])
         self.assertIn("families/fake", problems[0])
-        fake = types.SimpleNamespace(generate=lambda args: ([], {"family": "fake"}))
-        with self.assertRaises(SystemExit):
-            generate._build(fake, types.SimpleNamespace(family="fake"))
+        fake = types.SimpleNamespace(generate=lambda args: ([], {"family": "fake"}), triangle_targets=lambda _: (1, 1),
+                                     validate=lambda args: Validation("x", None, ((0.0, 1.0),) * 3))
+        with mock.patch.object(generate, "built_problem", lambda *_: None), self.assertRaises(SystemExit):
+            generate._build(fake, types.SimpleNamespace(family="fake", kind="x"))
+
 
 if __name__ == "__main__":
     suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])

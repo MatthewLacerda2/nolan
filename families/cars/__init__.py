@@ -4,6 +4,7 @@ This module is the family's CLI contract for tools/generate.py. It imports bpy o
 inside `generate`, so `import families.cars.plan` works outside Blender.
 """
 import argparse
+import functools
 
 DESCRIPTION = "Traffic cars of about 1995-2015: sedan, hatchback, coupe, SUV, pickup, van"
 
@@ -30,13 +31,32 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return kind.triangle_suggestion, kind.triangle_ceiling
 
 
+def spec_from_args(args: argparse.Namespace):
+    from .spec import CarSpec
+    return CarSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed,
+                   roof=args.roof, wheels=args.wheels, paint=args.paint)
+
+
+@functools.lru_cache(maxsize=1)
+def _plan(spec):
+    """The plan of a spec, made once for `generate` and `validate`."""
+    from .plan import plan_car
+    return plan_car(spec)
+
+
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
     """Build one car from the parsed args. Returns (objects, sidecar dict)."""
     from .build import build_car
-    from .plan import plan_car, plan_to_dict
-    from .spec import CarSpec
+    from .plan import plan_to_dict
 
-    spec = CarSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed,
-                   roof=args.roof, wheels=args.wheels, paint=args.paint)
-    plan = plan_car(spec)
-    return build_car(spec, plan=plan), plan_to_dict(plan)
+    plan = _plan(spec_from_args(args))
+    return build_car(plan.spec, plan=plan), plan_to_dict(plan)
+
+
+def validate(args: argparse.Namespace):
+    """What the plan of these args says of its asset (core/rules.py)."""
+    from core.rules import Validation
+
+    from .rules import OPEN, car_problem, size_ranges
+    plan = _plan(spec_from_args(args))
+    return Validation(plan.spec.kind, car_problem(plan), size_ranges(plan), OPEN)

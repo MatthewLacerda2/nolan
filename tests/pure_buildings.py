@@ -15,10 +15,12 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
+from core.rules import bound
 from families import buildings
-from families.buildings.fire_escape import BRACE_DROP, ESC_LADDER_STOP, ESC_RAIL, ESC_SLAB
-from families.buildings.glazing import AC_OUT, glaze
+from families.buildings.fire_escape import ESC_RAIL
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
+from families.buildings.rules import size_ranges
+from families.buildings.rules.lot import EPS, extents, lot_problem, projection, quad_problem
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.sweep import sweep_problems
@@ -146,34 +148,6 @@ class PlanTests(unittest.TestCase):
         self.assertIn(doc["variants"]["window"], STYLES["storefront"].windows)
 
 
-def _extents(plan):
-    """Every box and quad of a plan as (role, lo, hi); tier solids have role "tier", metal that is
-    not a fire escape's "iron"."""
-    out = [("tier", t.lo, t.hi) for t in plan.tiers]
-    out += [(b.role, b.lo, b.hi) for b in plan.parts]
-    for q in plan.quads:
-        a, b, c, d = q.pts
-        role = "iron" if q.role == "metal" and q.tag != "escape" else q.role
-        out.append((role, tuple(map(min, a, b, c, d)), tuple(map(max, a, b, c, d))))
-    return out
-
-
-def _role_bounds(extents):
-    """[(role, lo, hi)] of `_extents` with one box round everything of a role: what reaches
-    furthest is the same, and a sweep has far fewer of them to look at."""
-    groups = {}
-    for role, lo, hi in extents:
-        groups.setdefault(role, []).append((lo, hi))
-    return [(role, tuple(map(min, zip(*(lo for lo, _ in g)))), tuple(map(max, zip(*(hi for _, hi in g)))))
-            for role, g in groups.items()]
-
-
-def _projection(lo, hi, face, spec):
-    """How far a box reaches past the plane of a face (negative = inside it)."""
-    w2, d2 = spec.width / 2, spec.depth / 2
-    return {"front": -d2 - lo[1], "back": hi[1] - d2, "left": -w2 - lo[0], "right": hi[0] - w2}[face]
-
-
 LEVEL_CASES = (
     {},                                                    # style defaults
     {"front": "full", "left": "full", "back": "plain", "right": "blank"},   # corner building
@@ -185,8 +159,6 @@ DRAWN_SPECS = 400           # per style, specs drawn from the whole range it acc
 SWEEP_SEEDS = 2000          # per style at the default spec, in the sweep
 OVERRIDE_SEEDS = 12         # per style and forced option, in the sweep
 FORCED_SEEDS = 4            # per forced glazing pattern, escape and size, in the sweep
-_U = {"front": 0, "back": 0, "left": 1, "right": 1}
-EPS = 1e-6
 
 
 def drawn_specs(name, count, seed=26):
@@ -219,159 +191,6 @@ def sweep_specs(name, seeds):
             yield BuildingSpec(archetype=name, seed=seed, **kwargs)
 
 
-def _cross(ax, ay, az, bx, by, bz):
-    return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx
-
-
-def _quad_problem(plan):
-    """The first box without a size or quad that is a line, folds over or crosses itself, or
-    None: seen from its normal, a sound quad turns the same way at all four corners."""
-    for b in plan.parts:
-        if not all(lo < hi - EPS for lo, hi in zip(b.lo, b.hi)):
-            return f"{b} has no size"
-    for q in plan.quads:
-        a, b, c, d = q.pts
-        n = _cross(c[0] - a[0], c[1] - a[1], c[2] - a[2], d[0] - b[0], d[1] - b[1], d[2] - b[2])
-        size = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]) ** 0.5
-        sound = size > 1e-6
-        if sound and max(abs(a[0] + c[0] - b[0] - d[0]), abs(a[1] + c[1] - b[1] - d[1]),
-                         abs(a[2] + c[2] - b[2] - d[2])) > 1e-9:      # not a parallelogram
-            for p, o, r in ((d, a, b), (a, b, c), (b, c, d), (c, d, a)):
-                t = _cross(o[0] - p[0], o[1] - p[1], o[2] - p[2], r[0] - o[0], r[1] - o[1], r[2] - o[2])
-                sound &= t[0] * n[0] + t[1] * n[1] + t[2] * n[2] > -1e-6 * size
-        if not sound:
-            return f"{q} has no area or crosses itself"
-    return None
-
-
-def _sweep_problem(plan):
-    """The first way `plan` breaks the lot's rules, or None: something below z = 0, a
-    tier outside the lot, the wrong storey count, a box past a face that is not full or
-    past a full face's allowance, or an opening that is not inside the wall of a tier."""
-    spec = plan.spec
-    w2, d2 = spec.width / 2, spec.depth / 2
-    if len(plan.storeys) != spec.floors:
-        return f"{len(plan.storeys)} storeys for {spec.floors} floors"
-    for t in plan.tiers:
-        if not (-w2 - EPS <= t.lo[0] < t.hi[0] <= w2 + EPS
-                and -d2 - EPS <= t.lo[1] < t.hi[1] <= d2 + EPS and 0 <= t.lo[2] < t.hi[2]):
-            return f"tier {t.lo} {t.hi} is not inside the {spec.width} x {spec.depth} lot"
-    extents = _extents(plan)
-    for role, lo, hi in _role_bounds(extents):
-        if lo[2] < -EPS:
-            return f"{role} {lo} {hi} reaches below the ground"
-        for face, level in plan.levels.items():
-            reach = _projection(lo, hi, face, spec)
-            limit = plan.allowance if level == "full" or (role == "metal" and level == "plain") else 0.0
-            if reach > limit + EPS:
-                return f"{role} {lo} {hi} reaches {reach:.3f} m past the {level} {face} face"
-    for o in plan.openings:
-        ua = _U[o.face]
-        if not any(t.lo[ua] - EPS <= o.u0 < o.u1 <= t.hi[ua] + EPS
-                   and t.lo[2] - EPS <= o.z0 < o.z1 <= t.hi[2] + EPS for t in plan.tiers):
-            return f"{o} is not inside the wall of any tier"
-    return _escape_problem(plan, extents) or _glazing_problem(plan)
-
-
-def _escape_problem(plan, extents):
-    """A side of the building whose metal is not within its escape's bays and heights, or None."""
-    for face, side in (("front", -1), ("back", 1)):
-        metal = [x for x in extents if x[0] == "metal" and x[1][1] * side + x[2][1] * side > 0]
-        escape = next((e for e in plan.escapes if e.face == face), None)
-        if bool(metal) != bool(escape):
-            return f"{len(metal)} metal parts on the {face} for the escape {escape}"
-        if metal:
-            _, lo, hi = _role_bounds(metal)[0]
-            foot = escape.platforms[0] - BRACE_DROP
-            foot = min(foot, ESC_LADDER_STOP) if escape.ladder else foot
-            if (lo[0] < escape.u0 - 1e-3 or hi[0] > escape.u1 + 1e-3 or lo[2] < foot - 1e-3
-                    or hi[2] > escape.platforms[-1] + ESC_RAIL + 1e-3):
-                return f"metal {lo} {hi} leaves the {escape}"
-            problem = _bracket_problem(plan, escape, side)
-            if problem:
-                return problem
-    return None
-
-
-def _bracket_problem(plan, escape, side):
-    """A bracket under a hatch or through a flight, or None. A bracket carries the floor,
-    so every row of slats runs unbroken over its bearer; and no sloping bar (a stair's
-    string or handrail) passes it between the brace's foot and the floor."""
-    iron = [q.pts for q in plan.quads if q.tag == "escape" and q.pts[0][1] * side > 0]
-    level = [p for p in iron if len({c[2] for c in p}) == 1]
-    sloping = [p for p in iron if p[0][1] == p[1][1] and p[0][2] != p[1][2]]
-    wall = plan.spec.depth / 2
-    bearers = [b for b in plan.parts if b.role == "metal" and b.lo[1] * side > 0
-               and b.hi[2] - b.lo[2] < 0.031 and b.hi[1] - b.lo[1] > 0.8 * escape.depth
-               and min(abs(b.lo[1]), abs(b.hi[1])) < wall + EPS and b.lo[2] < escape.platforms[-1]
-               and any(abs(b.hi[2] + ESC_SLAB - z) < 1e-3 for z in escape.platforms)]
-    if len(bearers) < 2 * len(escape.platforms):
-        return f"{len(bearers)} brackets under the {len(escape.platforms)} platforms of {escape}"
-    for z in escape.platforms:
-        rows = {}
-        for p in level:
-            if abs(p[0][2] - (z - 0.01)) < 1e-3:
-                us = [c[0] for c in p]
-                rows.setdefault(round(p[0][1], 4), []).append((min(us), max(us)))
-        for b in (b for b in bearers if abs(b.hi[2] + ESC_SLAB - z) < 1e-3):
-            for strips in rows.values():
-                if not any(s0 <= b.lo[0] and b.hi[0] <= s1 for s0, s1 in strips):
-                    return f"the bracket {b} is under a hatch"
-            for a, c, d, e in sloping:
-                for u in (b.lo[0], b.hi[0]):
-                    if min(a[0], e[0]) <= u <= c[0] or c[0] <= u <= max(a[0], e[0]):
-                        low, high = (p[2] + (q[2] - p[2]) * (u - p[0]) / (q[0] - p[0])
-                                     for p, q in ((a, c), (e, d)))
-                        if low < z and high > z - BRACE_DROP:
-                            return f"a stair passes through the bracket {b}"
-    return None
-
-
-def _glazing_problem(plan):
-    """The first modelled window with a part outside its hole, panes that overlap or leave
-    under half of it glazed, or an air conditioner under a fire escape, or None."""
-    st = STYLES[plan.spec.archetype]
-    if not st.glazing:
-        return None
-    w2, d2 = plan.spec.width / 2, plan.spec.depth / 2
-    lo, hi = (-w2, -d2, 0.0), (w2, d2, 1.0)
-    seen = set()
-    for o in plan.openings:
-        if o.kind != "window" or plan.levels[o.face] != "full":
-            if o.blind or o.air_conditioner:
-                return f"{o} has a blind or an air conditioner without modelled glazing"
-            continue
-        if o.air_conditioner and any(e.face == o.face and e.u0 < o.u1 and o.u0 < e.u1
-                                     for e in plan.escapes):
-            return f"{o} has an air conditioner inside a fire escape"
-        # windows of one size and dressing are the same boxes moved along the wall
-        shape = (o.face, round(o.u1 - o.u0, 6), round(o.z1 - o.z0, 6), o.blind, o.air_conditioner)
-        if shape in seen:
-            continue
-        seen.add(shape)
-        ua, panes = _U[o.face], []
-        for b in glaze(lo, hi, o, plan.variants.window):
-            if not (o.u0 - EPS <= b.lo[ua] < b.hi[ua] <= o.u1 + EPS
-                    and o.z0 - EPS <= b.lo[2] < b.hi[2] <= o.z1 + EPS):
-                return f"{b} is outside its window {o}"
-            reach = _projection(b.lo, b.hi, o.face, plan.spec)
-            if reach > (AC_OUT if b.role == "ac" else 0.0) + EPS:
-                return f"{b} stands {reach:.3f} m out of its window {o}"
-            if b.hi[1 - ua] - b.lo[1 - ua] <= 0 or reach - (b.hi[1 - ua] - b.lo[1 - ua]) < -o.recess:
-                return f"{b} has no depth or reaches past the back of {o}"
-            if b.role in ("glass", "blind"):
-                panes.append((b.lo[ua], b.hi[ua], b.lo[2], b.hi[2]))
-        for i, p in enumerate(panes):
-            for q in panes[:i]:
-                if (min(p[1], q[1]) - max(p[0], q[0]) > EPS
-                        and min(p[3], q[3]) - max(p[2], q[2]) > EPS):
-                    return f"two panes overlap in {o}"
-        glazed = sum((b - a) * (d - c) for a, b, c, d in panes)
-        if glazed < (0.35 if o.air_conditioner else 0.5) * (o.u1 - o.u0) * (o.z1 - o.z0):
-            return f"only {glazed:.2f} m2 of {o} is glazed"
-    return None
-
-
 def _forced_styles():
     """(style name, style) with each glazing pattern forced on, with and without an escape
     on both faces, every window blinded and an air conditioner wherever one fits."""
@@ -384,6 +203,15 @@ def _forced_styles():
                                         escape_rear_chance=escape)
 
 
+def size_problem(plan):
+    """How the parts measure outside `size_ranges`, or None: core/built.py would refuse the building."""
+    lo, hi = bound(box[1:] for box in extents(plan))
+    for low, high, (least, most) in zip(lo, hi, size_ranges(plan)):
+        if not least - 1e-3 <= high - low <= most + 1e-3:
+            return f"measures {high - low:.3f} m, not {least:.3f} to {most:.3f}"
+    return None
+
+
 def _run_problem(run):
     """What is wrong with one plan of the sweep, or None. A run is (spec, a style to put in
     place of its archetype's, or None); quads are checked on the styles as they are."""
@@ -391,7 +219,7 @@ def _run_problem(run):
     try:
         with mock.patch.dict(STYLES, {spec.archetype: style or STYLES[spec.archetype]}):
             plan = plan_building(spec)
-            return _sweep_problem(plan) or (None if style else _quad_problem(plan))
+            return lot_problem(plan) or size_problem(plan) or (None if style else quad_problem(plan))
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"does not plan: {e!r}"
 
@@ -400,7 +228,7 @@ class LotTests(unittest.TestCase):
     def test_every_seed_plans_inside_its_lot(self):
         """The sweep: `sweep_specs` and DRAWN_SPECS `drawn_specs` of every style, and every
         glazing pattern and the fire escapes forced on at the smallest and largest widths and
-        floors. Each plans without raising and keeps the lot's rules (`_sweep_problem`). A
+        floors. Each plans without raising and keeps the lot's rules (`lot_problem`). A
         seed that cannot plan is a range to fix, never one to skip."""
         start = time.time()
         # tests/pure_glass_towers.py and tests/pure_deco.py sweep the other layouts
@@ -429,18 +257,18 @@ class LotTests(unittest.TestCase):
         """Party planes are hard limits. (A fire escape may hang off a plain rear.)"""
         for spec in self.specs():
             plan = plan_building(spec)
-            for role, lo, hi in _extents(plan):
+            for role, lo, hi in extents(plan):
                 for face, level in plan.levels.items():
                     if level == "full" or (role == "metal" and level == "plain"):
                         continue
-                    self.assertLessEqual(_projection(lo, hi, face, spec), 1e-6, (spec, role, face))
+                    self.assertLessEqual(projection(lo, hi, face, spec), 1e-6, (spec, role, face))
 
     def test_projection_from_full_faces_stays_inside_allowance(self):
         for spec in self.specs():
             plan = plan_building(spec)
-            for role, lo, hi in _extents(plan):
+            for role, lo, hi in extents(plan):
                 for face, level in plan.levels.items():
-                    self.assertLessEqual(_projection(lo, hi, face, spec),
+                    self.assertLessEqual(projection(lo, hi, face, spec),
                                          plan.allowance + 1e-6, (spec, role, face))
 
     def test_trim_stays_off_faces_that_are_not_full(self):
@@ -451,7 +279,7 @@ class LotTests(unittest.TestCase):
                     continue
                 for face, level in plan.levels.items():
                     if level != "full":
-                        self.assertLessEqual(_projection(b.lo, b.hi, face, spec), 1e-6, (spec, face))
+                        self.assertLessEqual(projection(b.lo, b.hi, face, spec), 1e-6, (spec, face))
             for o in plan.openings:   # only a flush sill on a plain face
                 if plan.levels[o.face] == "plain":
                     self.assertIn(o.variant, ("plain", "none"), (spec, o))
@@ -466,7 +294,7 @@ class LotTests(unittest.TestCase):
             for t in plan.tiers:
                 for c in t.cutters:
                     for face in blank:
-                        reach = _projection(c.lo, c.hi, face, spec)
+                        reach = projection(c.lo, c.hi, face, spec)
                         # a cutter on a blank face would poke out past its plane
                         self.assertLess(reach, 0.2, (spec, face))
 
@@ -570,6 +398,22 @@ class LotTests(unittest.TestCase):
             for seed in range(20):
                 self.assertFalse(plan_building(BuildingSpec(name, 12, 18, 10, seed)).escapes, name)
 
+    def test_a_fire_escape_keeps_off_the_sills_and_heads_of_the_windows(self):
+        """Under every lintel and beside a triple window."""
+        for name in ("tenement", "storefront"):
+            for lintel in ("flat", "hood", "keystone", "surround"):
+                forced = replace(STYLES[name], lintels=(lintel,), escape_chance=1.0, escape_rear_chance=1.0,
+                                 shops_chance=0.0)
+                with mock.patch.dict(STYLES, {name: forced}):
+                    for seed in range(24):
+                        plan = plan_building(BuildingSpec(name, 5.5 + seed % 8, 12.0, 3 + seed % 4, seed, back="full"))
+                        self.assertIsNone(lot_problem(plan), (lintel, seed))
+        # a stair that knows nothing of the hoods goes through them
+        with mock.patch("families.buildings.plan.DRESS_OUT", {}), \
+                mock.patch.dict(STYLES, tenement=replace(STYLES["tenement"], lintels=("hood",), escape_chance=1.0)):
+            found = [lot_problem(plan_building(BuildingSpec("tenement", 8.0, 12.0, 5, seed))) for seed in range(8)]
+        self.assertIn("runs through the dressing of a window", {p.rule for p in found if p})
+
     def test_fire_escape_railing_is_open(self):
         """The strips of the front railing cover a small share of it, so the wall shows."""
         seen = 0
@@ -577,7 +421,7 @@ class LotTests(unittest.TestCase):
             plan = plan_building(BuildingSpec("tenement", 10, 18, 5, seed))
             for e in (e for e in plan.escapes if e.face == "front"):
                 z0, z1 = e.platforms[0], e.platforms[0] + ESC_RAIL
-                area = sum((hi[0] - lo[0]) * (hi[2] - lo[2]) for role, lo, hi in _extents(plan)
+                area = sum((hi[0] - lo[0]) * (hi[2] - lo[2]) for role, lo, hi in extents(plan)
                            if role == "metal" and lo[2] >= z0 and hi[2] <= z1 + EPS
                            and lo[1] < -9 - e.depth + 0.05)
                 self.assertLess(area, 0.4 * (e.u1 - e.u0) * ESC_RAIL, seed)
@@ -604,7 +448,7 @@ class LotTests(unittest.TestCase):
             for seed in range(10):
                 pa = plan_building(BuildingSpec(a, 7.0, 16, 5, seed))
                 pb = plan_building(BuildingSpec(b, 9.0, 16, 4, seed + 1))
-                xmax_a = max(hi[0] for _, _, hi in _extents(pa)) + 0.0        # lot A: -3.5 .. 3.5
-                xmin_b = min(lo[0] for _, lo, _ in _extents(pb)) + 3.5 + 4.5  # lot B starts at 3.5
+                xmax_a = max(hi[0] for _, _, hi in extents(pa)) + 0.0        # lot A: -3.5 .. 3.5
+                xmin_b = min(lo[0] for _, lo, _ in extents(pb)) + 3.5 + 4.5  # lot B starts at 3.5
                 self.assertLessEqual(xmax_a, 3.5 + 1e-6, (a, seed))
                 self.assertGreaterEqual(xmin_b, 3.5 - 1e-6, (b, seed))
