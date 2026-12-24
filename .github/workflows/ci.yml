@@ -27,10 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Python, the version the Makefile reads
-        uses: actions/setup-python@v5
-        with:
-          python-version-file: .python-version
+      - name: The runner has the Python of .python-version
+        # The runner's own build: setup-python's runs the seed sweeps a fifth slower. Without
+        # it the gates would fall back to another version, which is only for a coder's machine.
+        run: |
+          v=$(cat .python-version)
+          "python$v" --version || { echo "::error::no python$v on this runner; change .python-version or runs-on"; exit 1; }
 
       - name: Cache Blender
         id: blender
