@@ -94,7 +94,8 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
         inner = [Point(*offs[-1], round=rnd)]
         inner_top = offs[-1][1] - 1.5 * t_rim       # past the rim's round
         out_r = rim_r
-    inner += [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
+    inside = [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
+    inner += _thinned(inside) if len(inside) > 2 else inside
     inner += [Point(radius_at(offs, floor_z), floor_z, round=floor.draw(mat.floor_round)), Point(0.0, floor_z)]
     return Body(Profile(outer=tuple(outer), inner=tuple(inner)), relief.cut, tuple(wall), height, out_r,
                 foot.radius, foot.top, floor_z,
@@ -303,7 +304,7 @@ def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
         dr, dz = b[0] - a[0], b[1] - a[1]
         n = math.hypot(dr, dz)
         q = (p[0] - dz / n * t, p[1] + dr / n * t)
-        around = pts[max(0, i - 8):i + 9]
+        around = pts[max(0, i - 5):i + 6]
         near = min(_from_segment(q, *s) for s in zip(around, around[1:]))
         if near >= 0.985 * t and (not out or q[1] > out[-1][1] + LEAST_ROW / 2):
             out.append(q)

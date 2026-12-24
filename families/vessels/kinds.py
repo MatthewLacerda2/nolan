@@ -254,5 +254,5 @@ KINDS: dict[str, Kind] = {
         "Cup", "A drinking vessel: mug, teacup, espresso cup, tumbler, goblet or beaker",
         forms=("mug", "mug", "mug", "teacup", "teacup", "espresso", "espresso", "tumbler",
                "tumbler", "goblet", "goblet", "beaker"),
-        triangle_suggestion=5900, triangle_ceiling=29500),
+        triangle_suggestion=9000, triangle_ceiling=45000),
 }

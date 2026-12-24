@@ -36,7 +36,7 @@ def bezier(p0: XZ, p1: XZ, p2: XZ, p3: XZ, steps: int = 16) -> list[XZ]:
 def spaced(path: Sequence[XZ], turn: float, zones: Sequence[tuple[float, float]]) -> list[XZ]:
     """`path`, finely drawn, as points no further apart than their zone says, nor than `turn`
     radians where it bends. A zone is how near an end it reaches and that distance, nearest first."""
-    fine = _resample(path, zones[0][1] / 6)
+    fine = _resample(path, zones[0][1] / 3)
     walk = [0.0]
     for p, q in zip(fine, fine[1:]):
         walk.append(walk[-1] + math.dist(p, q))

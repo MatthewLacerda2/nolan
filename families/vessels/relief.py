@@ -15,13 +15,14 @@ from core.streams import Streams
 ARCH_REACH: float = 2.6     # how far from a cut's top its arch still moves points, in arches
 FACET_FADE: float = 0.0012  # a facet ends in this height, a flute in FLUTE_FADE, m
 FLUTE_FADE: float = 0.004
-# shape: (how many round the cup, points across one, depth as a share of its width; a facet's
+AROUND: int = 90            # about how many points go round a cup with cuts
+# shape: (how many round the cup, depth as a share of its width; a facet's
 # follows from its count)
-CUTS: dict[str, tuple[tuple[int, ...], int, tuple[float, float]]] = {
-    "facets": ((8, 9, 10, 12), 6, (0.0, 0.0)),
-    "flutes": ((12, 14, 16, 20), 6, (0.08, 0.12)),
-    "ribs": ((14, 18, 22), 6, (0.08, 0.12)),
-    "swirl": ((14, 16, 20), 6, (0.08, 0.12)),
+CUTS: dict[str, tuple[tuple[int, ...], tuple[float, float]]] = {
+    "facets": ((8, 9, 10, 12), (0.0, 0.0)),
+    "flutes": ((12, 14, 16, 20), (0.08, 0.12)),
+    "ribs": ((14, 18, 22), (0.08, 0.12)),
+    "swirl": ((14, 16, 20), (0.08, 0.12)),
 }
 
 Shift = Callable[[float], float]    # height to metres outward
@@ -134,7 +135,7 @@ def _grooves(groove, lo: float, tall: float, thickness: float) -> Relief:
 
 
 def _cut(shape: str, seeded: Streams, lo: float, hi: float, radius: float, to_ground: bool) -> Relief:
-    counts, across, depths = CUTS[shape]
+    counts, depths = CUTS[shape]
     cut = seeded("cut")
     grounded, high = cut.share() < 0.5, cut.draw((0.55, 1.0))
     deep, arched, turn = cut.draw(depths), cut.draw((0.15, 0.5)), cut.draw((0.35, 0.9))
@@ -144,6 +145,7 @@ def _cut(shape: str, seeded: Streams, lo: float, hi: float, radius: float, to_gr
     base = -1.0 if grounded and to_ground else lo
     hi = lo + (hi - lo) * high
     arch = arched * math.pi * radius / count
+    across = min(6, max(4, round(AROUND / count)))
     made = Cut(shape, count, across, 1 - math.cos(math.pi / count) if facet else deep * 2 * math.pi / count,
                base, hi, fade, arch, turn if shape == "swirl" else 0.0)
 

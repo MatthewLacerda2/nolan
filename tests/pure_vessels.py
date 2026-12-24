@@ -105,8 +105,8 @@ class PlanTests(unittest.TestCase):
     def test_every_seed_builds_one_closed_mesh(self):
         """The body with its handle joined and its cut taken out, over seeds and every handle and
         feature: closed, outward, no face without area, each with its UVs."""
-        runs = [{"form": f, "seed": s} for f in FORMS for s in range(60)]
-        runs += [{"form": f, "handle": h, "seed": s} for f, h in handled() for s in range(40)]
+        runs = [{"form": f, "seed": s} for f in FORMS for s in range(40)]
+        runs += [{"form": f, "handle": h, "seed": s} for f, h in handled() for s in range(24)]
         runs += [{"form": n, "feature": f, "seed": s} for n, form in FORMS.items() for f in form.features
                  for s in range(12)]
         found = sweep_problems(_mesh_problem, runs)

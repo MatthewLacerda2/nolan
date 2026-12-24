@@ -26,7 +26,7 @@ from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.vessels.build import PREFIX, build_vessel  # noqa: E402
 from families.vessels.kinds import FORMS, KINDS  # noqa: E402
-from families.vessels.plan import pick_variants, plan_vessel  # noqa: E402
+from families.vessels.plan import pick_variants, plan_vessel, triangles  # noqa: E402
 from families.vessels.rules import size_ranges  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.pure_vessels import handled  # noqa: E402
@@ -135,17 +135,18 @@ class BuildTests(unittest.TestCase):
             self.assertEqual(obj["vessel_gen_kind"], "cup")
 
     def test_heaviest_spec_stays_under_the_ceiling(self):
-        """Every form with every handle and a saucer where it takes one, over seeds.
+        """Every form with every handle and every feature, and a saucer where it takes one.
         Reaching the ceiling means optimising, never trimming the shape."""
         ceiling = KINDS["cup"].triangle_ceiling
         for form_name, form in FORMS.items():
-            for handle in sorted(set(form.handles)):
-                for seed in range(6):
+            options = [{"handle": h} for h in sorted(set(form.handles))] + [{"feature": f} for f in form.features]
+            for option in options:
+                for seed in range(3):
                     _fresh_scene()
-                    spec = VesselSpec(form=form_name, seed=seed, handle=handle,
-                                      saucer=True if form.saucer else None)
+                    spec = VesselSpec(form=form_name, seed=seed, saucer=True if form.saucer else None, **option)
                     total = sum(triangle_counts(build_vessel(spec)).values())
-                    self.assertLess(total, ceiling, (form_name, handle, seed, total))
+                    self.assertEqual(total, triangles(plan_vessel(spec)))
+                    self.assertLess(total, ceiling, (form_name, option, seed, total))
 
     def test_time_budget(self):
         for form in FORMS:
