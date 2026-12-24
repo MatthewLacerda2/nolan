@@ -187,7 +187,9 @@ def _wall(v: Variants, spec: VesselSpec, foot: _Foot, rim_r: float, height: floa
     controls = _wall_controls(v, start, top, wall_r, seeded("wall curve"))
     if v.rim == "flared":
         lip = min(lip, 0.6 * (top - controls[-2][1]))
-        controls = [*controls[:-1], (controls[-1][0], top - lip), (rim_r, top)]
+        r, z = controls[-2]
+        on = rim_r - (rim_r - r) * lip / (top - z)      # a wall that leans out goes on leaning in its lip
+        controls = [*controls[:-1], (min(controls[-1][0], on), top - lip), (rim_r, top)]
     controls = _bounded(controls, t)
     fine = [(p.r, p.z) for p in curve(controls, FINE_SPAN)] if len(controls) > 2 else controls
     coarse = [p.z for p in curve(controls, CURVE_SPAN)] if len(controls) > 2 else [start[1], top]

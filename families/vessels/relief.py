@@ -155,7 +155,9 @@ def _grooves(groove, lo: float, tall: float, rim: float, thickness: float) -> Re
 
     def inside(z: float) -> float:      # as deep behind the grooves, so they leave a whole wall
         return -depth * smooth((z - low) / BEHIND + 1) * (1 - smooth((z - high) / (rim - high)))
-    return Relief(outside, inside, rows=tuple(c + width / 2 * f for c in centres for f in (-1.0, -0.5, 0.0, 0.5, 1.0)),
+    rows = [c + width / 2 * f for c in centres for f in (-1.0, -0.5, 0.0, 0.5, 1.0)]
+    rows += [high + (rim - high) * f for f in (0.3, 0.6, 0.9)]
+    return Relief(outside, inside, rows=tuple(rows),
                   creases=tuple(c + width / 2 * f for c in centres for f in (-1.0, 1.0)))
 
 
