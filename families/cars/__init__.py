@@ -16,6 +16,10 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--kind", default=DEFAULT, choices=sorted(KINDS))
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the paint only (default: same as --seed)")
+    parser.add_argument("--design", default=None,
+                        help="one of the kind's designs, where it has several (default: the seed's): "
+                             + "; ".join(f"{name}: {', '.join(kind.designs)}" for name, kind in KINDS.items()
+                                         if kind.designs))
     parser.add_argument("--roof", default=None,
                         help="roofline variant of the kind (default: the seed's), e.g. "
                              "notchback, fastback, crew_cab, van_panel")
@@ -34,7 +38,7 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import CarSpec
     return CarSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed,
-                   roof=args.roof, wheels=args.wheels, paint=args.paint)
+                   roof=args.roof, wheels=args.wheels, paint=args.paint, design=args.design)
 
 
 @functools.lru_cache(maxsize=1)

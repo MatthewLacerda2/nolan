@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 Range = tuple[float, float]
 
+NO_DESIGN = "none"      # what a kind of one design calls it
 END_SHORT = 0.05        # the most a car's built length falls short of the one drawn, m
 
 ALLOY = ("spoke5", "spoke6", "spoke7", "spoke10", "split5")
@@ -74,8 +75,7 @@ class Design:
     a low roof cannot meet a high beltline. `Kind.measured` holds what real cars have, and
     REFERENCES.md where that was read; a range with no span there is judged by eye.
 
-    A recipe reads all of it through its `Kind`, so a kind with several designs gives its recipe
-    `replace(kind, design=...)`."""
+    A recipe reads all of it through its `Kind`."""
 
     # these lead
     wheelbase: Range            # m, by the car's size
@@ -109,7 +109,10 @@ class Design:
 
 @dataclass(frozen=True)
 class Kind:
-    """One body type: its ranges, what a seed picks from, and the recipe that makes a car of them."""
+    """One body type: its ranges, what a seed picks from, and the recipe that makes a car of them.
+
+    A kind may hold several `designs`: each a whole row like this one, with its own proportions and its
+    own form language, of which a stream picks one. The kind's own row is then what they have in common."""
 
     label: str
     description: str
@@ -138,6 +141,7 @@ class Kind:
     rooflines: dict[str, Roof]
     recipe: "Callable[[Kind, Variants, Streams], Draft]"    # structure.Draft: the car, put together
     measured: dict[str, Range]  # what real ones have of each of measured.py's `ratios`, least and most
+    designs: "dict[str, Kind]" = field(default_factory=dict)
     options: dict[str, float] = field(default_factory=dict)
     paints: tuple[tuple[str, float], ...] = PAINTS      # (hex, weight)
     # surface: plan-view curvature and the lines pressed into the body
@@ -153,6 +157,22 @@ class Kind:
     shelf: tuple[Range, Range] = ((0.06, 0.06), (0.06, 0.06))   # ledge below the windows:
                                         # at the windscreen, at the rear glass
     roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
+    roof_brow: Range = (0.012, 0.012)   # and to the windscreen
+    roof_peak: Range = (0.5, 0.5)       # where its top is, from the one screen to the other
+    roof_round: Range = (0.16, 0.16)    # how far each screen's head is rounded, m
+    roof_crown: Range = (0.035, 0.06)   # its fall from the middle to the sides
+    roof_edge: Range = (0.05, 0.05)     # width of the turn from the roof to the side, m
+    bonnet_crown: Range = (0.025, 0.025)    # the same fall of the bonnet and the boot
+    bonnet_dome: Range = (0.1, 0.1)     # how far the bonnet stands over the straight line from the nose to
+                                        # the windscreen, as a share of its climb
+    wing_edge: float = 1.0              # the edge from the bonnet or the boot to the side: 1 round, 4 crisp
+    boot_rise: Range = (0.015, 0.015)   # climb of the boot from the rear glass to the tail
+    barrel: Range = (0.0, 0.0)          # how far the side curves in towards the sill and the windows
+    shoulder_drop: Range = (0.1, 0.14)  # the shoulder line under the beltline
+    belt_kick: Range = (0.0, 0.0)       # a step up of the beltline over the rear door
+    rear_pillar: Range = (0.12, 0.24)   # behind the last side glass, with no quarter window
+    arch_form: float = 2.0              # a wheel arch's outline: 2 a circle, more is squarer
+    bumper_out: float = 0.022           # how far the bumpers stand proud of the body
     bumper_top: float = 0.4             # a bumper's upper edge, as a share of the way from the
                                         # underside to the beltline
     chin: Range = (0.03, 0.05)          # rise of the underside to the front bumper's lip
@@ -168,11 +188,22 @@ class Kind:
     repeaters: tuple[str, ...] = ("wing", "none")
     exhausts: tuple[str, ...] = ("round",)
 
+    @property
+    def rows(self) -> "dict[str, Kind]":
+        """Every row a car of this kind can be made from, by the name of its design."""
+        return self.designs or {NO_DESIGN: self}
+
+    def rows_for(self, design: str | None = None, roof: str | None = None) -> "dict[str, Kind]":
+        """Those of a design and with a roofline, where these are asked for."""
+        return {name: row for name, row in self.rows.items()
+                if design in (None, name) and (roof is None or roof in row.roofs)}
+
 
 @dataclass(frozen=True)
 class Variants:
     """Structure and style choices for one car, all picked by the seed."""
 
+    design: str                 # of `Kind.designs`, or none
     roof: str
     doors: int                  # side doors per side
     quarter_window: bool

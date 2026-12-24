@@ -20,7 +20,7 @@ from core.streams import streams
 
 from . import geometry
 from .body import ROWS, Layout, Surface, glass_ends, row_line
-from .kind import Design, Kind, Variants
+from .kind import Kind, Variants
 from .kinds import KINDS
 from .lines import Line
 from .spec import CarSpec
@@ -50,7 +50,7 @@ class Dims:
 class Plan:
     spec: CarSpec
     variants: Variants
-    design: Design                  # the proportions it was drawn from, which a recipe may have changed
+    kind: Kind = field(repr=False)  # the row it was drawn from, its design's, which a recipe may have changed
     colors: dict[str, str]          # role -> hex colour (tyre and rim included)
     dims: Dims
     layout: Layout
@@ -72,7 +72,15 @@ class Plan:
 
 # ---------- seeded choices -------------------------------------------------
 
-def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
+def pick_design(spec: CarSpec) -> tuple[str, Kind]:
+    """The design of a car and its row; a roofline that is asked for leaves only the designs that have it."""
+    rows = KINDS[spec.kind].rows_for(spec.design, spec.roof)
+    name = streams("cars", spec.kind, spec.seed)("design").pick(tuple(rows))
+    return name, rows[name]
+
+
+def pick_variants(spec: CarSpec) -> Variants:
+    design, kind = pick_design(spec)
     seeded = streams("cars", spec.kind, spec.seed)
     roof_name = spec.roof or seeded("roof").pick(kind.roofs)
     roof = kind.rooflines[roof_name]
@@ -106,7 +114,7 @@ def pick_variants(kind: Kind, spec: CarSpec) -> Variants:
         # an oval's end is too low for an amber foot
         ("clear", "clear", "stripe" if headlights == "oval" else "amber", "stripe"))
     return Variants(
-        roof=roof_name, doors=roof.doors,
+        design=design, roof=roof_name, doors=roof.doors,
         quarter_window=seeded("has a quarter window").chance(roof.quarter),
         shoulder=seeded("shoulder").pick(kind.shoulders),
         headlights=headlights, taillights=taillights,
@@ -159,11 +167,11 @@ def pick_colors(kind: Kind, spec: CarSpec, v: Variants) -> dict[str, str]:
 # ---------- the plan -------------------------------------------------------
 
 def plan_car(spec: CarSpec) -> Plan:
-    kind = KINDS[spec.kind]
-    car = kind.recipe(kind, pick_variants(kind, spec), streams("cars", spec.kind, spec.seed))
+    _, kind = pick_design(spec)
+    car = kind.recipe(kind, pick_variants(spec), streams("cars", spec.kind, spec.seed))
     made = car.all_parts()
     full = geometry.make(car.on, made, car.wheel)
-    return Plan(spec=spec, variants=car.v, design=car.kind.design, colors=pick_colors(kind, spec, car.v),
+    return Plan(spec=spec, variants=car.v, kind=car.kind, colors=pick_colors(kind, spec, car.v),
                 dims=_measure(car, full), layout=car.lay, parts=made,
                 lines=tuple(car.lines), footprints=tuple(car.footprints), wheel=car.wheel,
                 wheels=tuple(car.wheels), lights=tuple(car.lights), doors=tuple(car.doors),

@@ -38,9 +38,8 @@ def _windows(k: shape.Keys, start: float, glazed: bool, seeded: Streams) -> shap
 
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
-    top = shape.top_line(k, shape.bonnet_line(k), 0.01, shape.tail_line(k))
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
         windows=lambda start: _windows(k, start, v.roof == "van_windowed", seeded))
 
@@ -88,6 +87,7 @@ KIND = Kind(
     taillights=("vertical",),
     grilles=("wide", "slot", "arch", "split"),
     intakes=("slot", "wide"),
+    roof_drop=(0.01, 0.01),
     bumpers=("black", "black", "painted", "strip"),
     triangle_suggestion=44000, triangle_ceiling=220000,
     options={"roof_rack": 0.25, "mirror_black": 0.8, "pillar_black": 0.3,

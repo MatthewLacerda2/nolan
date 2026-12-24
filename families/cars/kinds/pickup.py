@@ -4,7 +4,7 @@ from dataclasses import replace
 from core.streams import Streams
 
 from .. import dress, shape
-from ..body import BUMPER_OUT, Layout
+from ..body import Layout
 from ..kind import Design, Kind, Roof, Variants
 from ..structure import Draft
 
@@ -35,11 +35,9 @@ def _windows(k: shape.Keys, start: float, roof: str, seeded: Streams) -> shape.W
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     bed = (k.y_rg1, k.deck, 0.06), (k.y1, k.deck, 0.0)
-    top = shape.top_line(k, shape.bonnet_line(k),
-                         seeded("roof fall").draw(kind.roof_drop), bed)
-    gate = replace(shape.tail(kind, k, seeded), y=k.y1 - BUMPER_OUT, bulge=0.0, lean=0.0)
+    gate = replace(shape.tail(kind, k, seeded), y=k.y1 - kind.bumper_out, bulge=0.0, lean=0.0)
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded), rear=gate,
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded, bed), front=shape.nose(kind, k, seeded), rear=gate,
         windows=lambda start: _windows(k, start, v.roof, seeded), cabin_end=k.y_rg1)
 
 

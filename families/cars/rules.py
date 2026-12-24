@@ -12,7 +12,6 @@ from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, nor
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import roof_y, stations
-from .kinds import KINDS
 from .laid import across
 from .parts import ARCH_SEGMENTS, WELD
 from .plan import plan_to_dict
@@ -45,7 +44,7 @@ OPEN = {**dict.fromkeys(("Body", "Glass", "Trim", "Chrome", "HeadLights", "TailL
                          "ReverseLights", "Plates", "Underside"), _BY_ROLE),
         **dict.fromkeys(("Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"),
                         "the rings of a wheel are open where the next one covers them")}
-UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # variants held by tests of their own
+UNSEEN = {"design", "shoulder", "wheels", "rim_finish", "options"}    # variants held by tests of their own
 
 
 def car_problem(plan):
@@ -63,13 +62,13 @@ def car_problem(plan):
 
 def size_ranges(plan) -> tuple[Range, Range, Range]:
     """The least and the most a car of this design measures: the mirrors stand out of its width."""
-    design = plan.design
+    design = plan.kind.design
     return (design.width[0], design.width[1] + MIRRORS), design.length, design.height
 
 
 def _measure_problem(plan):
     """A dimension outside the design's range."""
-    design, d = plan.design, plan.dims
+    design, d = plan.kind.design, plan.dims
     for value, (lo, hi), what in ((d.length, design.length, "length"), (d.width, design.width, "width"),
                                   (d.height, design.height, "height"),
                                   (d.wheelbase, design.wheelbase, "wheelbase"),
@@ -389,7 +388,7 @@ def _built(plan, car):
                          len(_points(m, f)), m, f) for m, f in found]
     floors = {name: {r for n, m in car.cutters if n == name for r in m.roles}
               for name in ("headlight", "taillight")}
-    roof, doors = KINDS[plan.spec.kind].rooflines.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
+    roof, doors = plan.kind.rooflines.get(plan.variants.roof), [d for d in plan.doors if d.side == "left"]
     if roof and roof.doors == len(doors):
         seen["roof"] = plan.variants.roof
     seen["doors"] = len(doors)
@@ -509,9 +508,6 @@ def _fill(pieces):
     if level and len(upright) > 2:
         return "mesh"
     return "bars" if len(upright) > 2 else "blades" if sorted(level)[len(level) // 2] > 0.017 else "slats"
-
-
-UNSEEN = {"shoulder", "wheels", "rim_finish", "options"}    # held by tests of their own
 
 
 def _tail_problem(plan, car):

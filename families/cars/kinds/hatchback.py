@@ -22,11 +22,9 @@ def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     def windows(start: float) -> shape.Windows:
         if v.roof == "hatch_3door":
             return shape.two_door_windows(k, start, seeded)
-        return shape.four_door_windows(k, start, v.quarter_window, seeded)
-    top = shape.top_line(k, shape.bonnet_line(k), seeded("roof fall").draw(kind.roof_drop),
-                         shape.tail_line(k))
+        return shape.four_door_windows(kind, k, start, v.quarter_window, seeded)
     return shape.body(
-        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
         windows=windows)
 
