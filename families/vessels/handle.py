@@ -31,6 +31,7 @@ JOIN_GAP: float = 0.0015            # and the body's rows leave this much round 
 LEAN: float = math.radians(12)
 BEND: float = 1.6                   # the line bends no tighter than this many half thicknesses
 SLENDER: float = 1.1                # how much wider than high half of a round handle curves; its tip pinches else
+ROOM: float = 1.01                  # the least opening is passed by this, as the wall's points still move a little
 ROOMIER: int = 16                   # steps in which a handle grows wider and thinner, for the fingers
 SHRINK: tuple[float, ...] = (1.0, 0.9, 0.8, 0.7, 0.6, 0.5, 0.4, 0.3, 0.2, 0.1, 0.0)     # sizes tried over a saucer, largest first
 
@@ -47,21 +48,25 @@ class Handle:
     squareness: float       # of the section: 2 an ellipse, more a rounded rectangle
     wall: tuple[RZ, ...]    # the wall it stands on, foot to rim
 
+    def ends(self) -> list[tuple[int, float]]:
+        """Of each point of the line, which end is nearer (0 the top one, 1 the bottom one) and how
+        far off it is along the line."""
+        walk = [0.0]
+        for p, q in zip(self.path, self.path[1:]):
+            walk.append(walk[-1] + math.dist(p, q))
+        return [(0, w) if w < walk[-1] / 2 else (1, walk[-1] - w) for w in walk]
+
     def rings(self, detail: Detail = FULL) -> list[list[Vec3]]:
         """The rings of its surface, from the wall at the top to the wall at the bottom, each
         anticlockwise seen from the next. The first and the last lie on the wall."""
         path, a = self.path, self.section[0] / 2
         section = ellipse(a, self.section[1] / 2, SIDES, detail, self.squareness)
-        walk = [0.0]
-        for p, q in zip(path, path[1:]):
-            walk.append(walk[-1] + math.dist(p, q))
-        fillet, rings, near = FILLET * a, [], []
-        for i, (x, z) in enumerate(path):
+        fillet, rings, near = FILLET * a, [], self.ends()
+        for i, ((x, z), (end, off)) in enumerate(zip(path, near)):
             before, after = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
             tx, tz = after[0] - before[0], after[1] - before[1]
             n = math.hypot(tx, tz)
             nx, nz = tz / n, -tx / n        # square to the line, toward the hole
-            end, off = (0, walk[i]) if walk[i] < walk[-1] / 2 else (1, walk[-1] - walk[i])
             t = max(0.0, 1.0 - off / (FLARE * a))
             more = fillet - math.sqrt(fillet ** 2 - max(0.0, fillet - off) ** 2)
             ring = []
@@ -71,13 +76,14 @@ class Handle:
                 u, v = u * (1 + more / far), v * (1 + more / far)
                 ring.append((x + nx * u, v, z + nz * u))
             rings.append(ring)
-            near.append((end, off))
         # each point near an end moves along X by what the wall leans at its own height, all of it in
         # the fillet and less and less after, to nothing where the section no longer spreads
         ends = ([p[0] for p in rings[0]], [p[0] for p in rings[-1]])
-        leans = [[w[0] - x for w, x in zip(self._on_wall(ring), ends[end])] for ring, (end, _) in zip(rings, near)]
-        rings = [[(x + (1 - smooth((off - fillet) / ((FLARE - FILLET) * a))) * dx, y, z)
-                  for (x, y, z), dx in zip(ring, lean)] for ring, lean, (_, off) in zip(rings, leans, near)]
+        for i, (end, off) in enumerate(near):
+            if off < FLARE * a:
+                share = 1 - smooth((off - fillet) / ((FLARE - FILLET) * a))
+                rings[i] = [(x + share * (w[0] - x0), y, z)
+                            for (x, y, z), w, x0 in zip(rings[i], self._on_wall(rings[i]), ends[end])]
         aprons = []
         for ring in (rings[0], rings[-1]):
             z0 = (min(p[2] for p in ring) + max(p[2] for p in ring)) / 2
@@ -89,11 +95,19 @@ class Handle:
         """The points moved along X onto the wall."""
         return [(math.sqrt(radius_at(self.wall, z) ** 2 - y * y), y, z) for _, y, z in ring]
 
-    def least_facing(self) -> float:
-        """How far the surface faces out where it does so least, 1 for straight out and under 0 where
-        it folds: out from the handle's own line, or from the wall, whose face its fillet starts on."""
-        least, rings = 1.0, self.rings()[1:-1]
+    def deepest(self, rings: list[list[Vec3]]) -> float:
+        """How far behind the wall's face the deepest point lies where `rings` spread into it, m."""
+        spread = FLARE * self.section[0] / 2
+        return max(radius_at(self.wall, z) - math.hypot(x, y)
+                   for ring, (_, off) in zip(rings[1:-1], self.ends()) if off < spread for x, y, z in ring)
+
+    def least_facing(self, rings: list[list[Vec3]]) -> float:
+        """How far the surface faces out where it does so least of where `rings` spread into the wall, 1
+        for straight out and under 0 where it folds: out from the handle's own line, or from the wall, whose face its fillet starts on."""
+        least, rings, near, spread = 1.0, rings[1:-1], self.ends(), FLARE * self.section[0] / 2
         for i, (one, two) in enumerate(zip(rings, rings[1:])):
+            if min(near[i][1], near[i + 1][1]) >= spread:
+                continue
             (x0, z0), (x1, z1) = self.path[i], self.path[i + 1]
             x, z = (x0 + x1) / 2, (z0 + z1) / 2
             for k in range(len(one)):
@@ -184,7 +198,7 @@ def plan_handle(v: Variants, body: Body, spec: VesselSpec, lowest: float = 0.0,
     path = spaced(path, RING_TURN, ((FILLET * a, close), (FLARE * a, 2.5 * close), (math.inf, RING)))
     handle = Handle(tuple(path), round(top, 6), round(bottom, 6), max(p[0] for p in path) + a, (2 * a, 2 * b),
                     3.2 if v.handle == "angular" else 2.3 if v.handle == "d" else 2.0, wall)
-    if roomier < ROOMIER and opening(handle) < form.opening:
+    if roomier < ROOMIER and opening(handle) < ROOM * form.opening:
         return plan_handle(v, body, spec, lowest, shrink, roomier + 1)
     return handle
 

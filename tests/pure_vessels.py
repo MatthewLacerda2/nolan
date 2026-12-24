@@ -16,7 +16,7 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
-from core.mesh import Detail, dot, face_area, face_normal, norm, scale, signed_volume, sub
+from core.mesh import Detail, dot, face_normal, norm, scale, signed_volume, sub
 from families import vessels
 from families.vessels.handle import BEND, FLARE, tightest_bend
 from families.vessels.body import radius_at
@@ -24,7 +24,7 @@ from families.vessels.kinds import FEATURES, FORMS, KINDS, MATERIALS, Form
 from families.vessels.plan import SAUCER_CLEARANCE, clearance, plan_to_dict, plan_vessel, zones_of
 from families.vessels.profile import SEGMENTS
 from families.vessels.ratios import SPANS, ratio_problem, ratios
-from families.vessels.relief import CUTS
+from families.vessels.relief import ARCH_REACH, CUTS
 from families.vessels.rules import rim_measured, size_ranges, vessel_problem
 from families.vessels.spec import VesselSpec
 from families.vessels.structure import pick_variants
@@ -34,11 +34,28 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 SEEDS = range(40)
 OVERRIDE_SEEDS = 100        # per form and forced option, in the sweep
+HANDLE_SEEDS = 400          # and per form and handle: a command that is legal is never refused
+LEAST_PAINTED = 0.003 - 1e-9        # the least a painted band is tall, m
+# cups a handle was once refused, dipped behind the wall of, or pulled the underside of
+KNOWN = [{"form": "espresso", "handle": "angular", "feature": "none", "seed": 3107},
+         {"form": "espresso", "handle": "angular", "seed": 2051}, {"form": "mug", "handle": "angular", "seed": 3427},
+         {"form": "espresso", "handle": "loop", "seed": 3173}, {"form": "espresso", "handle": "loop", "seed": 2668},
+         {"form": "teacup", "handle": "ear", "seed": 3101}, {"form": "espresso", "handle": "loop", "seed": 3214},
+         {"form": "mug", "seed": 61}, {"seed": 306}, {"form": "teacup", "seed": 177}, {"form": "teacup", "seed": 2055}]
 
 
 def handled() -> list[tuple[str, str]]:
     """Every (form, handle shape) a form takes."""
     return [(f, h) for f, form in FORMS.items() for h in sorted(set(form.handles)) if h != "none"]
+
+
+def _once(runs: list[dict]) -> list[dict]:
+    """`runs` less those that force what their seed picks by itself, where that plan is among them:
+    test_forcing_what_the_seed_picked_changes_nothing holds the two to be one."""
+    first = {}
+    for run in runs:
+        first.setdefault((run["seed"], pick_variants(VesselSpec(**run))), run)
+    return list(first.values())
 
 
 def _problem(kwargs: dict) -> str | None:
@@ -50,19 +67,22 @@ def _problem(kwargs: dict) -> str | None:
     problem = vessel_problem(plan)
     if problem:
         return str(problem)
-    lo, hi = size_ranges(plan)[2]
-    if not lo <= plan.dims.height + plan.rest_height <= hi or plan.dims.width > size_ranges(plan)[0][1]:
+    ranges = size_ranges(plan)
+    lo, hi = ranges[2]
+    if not all(0 < least < most for least, most in ranges):
+        return f"a size range that holds nothing: {ranges}"
+    if not lo <= plan.dims.height + plan.rest_height <= hi or plan.dims.width >= ranges[0][1]:
         return f"outside its size ranges: {plan.dims}"
+    if plan.dims.rim_thickness < MATERIALS[plan.variants.material].min_rim - 1e-12:
+        return f"a rim thinner than its material holds: {plan.dims}"
     return None
 
 
 def _open_edges(mesh) -> int:
     """Edges that are not run along once each way: 0 for a closed mesh wound one way."""
-    runs = {}
-    for f in mesh.faces:
-        for a, b in zip(f, (*f[1:], f[0])):
-            runs[a, b] = runs.get((a, b), 0) + 1
-    return sum(n != 1 or runs.get((b, a)) != 1 for (a, b), n in runs.items())
+    runs = [e for f in mesh.faces for e in zip(f, (*f[1:], f[0]))]
+    once = set(runs)
+    return len(runs) - len(once) + sum((b, a) not in once for a, b in once)
 
 
 def _mesh_problem(kwargs: dict) -> str | None:
@@ -71,11 +91,12 @@ def _mesh_problem(kwargs: dict) -> str | None:
     mesh = plan.mesh()
     if _open_edges(mesh):
         return f"{_open_edges(mesh)} open edges"
-    if signed_volume(mesh) <= 0:
+    normals = [face_normal(mesh, f) for f in mesh.faces]
+    if sum(dot(mesh.verts[f[0]], n) for f, n in zip(mesh.faces, normals)) <= 0:     # six times its volume
         return "inside out"
     if min(v[2] for v in mesh.verts) < -1e-9:
         return "below the ground"
-    small = min(face_area(mesh, f) for f in mesh.faces)
+    small = math.sqrt(min(dot(n, n) for n in normals)) / 2
     if small < 1e-10:
         return f"a face of {small * 1e6:.6f} mm2"
     if any(len(c) != len(f) for c, f in zip(mesh.uvs, mesh.faces)) or len(mesh.uvs) != len(mesh.faces):
@@ -84,6 +105,10 @@ def _mesh_problem(kwargs: dict) -> str | None:
         return f"its rim's edge goes up and down {_lip_waves(plan, mesh) * 1000:.2f} mm"
     if _band_breaks(mesh):
         return f"{_band_breaks(mesh)} faces break its painted band"
+    if plan.variants.colors == "rim_band" and _band_height(plan, mesh) < LEAST_PAINTED:
+        return f"its painted band is {_band_height(plan, mesh) * 1000:.2f} mm tall"
+    if _foot_strays(plan, mesh) > 1e-9:
+        return f"its foot or underside strays {_foot_strays(plan, mesh) * 1000:.2f} mm from the outline"
     used = {i for f in mesh.faces for i in f}
     return None if len(used) == len(mesh.verts) else "points no face uses"
 
@@ -92,10 +117,11 @@ def _lip_waves(plan, mesh) -> float:
     """How much the outside of the rim, from where its round starts, strays from level and round."""
     outline, top = plan.profile.outline, plan.profile.top
     n = plan.cut.segments if plan.cut else SEGMENTS
-    waves = 0.0
+    waves, low = 0.0, plan.dims.height - 1.1 * plan.dims.rim_thickness
+    high = [v for v in mesh.verts if v[2] > low - 1e-3]
     for k in range(1, top + 1):
-        if outline[k].z > plan.dims.height - 1.1 * plan.dims.rim_thickness:
-            row = [v for v in mesh.verts if abs(math.hypot(v[0], v[1]) - outline[k].r) < 1e-3
+        if outline[k].z > low:
+            row = [v for v in high if abs(math.hypot(v[0], v[1]) - outline[k].r) < 1e-3
                    and abs(v[2] - outline[k].z) < 1e-3] if plan.handle else mesh.verts[1 + (k - 1) * n:1 + k * n]
             if plan.handle:     # the join leaves points out, so they are found by place
                 exact = [v for v in row if abs(v[2] - outline[k].z) < 1e-9]
@@ -108,13 +134,66 @@ def _lip_waves(plan, mesh) -> float:
 
 def _band_breaks(mesh) -> int:
     """How many faces painted as the outside lie over the lower edge of the rim's paint."""
-    rim = []
+    edge = _band_edge(mesh)
+    return sum(max(mesh.verts[i][2] for i in f) > edge + 1e-6
+               for f, role in zip(mesh.faces, mesh.roles) if role == "outer")
+
+
+def _band_edge(mesh) -> float:
+    """The height the rim's paint comes down to on the outside."""
+    rim = [math.inf]
     for f, role in zip(mesh.faces, mesh.roles):
-        (x, y, _), (nx, ny, _) = mesh.verts[f[0]], face_normal(mesh, f)
-        if role == "rim" and x * nx + y * ny > 0:
-            rim.append(min(mesh.verts[i][2] for i in f))
-    return sum(max(mesh.verts[i][2] for i in f) > min(rim) + 1e-6
-               for f, role in zip(mesh.faces, mesh.roles) if role == "outer") if rim else 0
+        if role == "rim":
+            (x, y, _), (nx, ny, _) = mesh.verts[f[0]], face_normal(mesh, f)
+            if x * nx + y * ny > 0:
+                rim.append(min(mesh.verts[i][2] for i in f))
+    return min(rim)
+
+
+def _band_height(plan, mesh) -> float:
+    return max(p.z for p in plan.profile.outline) - _band_edge(mesh)
+
+
+def _foot_strays(plan, mesh) -> float:
+    """How far the made foot and underside are from the outline turned round the axis, a cut taken out of
+    its outside: every row under the handle, or under where the arches of a cut start."""
+    outline = plan.profile.outline
+    n = plan.cut.segments if plan.cut else SEGMENTS
+    rests = max(k for k in range(plan.profile.top) if outline[k].z < 1e-9)
+    end = plan.handle.joints()[1][0] - 0.001 if plan.handle else plan.dims.height
+    if plan.cut:
+        end = plan.cut.hi - max(plan.cut.fade, ARCH_REACH * plan.cut.arch)
+    rows = [k for k in range(1, plan.profile.top) if k <= rests or max(p.z for p in outline[rests:k + 1]) < end]
+    share = [1 - plan.cut.sink(s * plan.cut.count / n % 1.0) if plan.cut else 1.0 for s in range(n)]
+    return max(max(abs(math.hypot(x, y) - outline[k].r * share[s]), abs(z - outline[k].z))
+               for k in rows for s, (x, y, z) in enumerate(mesh.verts[1 + (k - 1) * n:1 + k * n]))
+
+
+def _broken_bands(kwargs: dict) -> int | None:
+    """How many of a cup's raised bands do not go round the made mesh whole, a point in every column."""
+    plan = plan_vessel(VesselSpec(**kwargs))
+    wall, mesh = plan.handle.wall, plan.mesh()
+    crests = [p for p in plan.profile.outline[1:plan.profile.top] if wall[1][1] <= p.z <= wall[-2][1]
+              and p.r - radius_at(wall, p.z) > 3e-4]
+    if not crests:
+        return -1
+    return sum(sum(abs(v[2] - p.z) < 1e-9 and abs(math.hypot(v[0], v[1]) - p.r) < 1e-6 for v in mesh.verts) < SEGMENTS
+               for p in crests) or None
+
+
+def _forced_differs(kwargs: dict) -> str | None:
+    """What changes in a cup's plan where one of its own choices is forced."""
+    plan = plan_vessel(VesselSpec(**kwargs))
+    v = plan.variants
+    for forced in ({"material": v.material}, {"handle": v.handle}, {"saucer": v.saucer}, {"feature": v.feature}):
+        if replace(plan_vessel(VesselSpec(**kwargs, **forced)), spec=plan.spec) != plan:
+            return f"forcing {forced}"
+    return None
+
+
+def _shrunk_over_a_saucer(kwargs: dict) -> str | None:
+    bare, over = (plan_vessel(VesselSpec(**kwargs, saucer=s)).handle.section for s in (False, True))
+    return None if bare == over else f"{bare} without a saucer, {over} over one"
 
 
 class PlanTests(unittest.TestCase):
@@ -122,7 +201,8 @@ class PlanTests(unittest.TestCase):
         """The sweep: seeds 0-1999 of every form at the default spec, OVERRIDE_SEEDS of
         every form with each material, handle, feature and saucer forced, and a few huge seeds.
         Each plans without raising and keeps the family's rules: it holds its capacity, has the
-        proportions of real ones, stays at z >= 0, its handle neither pinches nor meets the
+        proportions of real ones, lies inside its size ranges, has a rim as thick as its material
+        needs, stays at z >= 0, its handle neither pinches nor meets the
         saucer or the body. A seed that cannot plan is a range to fix, never one to skip."""
         start = time.time()
         runs = []
@@ -134,6 +214,8 @@ class PlanTests(unittest.TestCase):
                             if form.saucer else []))
             runs += [{"form": name, "seed": seed} for seed in [*range(2000), 10 ** 9, 2 ** 31 - 1]]
             runs += [{"form": name, "seed": seed, **o} for o in overrides for seed in range(OVERRIDE_SEEDS)]
+        runs += KNOWN + [{"form": f, "handle": h, "seed": s} for f, h in handled() for s in range(3000, 3000 + HANDLE_SEEDS)]
+        runs = _once(runs)
         found = sweep_problems(_problem, runs, chunk=64)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
@@ -145,10 +227,10 @@ class PlanTests(unittest.TestCase):
         runs += [{"form": f, "handle": h, "seed": s} for f, h in handled() for s in range(24)]
         runs += [{"form": n, "feature": f, "seed": s} for n, form in FORMS.items() for f in form.features
                  for s in range(60 if f in CUTS else 12)]
-        runs += [{"seed": 401}, {"seed": 454}, {"form": "beaker", "feature": "facets", "seed": 37}]
+        runs += [*KNOWN, {"seed": 401}, {"seed": 454}, {"form": "beaker", "feature": "facets", "seed": 37}]
         runs += [r for r in ({"form": f, "seed": s} for f in ("mug", "teacup", "espresso") for s in range(40, 400))
                  if pick_variants(VesselSpec(**r)).colors == "rim_band"]
-        found = sweep_problems(_mesh_problem, runs)
+        found = sweep_problems(_mesh_problem, _once(runs))
         self.assertFalse(found, "\n".join(map(str, found[:8])))
 
     def test_the_mesh_check_flags_an_open_one(self):
@@ -167,15 +249,29 @@ class PlanTests(unittest.TestCase):
         wide = replace(plan, zones=zones_of(plan.profile, plan.dims.height, 0.012, 0.0))
         self.assertGreater(_band_breaks(wide.mesh()), 0)
 
+    def test_the_mesh_check_flags_a_pulled_underside_and_a_thin_band(self):
+        plan = plan_vessel(VesselSpec(form="mug", seed=61))
+        self.assertLess(_foot_strays(plan, plan.mesh()), 1e-9)
+        with mock.patch("families.vessels.join._first_row", lambda heights, handle: 1):     # by height alone
+            self.assertGreater(_foot_strays(plan, plan.mesh()), 0.005)
+        cut = plan_vessel(VesselSpec(form="beaker", feature="facets", seed=37))
+        mesh = cut.mesh()
+        self.assertLess(_foot_strays(cut, mesh), 1e-9)
+        x, y, z = mesh.verts[SEGMENTS]
+        self.assertGreater(_foot_strays(cut, replace(mesh, verts=(
+            *mesh.verts[:SEGMENTS], (1.1 * x, 1.1 * y, z), *mesh.verts[SEGMENTS + 1:]))), 1e-4)
+        plan = plan_vessel(VesselSpec(seed=401))
+        self.assertGreater(_band_height(plan, plan.mesh()), LEAST_PAINTED)
+        thin = replace(plan, zones=zones_of(plan.profile, plan.dims.height, 0.0015, 0.0))
+        self.assertLess(_band_height(thin, thin.mesh()), LEAST_PAINTED)
+
     def test_a_steep_wall_does_not_fold_a_handles_end(self):
-        """The two teacups whose lower end once turned back on itself, and the rule that says so."""
-        for seed in (177, 2055):
-            plan = plan_vessel(VesselSpec(form="teacup", seed=seed))
-            self.assertEqual(plan.variants.wall, "tulip")
-            self.assertIsNone(vessel_problem(plan))
-            self.assertGreater(plan.handle.least_step(), 0.1)
-            with mock.patch("families.vessels.handle.SETTLE", 0.0):     # the wall's lean taken up at once
-                self.assertIn("folds where it joins", vessel_problem(plan).rule)
+        """Two teacups whose lower end once turned back on itself, and two whose root lay behind the wall."""
+        for form, shape, seed in (("teacup", None, 177), ("teacup", None, 2055), ("teacup", "ear", 3101),
+                                  ("espresso", "loop", 3214)):
+            handle = plan_vessel(VesselSpec(form=form, handle=shape, seed=seed)).handle
+            self.assertLess(handle.deepest(handle.rings()), 1e-6)
+            self.assertGreater(handle.least_facing(handle.rings()), 0.3)
 
     def test_a_cut_starts_at_the_ground_and_has_its_own_foot(self):
         for form in ("tumbler", "beaker"):
@@ -187,18 +283,12 @@ class PlanTests(unittest.TestCase):
                     self.assertGreaterEqual(plan.cut.segments, 90)
 
     def test_bands_go_round_unbroken_behind_a_handle(self):
-        """No band of the made outline is at a height a handle's end takes, but on the low
-        cups whose handle leaves no room."""
-        for form in ("mug", "teacup", "espresso"):
-            met = 0
-            for seed in range(100):
-                plan = plan_vessel(VesselSpec(form=form, feature="bands", seed=seed))
-                handle, outline = plan.handle, plan.profile.outline[1:plan.profile.top]
-                low, high = handle.wall[1][1], handle.wall[-2][1]
-                out = [p.z for p in outline if low <= p.z <= high and p.r - radius_at(handle.wall, p.z) > 3e-4]
-                self.assertTrue(out, (form, seed))
-                met += any(end[0] < z < end[1] for z in out for end in handle.joints())
-            self.assertLessEqual(met, {"mug": 0, "teacup": 2, "espresso": 20}[form], form)
+        """Every band of the made mesh goes round whole, but on the low cups whose handle leaves
+        no room."""
+        for form, few in (("mug", 0), ("teacup", 2), ("espresso", 20)):
+            found = sweep_problems(_broken_bands, [{"form": form, "feature": "bands", "seed": s} for s in range(100)])
+            self.assertFalse([run for run, broken in found if broken < 0], "no bands")
+            self.assertLessEqual(len(found), few, form)
 
     def test_proportions_outside_the_measured_span_are_flagged(self):
         for form, name in (("mug", "foot / rim"), ("goblet", "height / rim"), ("tumbler", "foot / rim")):
@@ -310,6 +400,13 @@ class PlanTests(unittest.TestCase):
             x0 = of.handle.path[0][0]
             return replace(of, handle=replace(of.handle, path=tuple(
                 (x0 + (x - x0) * share if x > x0 else x, z) for x, z in of.handle.path)))
+
+        def ridged(of, out):        # the wall stands out, or in, just over the handle's top end
+            w, a = of.handle.wall, of.handle.section[0] / 2
+            z = of.handle.top_z + a
+            ridge = [(radius_at(w, z + d * a) + (0.0 if d else out), z + d * a) for d in (-0.8, 0.0, 0.8)]
+            rest = [p for p in w if abs(p[1] - z) > 0.8 * a]
+            return replace(of, handle=replace(of.handle, wall=tuple(sorted(rest + ridge, key=lambda p: p[1]))))
         thin = plan_vessel(VesselSpec(form="mug", seed=3, feature="grooves"))
         pared = replace(thin.profile, outer=thin.profile.outer, inner=tuple(
             replace(p, r=p.r + 0.0025) if p.r and p.z > thin.dims.floor_z + 0.004 else p for p in thin.profile.inner))
@@ -332,6 +429,8 @@ class PlanTests(unittest.TestCase):
                 (handle(plan, 0.02, -h.bottom_z), "handle", "too near the saucer"),
                 (handle(mug, 0.0, -mug.handle.bottom_z), "handle", "below the ground"),
                 (bent(plan, len(h.path) // 2, -0.006), "handle", "pinched in a bend"),
+                (ridged(plan, 0.01), "handle", "dips behind the wall"),
+                (ridged(plan, -0.01), "handle", "folds where it joins"),
                 (flat(mug, 0.5), "handle", "too small for the fingers"),
                 (replace(cut, cut=replace(cut.cut, depth=0.2)), "body", "cut too thin")):
             found = vessel_problem(broken)
@@ -339,26 +438,10 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(found.part, part)
             self.assertIn(words, found.rule)
 
-    def test_the_size_ranges_hold_the_plan(self):
-        for name in FORMS:
-            for seed in SEEDS:
-                plan = plan_vessel(VesselSpec(form=name, seed=seed))
-                for (lo, hi) in size_ranges(plan):
-                    self.assertLess(0.0, lo)
-                    self.assertLess(lo, hi)
-                self.assertLess(plan.dims.width, size_ranges(plan)[0][1], (name, seed))
-
     def test_forcing_what_the_seed_picked_changes_nothing(self):
         """Each part draws from its own stream: forcing the material, handle or saucer
         the seed would have picked gives the identical plan."""
-        for name in FORMS:
-            for seed in SEEDS:
-                plan = plan_vessel(VesselSpec(form=name, seed=seed))
-                v = plan.variants
-                for kwargs in ({"material": v.material}, {"handle": v.handle},
-                               {"saucer": v.saucer}, {"feature": v.feature}):
-                    forced = plan_vessel(VesselSpec(form=name, seed=seed, **kwargs))
-                    self.assertEqual(replace(forced, spec=plan.spec), plan, (name, seed, kwargs))
+        self.assertFalse(sweep_problems(_forced_differs, [{"form": f, "seed": s} for f in FORMS for s in SEEDS]))
 
     def test_plan_is_deterministic(self):
         spec = VesselSpec(seed=7)
@@ -380,13 +463,6 @@ class PlanTests(unittest.TestCase):
             self.assertAlmostEqual(plan.capacity_ml / expected, 1.0, delta=0.06)
             return
         self.fail("no straight tumbler in 60 seeds")
-
-    def test_rim_never_thinner_than_its_material_holds(self):
-        for form in FORMS:
-            for seed in SEEDS:
-                plan = plan_vessel(VesselSpec(form=form, seed=seed))
-                self.assertGreaterEqual(plan.dims.rim_thickness + 1e-12,
-                                        MATERIALS[plan.variants.material].min_rim)
 
     def test_a_form_too_thin_for_its_material_is_refused(self):
         mug = FORMS["mug"]
@@ -459,15 +535,15 @@ class PlanTests(unittest.TestCase):
                     lo, hi = form.handle_half
                     a = plan.handle.section[0] / 2 / mat.handle_section
                     thirds.add(max(0, min(int(3 * (a - lo) / (hi - lo)), 2)))
+                    if len(thirds) == 3:
+                        break
                 self.assertEqual(thirds, {0, 1, 2}, (name, shape))
 
     def test_a_rounded_bottom_is_not_read_as_capped(self):
         """A teacup's ear handle is raised over its saucer, never shrunk: it clears one at
         full size, whatever its bottom rounds to."""
-        for seed in range(300):
-            bare, over = (plan_vessel(VesselSpec(form="teacup", seed=seed, handle="ear", saucer=s))
-                          for s in (False, True))
-            self.assertEqual(over.handle.section, bare.handle.section, seed)
+        runs = [{"form": "teacup", "seed": s, "handle": "ear"} for s in range(300)]
+        self.assertFalse(sweep_problems(_shrunk_over_a_saucer, runs))
 
     def test_a_handle_too_big_for_the_saucer_is_raised_or_shrunk(self):
         """An angular espresso handle on a saucer: fitted, not left in the dish."""

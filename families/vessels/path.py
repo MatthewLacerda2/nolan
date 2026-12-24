@@ -46,7 +46,8 @@ def spaced(path: Sequence[XZ], turn: float, zones: Sequence[tuple[float, float]]
         bent += abs(math.atan2((qx - px) * (rz - qz) - (qz - pz) * (rx - qx),
                                (qx - px) * (rx - qx) + (qz - pz) * (rz - qz)))
         left = walk[-1] - walk[i]
-        apart = next(d for near, d in zones if min(walk[i], left) <= near * 1.001)
+        off = min(walk[i], left)
+        apart = next(d for near, d in zones if off <= near * 1.001)
         if left < zones[0][1] / 2:
             break
         if walk[i] - last >= apart * 0.999 or bent >= turn:
