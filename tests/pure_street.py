@@ -21,7 +21,7 @@ from families.buildings.rules.street import (_apart_problem, _awning_problem, _c
                                              _variant_problem, _view_problem, _width_problem, street_problem)
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
-from tests.pure_buildings import LEVEL_CASES, drawn_specs
+from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem
 
 ROW = tuple(name for name, st in STYLES.items() if st.layout == "row")
 SWEEP_SEEDS = 60            # per style at the default spec
@@ -33,7 +33,7 @@ def check(spec):
     try:
         plan = plan_building(spec)
         json.dumps(plan_to_dict(plan), allow_nan=False)
-        return street_problem(plan)
+        return street_problem(plan) or size_problem(plan)
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"raises {e!r}"
 

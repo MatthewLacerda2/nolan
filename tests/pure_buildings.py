@@ -15,9 +15,11 @@ import unittest
 from dataclasses import replace
 from unittest import mock
 
+from core.rules import bound
 from families import buildings
 from families.buildings.fire_escape import ESC_RAIL
 from families.buildings.plan import FACES, pick_variants, plan_building, plan_to_dict
+from families.buildings.rules import size_ranges
 from families.buildings.rules.lot import extents, lot_problem, projection, quad_problem
 from families.buildings.spec import DEPTH_RANGE, FLOORS_MIN, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -201,6 +203,15 @@ def _forced_styles():
                                         escape_rear_chance=escape)
 
 
+def size_problem(plan):
+    """How the parts measure outside `size_ranges`, or None: core/built.py would refuse the building."""
+    lo, hi = bound(box[1:] for box in extents(plan))
+    for low, high, (least, most) in zip(lo, hi, size_ranges(plan)):
+        if not least - 1e-3 <= high - low <= most + 1e-3:
+            return f"measures {high - low:.3f} m, not {least:.3f} to {most:.3f}"
+    return None
+
+
 def _run_problem(run):
     """What is wrong with one plan of the sweep, or None. A run is (spec, a style to put in
     place of its archetype's, or None); quads are checked on the styles as they are."""
@@ -208,7 +219,7 @@ def _run_problem(run):
     try:
         with mock.patch.dict(STYLES, {spec.archetype: style or STYLES[spec.archetype]}):
             plan = plan_building(spec)
-            return lot_problem(plan) or (None if style else quad_problem(plan))
+            return lot_problem(plan) or size_problem(plan) or (None if style else quad_problem(plan))
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"does not plan: {e!r}"
 

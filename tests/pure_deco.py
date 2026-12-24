@@ -22,7 +22,7 @@ from families.buildings.rules.deco import (STYLE, _crossing_problem, _entrance_p
 from families.buildings.rules.lot import EPS
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
-from tests.pure_buildings import LEVEL_CASES, drawn_specs, sweep_specs
+from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem, sweep_specs
 
 SWEEP_SEEDS = 200           # at the default spec
 DRAWN_SPECS = 220           # over every size and face level the tower accepts
@@ -33,7 +33,7 @@ def check(spec):
     try:
         plan = plan_building(spec)
         json.dumps(plan_to_dict(plan), allow_nan=False)
-        return deco_problem(plan)
+        return deco_problem(plan) or size_problem(plan)
     except Exception as e:  # noqa: BLE001 - any raise is a seed to report
         return f"raises {e!r}"
 

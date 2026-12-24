@@ -13,8 +13,9 @@ from .glass import glass_problem
 from .street import street_problem
 
 RULES = {"row": street_problem, "glass": glass_problem, "deco": deco_problem}     # by a style's layout
-OVER_ROOF = 1.35            # the highest point of a crown and its mast over the roof, as a share of it
-OVER_ROW = 12.0             # and what a low building may have over its roof besides, m
+# how far a parapet, a crown and its mast rise over the roof at most, by layout: a share of the roof's
+# height, and metres besides
+HEADROOM = {"row": (0.0, 4.0), "glass": (0.3, 14.0), "deco": (0.5, 36.0)}
 
 # objects whose mesh is open on purpose
 _SEEN = "only the faces that can be seen are built"
@@ -39,5 +40,6 @@ def size_ranges(plan) -> tuple[Range, Range, Range]:
     """The least and the most a building of this spec measures: it fills its lot, may stand out of
     it by its style's allowance, and reaches its roof."""
     spec, roof = plan.spec, sum(plan.storeys[-1])
+    share, more = HEADROOM[STYLES[spec.archetype].layout]
     return ((spec.width, spec.width + 2 * plan.allowance), (spec.depth, spec.depth + 2 * plan.allowance),
-            (roof, OVER_ROOF * roof + OVER_ROW))
+            (roof, roof + share * roof + more))
