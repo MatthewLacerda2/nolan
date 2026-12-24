@@ -97,6 +97,12 @@ class OperationTests(unittest.TestCase):
         pair = with_mirror(box((1.0, 0.0, 0.0), (2.0, 1.0, 1.0), "a"))
         self.assertIsNone(problem(pair))
         self.assertAlmostEqual(signed_volume(pair), 2.0)
+        cup = moved(revolve(CUP, 16, "a", sharp=(1, 4)), (0.2, 0.0, 0.0))
+        pair = with_mirror(cup)         # with its UVs and its sharp edges
+        self.assertIsNone(problem(pair))
+        self.assertEqual((pair.uvs[:len(cup.uvs)], len(pair.uvs)), (cup.uvs, len(pair.faces)))
+        self.assertEqual(len(pair.sharp), 64)
+        self.assertTrue(all(any({a, b} <= set(f) for f in pair.faces) for a, b in pair.sharp))
 
     def test_turned_lays_the_top_along_the_axis_and_the_front_down(self):
         stick = box((-0.1, -0.3, 0.0), (0.1, 0.2, 5.0), "a")
@@ -127,6 +133,12 @@ class OperationTests(unittest.TestCase):
         corner = {(round(x, 6), round(z, 6)) for x, _, z in mesh.verts[4:8]}
         self.assertEqual(corner, {(0.9, 0.1), (1.1, -0.1)})
         self.assertAlmostEqual(signed_volume(mesh), 0.04 * 2.0)
+        for lengths in ((3.0, 0.5), (0.3, 2.0)):    # sides of two lengths meet in the same corner
+            path = ((-lengths[0], 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, lengths[1]))
+            mesh = sweep(path, square, [(0.0, 1.0, 0.0)] * 3, "a", mitre=True)
+            corner = {(round(x, 6), round(z, 6)) for x, _, z in mesh.verts[4:8]}
+            self.assertEqual(corner, {(-0.1, 0.1), (0.1, -0.1)}, lengths)
+            self.assertAlmostEqual(signed_volume(mesh), 0.04 * sum(lengths), msg=lengths)
 
     def test_uvs_are_metres(self):
         mesh = revolve(CUP, 48, "a")
@@ -157,6 +169,9 @@ class OperationTests(unittest.TestCase):
             "a ring twice": lambda: loft([_at(ELL, 0), _at(ELL, 0), _at(ELL, 1)], "a"),
             "too few roles": lambda: loft([_at(ELL, 0), _at(ELL, 1)], ("a", "b")),
             "an outline that crosses itself": lambda: sweep(line, eight, ups, "a"),
+            "an extruded one": lambda: extrude(_at(eight, 0), (0, 0, 1), "a"),
+            "an extruded one on edge": lambda: extrude([(x, x, y) for x, y in eight], (1, -1, 0), "a"),
+            "a loft's second ring": lambda: loft([_at(ELL[:4], 0), _at(eight, 1)], "a"),
             "a point twice": lambda: sweep(line, (*ELL, ELL[-1]), ups, "a"),
             "an up along the path": lambda: sweep(line, ELL, [UP] * 2, "a"),
             "a path that stops": lambda: sweep((line[0],) * 2, ELL, ups, "a"),

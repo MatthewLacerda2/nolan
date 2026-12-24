@@ -215,7 +215,7 @@ class Inside:
     the slow part."""
 
     def __init__(self, solid: Mesh) -> None:
-        rays = RayMesh(solid)
+        self.rays = rays = RayMesh(solid)
         self.lo, self.hi = bounds((solid,))
         self.beams = []
         for d in LOOKS:
@@ -235,16 +235,53 @@ class Inside:
         return count > 0
 
 
+def _pierces(p: Vec3, q: Vec3, tri: tuple[Vec3, Vec3, Vec3]) -> bool:
+    """Whether the segment from p to q goes through a triangle."""
+    def side(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
+        return dot(cross(sub(b, a), sub(c, a)), sub(d, a))
+    a, b, c = tri
+    if side(a, b, c, p) * side(a, b, c, q) >= 0.0:
+        return False
+    turns = (side(p, q, a, b), side(p, q, b, c), side(p, q, c, a))
+    return min(turns) >= 0.0 or max(turns) <= 0.0
+
+
+def _meets_surface(polygon: Sequence[Vec3], rays: RayMesh) -> bool:
+    """Whether a flat polygon meets the surface that `rays` holds: a side of either goes through
+    the other."""
+    lo, hi = (tuple(map(f, zip(*polygon))) for f in (min, max))
+    sides = list(zip(polygon, (*polygon[1:], polygon[0])))
+    fan = [(polygon[0], b, c) for b, c in zip(polygon[1:-1], polygon[2:])]
+    flat = Mesh(tuple(polygon), (tuple(range(len(polygon))),), ("",))
+    n = norm(face_normal(flat, flat.faces[0]))
+    for cx, cy, cz, hx, hy, hz, first, end in rays._bounding_boxes():
+        if (cx + hx < lo[0] or cx - hx > hi[0] or cy + hy < lo[1] or cy - hy > hi[1]
+                or cz + hz < lo[2] or cz - hz > hi[2]):
+            continue
+        for tri in rays.tris[first:end]:
+            if any(max(c) < low or min(c) > high for low, c, high in zip(lo, zip(*tri), hi)):
+                continue
+            if any(_pierces(p, q, tri) for p, q in sides):
+                return True
+            # through a concave polygon's fan: an odd number of its triangles, by which way they turn
+            if any(sum((1 if dot(cross(sub(b, a), sub(c, a)), n) > 0 else -1) * _pierces(p, q, (a, b, c))
+                       for a, b, c in fan) for p, q in zip(tri, (*tri[1:], tri[0]))):
+                return True
+    return False
+
+
 def buried_faces(mesh: Mesh, inside: Inside) -> list[int]:
     """The faces of `mesh`, by their index, that cannot be seen because the space right before
     them is `inside` another solid: a stalk's end sunk in a door, the side of a box that lies on
-    another. A face that shares the solid's surface and looks the same way is seen. A face is
-    judged by its corners, drawn in a little, and its middle."""
+    another. A face that shares the solid's surface and looks the same way is seen, and so is
+    one that comes out into the open anywhere: its corners, drawn in a little, are inside and the
+    solid's surface does not go through what is between them."""
     found = []
     for k, f in enumerate(mesh.faces):
         off = scale(norm(face_normal(mesh, f)), IN_FRONT)
         corners = [mesh.verts[i] for i in f]
         middle = scale(tuple(map(sum, zip(*corners))), 1.0 / len(corners))
-        if all(inside(add(lerp(p, middle, 0.01), off)) for p in (middle, *corners)):
+        before = [add(lerp(p, middle, 0.01), off) for p in corners]
+        if all(map(inside, before)) and not _meets_surface(before, inside.rays):
             found.append(k)
     return found

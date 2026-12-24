@@ -146,7 +146,7 @@ class Variants:
     roof: str
     doors: int                  # side doors per side
     quarter_window: bool
-    shoulder: str               # crease along the side (kinds.SHOULDERS)
+    shoulder: str               # crease along the side (kind.SHOULDERS)
     headlights: str
     taillights: str
     grille: str
