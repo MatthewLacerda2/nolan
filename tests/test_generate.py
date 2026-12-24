@@ -17,6 +17,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from core.sheet import CELL_MAX  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
@@ -80,21 +81,37 @@ class BatchTests(unittest.TestCase):
         out = os.path.join(self.tmp, "x")
         for argv in (["--count", "2", "--out-dir", out, "--out", out + ".glb"],
                      ["--count", "2", "--out-dir", out, "--preview", out + ".png"],
-                     ["--count", "2", "--out-dir", out, "--view", "side"],
-                     ["--view", "side"], ["--preview", out + ".png", "--view", "top"],
+                     ["--count", "2", "--out-dir", out, "--no-sheet", "--view", "side"],
+                     ["--count", "2", "--out-dir", out, "--no-sheet", "--plain"],
+                     ["--view", "side"], ["--plain"], ["--preview", out + ".png", "--view", "top"],
                      ["--count", "2"], ["--count", "0", "--out-dir", out],
                      ["--out-dir", out]):
             with self.assertRaises(SystemExit, msg=argv):
                 self.run_tool(*CARS, *argv)
         self.assertFalse(os.path.exists(out))
 
-    def test_view_reaches_the_preview(self):
+    def test_view_and_plain_reach_the_preview(self):
         asked = []
         with mock.patch.object(generate, "render_preview",
-                               lambda *_, **kw: asked.append(kw["view"]) or "CPU"):
-            for argv in ([], ["--view", "close-up"]):
+                               lambda *_, **kw: asked.append((kw["view"], kw["plain"]))
+                               or "CPU"):
+            for argv in ([], ["--view", "close-up", "--plain"]):
                 self.run_tool(*VESSELS, "--preview", os.path.join(self.tmp, "p.png"), *argv)
-        self.assertEqual(asked, ["front", "close-up"])
+        self.assertEqual(asked, [("front", False), ("close-up", True)])
+
+    def test_view_and_plain_reach_the_sheets(self):
+        asked = []
+
+        def fake(path, assets, labels, **kw):
+            asked.append((os.path.basename(path), len(assets), labels, kw["view"], kw["plain"]))
+            return "CPU"
+        with mock.patch.object(generate, "render_sheet", fake):
+            for argv in ([], ["--view", "eye-level", "--plain"]):
+                self.run_tool(*VESSELS, "--count", "2", "--seed", "7",
+                              "--out-dir", os.path.join(self.tmp, "s"), *argv)
+        self.assertEqual(asked, [("sheet.png", 2, ["7", "8"], "front", False),
+                                 ("sheet.png", 2, ["7", "8"], "eye-level", False),
+                                 ("sheet_plain.png", 2, ["7", "8"], "eye-level", True)])
 
     def test_abbreviated_options_are_refused(self):
         """`--out-d` must not pass for `--out-dir` and leak its path into the manifest."""
@@ -106,11 +123,11 @@ class BatchTests(unittest.TestCase):
         self.assertFalse(os.path.exists(out))
 
     def test_sheets_wrap_past_one_page(self):
-        self.assertEqual(generate.sheet_chunks(list(range(5, 29))),
-                         [("sheet.png", list(range(5, 29)))])
+        self.assertEqual(generate.sheet_chunks(list(range(5, 53))),
+                         [("sheet.png", list(range(5, 53)))])
         chunks = generate.sheet_chunks(list(range(100)))
-        self.assertEqual([n for n, _ in chunks], [f"sheet_0{i}.png" for i in range(1, 6)])
-        self.assertEqual([len(c) for _, c in chunks], [24, 24, 24, 24, 4])
+        self.assertEqual([n for n, _ in chunks], [f"sheet_0{i}.png" for i in range(1, 4)])
+        self.assertEqual([len(c) for _, c in chunks], [48, 48, 4])
 
     def test_small_batch_renders_one_sheet(self):
         out = os.path.join(self.tmp, "sheet")
@@ -119,9 +136,8 @@ class BatchTests(unittest.TestCase):
             head = f.read(24)
         self.assertEqual(head[:8], b"\x89PNG\r\n\x1a\n")
         width, height = struct.unpack(">II", head[16:24])
-        self.assertTrue(width == 1280 and height < 720 or height == 720 and width <= 1280,
-                        (width, height))    # within the render cap, shaped like the grid
-        self.assertGreater(width, height)   # two cars side by side
+        self.assertEqual(width, 2 * CELL_MAX[0])    # two cars side by side
+        self.assertTrue(100 < height <= CELL_MAX[1], height)
 
 
 class ContractTests(unittest.TestCase):

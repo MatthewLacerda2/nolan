@@ -6,7 +6,9 @@ Exit code 0 means every test passed.
 """
 import os
 import sys
+import types
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -15,6 +17,7 @@ import bpy  # noqa: E402
 from bpy_extras.object_utils import world_to_camera_view  # noqa: E402
 from mathutils import Vector  # noqa: E402
 
+from core import preview  # noqa: E402
 from core.materials import role_material  # noqa: E402
 from core.preview import EYE_HEIGHT, close_up_aim, render_preview  # noqa: E402
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
@@ -210,6 +213,58 @@ class TestSceneIsLeftAlone(unittest.TestCase):
         self.assertNotEqual(during[0], before[0])       # coated and faded for the render
         self.assertEqual(state(), before)
         self.assertEqual(bpy.context.scene.world, world)
+
+    def test_plain_is_one_grey_with_darker_glass_for_the_render_alone(self):
+        obj = _cube(1.0)
+        paint, glass = role_material("T_paint", 0.3, 0.0), role_material("T_glass", 0.1, 0.2)
+
+        def looks():
+            out = []
+            for mat in (paint, glass):
+                s = mat.node_tree.nodes["Principled BSDF"].inputs
+                out.append((len(s["Base Color"].links), round(s["Base Color"].default_value[0], 4),
+                            round(s["Roughness"].default_value, 4), s["Coat Weight"].default_value))
+            return out
+
+        def render(materials):
+            obj.data.materials.clear()
+            for m in materials:
+                obj.data.materials.append(m)
+            before, during = looks(), []
+            grab = lambda *_: during.append(looks())    # noqa: E731
+            bpy.app.handlers.render_pre.append(grab)
+            try:
+                _camera_at_render(self, obj, plain=True)
+            finally:
+                bpy.app.handlers.render_pre.remove(grab)
+            self.assertEqual(looks(), before)
+            return during[0]
+
+        grey, dark = ((0, tone, preview.PLAIN_ROUGHNESS, 0.0)
+                      for tone in (preview.PLAIN_GREY, preview.PLAIN_GLASS))
+        self.assertEqual(render((paint, glass)), [grey, dark])
+        self.assertEqual(render((glass,))[1], grey)     # a tumbler: nothing to tell it from
+
+
+class TestDeviceFallback(unittest.TestCase):
+    def run_failing_on(self, *failing: str) -> tuple[str, list[str]]:
+        scene = types.SimpleNamespace(cycles=types.SimpleNamespace(device="GPU"))
+        tried = []
+
+        def render(**_):
+            tried.append(scene.cycles.device)
+            if scene.cycles.device in failing:
+                raise RuntimeError("out of memory")
+        ops = types.SimpleNamespace(render=types.SimpleNamespace(render=render))
+        with mock.patch.object(preview, "bpy", types.SimpleNamespace(ops=ops)):
+            preview._render(scene)
+        return scene.cycles.device, tried
+
+    def test_a_render_that_fails_on_the_gpu_runs_on_the_cpu(self):
+        self.assertEqual(self.run_failing_on("GPU"), ("CPU", ["GPU", "CPU"]))
+        self.assertEqual(self.run_failing_on(), ("GPU", ["GPU"]))
+        with self.assertRaises(RuntimeError):
+            self.run_failing_on("GPU", "CPU")
 
 
 if __name__ == "__main__":

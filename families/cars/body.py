@@ -22,7 +22,7 @@ Because every row is a line along the whole car, the material regions follow
 rows and stations: side glass is the band between the belt and glass-top rows,
 the windscreen and rear glass are the top rows between two stations, a
 bumper is a band of rows near an end. Wheel arches, the grille and a pickup bed
-are cut later in Blender (build.py) with the EXACT boolean solver.
+are cut later in Blender (build.py) with a boolean.
 """
 import bisect
 import math
@@ -32,23 +32,27 @@ from dataclasses import dataclass, field
 from .mesh import Mesh, MeshBuilder, RayMesh, Vec3
 
 # half-section rows, bottom centre to top centre
-ROWS = 30
+ROWS = 31
 J_FLOOR_OUT = 6     # rows 0..6 are the underside
 J_ROCKER = 7
 J_SILL = 9          # rows 9..10: the low door crease
-J_BUMPER_LO = 11    # rows 11..12: bumper strip / side moulding band
-J_CREASE = 15       # rows 15..16: the shoulder crease
-J_BELT = 19         # rows 19..21: side glass
-J_GLASS_TOP = 21
-J_EDGE = 22         # roof edge (top of the side, start of the top surface)
-J_PILLAR = 25       # rows 25..29: windscreen, roof, rear glass; 24..25: the bonnet edge
+J_BUMPER_LO = 11    # rows 11..12: the upper face of a bumper
+J_BUMPER_TOP = 12   # rows 12..13: the ledge of a bumper, and flat along the doors
+J_CREASE = 16       # rows 16..17: the shoulder crease
+J_BELT = 20         # rows 20..22: side glass
+J_GLASS_TOP = 22
+J_EDGE = 23         # roof edge (top of the side, start of the top surface)
+J_PILLAR = 26       # rows 26..30: windscreen, roof, rear glass; 25..26: the bonnet edge
 SIDE = (J_ROCKER, J_EDGE)   # rows that make the sides of the end caps
 RING = 2 * (ROWS - 1)       # points per full ring
 
 SHOULDER = 0.035    # height of the roof edge above the beltline where there is no cabin, m
 END_STATIONS = 6    # stations in each rounded end zone
-BUMPER_OUT = 0.022  # bumper rows stand this far proud at the ends, m
-BUMPER_ROWS = (J_SILL + 1, J_BUMPER_LO, J_BUMPER_LO + 1)
+BUMPER_OUT = 0.022  # a bumper stands this far proud of the body above it, m
+BUMPER_ROWS = {J_ROCKER + 1: 0.35, J_SILL: 0.65, J_SILL + 1: 0.9, J_BUMPER_LO: 1.0,
+               J_BUMPER_TOP: 1.0}      # and each of its rows by this share of that
+BUMPER_FADE = 0.25  # behind the rounded corner it closes in to the body over this length, m
+LEDGE = 0.012       # height of the ledge on top of a bumper, m
 BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
 BONNET_RAMP = 0.1   # the bonnet rises off the wings over this width, m
 CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
@@ -269,11 +273,11 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     return [
         *((xf * i / J_FLOOR_OUT, zf) for i in range(J_FLOOR_OUT + 1)),     # 0-6 underside
         (w - 0.075, zf + 0.012), sill, *door,                              # 7-10 rocker, sill
-        moulding, (w - 0.008, zbt), (x_wide, zw),                          # 11-13 lower side
-        under, *crease, *upper, p_in,      # 14-16 crease; 17-22 belt, side glass, roof edge; 23
-        (x_line, top_z(x_line)), (x_in, top_z(x_in)),                      # 24-25 bonnet edge
-        (x_up, top_z(x_up)), (0.45 * x_up + 0.04, top_z(0.45 * x_up + 0.04)),  # 26-27 top
-        (0.08, top_z(0.08)), (0.0, zt + lift + ridge),                     # 28-29 ridge
+        moulding, (w - 0.008, zbt), (w - 0.0075, zbt + LEDGE), (x_wide, zw),   # 11-14 lower side
+        under, *crease, *upper, p_in,      # 15-17 crease; 18-23 belt, side glass, roof edge; 24
+        (x_line, top_z(x_line)), (x_in, top_z(x_in)),                      # 25-26 bonnet edge
+        (x_up, top_z(x_up)), (0.45 * x_up + 0.04, top_z(0.45 * x_up + 0.04)),  # 27-28 top
+        (0.08, top_z(0.08)), (0.0, zt + lift + ridge),                     # 29-30 ridge
     ]
 
 
@@ -329,24 +333,27 @@ def _rounded_section(lay: Layout, y: float, sizes: Sequence[tuple[float, float, 
         at = end.drop / max(0.05, zt0 - end.z_ref)
         ab = end.lift / max(0.05, end.z_ref - zf0)
         new = []
-        proud = BUMPER_OUT * min(1.0, 3.0 * f)      # bumpers wrap round the corners
+        # a bumper stands out square to the rounded corner it wraps, seen from above
+        ahead = 1.0 - min(1.0, max(0.0, u) / end.radius)
+        proud = BUMPER_OUT * (1.0 - smoothstep(end.radius, end.radius + BUMPER_FADE, u))
         for j, (x, z) in enumerate(pts):
-            x = x * (1 - f * ax) + (proud if j in BUMPER_ROWS else 0.0)
+            x = x * (1 - f * ax) + proud * BUMPER_ROWS.get(j, 0.0) * math.sqrt(1 - ahead ** 2)
             if z > end.z_ref:
                 z = end.z_ref + (z - end.z_ref) * (1 - f * at)
             else:
                 z = end.z_ref - (end.z_ref - z) * (1 - f * ab)
             new.append((x, z))
         pts = new
-        ends.append((sign, end, lean, end.bow * bow / w0 ** 2))
+        ends.append((sign, end, lean, end.bow * bow / w0 ** 2, proud * ahead))
     x_edge, screen = pts[J_EDGE][0], lay.screen_bow.at(y)
     res = []
     for j, (x, z) in enumerate(pts):
         yy = y
         if j > J_EDGE:
             yy -= screen * (1 - (x / x_edge) ** 2)
-        for sign, end, lean, bow in ends:
-            yy += sign * (end.lean * max(0.0, z - end.z_ref) * lean + bow * x * x)
+        for sign, end, lean, bow, proud in ends:
+            yy += sign * (end.lean * max(0.0, z - end.z_ref) * lean + bow * x * x
+                          - proud * BUMPER_ROWS.get(j, 0.0))
         res.append((x, yy, z))
     return res
 
@@ -392,19 +399,12 @@ def _inside(y: float, span: tuple[float, float] | None) -> bool:
     return span is not None and span[0] < y < span[1]
 
 
-def _bumper_role(zones: Zones, j: int, at_end: bool) -> str | None:
-    style = zones.bumper
-    if style == "strip_side" and j == J_BUMPER_LO:
+def _bumper_role(zones: Zones, j: int) -> str | None:
+    """Role of a bumper's faces above row j; None where it is painted."""
+    if zones.bumper == "black" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
         return "trim"
-    if not at_end:
-        return None
-    if style in ("strip", "strip_side") and j == J_BUMPER_LO:
-        return "trim"
-    if style == "black" and J_ROCKER <= j <= J_BUMPER_LO:
-        return "trim"
-    if style == "chrome":
-        return "chrome" if j == J_BUMPER_LO else ("trim" if j >= J_ROCKER and
-                                                    j < J_BUMPER_LO else None)
+    if zones.bumper == "chrome" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
+        return "chrome" if j > J_SILL else "trim"
     return None
 
 
@@ -414,10 +414,9 @@ def face_role(zones: Zones, j: int, y: float) -> str:
     build.py frames together before they become glass and trim."""
     if j < J_FLOOR_OUT:
         return "under"
-    at_end = y < zones.bumper_front or y > zones.bumper_rear
-    bumper = _bumper_role(zones, j, at_end)
-    if bumper:
-        return bumper
+    if y < zones.bumper_front or y > zones.bumper_rear:
+        if bumper := _bumper_role(zones, j):
+            return bumper
     if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.side_windows):
         return "window"
     if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.black_pillars):
@@ -426,7 +425,7 @@ def face_role(zones: Zones, j: int, y: float) -> str:
         return "glass"
     if j > J_PILLAR and _inside(y, zones.sunroof):
         return "glass"
-    if j >= J_EDGE + 1 and _inside(y, zones.cowl):
+    if j >= J_PILLAR - 1 and _inside(y, zones.cowl):
         return "trim"
     return "body"
 
@@ -444,53 +443,55 @@ def _arc_params(pts: Sequence[tuple[float, float, float]]) -> list[float]:
     return [a / acc[-1] if acc[-1] > 0 else 0.0 for a in acc]
 
 
-def _cap(mb: MeshBuilder, ring: list[int], end: End, sign: float, zones: Zones) -> None:
-    """Close one end: a Coons patch over the ring, bowed out by end.bulge.
-
-    The patch's sides are the side rows (ROCKER..EDGE), its bottom and top the
-    underside and top rows of both halves. sign: -1 front (faces -Y), +1 rear."""
+def _cap_grid(ring: Sequence[Vec3], end: End, sign: float) -> list[list[Vec3]]:
+    """The points [column][row] that close one end: a Coons patch over the ring, bowed out by
+    end.bulge. Its sides are the side rows (ROCKER..EDGE), its bottom and top the underside
+    and top rows of both halves. sign: -1 front (faces -Y), +1 rear."""
     lo, hi = SIDE
     m = J_ROCKER                     # bottom and top boundaries have 2m segments
     assert ROWS - 1 - J_EDGE == m      # as many segments above as below
     nu, nv = 2 * m, hi - lo
-
-    def bottom(a: int) -> int:
-        j, side = (m - a, -1) if a < m else (a - m, 1)
-        return ring[_ring_index(j, side)]
-
-    def top(a: int) -> int:
-        j, side = (hi + a, -1) if a < m else (ROWS - 1 - (a - m), 1)
-        return ring[_ring_index(j, side)]
-
-    grid = [[0] * (nv + 1) for _ in range(nu + 1)]
-    for a in range(nu + 1):
-        grid[a][0], grid[a][nv] = bottom(a), top(a)
-    for b in range(nv + 1):
-        grid[0][b] = ring[_ring_index(lo + b, -1)]
-        grid[nu][b] = ring[_ring_index(lo + b, 1)]
-    V = mb.verts
-    sb = _arc_params([V[grid[a][0]] for a in range(nu + 1)])
-    st = _arc_params([V[grid[a][nv]] for a in range(nu + 1)])
-    tv = _arc_params([V[grid[nu][b]] for b in range(nv + 1)])
-    c00, c10, c01, c11 = V[grid[0][0]], V[grid[nu][0]], V[grid[0][nv]], V[grid[nu][nv]]
+    sides = [-1] * m + [1] * (m + 1)
+    bottom = [ring[_ring_index(abs(m - a), sides[a])] for a in range(nu + 1)]
+    top = [ring[_ring_index(ROWS - 1 - abs(m - a), sides[a])] for a in range(nu + 1)]
+    left = [ring[_ring_index(lo + b, -1)] for b in range(nv + 1)]
+    right = [ring[_ring_index(lo + b, 1)] for b in range(nv + 1)]
+    sb, st, tv = _arc_params(bottom), _arc_params(top), _arc_params(right)
+    c00, c10, c01, c11 = left[0], right[0], left[-1], right[-1]
+    grid = [left]
     for a in range(1, nu):
+        B, T = bottom[a], top[a]
+        column = [B]
         for b in range(1, nv):
             t = tv[b]
             s = (1 - t) * sb[a] + t * st[a]
-            B, T = V[grid[a][0]], V[grid[a][nv]]
-            L, R = V[grid[0][b]], V[grid[nu][b]]
+            L, R = left[b], right[b]
             p = [(1 - t) * B[i] + t * T[i] + (1 - s) * L[i] + s * R[i]
                  - ((1 - s) * (1 - t) * c00[i] + s * (1 - t) * c10[i]
                     + (1 - s) * t * c01[i] + s * t * c11[i]) for i in range(3)]
             p[1] += sign * end.bulge * math.sin(math.pi * s) * math.sin(math.pi * t) ** 0.5
-            if lo + b in BUMPER_ROWS:
-                p[1] += sign * BUMPER_OUT
-            grid[a][b] = mb.vert(p)
+            column.append(tuple(p))
+        grid.append([*column, T])
+    return [*grid, right]
+
+
+def _cap(mb: MeshBuilder, ring: list[int], end: End, sign: float, zones: Zones) -> None:
+    """Close one end of the shell with the faces of `_cap_grid`."""
+    lo, m = J_ROCKER, J_ROCKER
+    points = _cap_grid([mb.verts[i] for i in ring], end, sign)
+    nu, nv = len(points) - 1, len(points[0]) - 1
+    grid = []
+    for a, column in enumerate(points):
+        side = -1 if a < m else 1
+        if a in (0, nu):
+            grid.append([ring[_ring_index(lo + b, side)] for b in range(nv + 1)])
+        else:
+            grid.append([ring[_ring_index(abs(m - a), side)], *map(mb.vert, column[1:-1]),
+                         ring[_ring_index(ROWS - 1 - abs(m - a), side)]])
     for a in range(nu):
         for b in range(nv):
             q = [grid[a][b], grid[a + 1][b], grid[a + 1][b + 1], grid[a][b + 1]]
-            role = _bumper_role(zones, lo + b, True) or "body"
-            mb.face(q if sign < 0 else q[::-1], role)
+            mb.face(q if sign < 0 else q[::-1], _bumper_role(zones, lo + b) or "body")
 
 
 def build_shell(lay: Layout) -> Mesh:
@@ -525,6 +526,29 @@ def row_line(lay: Layout, j: int, ys: Sequence[float]) -> list[tuple[float, floa
     """The points of row `j` at stations `ys`, where the shell has them."""
     sizes = _end_sizes(lay)
     return [station_points(lay, y, sizes)[j] for y in ys]
+
+
+def station_line(lay: Layout, y: float) -> list[Vec3]:
+    """The points of the top surface at station `y`, from the roof's or bonnet's edge to the
+    middle, on the left half."""
+    return station_points(lay, y, _end_sizes(lay))[J_EDGE:]
+
+
+def wrap_lines(lay: Layout, front: bool) -> dict[int, list[Vec3]]:
+    """The points of each side row round one end of the shell, from the right side's middle
+    to the left's: along the body, across the end face and back."""
+    sizes, ys = _end_sizes(lay), stations(lay)
+    ys = [y for y in ys if y < 0][::-1] if front else [y for y in ys if y > 0]
+    sections = [station_points(lay, y, sizes) for y in ys]      # +X, towards the end
+    tip = sections[-1]
+    ring = [tip[k] if k < ROWS else (-tip[RING - k][0], *tip[RING - k][1:]) for k in range(RING)]
+    cap = _cap_grid(ring, lay.front if front else lay.rear, -1.0 if front else 1.0)
+    lines = {}
+    for j in range(J_ROCKER, J_EDGE + 1):
+        left = [section[j] for section in sections]
+        across = [column[j - J_ROCKER] for column in cap[1:-1]]
+        lines[j] = [*((-x, y, z) for x, y, z in left), *across, *left[::-1]]
+    return lines
 
 
 def glass_columns(lay: Layout, span: tuple[float, float]) -> list[tuple[float, float]]:
@@ -576,6 +600,14 @@ class Surface:
     def side(self, y: float, z: float) -> float:
         """Half-width of the body at (y, z), seen from the side."""
         return self._hit(0, y, z)
+
+    def nose(self, x: float, z: float) -> float:
+        """The y of the body's front face at (x, z), seen from ahead."""
+        hit = self.rays.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast(
+            (x, -9.0, z), (0.0, 1.0, 0.0))
+        if hit is None:
+            raise ValueError(f"no body at ({x}, {z}), looking from ahead")
+        return hit[0][1]
 
     def tail(self, x: float, z: float) -> float:
         """The y of the body's rear face at (x, z), seen from behind."""

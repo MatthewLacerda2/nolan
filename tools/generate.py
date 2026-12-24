@@ -14,13 +14,16 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --seed            the asset's seed (default 0); with --count, the first of the batch
     --out             GLB output path (optional); a sidecar <out>.json is written next to it
     --preview         PNG preview path (optional)
-    --view            what --preview shows: front (the default, a three-quarter), side, rear,
-                      above, eye-level or close-up (core/views.py)
+    --view            what --preview, or a batch's sheet, shows: front (the default, a
+                      three-quarter), side, rear, above, eye-level or close-up (core/views.py)
+    --plain           --preview in one grey, glass darker, so only shape speaks; a batch
+                      writes sheet_plain.png beside sheet.png. The GLB keeps its colours
     --preview-device  auto | CPU | GPU   (auto = whichever is less busy)
     --blend           .blend output path (optional), saved uncompressed
     --count N         a batch: N assets from consecutive seeds, into --out-dir
     --out-dir         the batch folder: <kind>_<seed>.glb and .json, manifest.json and
-                      sheet.png (sheet_01.png, ... past SHEET_CELLS assets)
+                      sheet.png, its assets in rows of 8 with their seeds (sheet_01.png,
+                      ... past SHEET_CELLS assets)
     --no-sheet        a batch without the contact sheet
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
@@ -40,13 +43,12 @@ import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.sheet import render_sheet  # noqa: E402
+from core.sheet import COLUMNS, ROWS, render_sheet  # noqa: E402
 from core.views import DEFAULT_VIEW  # noqa: E402
 from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
 
-SHEET_COLUMNS, SHEET_ROWS = 6, 4
-SHEET_CELLS = SHEET_COLUMNS * SHEET_ROWS     # assets per sheet, at 1280 x 720
-SINGLE_ONLY = ("out", "preview", "view", "blend")    # options a batch refuses
+SHEET_CELLS = COLUMNS * ROWS     # assets per sheet
+SINGLE_ONLY = ("out", "preview", "blend")    # options a batch refuses
 
 
 def _triangle_line(total: int, family, args) -> str:
@@ -106,7 +108,7 @@ def single(family, args) -> None:
     if args.preview:
         device = None if args.preview_device == "auto" else args.preview_device
         used = render_preview(args.preview, objs, device=device,
-                              view=args.view or DEFAULT_VIEW,
+                              view=args.view or DEFAULT_VIEW, plain=args.plain,
                               see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
         print(f"[nolan] wrote {args.preview} (rendered on {used})")
     if args.blend:
@@ -155,10 +157,15 @@ def sheets(family, args, seeds: list[int]) -> None:
         bpy.ops.wm.read_factory_settings(use_empty=True)
         assets = [family.generate(argparse.Namespace(**{**vars(args), "seed": s}))[0]
                   for s in chunk]
-        path = os.path.join(args.out_dir, name)
-        used = render_sheet(path, assets, columns=SHEET_COLUMNS, device=device,
-                            see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
-        print(f"[nolan] wrote {path} (seeds {chunk[0]}-{chunk[-1]}, rendered on {used})")
+        for plain in (False, True) if args.plain else (False,):
+            path = os.path.join(args.out_dir,
+                                name.replace(".png", "_plain.png") if plain else name)
+            start = time.perf_counter()
+            used = render_sheet(path, assets, [str(s) for s in chunk],
+                                view=args.view or DEFAULT_VIEW, device=device, plain=plain,
+                                see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
+            print(f"[nolan] wrote {path} (seeds {chunk[0]}-{chunk[-1]}, rendered on {used} "
+                  f"in {time.perf_counter() - start:.0f} s)")
 
 
 def main(argv: list[str]) -> None:
@@ -169,8 +176,8 @@ def main(argv: list[str]) -> None:
     if args.count is None:
         if args.out_dir or args.no_sheet:
             p.error("--out-dir and --no-sheet are for a batch: add --count N")
-        if args.view and not args.preview:
-            p.error("--view is for the preview: add --preview <png>")
+        if (args.view or args.plain) and not args.preview:
+            p.error("--view and --plain are for the preview: add --preview <png>")
         single(family, args)
         return
     refused = [f"--{o}" for o in SINGLE_ONLY if getattr(args, o)]
@@ -178,6 +185,8 @@ def main(argv: list[str]) -> None:
         p.error(f"{', '.join(refused)} build one asset; a batch writes into --out-dir")
     if args.count < 1 or not args.out_dir:
         p.error("--count needs a positive N and --out-dir, the batch folder")
+    if args.no_sheet and (args.view or args.plain):
+        p.error("--view and --plain are for a batch's sheet: drop --no-sheet")
     batch(family, args, argv)
 
 

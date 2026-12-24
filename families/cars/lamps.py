@@ -1,0 +1,233 @@
+"""Head lamps, fog lamps and side repeaters. Pure Python.
+
+A lamp is a pocket cut in the body with its units standing in it. Glass is opaque here, so a
+clear cover would hide what is behind it: each unit wears its own lens instead (a projector's
+eye, a bulb's cap, a fluted or pillowed pane), just under the body's surface, and between the
+units the housing shows, with a gap all round.
+"""
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+from .laid import (Face, Outline, Point2, Tilt, across, bead, clip, cup, ellipse, hull, inset, lens,
+                   pocket, relief, rounded, shifted, spread)
+from .mesh import Mesh
+
+DEPTH = 0.055           # of a head lamp's pocket, m
+GAP = 0.004             # between a lamp's lens and the edge of its pocket, m
+
+# corner polygons of the outline shapes, in a unit box, a outward and b up, and the radius
+# of their corners as a share of the lower half size
+SHAPES: dict[str, tuple[tuple[Point2, ...], float]] = {
+    "rect": (((-1, -1), (1, -1), (1, 1), (-1, 1)), 0.35),
+    "slim": (((-1, -0.8), (1, -1), (1, 1), (-1, 0.8)), 0.5),
+    "swept": (((-1, -0.7), (0.6, -1), (1, -0.6), (1, 1), (-1, 0.3)), 0.45),   # taller outside
+    "wing": (((-1, -1), (0.55, -0.85), (1, 0.45), (1, 1), (0.5, 0.95), (-1, 0.25)), 0.4),
+    "drop": (((-1, -0.55), (-0.55, -1), (0.9, -1), (1, -0.8), (1, 0.75), (0.7, 1), (-0.3, 0.8),
+              (-1, 0.05)), 0.6),
+    # of tail lamps: rising outward, a blade up the corner, a block, an upright
+    "wrap": (((-1, -1), (1, -0.45), (1, 1), (-1, 0.85)), 0.35),
+    "fin": (((-1, -1), (0.75, -0.8), (1, -0.5), (1, 1), (0.25, 1), (-1, -0.1)), 0.4),
+    "block": (((-1, -1), (1, -1), (1, 1), (-0.8, 1)), 0.25),
+    "vertical": (((-1, -1), (1, -1), (1, 1), (-0.6, 1), (-1, 0.8)), 0.5),
+}
+
+
+def outline(shape: str, hw: float, hh: float) -> Outline:
+    """A lamp's convex outline about (0, 0)."""
+    if shape in ("oval", "round"):
+        return ellipse(hw, hh, 28)
+    corners, share = SHAPES[shape]
+    return rounded([(a * hw, b * hh) for a, b in corners], share * min(hw, hh), step=0.035)
+
+
+@dataclass(frozen=True)
+class Lamp:
+    """One lamp on the +X side (or across the car): its cutter, the meshes in it and the
+    outline of its pocket on its face."""
+
+    cutter: Mesh
+    meshes: tuple[Mesh, ...]
+    face: Face
+    points: Outline
+
+    def centre(self) -> tuple[float, float, float]:
+        a0, a1, b0, b1 = spread(self.points)
+        return self.face.at((a0 + a1) / 2, (b0 + b1) / 2)
+
+
+# ---------- units ----------------------------------------------------------
+
+def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
+    """A bright bowl standing in the housing. Its `eye` is a `bulb` behind a small cap or a
+    `projector`, a dome in a ring. The pocket is `deepest`."""
+    a0, a1, b0, b1 = spread(points)
+    r = 0.5 * min(a1 - a0, b1 - b0)
+    c = ((a0 + a1) / 2, (b0 + b1) / 2)
+    face = Tilt(face, *c, 0.8 * r)
+    front = max(face.depth(*p) for p in points[::2]) + 0.006
+    back = max(face.depth(*p) for p in points) + deepest + 0.004
+    deep = max(0.02, min(0.034, back - front - 0.012))
+    share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
+    out = [cup(face, points, front, ((1.0, back - front), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
+                                     (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
+               ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
+    # fewer sides on a bulb a few millimetres wide
+    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
+    if eye == "projector":
+        out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
+                                          (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
+                       ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
+                        "headlight")))
+    else:
+        out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
+                       ("chrome", "headlight", "headlight", "headlight")))
+    return out
+
+
+# ---------- head lamps -----------------------------------------------------
+
+UNITS = ("bowls", "projector", "quad", "fluted", "strip")
+
+
+def unit_row(points: Outline, a0: float, a1: float, count: int, square: bool, largest: float
+              ) -> list[Outline]:
+    """Outlines of up to `count` like units between a0 and a1, inside the lamp: each as big
+    as the lamp allows, the first at its outer end, where most lamps are tallest."""
+    out: list[Outline] = []
+    reach = 0.95 if square else 0.7     # where along a unit the lamp must be tall enough
+    middle = sum(spread(points)[2:]) / 2
+    levels = ((-reach, 0.95 if square else 0.72), (0.0, 1.0), (reach, 0.95 if square else 0.72))
+
+    def sides(level: float, r: float) -> tuple[float, float]:
+        """The least and the greatest a at which a unit is clear of slanted ends."""
+        ends = [(across(points, 1, level + d * r), share) for d, share in levels]
+        if any(at is None for at, _ in ends):
+            return 1.0, -1.0
+        return max(at[0] + r * w for at, w in ends), min(at[1] - r * w for at, w in ends)
+    for k in range(count):
+        r = min(largest, 0.5 * (a1 - a0) / (count - k))
+        while r > 0.014:
+            a = min(a1 - r, sides(middle, r)[1])
+            tops = [across(points, 0, a + d * r) for d in (-reach, 0.0, reach)]
+            if None not in tops:
+                b0, b1 = max(t[0] for t in tops), min(t[1] for t in tops)
+                least, most = sides((b0 + b1) / 2, r)
+                if b1 - b0 >= 2 * r + 0.004 and least - 1e-6 <= a <= most + 0.002:
+                    break
+            r -= 0.002
+        else:
+            break
+        shape = rounded([(-r, -r), (r, -r), (r, r), (-r, r)], 0.35 * r, step=0.05) if square \
+            else ellipse(r, r, 28)
+        out.append(shifted(shape, a, (b0 + b1) / 2))
+        a1 = a - r - 0.006
+    return out
+
+
+CORNERS = ("clear", "amber", "stripe")
+FLAT = 0.025            # units stand where the body curves away less than this, m
+LIP = ((-0.003, 0.012), (-0.003, 0.001), (-0.001, -0.001), (0.001, -0.001), (0.003, 0.001),
+       (0.003, 0.012))  # the edge of the glass: (out, sink)
+
+
+def head_lamp(face: Face, points: Outline, units: str, housing: str, corner: str) -> Lamp:
+    """A head lamp of `units` in a `housing` of role trim (smoked) or chrome (bright). Where
+    the body curves away to the side its outer end is a ribbed pane: `clear`, with an `amber`
+    foot, or parted from the units by an amber `stripe`."""
+    points = hull(face.fit(points))
+    cutter = pocket(face, points, DEPTH, "trim", housing)
+    inner = inset(points, GAP + 0.0015)
+    meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")]
+    inner = inset(inner, 0.0055)
+    a0, a1, b0, b1 = spread(inner)
+
+    if a1 - a0 < 1.3 * (b1 - b0):           # one bowl fills a round lamp
+        meshes += _reflector(face, inner, DEPTH, "projector" if units == "projector" else "bulb")
+        return Lamp(cutter, tuple(meshes), face, points)
+
+    end = a1 - 0.13 * (a1 - a0)
+    p, q = (a0 + t * (a1 - a0) for t in (0.1, 0.45))
+    level = (b0 + b1) / 2
+    slope = (face.depth(q, level) - face.depth(p, level)) / (q - p)
+    while end > q and face.depth(end, level) > face.depth(q, level) + slope * (end - q) + FLAT:
+        end -= 0.005
+    main = clip(inner, 1.0, 0.0, end)
+    wing = inset(clip(inner, -1.0, 0.0, -end), 0.0015)
+    if corner == "amber":
+        low, high = spread(wing)[2:]
+        cut = low + max(0.026, 0.42 * (high - low))
+        meshes += _cell(face, inset(clip(wing, 0.0, 1.0, cut), 0.001), "indicator", None)
+        wing = inset(clip(wing, 0.0, -1.0, -cut), 0.001)
+    elif corner == "stripe":
+        low, high = spread(wing)[:2]
+        cut = low + max(0.018, min(0.03, 0.35 * (high - low)))
+        meshes += _cell(face, inset(clip(wing, 1.0, 0.0, cut), 0.001), "indicator", None)
+        wing = inset(clip(wing, -1.0, 0.0, -cut), 0.001)
+    meshes += _cell(face, wing, "chrome", 0)
+
+    m0, m1, _, _ = spread(main)
+    if units == "fluted":                   # flutes on both sides of one big bowl
+        m0, m1 = m0 + 0.18 * (m1 - m0), m1 - 0.08 * (m1 - m0)
+    if units == "strip":                    # a light guide along the lower edge
+        cut = b0 + 0.24 * (b1 - b0)
+        meshes += _cell(face, inset(clip(main, 0.0, 1.0, cut), 0.002), "headlight", None)
+        main = clip(main, 0.0, -1.0, -cut - 0.002)
+    count, square, eye = {"bowls": (3, False, "bulb"), "projector": (2, False, "projector"),
+                          "quad": (4, True, "bulb"), "strip": (4, True, "projector"),
+                          "fluted": (1, False, "bulb")}[units]
+    tall = max(t - b for a in (m0 + 0.75 * (m1 - m0),) for b, t in (across(main, 0, a),))
+    count = max(1 if units == "fluted" else 2, min(count, round((m1 - m0) / tall)))
+    row = unit_row(main, m0 + 0.002, m1 - 0.002, count, square, 0.11)
+    for k, cell in enumerate(row):
+        meshes += _reflector(face, cell, DEPTH,
+                             "bulb" if units == "projector" and k else eye)
+    # what the units leave of the housing is stepped, or fluted
+    left, right = spread(row[-1])[0] - 0.004, spread(row[0])[1] + 0.004
+    glass = units == "fluted"
+    for part in (clip(main, 1.0, 0.0, left), clip(main, -1.0, 0.0, -right)):
+        part = inset(part, 0.001) if len(part) > 2 else []
+        meshes += _cell(face, part, "chrome", 0 if glass else 1, 0.004 if glass else 0.012,
+                        (0.021, 0.008) if glass else (0.015, 0.0034))
+    return Lamp(cutter, tuple(meshes), face, points)
+
+
+def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float = 0.002,
+          ribbing: tuple[float, float] = (0.015, 0.0034)) -> list[Mesh]:
+    """A moulded pane, where there is room for one; `ribbing` is its ribs' (pitch, press)."""
+    if len(points) < 3:
+        return []
+    a0, a1, b0, b1 = spread(points)
+    if min(a1 - a0, b1 - b0) < 0.012:
+        return []
+    pane = relief(face, points, role, DEPTH, 0.004, ribs, edge=0.01, pitch=ribbing[0], sink=sink,
+                  press=ribbing[1])
+    return [pane] if pane else []
+
+
+# ---------- small lamps ----------------------------------------------------
+
+def fog_lamp(face: Face, points: Outline) -> Lamp:
+    points = face.fit(points)
+    cutter = pocket(face, points, 0.045, "trim", "trim")
+    a0, a1, b0, b1 = spread(inset(points, 0.007))
+    r = 0.5 * min(a1 - a0, b1 - b0)
+    cell = shifted(ellipse(r, r, 24), (a0 + a1) / 2, (b0 + b1) / 2)
+    return Lamp(cutter, tuple(_reflector(face, cell, 0.045, "projector")), face, points)
+
+
+def reflector(face: Face, points: Outline) -> Mesh:
+    """A red reflector standing on the bumper."""
+    return lens(face, points, ((1.0, 0.004), (1.0, -0.003), (0.9, -0.005), (0.4, -0.006)),
+                "taillight")
+
+
+def repeater(face: Face, points: Outline) -> Mesh:
+    """A side turn signal: a small amber lens standing on the wing."""
+    return lens(face, points, ((1.0, 0.004), (1.0, -0.004), (0.85, -0.007), (0.4, -0.008)),
+                "indicator")
+
+
+def bounds_of(lamp: Lamp) -> tuple[float, float]:
+    a0, a1, b0, b1 = spread(lamp.points)
+    return a1 - a0, b1 - b0
+

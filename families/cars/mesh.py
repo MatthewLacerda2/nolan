@@ -104,6 +104,13 @@ def signed_volume(mesh: Mesh) -> float:
     return vol
 
 
+def outward(mesh: Mesh) -> Mesh:
+    """Flip a closed mesh whose faces point inward."""
+    if signed_volume(mesh) >= 0:
+        return mesh
+    return Mesh(mesh.verts, tuple(f[::-1] for f in mesh.faces), mesh.roles)
+
+
 def bounds(meshes: Sequence[Mesh]) -> tuple[Vec3, Vec3]:
     xs, ys, zs = zip(*(p for m in meshes for p in m.verts))
     return (min(xs), min(ys), min(zs)), (max(xs), max(ys), max(zs))
@@ -169,7 +176,7 @@ def loft(mb: MeshBuilder, rings: Sequence[Sequence[Vec3]], role: str,
     for a, b in zip(ids, ids[1:]):
         for s in range(n):
             t = (s + 1) % n
-            mb.face([a[s], b[s], b[t], a[t]], role)
+            mb.face([a[s], a[t], b[t], b[s]], role)
     for ring, end in ((ids[0], cap_start), (ids[-1], cap_end)):
         if not end:
             continue
@@ -193,7 +200,7 @@ def tube(mb: MeshBuilder, path: Sequence[Vec3], radius: float, sides: int, role:
         if dot(side, side) < 1e-8:
             side = cross(t, (1.0, 0.0, 0.0))
         side = norm(side)
-        up2 = cross(side, t)
+        up2 = cross(t, side)        # so that the ring runs counter-clockwise about t
         # mitre: widen the ring at a bend so the tube keeps its thickness
         k = 1.0
         if 0 < i < len(path) - 1:
@@ -234,16 +241,18 @@ class RayMesh:
     cell."""
 
     def __init__(self, mesh: Mesh, keep: Callable[[str], bool] = lambda role: True) -> None:
-        tris: list[tuple[Vec3, Vec3, Vec3]] = []
+        verts = mesh.verts
+        corners: list[tuple[int, int, int]] = []
         for f, role in zip(mesh.faces, mesh.roles):
             if not keep(role):
                 continue
-            p = [mesh.verts[i] for i in f]
-            if len(p) == 4 and _dist2(p[1], p[3]) < _dist2(p[0], p[2]) - 1e-12:
-                p = p[1:] + p[:1]      # split along the shorter diagonal: mirror-symmetric
-            for a, b in zip(p[1:-1], p[2:]):
-                tris.append((p[0], a, b))
-        self._set(tris, None)
+            if (len(f) == 4 and _dist2(verts[f[1]], verts[f[3]])
+                    < _dist2(verts[f[0]], verts[f[2]]) - 1e-12):
+                f = f[1:] + f[:1]      # split along the shorter diagonal: mirror-symmetric
+            for a, b in zip(f[1:-1], f[2:]):
+                corners.append((f[0], a, b))
+        self._set([(verts[i], verts[j], verts[m]) for i, j, m in corners], None)
+        self._corners = verts, corners
 
     @classmethod
     def _subset(cls, tris: list[tuple[Vec3, Vec3, Vec3]], beam: "_Beam | None") -> "RayMesh":
@@ -256,6 +265,13 @@ class RayMesh:
         self._groups: list[tuple[float, float, float, float, float, float, int, int]] | None = None
         self._edges: list[tuple[Vec3, Vec3, Vec3, Vec3]] | None = None
         self._beam = beam
+        self._views: dict[Vec3, View] = {}
+
+    def view(self, direction: Vec3) -> "View":
+        """The triangles seen along `direction` (a unit vector), kept for the next caller."""
+        if direction not in self._views:
+            self._views[direction] = View(*self._corners, direction)
+        return self._views[direction]
 
     def _bounding_boxes(self) -> list[tuple[float, float, float, float, float, float, int, int]]:
         """(centre, half size, first, end) of each run of LEAF triangles."""
@@ -339,6 +355,77 @@ class RayMesh:
                 facing = n if dot(n, direction) < 0 else scale(n, -1)
                 hit = (add(origin, scale(direction, t)), facing)
         return hit
+
+
+VIEW_CELL = 0.14        # side of a View's grid cells, m
+
+
+class View:
+    """Triangles seen along one direction, for many rays along it: each is laid flat on the
+    two axes across (`ua`, `ub`), so a ray is a point on a grid. Only triangles in the
+    nearer half (all of them from above) that face the view count, as on a closed shell seen
+    from outside."""
+
+    def __init__(self, verts: Sequence[Vec3], tris: Sequence[tuple[int, int, int]], d: Vec3
+                 ) -> None:
+        if abs(d[2]) > 0.99:
+            ua, ub = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+        else:                                   # ua points to +X, or to +Y from the side
+            ua = norm(cross(d, (0.0, 0.0, 1.0)))
+            if ua[0] < -1e-9 or (abs(ua[0]) <= 1e-9 and ua[1] < 0):
+                ua = scale(ua, -1.0)
+            ub = cross(ua, d)
+            ub = ub if ub[2] > 0 else scale(ub, -1.0)
+        self.d, self.ua, self.ub = d, ua, ub
+        self.flip = dot(cross(ua, ub), d) > 0   # counter-clockwise in (a, b) faces away
+        self.verts, self.tris = verts, tris
+        a0, a1, a2 = ua
+        b0, b1, b2 = ub
+        d0, d1, d2 = d
+        self.flat = flat = [(x * a0 + y * a1 + z * a2, x * b0 + y * b1 + z * b2,
+                             x * d0 + y * d1 + z * d2) for x, y, z in verts]
+        self.cells: dict[tuple[int, int], list[int]] = {}
+        cells, sign = self.cells, -1.0 if self.flip else 1.0
+        depths = [p[2] for p in flat]
+        # from above a low bonnet can lie in the farther half
+        middle = 0.5 * (min(depths) + max(depths)) if abs(d[2]) < 0.99 else max(depths)
+        for k, (i, j, m) in enumerate(tris):
+            pa, pb, pd = flat[i]
+            if pd > middle:
+                continue
+            qa, qb, _ = flat[j]
+            ra, rb, _ = flat[m]
+            if ((qa - pa) * (rb - pb) - (qb - pb) * (ra - pa)) * sign <= 1e-12:
+                continue
+            v0 = math.floor(min(pb, qb, rb) / VIEW_CELL)
+            v1 = math.floor(max(pb, qb, rb) / VIEW_CELL)
+            for u in range(math.floor(min(pa, qa, ra) / VIEW_CELL),
+                           math.floor(max(pa, qa, ra) / VIEW_CELL) + 1):
+                for v in range(v0, v1 + 1):
+                    cells.setdefault((u, v), []).append(k)
+
+    def hit(self, a: float, b: float) -> tuple[float, Vec3] | None:
+        """(distance along the view from the origin's plane, outward normal) of the nearest
+        triangle at (a, b), or None."""
+        best, found = 1e30, -1
+        for k in self.cells.get((math.floor(a / VIEW_CELL), math.floor(b / VIEW_CELL)), ()):
+            i, j, m = self.tris[k]
+            pa, pb, pd = self.flat[i]
+            qa, qb, qd = self.flat[j]
+            ra, rb, rd = self.flat[m]
+            e1a, e1b, e2a, e2b = qa - pa, qb - pb, ra - pa, rb - pb
+            inv = 1.0 / (e1a * e2b - e1b * e2a)
+            u = ((a - pa) * e2b - (b - pb) * e2a) * inv
+            v = (e1a * (b - pb) - e1b * (a - pa)) * inv
+            if u < -1e-7 or v < -1e-7 or u + v > 1 + 1e-7:
+                continue
+            depth = pd + u * (qd - pd) + v * (rd - pd)
+            if depth < best:
+                best, found = depth, k
+        if found < 0:
+            return None
+        p, q, r = (self.verts[i] for i in self.tris[found])
+        return best, norm(cross(sub(q, p), sub(r, p)))
 
 
 class _Beam:

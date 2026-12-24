@@ -1,7 +1,8 @@
 # Cars
 
-Procedural traffic cars of roughly 1995-2015, generic (no makes, badges or logos), at
-PS3/Xbox 360 level: about 18,000 to 23,000 triangles a car today, a good third of them
+Procedural traffic cars of roughly 1995-2015, generic (no makes or logos: a plain
+oval stands where a badge would be), at
+PS3/Xbox 360 level: about 40,000 to 48,000 triangles a car today, a fifth of them
 in its four wheels (each kind's `triangle_suggestion` in `kinds.py`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
@@ -25,11 +26,16 @@ tests hold for every roofline with the heaviest wheel style. Besides proportions
 seed picks: the roofline (rear glass, deck, cab length, doors, an optional quarter
 window), the shoulder crease along the side (`SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
-`swept`, `oval`, `slim`, `round_pair`), taillight shape (`rect`, `wrap`, `split`,
-`vertical`, `round`, `bar`), grille (`slot`, `wide`, `split`, `bars`, `none`), lower
-intake (`slot`, `wide`, `trio`, `none`), bumpers (`painted`, `strip`, `strip_side` with
-door mouldings, `black`, `chrome`), wheels (`steel`, `hubcap`, `spoke5`, `spoke6`,
-`spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
+`swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
+(`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
+the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
+`vertical`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
+grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fill
+(`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`),
+bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
+`chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
+and their finish, a black or painted sill, a repeater on the wing, exhaust tip, wheels
+(`steel`, `hubcap`, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
 boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
@@ -64,15 +70,17 @@ Views: `front` (three-quarter), `side`, `rear` (three-quarter), `above`.
 
 Coordinates: metres, Z up, the car stands on z = 0 (tyres touch the ground). The front
 faces -Y; the origin is on the ground midway between the axles. The car is symmetric
-about the YZ plane apart from the exhaust (and the fuel filler in the sidecar).
+about the YZ plane apart from the exhaust, the wipers, the fuel filler's flap and a van's
+sliding door.
 **Left and right are the driver's: facing -Y, left is +X.**
 
-Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim`
-(black plastic, cowl, grille and intake pockets, bed floor), `Chrome`, `HeadLights`,
-`TailLights`, `Underside` (floor and wheel wells). Then four wheels, `Wheel_FL`,
-`Wheel_FR`, `Wheel_RL`, `Wheel_RR`, each with its origin at the hub centre (spin about
-local X; the front pair steers about Z) and two material slots, tyre and rim. Glass is
-opaque: there is no interior.
+Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim` (black
+plastic, cowl, grille and intake pockets, bed floor), `Chrome`, `HeadLights`,
+`TailLights`, `Indicators` (amber), `ReverseLights`, `Plates` (blank), `Underside`
+(floor and wheel wells). Then four wheels, `Wheel_FL`, `Wheel_FR`, `Wheel_RL`,
+`Wheel_RR`, each with its origin at the hub centre (spin about local X; the front pair
+steers about Z) and two material slots, tyre and rim. Glass is opaque: there is no
+interior.
 
 Materials are shared per scene, `CarGen_<role>`, with the car's own colours in the
 corner colour attribute `COLOR_0`. UVs are box-projected in metres. The
@@ -83,16 +91,18 @@ Every object carries `car_gen`, `car_gen_kind` and `car_gen_seed` custom propert
 (wheels also `car_gen_steers`).
 
 The sidecar (`<out>.json`, `plan_to_dict` in `plan.py`) holds the spec, the variants the
-seed chose, the colours, dimensions (length, width without mirrors, height with roof
-rails, wheelbase, track, clearance, overhangs, wheel radius, tyre width), width with
-mirrors, each wheel (object name, hub, radius, width, steers, side), door outlines (side
-doors in (y, z) at their x; the rear opening in (x, z)), every light (role, main or fog,
-side, centre, size, shape), named points (fuel filler, exhaust, plate centres, mirror
-tips, pickup bed floor) and the glass: the screens and the sunroof by where they start
-and end (y) on the car's centreline, frame included, and in `side` each side window's
-ends at the beltline, with `side_lean`, how far each end leans forward at its top. A
-side door's outline follows the roof's edge and holds its window. Door seams and handles
-are not modelled: the texture program draws them from the outlines.
+seed chose, the colours, dimensions (length, width without mirrors and door handles,
+height with roof rails, wheelbase, track, clearance, overhangs, wheel radius, tyre
+width), width with mirrors, each wheel (object name, hub, radius, width, steers, side),
+door outlines (side doors in (y, z) at their x; the rear opening in (x, z)), every light
+(role; main, fog or repeater; side, centre, size, shape), named points (fuel filler,
+exhaust, plate centres, mirror tips, pickup bed floor) and the glass: the screens and
+the sunroof by where they start and end (y) on the car's centreline, frame included, and
+in `side` each side window's ends at the beltline, with `side_lean`, how far each end
+leans forward at its top. A side door's outline follows the roof's edge and holds its
+window. The shut lines run along these outlines, and a van's two rear doors part down the
+middle of theirs, so a texture has no seam to draw. `variants` names what was built: a part
+the car has no room for reads `none`.
 
 ## How it works
 
@@ -106,14 +116,27 @@ are not modelled: the texture program draws them from the outlines.
   close together where the line is sharp and apart where it fades. Material regions
   follow rows and stations (side glass is the band between two rows, the windscreen the
   top rows between two stations).
-- `parts.py`: wheels (lathed tyre and rim, spokes), lights laid on the shell as decals
-  by casting rays, the lip round each wheel arch, cutters (wheel arches, grille and
-  intake pockets, the pickup bed), mirrors and the optional parts. They are placed by
-  casting rays at the shell (`body.Surface`), so they follow whatever shape it takes.
-- `mesh.py`: the plain-data Mesh and a few primitives.
+- `parts.py`: wheels (lathed tyre and rim, spokes), the lip round each wheel arch, the
+  cutters of the arches and the pickup bed, and the optional parts.
+- `laid.py`: drawing on the shell. A `Face` is the shell seen along one direction: a flat
+  outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
+  From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
+  grooves and mouldings.
+- `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
+  housing round the front corner, its bowls, and a fluted pane where the body turns to the
+  side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
+  surround, or round units), the other parts (grille, intake, plate, badge, handle, sill,
+  mirror, wiper, exhaust), and the shut lines. Each returns its cutter and its meshes. A
+  lamp that spans the boot's line is parted there.
+- `dress.py`: where they go. It walks the front, the rear and the sides, sizes each part
+  from the room the body leaves, and gives a `Dressing`: named cutters and parts, the
+  lights, the lines, and a `Footprint` per part, which the sweep holds apart from each other
+  and from windows, lines and wheel arches.
+- `mesh.py`: the plain-data Mesh, a few primitives and the rays cast at a shell.
 - `build.py`: builds the shell, frames the glass and sets it in, stores the shell's
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the
-  paint), subtracts the cutters one by one with the EXACT boolean, adds the parts,
+  paint), subtracts the cutters one by one with the MANIFOLD boolean (EXACT left one cut in
+  ten open), checks each and names a skipped one in the shell's `skipped_cuts`, adds the parts,
   splits by role, builds the four wheels, paints and unwraps.
 
 ## Tests

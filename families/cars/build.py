@@ -1,12 +1,12 @@
 """Turns a car Plan into Blender objects. The only module that needs bpy for geometry.
 
-The body shell is built as one closed mesh, the cutters (wheel arches, grille,
-intake, pickup bed) are subtracted with one EXACT boolean, and the result plus
-the parts is split into one object per material role: Body, Glass, Trim,
-Chrome, HeadLights, TailLights, Underside (only the roles the car uses). The four
-wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
-(front/rear, the driver's left/right; left is +X), with the origin at the hub
-centre and two material slots, tyre and rim.
+The body shell is built as one closed mesh, the cutters (wheel arches, shut lines,
+lamps, grille, intakes, pickup bed) are subtracted one by one, and the result plus the
+parts is split into one object per material role: Body, Glass, Trim, Chrome, HeadLights,
+TailLights, Indicators, ReverseLights, Plates, Underside (only the roles the car uses).
+The four wheels are their own objects, named Wheel_FL, Wheel_FR, Wheel_RL, Wheel_RR
+(front/rear, the driver's left/right; left is +X), with the origin at the hub centre and
+two material slots, tyre and rim.
 
 Materials are shared: one `CarGen_<role>` material per scene, reused by every
 car. The car's own colours live in the corner colour attribute COLOR_0 that the
@@ -31,7 +31,9 @@ PREFIX: str = "CarGen_"
 TAG: str = "car_gen"   # custom property set on every generated object
 ROLE_NAMES: dict[str, str] = {"body": "Body", "glass": "Glass", "trim": "Trim",
                               "chrome": "Chrome", "headlight": "HeadLights",
-                              "taillight": "TailLights", "under": "Underside"}
+                              "taillight": "TailLights", "indicator": "Indicators",
+                              "reverse": "ReverseLights", "plate": "Plates",
+                              "under": "Underside"}
 ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     # role: (roughness, metallic)
     "body": (0.3, 0.0),
@@ -39,7 +41,10 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "trim": (0.65, 0.0),
     "chrome": (0.15, 1.0),
     "headlight": (0.1, 0.0),
-    "taillight": (0.2, 0.0),
+    "taillight": (0.12, 0.0),
+    "indicator": (0.12, 0.0),
+    "reverse": (0.12, 0.0),
+    "plate": (0.45, 0.0),
     "under": (0.9, 0.0),
     "tyre": (0.85, 0.0),
     "rim": (0.3, 0.8),
@@ -50,6 +55,8 @@ SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # s
 FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
+VOLUME_NOISE: float = 2e-4    # m3: rounding moves the whole body's volume by up to this in a cut
+SLIVER: float = 8e-4          # m: what is thinner after the cuts is dissolved
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -79,20 +86,27 @@ def _mesh_object(name: str, mesh: Mesh, roles: Sequence[str],
 
 
 def _closed_volume(mesh: bpy.types.Mesh) -> float | None:
-    """Signed volume of a closed mesh, or None if it is not closed."""
-    bm = bmesh.new()
-    bm.from_mesh(mesh)
-    ok = all(e.is_manifold for e in bm.edges)
-    vol = bm.calc_volume(signed=True) if ok else None
-    bm.free()
-    return vol
+    """Volume of a closed mesh, or None if it is not closed."""
+    edges = np.empty(len(mesh.loops), dtype=np.int32)
+    mesh.loops.foreach_get("edge_index", edges)
+    if not len(edges) or np.any(np.bincount(edges, minlength=len(mesh.edges)) != 2):
+        return None
+    points = np.empty(len(mesh.vertices) * 3, dtype=np.float32)
+    mesh.vertices.foreach_get("co", points)
+    points = points.reshape(-1, 3).astype(np.float64)
+    points -= points.mean(axis=0)
+    mesh.calc_loop_triangles()
+    corners = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
+    mesh.loop_triangles.foreach_get("vertices", corners)
+    a, b, c = points[corners.reshape(-1, 3)].transpose(1, 0, 2)
+    return float(np.einsum("ij,ij->", a, np.cross(b, c)) / 6.0)
 
 
 def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
     """The body's mesh with `tool` cut out of it."""
     mod = body.modifiers.new("cut", "BOOLEAN")
     mod.operation = "DIFFERENCE"
-    mod.solver = "EXACT"
+    mod.solver = "MANIFOLD"
     mod.object = tool
     mod.material_mode = "TRANSFER"
     depsgraph = bpy.context.evaluated_depsgraph_get()
@@ -101,39 +115,58 @@ def _subtract(body: bpy.types.Object, tool: bpy.types.Object) -> bpy.types.Mesh:
     return result
 
 
-def _cut(body: bpy.types.Object, cutters: Sequence[Mesh],
-         collection: bpy.types.Collection) -> list[int]:
-    """Subtract the cutters from the body one by one (EXACT solver); cut faces keep the
-    cutter's material. One boolean with all cutters as a collection operand can fail
-    outright on some seeds, so each step is checked: the body must stay closed and
-    lose some volume. A cut that fails, two faces all but touching, is tried again
-    CUT_NUDGES higher or lower, then skipped and reported. Returns the indices of
-    skipped cutters."""
+def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
+         collection: bpy.types.Collection) -> list[str]:
+    """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
+    The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
+    Each step is checked all the same: the body must stay closed, get other faces and lose
+    volume, no more than the cutter's own. A cut that fails, on two faces all but touching, is
+    tried again CUT_NUDGES higher or lower, then skipped and reported. Returns the names of
+    the skipped cutters. Slivers are dissolved last, and kept where dissolving them opens the
+    body. An open body is raised, never returned."""
     volume = _closed_volume(body.data)
+    if volume is None:
+        raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
     skipped = []
-    for i, m in enumerate(cutters):
-        tool = _mesh_object(f"cut{i}", m, ROLES, collection)
+    for name, m in cutters:
+        tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
+        most = _closed_volume(tool.data) or 0.0
         for dz in CUT_NUDGES:
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
-            if new_volume is not None and 0.0 < new_volume < volume:
+            if (new_volume is not None and 0.0 < volume - new_volume <= most + VOLUME_NOISE
+                    and len(result.polygons) != len(body.data.polygons)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break
             bpy.data.meshes.remove(result)
         else:
-            print(f"[nolan] cars: cutter {i} skipped, the cut left the body broken")
-            skipped.append(i)
+            print(f"[nolan] cars: the cut {name} is skipped, it left the body broken")
+            skipped.append(name)
         tool_mesh = tool.data
         bpy.data.objects.remove(tool, do_unlink=True)
         bpy.data.meshes.remove(tool_mesh)
-    bm = bmesh.new()      # drop the slivers a cut can leave where surfaces nearly touch
-    bm.from_mesh(body.data)
-    bmesh.ops.dissolve_degenerate(bm, dist=1e-4, edges=bm.edges[:])
-    bm.to_mesh(body.data)
-    bm.free()
+    for _ in range(2):    # what the first pass merges can leave a needle, which goes in the second
+        if not _dissolve_slivers(body):
+            break
     return skipped
+
+
+def _dissolve_slivers(body: bpy.types.Object) -> bool:
+    """Drop the slivers a cut can leave where surfaces nearly touch, if the body stays closed."""
+    bm, tidy = bmesh.new(), body.data.copy()
+    bm.from_mesh(tidy)
+    bmesh.ops.dissolve_degenerate(bm, dist=SLIVER, edges=bm.edges[:])
+    bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context="EDGES")
+    bm.to_mesh(tidy)
+    bm.free()
+    closed = _closed_volume(tidy) is not None
+    old = body.data if closed else tidy
+    if closed:
+        body.data = tidy
+    bpy.data.meshes.remove(old)
+    return closed
 
 
 def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, width: float,
@@ -249,7 +282,7 @@ def build_shell(plan: Plan, collection: bpy.types.Collection) -> bpy.types.Objec
     body = _mesh_object("CarShell", plan.shell, ROLES, collection, SHELL_SLOTS)
     _glaze(body, plan)
     _keep_normals(body)
-    body["skipped_cuts"] = len(_cut(body, plan.cutters, collection))
+    body["skipped_cuts"] = " ".join(_cut(body, plan.cutters, collection))
     return body
 
 
@@ -264,7 +297,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         bpy.context.scene.collection.children.link(collection)
 
     body = build_shell(plan, collection)
-    parts = _mesh_object("CarParts", plan.parts, ROLES, collection)
+    parts = _mesh_object("CarParts", plan.fittings, ROLES, collection)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     parts.select_set(True)

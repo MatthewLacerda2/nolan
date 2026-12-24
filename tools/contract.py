@@ -43,8 +43,11 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", help="GLB path; the sidecar <out>.json goes next to it")
     parser.add_argument("--preview", help="PNG preview path")
     parser.add_argument("--view", default=None, choices=VIEWS,
-                        help=f"where --preview looks from (default: {DEFAULT_VIEW}, a "
-                             f"three-quarter)")
+                        help=f"where --preview, or a batch's sheet, looks from (default: "
+                             f"{DEFAULT_VIEW}, a three-quarter)")
+    parser.add_argument("--plain", action="store_true",
+                        help="--preview in one grey, glass darker, so only shape speaks; a "
+                             "batch writes such a sheet beside the coloured one")
     parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"])
     parser.add_argument("--blend", help=".blend path, saved uncompressed")
     parser.add_argument("--count", type=int, default=None,
