@@ -30,7 +30,7 @@ from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
 from families.cars.laid import PANEL_EDGE  # noqa: E402
-from families.cars.mesh import lerp, triangles  # noqa: E402
+from core.mesh import lerp, triangles  # noqa: E402
 from families.cars.plan import ROLES, plan_car, plan_to_dict  # noqa: E402
 from families.cars.spec import WHEEL_STYLES, CarSpec  # noqa: E402
 from tests.glb import colors_by_material  # noqa: E402

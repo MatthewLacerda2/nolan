@@ -76,7 +76,7 @@ class BuildTests(unittest.TestCase):
                 open_edges, volume = _closed(cup)
                 where = (form, shape, seed)
                 self.assertEqual(open_edges, 0, where)
-                from core.revolve import solid_volume
+                from families.vessels.profile import solid_volume
                 self.assertGreater(volume, solid_volume(plan.profile) * 1.01, where)
                 for vert in cup.data.vertices:
                     co = vert.co

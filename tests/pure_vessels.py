@@ -231,7 +231,7 @@ class PlanTests(unittest.TestCase):
     def test_pure_modules_import_without_blender(self):
         import subprocess
         code = ("import sys; import families.vessels.plan, families.vessels.spec, "
-                "families.vessels.kinds, families.vessels.tube; "
+                "families.vessels.kinds, families.vessels.path; "
                 "sys.exit('bpy' in sys.modules)")
         result = subprocess.run([sys.executable, "-c", code], cwd=ROOT)
         self.assertEqual(result.returncode, 0)

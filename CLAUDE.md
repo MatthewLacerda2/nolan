@@ -218,8 +218,8 @@ In the code, everything is one of six kinds of moving part.
 5. **Build**: the only module that makes Blender meshes, with Blender's own tools
    (booleans, subdivision, joins) rather than copies of them.
 6. **Core**: what every family shares (`core/`): GLB export and the sidecar, previews,
-   UVs, primitive shapes, materials, random streams. A helper moves there once a second
-   family needs it, never before.
+   UVs, the mesh and the operations that make one, materials, random streams. A helper moves
+   there once a second family needs it, never before.
 
 Output is a **GLB plus a JSON sidecar**: the sidecar says what a game would otherwise
 have to measure from the mesh (dimensions, openings, wheels, lights, the variants the
