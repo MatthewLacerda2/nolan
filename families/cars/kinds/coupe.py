@@ -38,7 +38,6 @@ COMMON = Kind(
     bonnet_lift=(0.01, 0.02), front_taper=(0.05, 0.08), rear_taper=(0.04, 0.07),
     nose_bow=(0.08, 0.13), tail_bow=(0.05, 0.08), screen_bow=(0.09, 0.13),
     shelf=((0.06, 0.075), (0.09, 0.12)), roof_drop=(0.045, 0.075), bumper_top=0.42, chin=(0.0, 0.02),
-    long_door=(1.34, 1.5),
     headlight_units=("bowls", "projector", "quad", "strip"),
     exhausts=("round", "oval", "twin"),
     rooflines={}, recipe=recipe, measured=MEASURED,
@@ -90,7 +89,7 @@ DESIGNS = {
          "coupe_notch": Roof("Wedge with a square boot", 1, rear_run=(0.42, 0.52), deck=(0.36, 0.46),
                              deck_rise=(0.07, 0.1), window_lean=(0.06, 0.1), broad=(0.06, 0.14))},
         {"length": (4.166, 4.765), "width": (1.71, 1.823), "height": (1.29, 1.403), "wheelbase": (2.45, 2.627),
-         "wheelbase / length": (0.526, 0.592), "front overhang / wheelbase": (0.381, 0.459),
+         "wheelbase / length": (0.526, 0.588), "front overhang / wheelbase": (0.381, 0.459),
          "rear overhang / wheelbase": (0.304, 0.442), "front share of the overhangs": (0.501, 0.565),
          "track / width": (0.815, 0.844), "windscreen angle": (25.9, 31.5), "side glass lean": (21.5, 31.5)},
         design=Design(

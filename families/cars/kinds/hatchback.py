@@ -168,7 +168,7 @@ DESIGNS = {
         tail_bow=(0.05, 0.08), screen_bow=(0.1, 0.13), shelf=((0.07, 0.085), (0.1, 0.125)), roof_drop=(0.065, 0.09),
         roof_brow=(0.012, 0.02), roof_peak=(0.3, 0.4), roof_round=(0.2, 0.28), bonnet_crown=(0.03, 0.04),
         bonnet_dome=(0.2, 0.3), wing_edge=1.8, barrel=(0.01, 0.018), bumper_out=0.01, bumper_top=0.4,
-        rim_ratio=(0.7, 0.76), long_door=(1.3, 1.42),
+        rim_ratio=(0.7, 0.76),
         shoulders=("full", "rear", "wedge"),
         wheels=("spoke5", "split5", "spoke10", "spoke7", "lattice"), rims=("silver", "dark", "black"),
         headlights=("wing", "swept", "wing"), headlight_units=("projector", "projector", "bowls", "strip"),

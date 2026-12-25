@@ -175,6 +175,7 @@ class Zones:
     bumper_rear: float                              # rear bumper starts here
     bumper: str                                     # painted | strip | strip_side | black | chrome
     clad: bool = False                              # black plastic along the foot of the sides and the bumpers
+    door_from: float | None = None                  # where the front door starts, if not at the wheel arch
 
     @property
     def carried(self) -> tuple[str | None, ...]:

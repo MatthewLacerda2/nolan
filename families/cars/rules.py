@@ -11,10 +11,10 @@ from dataclasses import fields, replace
 from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale, sub
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
-from .body import LEAN_ROOM, roof_y, stations
+from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
 from .dress import ROUND
 from .laid import across
-from .parts import ARCH_SEGMENTS, WELD, arch_reach, tail_reach
+from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
@@ -25,7 +25,14 @@ MAX_FRONT_DOOR = 1.6        # the front side door over the rear one
 MAX_DOOR_FRAME = 0.14       # from a side window's rear edge to its door's, at most, m
 MIN_FACE = 1e-8             # of any part, square metres
 MIN_LAMP_FACE = 1e-6        # of a lamp
-MIN_SPARE = 0.12            # how far a spare wheel stands out of the tail, at least, m
+MIN_REAR_GLASS = 0.28       # a rear window's height along the glass; by eye, the least a car had before there were designs, m
+MAX_FIXED_GLASS = 0.9       # the fixed side window behind a long door, over the door's own
+MAX_DOOR_SHORT = 0.4        # a long door ends this far ahead of the rear wheel, at most, m
+SPARE_DEPTH = (0.18, 0.32)  # of a spare wheel in its cover, m
+MAX_SPARE_GAP = (0.03, 0.12)    # from it to the tailgate, where they are nearest and where furthest, m
+SPOILER_SPAN = (0.85, 1.0)  # of a boot's spoiler over its lid
+MAX_RAIL_DRIFT = 0.015      # between the least and the greatest height of a rail over the roof, m
+MAX_RAIL_FALL = 0.06        # from the highest of the roof to a rail's rear foot, m
 MIRRORS = 0.6               # what both mirrors add to a car's width, at most, m
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
@@ -38,6 +45,7 @@ LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate ma
 # (line, footprint): a line that runs under or round the part
 LINE_UNDER = {("rear", "taillight_main"),       # `_bridge_problem` holds the panes apart
               ("bumper_front", "grille")}       # a tall grille hangs over it
+ON_SIDE = {"repeater", "handle", "fuel_filler"}     # parts that a flare must not cover; a strip runs under it
 BOTH_SIDES = {"door_front", "door_rear", "tailgate"}        # lines drawn on the left only
 # objects whose mesh is open on purpose. `_winding_problem` closes the openings of each piece and
 # holds it outward
@@ -57,7 +65,7 @@ def car_problem(plan):
         if problem := rule(plan):
             return problem
     for rule in (_light_problem, _part_problem, _footprint_problem, _bridge_problem, _winding_problem,
-                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _sidecar_problem):
+                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _rail_problem, _sidecar_problem):
         if problem := rule(plan, car):
             return problem
     return None
@@ -288,6 +296,7 @@ def _footprint_problem(plan, car):
             for side in (1, -1) if line.name in BOTH_SIDES else (1,):
                 ends = [(side * x, y, z) for x, y, z in (p, lerp(p, q, 0.5), q)]
                 drawn.append((line.name, ends, box_of(ends)))
+    flared = FLARE if "arch_flares" in plan.variants.options else 0.0     # the flare covers the body too
     ledge = plan.layout.z_bumper[1]
     arches = [(w.hub[1], w.radius, max(v[2] for v in arch.verts) - w.radius)
               for w, (_, arch) in zip(plan.wheels[::2], car.cutters)]
@@ -309,8 +318,8 @@ def _footprint_problem(plan, car):
             if abs(x) > 0.3 * plan.dims.width:
                 for hub, height, radius in arches:
                     if math.hypot(y - hub, z - height) < radius * arch_reach(
-                            plan.kind.arch_form, math.atan2(z - height, y - hub)):
-                        return Problem(f.name, "hangs in a wheel arch", f"at {(x, y, z)}")
+                            plan.kind.arch_form, math.atan2(z - height, y - hub)) + (flared if f.name in ON_SIDE else 0.0):
+                        return Problem(f.name, "hangs in a wheel arch or under its flare", f"at {(x, y, z)}")
     return None
 
 
@@ -602,6 +611,12 @@ def _spoiler_problem(plan, car):
     struts."""
     if not any(o.startswith("spoiler") for o in plan.variants.options):
         return None
+    if "spoiler_roof" not in plan.variants.options:
+        lid = max(x for line in plan.lines if line.name == "rear" for (x, y, z), _ in line.path
+                  if y > plan.layout.rear.y - 0.45 * plan.layout.rear.radius)
+        half = max(x for part in car.parts if part.name == "spoiler" for x, _, _ in part.mesh.verts)
+        if not SPOILER_SPAN[0] <= half / lid <= SPOILER_SPAN[1]:
+            return Problem("spoiler", "not as wide as the boot's lid", f"{2 * half:.2f} m on one of {2 * lid:.2f}")
     pieces = [_points(part.mesh, f) for part in car.parts if part.name == "spoiler"
               for f in _pieces(part.mesh.faces)]
     shell = plan.surface
@@ -636,15 +651,39 @@ def _spoiler_problem(plan, car):
 
 
 def _spare_problem(plan, car):
-    """A spare wheel that does not sit against the tailgate all round: behind the lowest of the tail it covers."""
+    """A spare wheel that is in the tailgate or stands far off it anywhere, or is no wheel's depth."""
+    found = [part.mesh for part in car.parts if part.name == "spare_wheel"]
+    if not found:
+        return None
+    mesh = max(found, key=lambda m: max(x for x, _, _ in m.verts))      # the cover; the other is its bracket
+    flat = [f for f in mesh.faces if len(f) == 3]       # the middle of its two ends
+    axis = norm(face_normal(mesh, max(flat, key=lambda f: sum(mesh.verts[i][1] for i in f))))
+    along = [dot(p, axis) for p in mesh.verts]
+    gaps = [y - plan.surface.tail(x, z) for (x, y, z), a in zip(mesh.verts, along) if a < min(along) + 1e-4]
+    if min(gaps) < 0.0:
+        return Problem("spare_wheel", "sunk in the tailgate", f"by {-min(gaps):.3f} m")
+    if min(gaps) > MAX_SPARE_GAP[0] or max(gaps) > MAX_SPARE_GAP[1]:
+        return Problem("spare_wheel", "floats", f"{min(gaps):.3f} to {max(gaps):.3f} m behind the tailgate")
+    depth = max(along) - min(along)
+    if not SPARE_DEPTH[0] <= depth <= SPARE_DEPTH[1]:
+        return Problem("spare_wheel", "not as deep as a wheel", f"{depth:.3f} m, not {SPARE_DEPTH[0]} to {SPARE_DEPTH[1]}")
+    return None
+
+
+def _rail_problem(plan, car):
+    """A roof rail that does not keep one height over the roof between its feet, or runs on where the roof falls."""
     for part in car.parts:
-        if part.name == "spare_wheel":
-            (x0, y, z0), (x1, end, z1) = bounds([part.mesh])
-            lowest, highest = tail_reach(plan.surface, (z0 + z1) / 2, (x1 - x0) / 2)
-            if y > lowest + 1e-3:
-                return Problem(part.name, "floats", f"{y - lowest:.3f} m behind the tailgate")
-            if end < highest + MIN_SPARE:
-                return Problem(part.name, "sunk in the tailgate", f"it stands {end - highest:.3f} m out")
+        if part.name == "rails":
+            verts, _ = _drawn(part)
+            y0, y1 = min(y for _, y, _ in verts), max(y for _, y, _ in verts)
+            x = sum(x for x, _, _ in verts) / len(verts)
+            along = sorted({round(y, 2) for _, y, _ in verts})
+            over = [max(z for _, yy, z in verts if abs(yy - y) < 0.03) - plan.surface.top(x, y) for y in along if y0 + 0.14 < y < y1 - 0.14]
+            if max(over) - min(over) > MAX_RAIL_DRIFT:
+                return Problem(part.name, "does not follow the roof", f"it stands {min(over):.3f} to {max(over):.3f} m over it")
+            fall = max(plan.surface.top(x, y) for y in along) - plan.surface.top(x, y1 - 0.02)
+            if fall > MAX_RAIL_FALL:
+                return Problem(part.name, "runs on down the tail", f"its rear foot is {fall:.3f} m under the roof")
     return None
 
 
@@ -679,6 +718,14 @@ def _pillar_problem(plan):
         if middle - start > MAX_FRONT_DOOR * (end - middle):
             return Problem("front door", "far longer than the rear one", f"{middle - start:.2f} m to {end - middle:.2f}")
     long = {door: b - a for door, (a, b) in zip(zones.carried, zones.side_windows) if door}
+    first, last = zones.side_windows[-1]
+    axle, reach = plan.wheels[2].hub[1], plan.dims.wheel_radius
+    if len(zones.doors) == 1 and last > axle - 0.5:         # a long door, and seats behind it
+        if zones.quarter and last - first > MAX_FIXED_GLASS * long["front"]:
+            return Problem("front door", "its window is no larger than the fixed one behind it",
+                           f"{long['front']:.2f} m against {last - first:.2f}")
+        if axle - reach - zones.doors[0][1] > MAX_DOOR_SHORT:
+            return Problem("front door", "ends far ahead of the rear wheel", f"{axle - reach - zones.doors[0][1]:.2f} m")
     if long["front"] < long.get("rear", 0.0) - 0.02:
         return Problem("front door", "its window is shorter than the rear door's",
                        f"{long['front']:.2f} m against {long['rear']:.2f}")
@@ -696,6 +743,10 @@ def _glass_problem(plan, car):
     if sides != 2 * len(zones.side_windows):
         return Problem("glass", "not the plan's side windows",
                        f"it has {len(zones.side_windows)} a side, the shell {sides} in all")
+    if zones.rear_glass:
+        middle = row_line(plan.layout, ROWS - 1, glass_ends(plan.layout, zones.rear_glass))
+        if (tall := math.dist(middle[0], middle[-1])) < MIN_REAR_GLASS:
+            return Problem("rear glass", "a slit", f"{tall:.3f} m of glass from its head to its foot")
     return None
 
 
