@@ -9,6 +9,7 @@ from core.mesh import Vec3, lerp
 
 from .foliage import Leaf
 
+EDGE = 0.09             # how soft a flake's edge is, of the noise's 0 to 1: about the mesh's own step
 BARE_TWIG = 0.012       # a branch thinner than this has its first bark still, m
 
 
@@ -54,7 +55,7 @@ def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> l
         q = (p[0], p[1], p[2] * 0.6)            # flakes are taller than wide
         flake = 0.65 * noise(q, 0.16, salt) + 0.35 * noise(q, 0.07, salt + 1)
         fresh = noise(q, 0.22, salt + 2)
-        old = max(0.0, 1.0 - p[2] / 3.5) * 0.3 + 0.62 - 0.3 * peel      # the foot sheds the least
+        old = max(0.0, 1.0 - p[2] / 3.5) * 0.25 + 0.66 - 0.3 * peel      # the foot sheds the least
         shed = _step(flake, 1.0 - old)
         color = lerp(tone["old"], lerp(tone["olive"], tone["pale"], _step(fresh, 0.47)), shed)
         out.append(lerp(color, tone["foot"], 0.6 * max(0.0, 1.0 - p[2] / 1.2)))
@@ -63,7 +64,7 @@ def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> l
 
 def _step(x: float, edge: float) -> float:
     """0 to 1 across an edge that is nearly sharp."""
-    return min(1.0, max(0.0, (x - edge) / 0.05 + 0.5))
+    return min(1.0, max(0.0, (x - edge) / EDGE + 0.5))
 
 
 def leaf_colors(leaves: tuple[Leaf, ...], green: str) -> list[Vec3]:

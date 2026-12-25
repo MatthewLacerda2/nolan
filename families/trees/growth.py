@@ -233,6 +233,13 @@ def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Bra
         if line.parent >= 0:
             carried[line.parent][line.node] += load[0]
     whole, r = carried[0][0], frame.dbh / 2
-    return tuple(Branch(line.order, line.parent, line.node, tuple(line.points),
-                        tuple(max(TIP, r * (c / whole) ** (1.0 / species.share)) for c in load), line.place)
-                 for line, load in zip(lines, carried))
+    radii = [[max(TIP, r * (c / whole) ** (1.0 / species.share)) for c in load] for load in carried]
+    for line, own in zip(lines, radii):
+        if line.order in (STEM, LIMB):      # a fork narrows its stem over a metre, not at a point
+            for _ in range(2):
+                own[1:-1] = [(a + 2 * b + c) / 4 for a, b, c in zip(own, own[1:], own[2:])]
+    for line, own in zip(lines[1:], radii[1:]):
+        carrying = radii[line.parent]
+        carrying[line.node] = max(carrying[line.node], own[0])
+    return tuple(Branch(line.order, line.parent, line.node, tuple(line.points), tuple(own), line.place)
+                 for line, own in zip(lines, radii))

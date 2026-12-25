@@ -6,11 +6,11 @@ from .foliage import Leaf
 ROLE = "leaves"
 # the blade, as shares of its width: across, along, and how far it dips below its middle
 BASE, TOP = (0.0, 0.0, 0.0), (0.0, 0.92, -0.16)
-NOTCH, LOBE = (0.17, 0.46, 0.02), (0.5, 0.5, -0.1)
+NOTCH, LOBE = (0.24, 0.52, 0.03), (0.5, 0.38, -0.08)
 STALK = 0.004           # half as wide as a stalk is at its twig, m
 FACES = ((0, 1, 2), (2, 3, 4), (2, 4, 5), (2, 5, 6), (2, 6, 7))
-UVS = tuple(tuple(((0.5, 0.0), (0.5, 0.0), (0.5, 0.05), (1.0, 0.5), (0.67, 0.5), (0.5, 1.0), (0.33, 0.5),
-                   (0.0, 0.5))[i] for i in face) for face in FACES)
+UVS = tuple(tuple(((0.5, 0.0), (0.5, 0.0), (0.5, 0.05), (1.0, 0.41), (0.74, 0.57), (0.5, 1.0), (0.26, 0.57),
+                   (0.0, 0.41))[i] for i in face) for face in FACES)
 
 
 def leaf_mesh(leaves: tuple[Leaf, ...]) -> Mesh:

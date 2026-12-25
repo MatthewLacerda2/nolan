@@ -1,62 +1,83 @@
 """The mesh of a tree's wood: a tube along every branch, the trunk's flare into the ground, and the
-fillet by which each branch grows out of the one that carries it. Pure Python.
+way each branch grows out of the one that carries it. Pure Python.
 
-A branch's tube starts as a ring laid on its parent's surface, wider than the branch, and bends from
-along that surface to along its own line, so that both share one direction where they meet and no
-joint shows. The tube is open at that end, which lies just under the parent's bark.
+Where a branch leaves another, both tubes are drawn onto one surface, the smooth union of the two
+(the distance to each, blended over a few centimetres), and take their normals from it. So they meet
+in a fillet and no joint shows, though the mesh stays two tubes: what is inside the other is hidden.
+Thin branches start inside the wood that carries them, without a fillet.
 """
 import math
+from typing import NamedTuple
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, norm, scale, sub
 
-from .growth import BRANCH, LIMB, STEM, Branch
+from .growth import Branch
 from .structure import Root
 
 ROLE = "bark"
-SIDES = ((0.09, 16), (0.022, 8), (0.006, 4), (0.0, 3))      # radius over -> sides; each half the one before
-SMOOTH = {STEM: 3, LIMB: 2}                 # steps between two points of the line; else 1
-FILLET = ((0.045, 4), (0.018, 3), (0.008, 1))       # radius over -> rings of the fillet; else none
-SPREAD = 1.45                               # how much wider a branch is where it leaves its parent
-FLARE_RINGS = (0.0, 0.05, 0.12, 0.22, 0.36, 0.55, 0.8, 1.1)      # heights in the trunk's foot, m
+SIDES = ((0.15, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius over -> sides, halving
+CUTS = ((0.15, 0.09), (0.09, 0.13), (0.045, 0.2), (0.0, 1.0))         # radius over -> longest step, m
+JOINED = 0.02                       # a branch thicker than this is blended into its parent, m
+BLEND = 0.75                        # over this much of its radius
+FLARE_RINGS = (0.0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94, 1.02, 1.1)
 
 
-def _of(table, radius: float) -> int:
-    return next((n for over, n in table if radius > over), 0)
+def _of(table, radius: float):
+    return next(value for over, value in table if radius >= over)
 
 
 class Tube:
     """A branch's line cut finely enough to look round, with its radii."""
 
     def __init__(self, branch: Branch, detail: Detail) -> None:
-        cuts = detail.steps(SMOOTH.get(branch.order, 1))
-        self.points, self.radii = [], []
+        self.points, self.radii, self.nodes = [], [], []        # nodes: where each point of the line is
         line, radii = branch.points, branch.radii
         for k in range(len(line) - 1):
             a, b, c, d = line[max(k - 1, 0)], line[k], line[k + 1], line[min(k + 2, len(line) - 1)]
+            cuts = detail.steps(math.ceil(math.dist(b, c) / _of(CUTS, radii[k])))
+            self.nodes.append(len(self.points))
             for j in range(cuts):
                 t = j / cuts
-                self.points.append(_spline(a, b, c, d, t))
+                self.points.append(_spline(a, b, c, d, t) if j else b)
                 self.radii.append(radii[k] + (radii[k + 1] - radii[k]) * t)
+        self.nodes.append(len(self.points))
         self.points.append(line[-1])
         self.radii.append(radii[-1])
-        self.cuts = cuts
 
     def tangent(self, k: int) -> Vec3:
         return norm(sub(self.points[min(k + 1, len(self.points) - 1)], self.points[max(k - 1, 0)]))
 
-    def onto(self, p: Vec3, near: int, sink: float) -> Vec3:
-        """The point of the surface nearest to `p`, `sink` of the way in, looked for about ring `near`."""
-        best, where = 1e18, None
-        for k in range(max(0, near - 3 * self.cuts), min(len(self.points) - 1, near + 3 * self.cuts)):
+    def at(self, length: float) -> tuple[Vec3, float, Vec3, int]:
+        """The point, the radius and the direction so far along the line, and the next point's index."""
+        for k in range(len(self.points) - 1):
             a, b = self.points[k], self.points[k + 1]
-            ab = sub(b, a)
-            t = min(1.0, max(0.0, dot(sub(p, a), ab) / max(dot(ab, ab), 1e-12)))
-            q = add(a, scale(ab, t))
-            far = math.dist(p, q)
-            if far < best:
-                best, where = far, (q, self.radii[k] + (self.radii[k + 1] - self.radii[k]) * t)
-        q, r = where
-        return add(q, scale(norm(sub(p, q)), r * sink))
+            step = math.dist(a, b)
+            if length < step or k == len(self.points) - 2:
+                t = min(1.0, length / step)
+                return (add(a, scale(sub(b, a), t)), self.radii[k] + (self.radii[k + 1] - self.radii[k]) * t,
+                        norm(add(scale(self.tangent(k), 1 - t), scale(self.tangent(k + 1), t))), k + 1)
+            length -= step
+
+    def near(self, p: Vec3, first: int, last: int) -> tuple[float, Vec3]:
+        """How far a point is outside the surface between two rings, and the way out."""
+        x, y, z = p
+        points = self.points
+        nearest, k = 1e18, first
+        for i in range(first, last + 1):
+            q = points[i]
+            far = (q[0] - x) ** 2 + (q[1] - y) ** 2 + (q[2] - z) ** 2
+            if far < nearest:
+                nearest, k = far, i
+        best = (1e18, (0.0, 0.0, 1.0))
+        for i in range(max(first, k - 1), min(last, k + 1)):
+            a, b = points[i], points[i + 1]
+            ab, ap = sub(b, a), sub(p, a)
+            t = min(1.0, max(0.0, dot(ap, ab) / dot(ab, ab)))
+            out = sub(ap, scale(ab, t))
+            far = math.sqrt(dot(out, out)) - self.radii[i] - (self.radii[i + 1] - self.radii[i]) * t
+            if far < best[0]:
+                best = (far, out)
+        return best[0], norm(best[1])
 
 
 def _spline(a: Vec3, b: Vec3, c: Vec3, d: Vec3, t: float) -> Vec3:
@@ -65,12 +86,23 @@ def _spline(a: Vec3, b: Vec3, c: Vec3, d: Vec3, t: float) -> Vec3:
                         + (3 * q - p - 3 * r + s) * t ** 3) for p, q, r, s in zip(a, b, c, d))
 
 
-class _Wood:
+class _Ring(NamedTuple):
+    """One of the rings a blend may move."""
+    middle: Vec3
+    radius: float
+    ids: list[int]
+    walk: int           # which of the tube's points it is nearest
+
+
+class Wood:
+    """The mesh so far. `normals` has those of the points on a blend; the rest are the faces'."""
+
     def __init__(self) -> None:
         self.verts: list[Vec3] = []
         self.faces: list[tuple[int, ...]] = []
         self.uvs: list[tuple] = []
         self.thick: list[float] = []        # the branch's radius at each vertex, for its colour
+        self.normals: dict[int, Vec3] = {}
 
     def ring(self, points: list[Vec3], radius: float) -> list[int]:
         first = len(self.verts)
@@ -79,20 +111,17 @@ class _Wood:
         return list(range(first, first + len(points)))
 
     def band(self, one: list[int], two: list[int], v0: float, v1: float, girth: float) -> None:
-        n = len(one)
-        for s in range(n):
-            t = (s + 1) % n
-            u0, u1 = girth * s / n, girth * (s + 1) / n
-            self.faces.append((one[s], one[t], two[t], two[s]))
-            self.uvs.append(((u0, v0), (u1, v0), (u1, v1), (u0, v1)))
-
-    def narrow(self, one: list[int], two: list[int], v0: float, v1: float, girth: float) -> None:
-        """A band to a ring of half as many points."""
+        """Faces from ring to ring; the second may have half as many points."""
         n = len(two)
         for s in range(n):
-            a, b, c = one[2 * s], one[2 * s + 1], one[(2 * s + 2) % len(one)]
             d, e = two[s], two[(s + 1) % n]
-            u0, u1, u2 = girth * s / n, girth * (s + 0.5) / n, girth * (s + 1) / n
+            u0, u2 = girth * s / n, girth * (s + 1) / n
+            if len(one) == n:
+                self.faces.append((one[s], one[(s + 1) % n], e, d))
+                self.uvs.append(((u0, v0), (u2, v0), (u2, v1), (u0, v1)))
+                continue
+            a, b, c = one[2 * s], one[2 * s + 1], one[(2 * s + 2) % len(one)]
+            u1 = (u0 + u2) / 2
             self.faces += [(a, b, d), (b, c, e), (b, e, d)]
             self.uvs += [((u0, v0), (u1, v0), (u0, v1)), ((u1, v0), (u2, v0), (u2, v1)),
                          ((u1, v0), (u2, v1), (u0, v1))]
@@ -104,22 +133,57 @@ class _Wood:
             self.faces.append((ring[s], ring[(s + 1) % n], end))
             self.uvs.append(((u0, v0), (u1, v0), ((u0 + u1) / 2, v1)))
 
+    def blend(self, rings: list[_Ring], own: Tube, other: Tube, first: int, last: int, over: float) -> None:
+        """Move the points of `rings`, which are on the tube `own`, out onto its smooth union with the
+        part of `other` between two of its rings."""
+        for ring in rings:
+            near = max(0, ring.walk - 3), min(len(own.points) - 1, ring.walk + 3)
+            for i in ring.ids:
+                p = self.verts[i]
+                b, to = other.near(p, first, last)
+                a = math.dist(p, ring.middle) - ring.radius
+                if abs(a - b) >= over:
+                    continue        # out of reach of the other, or deep in it
+                for _ in range(6):
+                    a, way = own.near(p, *near)
+                    gap = max(over - abs(a - b), 0.0) / over
+                    share = gap / 2 if a <= b else 1.0 - gap / 2        # the other's, in the way out
+                    out = add(scale(way, 1.0 - share), scale(to, share))
+                    slope = math.sqrt(dot(out, out))
+                    field = min(a, b) - gap * gap * over / 4
+                    if abs(field) < 2e-4 or slope < 0.15:
+                        break
+                    p = add(p, scale(out, -max(-0.3 * over, min(0.3 * over, field / slope)) / slope))
+                    b, to = other.near(p, first, last)
+                if abs(field) > 0.02 * over + 1e-3 or p[2] < 0.0:
+                    continue
+                self.verts[i] = p
+                self.normals[i] = norm(add(scale(self.normals.get(i, way), 1.0 - share), scale(to, share)))
 
-def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -> tuple[Mesh, list[float]]:
-    """The mesh of all the wood, and the branch's radius at each of its vertices."""
-    wood = _Wood()
-    tubes = []
-    for branch in branches:
+
+def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -> tuple[Mesh, list[float], dict]:
+    """The mesh of all the wood, the branch's radius at each of its vertices, and the normals of
+    those on a blend."""
+    wood = Wood()
+    tubes, rings = [], []
+    joined: dict[int, list[int]] = {}       # a branch -> those blended into it so far
+    for index, branch in enumerate(branches):
         tube = Tube(branch, detail)
         tubes.append(tube)
         if branch.parent < 0:
-            _trunk(wood, tube, root, detail)
-        else:
-            parent = tubes[branch.parent]
-            _branch(wood, tube, parent, branch.node * parent.cuts,
-                    _of(SIDES, branches[branch.parent].radii[0]), detail)
+            rings.append(_trunk(wood, tube, root, detail))
+            continue
+        parent = tubes[branch.parent]
+        rings.append(_branch(wood, tube, parent, parent.nodes[branch.node], rings[branch.parent], detail))
+        if tube.radii[0] < JOINED:
+            continue
+        beside = joined.setdefault(branch.parent, [])
+        for k in beside:
+            if math.dist(tubes[k].points[0], tube.points[0]) < 2.0 * (tubes[k].radii[0] + tube.radii[0]):
+                _beside(wood, tubes[k], rings[k], tube, rings[-1])
+        beside.append(index)
     mesh = Mesh(tuple(wood.verts), tuple(wood.faces), (ROLE,) * len(wood.faces), tuple(wood.uvs))
-    return mesh, wood.thick
+    return mesh, wood.thick, wood.normals
 
 
 def _frame(axis: Vec3, side: Vec3) -> tuple[Vec3, Vec3]:
@@ -134,85 +198,105 @@ def _circle(p: Vec3, r: float, one: Vec3, two: Vec3, n: int) -> list[Vec3]:
             for s in range(n)]
 
 
-def _run(wood: _Wood, tube: Tube, start: int, last: list[int] | None, walk: float, side: Vec3, n: int) -> None:
-    """The tube from ring `start` to its tip; `last` is the ring before it."""
-    points, girth = tube.points, 2 * math.pi * tube.radii[start]
-    for k in range(start, len(points) - 1):
-        one, two = _frame(tube.tangent(k), side)
-        side = one
-        halve = last is not None and n >= 8 and _of(SIDES, tube.radii[k]) <= n // 2
-        n = n // 2 if halve else n
-        ring = wood.ring(_circle(points[k], tube.radii[k], one, two, n), tube.radii[k])
-        if last is not None:
-            gone = math.dist(points[k - 1], points[k]) if k > start else 2 * tube.radii[k]
-            (wood.narrow if halve else wood.band)(last, ring, walk, walk + gone, girth)
-            walk += gone
-        last = ring
-    wood.tip(last, points[-1], walk, walk + math.dist(points[-2], points[-1]), girth)
+class _Run:
+    """Lays a tube ring by ring, halving its sides as it thins."""
+
+    def __init__(self, wood: Wood, side: Vec3, n: int, girth: float, detail: Detail) -> None:
+        self.wood, self.side, self.n, self.girth, self.detail = wood, side, n, girth, detail
+        self.last, self.middle, self.walk = None, None, 0.0
+        self.rings: list[_Ring] = []
+
+    def lay(self, points: list[Vec3], middle: Vec3, radius: float, at: int) -> None:
+        ids = self.wood.ring(points, radius)
+        if self.last is not None:
+            gone = math.dist(self.middle, middle)
+            self.wood.band(self.last, ids, self.walk, self.walk + gone, self.girth)
+            self.walk += gone
+        self.last, self.middle = ids, middle
+        self.rings.append(_Ring(middle, radius, ids, at))
+
+    def circle(self, middle: Vec3, radius: float, axis: Vec3, at: int) -> None:
+        one, two = _frame(axis, self.side)
+        self.side = one
+        if self.last is not None and self.n >= 8 and self.detail.turn(_of(SIDES, radius)) <= self.n // 2:
+            self.n //= 2
+        self.lay(_circle(middle, radius, one, two, self.n), middle, radius, at)
+
+    def to_the_tip(self, tube: Tube, start: int) -> None:
+        for k in range(start, len(tube.points) - 1):
+            self.circle(tube.points[k], tube.radii[k], tube.tangent(k), k)
+        end = tube.points[-1]
+        self.wood.tip(self.last, end, self.walk, self.walk + math.dist(self.middle, end), self.girth)
 
 
-def _trunk(wood: _Wood, tube: Tube, root: Root, detail: Detail) -> None:
+def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
     """The first branch from the ground up, its foot flared into a few buttresses."""
-    n = detail.turn(16, 8)
-    points = tube.points
-    top = next(k for k, p in enumerate(points) if p[2] > FLARE_RINGS[-1] + 0.1)
-    girth, last, walk, side = 2 * math.pi * tube.radii[top], None, 0.0, (1.0, 0.0, 0.0)
-    below = 0.0
+    points, n = tube.points, detail.turn(_of(SIDES, tube.radii[0]))
+    run = _Run(wood, (1.0, 0.0, 0.0), n, 2 * math.pi * tube.radii[0], detail)
     for z in FLARE_RINGS:
-        k = next(i for i, p in enumerate(points) if p[2] >= z - 1e-9)
-        if k == 0:
-            p, r = points[0], tube.radii[0]
-        else:
-            a, b = points[k - 1], points[k]
-            t = (z - a[2]) / (b[2] - a[2])
-            p, r = add(a, scale(sub(b, a), t)), tube.radii[k - 1] + (tube.radii[k] - tube.radii[k - 1]) * t
+        k = max(1, next(i for i, p in enumerate(points) if p[2] >= z - 1e-9))
+        a, b = points[k - 1], points[k]
+        t = (z - a[2]) / (b[2] - a[2])
+        p, r = add(a, scale(sub(b, a), t)), tube.radii[k - 1] + (tube.radii[k] - tube.radii[k - 1]) * t
         ring = []
         for s in range(n):
             turn = 2 * math.pi * s / n
             out = r * root.swell(z, turn)
             ring.append((p[0] + out * math.cos(turn), p[1] + out * math.sin(turn), z))
-        ids = wood.ring(ring, r)
-        if last:
-            wood.band(last, ids, walk, walk + z - below, girth)
-            walk += z - below
-        last, below = ids, z
-    _run(wood, tube, top, last, walk, side, n)
+        run.lay(ring, p, r, k)
+    run.to_the_tip(tube, next(k for k, p in enumerate(points) if p[2] > FLARE_RINGS[-1] + 0.05))
+    return run.rings
 
 
-def _branch(wood: _Wood, tube: Tube, parent: Tube, at: int, parent_sides: int, detail: Detail) -> None:
-    n = detail.turn(_of(SIDES, tube.radii[0]))
-    r, points = tube.radii[0], tube.points
-    axis, outer = parent.tangent(at), parent.radii[at]
-    rings = _of(FILLET, r)
+def _branch(wood: Wood, tube: Tube, parent: Tube, at: int, carrying: list[_Ring], detail: Detail) -> list[_Ring]:
+    """A tube from inside its parent out, the two blended where it is thick enough."""
+    r, outer = tube.radii[0], parent.radii[at]
     d = tube.tangent(0)
-    slant = max(0.35, math.sqrt(max(0.0, 1.0 - dot(d, axis) ** 2)))
-    leaves = outer / slant                  # along its line, where the branch is out of its parent
-    sink = math.cos(math.pi / max(3, parent_sides)) * 0.99
-    start, gone = 1, math.dist(points[0], points[1])
-    clear = leaves + (1.1 * r if rings else 0.0)
-    while start < len(points) - 2 and gone < clear:
-        gone += math.dist(points[start], points[start + 1])
-        start += 1
-    one, two = _frame(tube.tangent(start) if rings else d, axis)
-    if not rings:
-        base = wood.ring(_circle(add(points[0], scale(d, 0.6 * outer)), r, *_frame(d, axis), n), r)
-        _run(wood, tube, start, base, 0.0, one, n)
-        return
-    r1 = tube.radii[start]
-    goal = _circle(points[start], r1, one, two, n)
-    wide = min(SPREAD, 0.96 * outer / r)
-    one, two = _frame(d, axis)
-    middle = add(points[0], scale(d, leaves))
-    foot = [parent.onto(p, at, sink) for p in _circle(middle, wide * r, one, two, n)]
-    bend = [parent.onto(p, at, 1.0) for p in _circle(middle, 1.02 * r, one, two, n)]
-    last, girth = wood.ring(foot, outer), 2 * math.pi * r
-    span = math.dist(points[start], middle) + 0.4 * r
-    for j in range(1, rings):
-        t = j / rings
-        ring = [tuple(a * (1 - t) ** 2 + 2 * b * t * (1 - t) + c * t * t for a, b, c in zip(*abc))
-                for abc in zip(foot, bend, goal)]
-        ids = wood.ring(ring, r + (outer - r) * (1 - t) ** 2)
-        wood.band(last, ids, span * (j - 1) / rings, span * t, girth)
-        last = ids
-    one, _ = _frame(tube.tangent(start), axis)
-    _run(wood, tube, start, last, span * (rings - 1) / rings, one, n)
+    run = _Run(wood, parent.tangent(at), detail.turn(_of(SIDES, r)), 2 * math.pi * r, detail)
+    if r < JOINED:
+        run.circle(add(tube.points[0], scale(d, 0.55 * outer)), r, d, 0)
+        start, gone = 1, math.dist(tube.points[0], tube.points[1])
+        while start < len(tube.points) - 1 and gone < 1.5 * outer:
+            start += 1
+            gone += math.dist(tube.points[start - 1], tube.points[start])
+        run.to_the_tip(tube, start)
+        return run.rings
+    over = BLEND * r
+    reach = outer + r + over                # from the parent's line, past which nothing is blended
+    first = max(0, _walk(parent, at, -2.0 * reach))
+    last = _walk(parent, at, 3.0 * reach)
+    step, gone, nearby = max(0.5 * r, 0.03), 0.25 * outer, []
+    whole = sum(math.dist(p, q) for p, q in zip(tube.points, tube.points[1:]))
+    while True:
+        p, radius, axis, k = tube.at(gone)
+        run.circle(p, radius, axis, k)
+        nearby.append(run.rings[-1])
+        gone += step
+        if parent.near(p, first, last)[0] > r + over or gone > 0.8 * whole:
+            break
+    end = min(len(tube.points) - 1, k + 1)
+    wood.blend(nearby, tube, parent, first, last, over)
+    around = [ring for ring in carrying if first <= ring.walk <= last]
+    wood.blend(around, parent, tube, 0, end, over)
+    while k < len(tube.points) - 1 and math.dist(p, tube.points[k]) < 0.5 * step:
+        k += 1
+    run.to_the_tip(tube, k)
+    return run.rings
+
+
+def _beside(wood: Wood, one: Tube, its: list[_Ring], two: Tube, rings: list[_Ring]) -> None:
+    """Two branches that leave their parent side by side, blended where they still touch."""
+    over = BLEND * min(one.radii[0], two.radii[0])
+    reach = 4.0 * (one.radii[0] + two.radii[0])
+    ends = [_walk(tube, 0, reach) for tube in (one, two)]
+    wood.blend([ring for ring in its if ring.walk < ends[0]], one, two, 0, ends[1], over)
+    wood.blend([ring for ring in rings if ring.walk < ends[1]], two, one, 0, ends[0], over)
+
+
+def _walk(tube: Tube, k: int, length: float) -> int:
+    """The ring `length` metres on from ring k, back when it is negative."""
+    way, left = (1 if length > 0 else -1), abs(length)
+    while left > 0 and 0 <= k + way < len(tube.points):
+        left -= math.dist(tube.points[k], tube.points[k + way])
+        k += way
+    return k

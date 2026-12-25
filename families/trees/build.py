@@ -37,7 +37,12 @@ def build_tree(spec: TreeSpec, plan: Plan | None = None,
     """Build the tree into `collection` (the scene's by default). Returns its objects."""
     plan = plan or plan_tree(spec)
     collection = collection or bpy.context.scene.collection
-    objects = [_painted("Bark", *plan.wood(), role_material(f"{PREFIX}bark", 0.85, 0.0), collection)]
+    mesh, colors, blended = plan.wood()
+    bark = _painted("Bark", mesh, colors, role_material(f"{PREFIX}bark", 0.85, 0.0), collection)
+    normals = np.zeros((len(mesh.verts), 3), dtype=np.float32)      # zero keeps Blender's own
+    normals[list(blended)] = list(blended.values())
+    bark.data.normals_split_custom_set_from_vertices(normals)
+    objects = [bark]
     if plan.leaves:
         leaves = role_material(f"{PREFIX}leaves", 0.55, 0.0, double_sided=True)
         objects.append(_painted("Leaves", *plan.foliage(), leaves, collection))
