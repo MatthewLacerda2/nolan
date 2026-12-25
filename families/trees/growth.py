@@ -155,7 +155,7 @@ def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Fram
         if not out or node > out[-1].node:
             limb = _limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded)
             low = min(p[2] for p in limb.points) < frame.crown.base
-            if not low and not any(other is not stem and _meet(limb, other, 0.45 * frame.dbh) for other in stems):
+            if not low and not any(other is not stem and _meet(limb, other, 0.6 * frame.dbh) for other in stems):
                 out.append(limb)            # one that hangs low or rubs on another stem is pruned
         k += 1
         z += dice.draw(species.limb_spacing) * spread * _coarse(frame)

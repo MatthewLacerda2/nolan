@@ -79,7 +79,7 @@ def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     width = species.crown_width.at(dbh, max(-1.2, min(1.2, 0.7 * shape.wider + size.draw((-0.7, 0.7)))))
     clear = size.draw(species.clear)
     # a younger tree has had fewer of its low limbs taken off
-    clear = min(clear, height - 0.9 * species.crown_length.at(dbh, -0.5))
+    clear = max(species.clear[0], min(clear, height - 0.9 * species.crown_length.at(dbh, -0.5)))
     side = seeded("crown side")
     toward = side.draw((0.0, 6.2832))
     lop = side.draw((0.18, 0.32)) if v.balance == "one_sided" else side.draw((0.0, 0.08))

@@ -10,6 +10,7 @@ from core.mesh import Vec3, lerp
 from .foliage import Leaf
 
 EDGE = 0.09             # how soft a flake's edge is, of the noise's 0 to 1: about the mesh's own step
+THIN = 0.03             # and one thinner than this has no patches to see, m
 BARE_TWIG = 0.012       # a branch thinner than this has its first bark still, m
 
 
@@ -19,29 +20,22 @@ def linear(color: str) -> Vec3:
     return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts)
 
 
-def _corner(x: int, y: int, z: int, salt: int) -> float:
-    n = (x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ salt * 2654435761) & 0xFFFFFFFF
-    n = ((n ^ (n >> 15)) * 2246822519) & 0xFFFFFFFF
-    n = ((n ^ (n >> 13)) * 3266489917) & 0xFFFFFFFF
-    return (n ^ (n >> 16)) / 0xFFFFFFFF
-
-
 def noise(p: Vec3, size: float, salt: int) -> float:
     """A smooth number from 0 to 1 that changes over about `size` metres."""
-    whole, part = [], []
-    for c in p:
-        c /= size
-        f = math.floor(c)
-        whole.append(f)
-        part.append((c - f) ** 2 * (3 - 2 * (c - f)))
-    x, y, z = whole
-    u, v, w = part
+    x, y, z = p[0] / size, p[1] / size, p[2] / size
+    i, j, k = math.floor(x), math.floor(y), math.floor(z)
+    x, y, z = x - i, y - j, z - k
+    u, v, w = x * x * (3 - 2 * x), y * y * (3 - 2 * y), z * z * (3 - 2 * z)
     total = 0.0
-    for i, a in ((0, 1 - u), (1, u)):
-        for j, b in ((0, 1 - v), (1, v)):
-            for k, c in ((0, 1 - w), (1, w)):
-                total += a * b * c * _corner(x + i, y + j, z + k, salt)
-    return total
+    for a, along_x in ((i, 1 - u), (i + 1, u)):
+        for b, along_y in ((j, 1 - v), (j + 1, v)):
+            n = a * 73856093 ^ b * 19349663 ^ salt * 2654435761
+            for c, along_z in ((k, 1 - w), (k + 1, w)):
+                h = (n ^ c * 83492791) & 0xFFFFFFFF        # a corner's own number, from its place
+                h = ((h ^ (h >> 15)) * 2246822519) & 0xFFFFFFFF
+                h = ((h ^ (h >> 13)) * 3266489917) & 0xFFFFFFFF
+                total += along_x * along_y * along_z * (h ^ (h >> 16))
+    return total / 0xFFFFFFFF
 
 
 def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> list[Vec3]:
@@ -53,6 +47,9 @@ def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> l
             out.append(lerp(tone["twig"], tone["olive"], r / BARE_TWIG * 0.7))
             continue
         q = (p[0], p[1], p[2] * 0.6)            # flakes are taller than wide
+        if r < THIN:
+            out.append(lerp(tone["olive"], tone["pale"], noise(q, 0.22, salt + 2)))
+            continue
         flake = 0.65 * noise(q, 0.16, salt) + 0.35 * noise(q, 0.07, salt + 1)
         fresh = noise(q, 0.22, salt + 2)
         old = max(0.0, 1.0 - p[2] / 3.5) * 0.25 + 0.66 - 0.3 * peel      # the foot sheds the least
