@@ -4,27 +4,17 @@ A plane carries its leaves one by one, to either side of the shoots at the ends 
 on long stalks, each blade turned to the light: up, and out from the crown.
 """
 import math
-from typing import NamedTuple
 
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.streams import Stream, Streams
 
 from .growth import BRANCH, TWIG, Branch
 from .kinds import Species
+from .leaf import BLADE, Leaf
 from .structure import Frame
 
 BARE_FOOT = 0.12        # of a twig's length without leaves
 SHOOT = 0.55            # metres at the end of a branch that is no twig which bear leaves too
-
-
-class Leaf(NamedTuple):
-    branch: int         # what it grows on
-    foot: Vec3          # where its stalk leaves, on that branch's line
-    base: Vec3          # where the blade starts
-    along: Vec3         # from there to the blade's tip
-    face: Vec3          # its upper side
-    width: float
-    tone: float         # 0 the darkest to 1 the lightest of the tree's greens
 
 
 def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, seeded: Streams) -> tuple[Leaf, ...]:
@@ -33,7 +23,7 @@ def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, se
     shoots = [(index, *_shoot(branch)) for index, branch in enumerate(branches) if branch.order >= BRANCH]
     width = sum(species.leaf_width) / 2
     area = seeded("leaf area").draw(species.leaf_area) * math.pi * frame.crown.radius ** 2
-    apart = max(species.leaf_spacing, sum(run for _, _, run in shoots) * species.blade * width ** 2 / area)
+    apart = max(species.leaf_spacing, sum(run for _, _, run in shoots) * BLADE * width ** 2 / area)
     middle = (0.0, 0.0, frame.crown.height(0.3))
     leaves = []
     for index, first, _ in shoots:

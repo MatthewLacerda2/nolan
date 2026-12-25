@@ -11,23 +11,26 @@ import functools
 import json
 import math
 import unittest
+from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Detail, dot, face_area, triangles
-from families.trees.growth import LIMB, STEM, TWIG
+from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, triangles
+from families.trees.growth import BRANCH, LIMB, STEM, TWIG
 from families.trees.kinds import FORMS, KINDS
-from families.trees.leaf import leaf_mesh
+from families.trees.leaf import BLADE, leaf_mesh
 from families.trees.measured import SPANS, ratios
 from families.trees.plan import Plan, plan_to_dict, plan_tree
-from families.trees.rules import size_ranges, tree_problem
+from families.trees.rules import _crown_problem, size_ranges, tree_problem
 from families.trees.spec import TreeSpec
 from families.trees.structure import STEMS, pick_variants
+from families.trees.wood import Tube, Wood, _trunk
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(6)
 SWEPT, LEAFY = 400, 40           # seeds of the sweep: bare, and with their leaves
 FORCED = 25                     # per form
+STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
@@ -155,18 +158,31 @@ class RuleTests(unittest.TestCase):
 
     def test_a_stem_out_of_the_crown(self):
         trunk = self.plan.branches[0]
-        points = trunk.points[:-3] + tuple((x + 30.0, y, z) for x, y, z in trunk.points[-3:])
-        self.assertIn(self._rule(branches=(replace(trunk, points=points),)),
-                      ("cuts the crown's envelope", "folds back"))
-        wide = replace(self.plan.frame, crown=replace(self.plan.frame.crown, radius=0.5))
-        self.assertEqual(self._rule(frame=wide), "cuts the crown's envelope")
+        slant = tuple((1.5 * z, 0.0, z) for _, _, z in trunk.points)
+        self.assertEqual(self._rule(branches=(replace(trunk, points=slant),)), "cuts the crown's envelope")
+        narrow = replace(self.plan.frame, crown=replace(self.plan.frame.crown, radius=0.5))
+        self.assertEqual(self._rule(frame=narrow), "cuts the crown's envelope")
 
-    def test_a_limb_through_a_stem(self):
-        index, limb = next((k, b) for k, b in enumerate(self.plan.branches) if b.order == LIMB and b.parent == 0)
-        there = self.plan.branches[1].points[5]
-        points = (*limb.points[:3], there, *limb.points[4:])
-        self.assertIn(self._rule(branches=self._branches(index, points=points)),
-                      ("runs through a stem", "folds back", "floats"))
+    def test_a_branch_through_a_stem(self):
+        """A limb of one stem, and a branch of a limb, each drawn straight through the other stem, alone on
+        their tree. The limb's own stem is no fault."""
+        stems = self.plan.branches[:self.plan.variants.stems]
+        limb = next(b for b in self.plan.branches if b.order == LIMB and b.parent == 0)
+        self.assertIsNone(_crown_problem(replace(self.plan, branches=(*stems, limb))))
+        out = replace(limb, points=self._through(limb.points[0], stems[1], len(limb.points)))
+        self.assertEqual(self._rule(branches=(*stems, out), leaves=()), "runs through a stem")
+        at = len(limb.points) // 2
+        for order in (BRANCH, TWIG):
+            points = self._through(limb.points[at], stems[1], 6)
+            thin = replace(limb, order=order, parent=len(stems), node=at, points=points, radii=(0.004,) * 6)
+            self.assertEqual(self._rule(branches=(*stems, limb, thin), leaves=()), "runs through a stem")
+
+    @staticmethod
+    def _through(start, stem, count: int) -> tuple:
+        """A straight line of `count` points from `start` to a metre past a stem's middle, at its own height."""
+        there = min(stem.points, key=lambda p: abs(p[2] - start[2]))
+        far = 1.0 + 1.0 / math.dist(start, there)
+        return tuple(lerp(start, there, far * k / (count - 1)) for k in range(count))
 
     def test_a_floating_leaf(self):
         leaf = self.plan.leaves[7]
@@ -177,6 +193,19 @@ class RuleTests(unittest.TestCase):
     def test_a_tree_unlike_a_measured_one(self):
         for dims in ({"height": 45.0}, {"crown_width": 60.0}, {"crown_base": 1.8}):
             self.assertEqual(self._rule(dims=replace(self.plan.dims, **dims)), "unlike a measured one")
+
+
+def _loops(edges) -> int:
+    """How many separate runs some edges make."""
+    root = {}
+
+    def find(i):
+        while root.setdefault(i, i) != i:
+            i = root[i]
+        return i
+    for a, b in edges:
+        root[find(a)] = find(b)
+    return len({find(i) for i in list(root)})
 
 
 class MeshTests(unittest.TestCase):
@@ -193,6 +222,46 @@ class MeshTests(unittest.TestCase):
             self.assertTrue(all(len(c) == len(f) for c, f in zip(mesh.uvs, mesh.faces)))
             self.assertEqual({i for f in mesh.faces for i in f}, set(range(len(mesh.verts))))
 
+    def test_the_foot_has_no_step(self):
+        """From ring to ring up the trunk's foot, its slope changes little: thin trunk or thick."""
+        for seed in SEEDS:
+            for dbh in (*KINDS["london_plane"].dbh, 0.6):
+                plan = plan_tree(TreeSpec(seed=seed, dbh=dbh, foliage="bare"))
+                trunk, wood = plan.branches[0], Wood()
+                rings = _trunk(wood, Tube(trunk, FULL), plan.frame.root, FULL)
+                rings = [ring for ring in rings if ring.middle[2] < 2.0]
+                across = [math.sqrt(sum(math.dist(wood.verts[i], ring.middle) ** 2 for i in ring.ids) / len(ring.ids))
+                          for ring in rings]
+                slopes = [(b - a) / (two.middle[2] - one.middle[2])
+                          for a, b, one, two in zip(across, across[1:], rings, rings[1:])]
+                self.assertGreater(len(slopes), 15)
+                for k in range(3, len(slopes)):         # the first few are the flare itself, at the ground
+                    self.assertLess(abs(slopes[k] - slopes[k - 1]), STEP, (seed, dbh, rings[k].middle[2]))
+
+    def test_no_blend_turns_a_face_over(self):
+        """Every triangle at a corner of a face on a blend looks out, as the surface there does."""
+        for seed in (0, 4, 40):
+            mesh, _, normals = planned(seed, "bare").wood()
+            over = 0
+            for face in mesh.faces:
+                out = [normals[i] for i in face if i in normals]
+                for k in range(len(face) if out else 0):
+                    way = face_normal(mesh, (face[k - 1], face[k], face[(k + 1) % len(face)]))
+                    over += sum(dot(way, normal) for normal in out) < 0.0
+            self.assertEqual(over, 0, seed)
+
+    def test_every_level_is_free_of_slits(self):
+        """The only open edges are the ring each branch starts with, which is inside what carries it."""
+        plan = planned(1, "bare")
+        for share in (1.0, 0.75, 0.55, 0.4, 0.3, 0.15):
+            edges = Counter()
+            for face in plan.wood(Detail(share))[0].faces:
+                edges.update(frozenset(pair) for pair in zip(face, (*face[1:], face[0])))
+            self.assertLessEqual(max(edges.values()), 2)
+            ends = Counter(i for edge, count in edges.items() if count == 1 for i in edge)
+            self.assertEqual(set(ends.values()), {2}, share)
+            self.assertEqual(_loops(edge for edge, count in edges.items() if count == 1), len(plan.branches), share)
+
     def test_a_coarser_mesh_is_the_same_tree(self):
         plan = planned(2, "bare")
         fine, coarse = plan.wood()[0], plan.wood(Detail(0.5))[0]
@@ -205,6 +274,8 @@ class MeshTests(unittest.TestCase):
         plan = planned(0)
         mesh = leaf_mesh(plan.leaves[:200])
         self.assertEqual((len(mesh.verts), len(mesh.faces)), (1600, 1000))
+        blades = sum(face_area(mesh, face) for k, face in enumerate(mesh.faces) if k % 5)
+        self.assertAlmostEqual(blades, sum(BLADE * leaf.width ** 2 for leaf in plan.leaves[:200]), places=6)
         for k, leaf in enumerate(plan.leaves[:200]):
             self.assertLess(math.dist(mesh.verts[8 * k], leaf.foot), 0.005)
         up = sum(leaf.face[2] > 0.3 for leaf in plan.leaves) / len(plan.leaves)

@@ -68,7 +68,6 @@ class Species:
     orders: tuple[Order, Order, Order]  # branches, branchlets, twigs
     share: float                        # the exponent of da Vinci's rule: r^share adds up at a fork
     leaf_width: Range                   # of the blade, m
-    blade: float                        # its area as the mesh has it, of its width squared
     leaf_spacing: float                 # the least metres of twig between two leaves
     leaf_area: Range                    # over the ground under the crown
     petiole: Range                      # m
@@ -99,7 +98,6 @@ LONDON_PLANE = Species(
             Order(0.1, (0.12, 0.22), (35.0, 68.0), 0.25, (0.28, 0.52), 0.2, 0.25, 0.4)),
     share=2.3,
     leaf_width=(0.19, 0.25),
-    blade=0.37,
     leaf_spacing=0.055,
     leaf_area=(2.1, 2.6),
     petiole=(0.03, 0.07),

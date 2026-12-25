@@ -23,18 +23,23 @@ class Variants:
     trunk: str          # upright | leaning | swept: straight, leaning, or leaning and curving up again
 
 
+BREAST = 1.3            # the height at which a trunk is measured, m
+
+
 @dataclass(frozen=True)
 class Root:
     """How the trunk's foot widens into the ground: a few buttresses, and no root under it."""
     flare: float        # how much wider it is at the ground, as a share of its radius
     rise: float         # the height by which that is down to a third, m
+    top: float          # the height where it is gone, m
     ridges: int
     ridge: float        # how much further those reach, as a share of the flare
     turn: float
 
     def swell(self, z: float, azimuth: float) -> float:
         """The trunk's radius at a height towards an azimuth, as a share of its line's."""
-        left = math.exp(-z / self.rise)
+        t = min(1.0, z / self.top)
+        left = math.exp(-z / self.rise) * (1.0 - t * t * (3.0 - 2.0 * t))
         return 1.0 + self.flare * left * (1.0 + self.ridge * math.cos(self.ridges * azimuth + self.turn)
                                           + 0.5 * self.ridge * math.cos((self.ridges - 2) * azimuth))
 
@@ -88,7 +93,8 @@ def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     lean = seeded("lean")
     degrees = {"upright": 0.25, "leaning": 1.0, "swept": 1.4}[v.trunk] * lean.draw(species.lean)
     foot = seeded("trunk foot")
-    root = Root(foot.draw((0.3, 0.55)), dbh * foot.draw((0.45, 0.7)), round(foot.draw((3.5, 6.5))),
+    flare, rise = foot.draw((0.3, 0.55)), dbh * foot.draw((0.45, 0.7))
+    root = Root(flare, rise, min(BREAST, 3.0 * rise), round(foot.draw((3.5, 6.5))),
                 foot.draw((0.15, 0.4)), foot.draw((0.0, 6.2832)))
     # a street tree leans to the light, the side its crown grows to
     fork = clear + seeded("fork height").draw((0.0, 0.9)) + (0.8 if v.stems > 3 else 0.0)   # some leave lower

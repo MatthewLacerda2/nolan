@@ -6,7 +6,7 @@ import math
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.rules import Problem, Range
 
-from .growth import LIMB, STEM, Branch
+from .growth import STEM, Branch, stem_through
 from .kinds import KINDS
 from .measured import SPANS, ratios
 from .plan import Plan
@@ -49,35 +49,18 @@ def _wood_problem(branches: tuple[Branch, ...]) -> Problem | None:
 
 
 def _crown_problem(plan: Plan) -> Problem | None:
-    """A stem that leaves the crown, or a limb that runs through a stem it does not grow on."""
+    """A stem that leaves the crown, or a branch that runs through a stem it does not grow on."""
     crown, stems = plan.frame.crown, [b for b in plan.branches if b.order == STEM]
     for index, stem in enumerate(stems):
         for p in stem.points:
             if crown.height(0.1) < p[2] < crown.top - 0.3 and not crown.holds(p, OUTSIDE):
                 return Problem(f"stem {index}", "cuts the crown's envelope", f"at z = {p[2]:.2f}")
-    for index, limb in enumerate(plan.branches):
-        if limb.order != LIMB:
-            continue
-        for k, stem in enumerate(stems):
-            if k == limb.parent:
-                continue
-            depth = _through(limb, stem)
-            if depth > 0.0:
-                return Problem(f"limb {index}", "runs through a stem", f"{depth:.2f} m into stem {k}")
+    for index, branch in enumerate(plan.branches):
+        through = branch.order != STEM and stem_through(branch, plan.branches)
+        if through:
+            return Problem(f"{NAMES[branch.order]} {index}", "runs through a stem",
+                           f"{through[1]:.3f} m into stem {through[0]}")
     return None
-
-
-def _through(limb: Branch, stem: Branch) -> float:
-    """How far a limb's line comes inside a stem's surface; 0 for not at all."""
-    worst = 0.0
-    for p, r in zip(limb.points[2:], limb.radii[2:]):
-        for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
-            if abs(p[2] - a[2]) > 1.0:
-                continue
-            ab, ap = sub(b, a), sub(p, a)
-            t = min(1.0, max(0.0, dot(ap, ab) / dot(ab, ab)))
-            worst = max(worst, wide - math.dist(p, add(a, scale(ab, t))))
-    return worst
 
 
 def _leaf_problem(plan: Plan) -> Problem | None:

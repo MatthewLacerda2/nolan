@@ -7,7 +7,7 @@ import math
 
 from core.mesh import Vec3, lerp
 
-from .foliage import Leaf
+from .leaf import Leaf
 
 EDGE = 0.09             # how soft a flake's edge is, of the noise's 0 to 1: about the mesh's own step
 THIN = 0.03             # and one thinner than this has no patches to see, m

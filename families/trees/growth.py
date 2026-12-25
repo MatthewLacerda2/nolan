@@ -20,6 +20,7 @@ from .structure import Frame, Variants, seeded_by
 
 GOLDEN = math.radians(137.5)
 STEM_STEP, LIMB_STEP = 0.5, 0.45        # metres between two points of a line
+RUBS = 0.01                             # a branch this near a stem it does not grow on is pruned, m
 TIP = 0.003                             # the least radius, m
 TURN = math.cos(math.radians(50))       # the most a line turns at one point
 MEDIAN_DBH = 0.56                       # what the spacings of kinds.py are for, m
@@ -238,7 +239,53 @@ def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
         for index in range(0 if order == BRANCH else start, done):
             lines += _offshoots(lines[index], index, order, frame, species, seeded)
         start = done
-    return _with_radii(lines, frame, species)
+    branches = _with_radii(lines, frame, species)
+    while hit := {k for k, b in enumerate(branches) if b.order != STEM and stem_through(b, branches, RUBS)}:
+        lines = _without(lines, hit)
+        branches = _with_radii(lines, frame, species)
+    return branches
+
+
+def _without(lines: list[_Line], pruned: set[int]) -> list[_Line]:
+    """The lines but for the pruned ones and all that grows on them."""
+    kept, now = [], {-1: -1}        # a line's index -> what it becomes
+    for index, line in enumerate(lines):
+        if index not in pruned and line.parent in now:
+            now[index] = len(kept)
+            kept.append(_Line(line.order, now[line.parent], line.node, line.points, line.place))
+    return kept
+
+
+def stem_through(branch: Branch, branches: tuple[Branch, ...], near: float = 0.0) -> tuple[int, float] | None:
+    """A stem that a branch does not grow on and that it runs into, or comes nearer to than `near`, and
+    how far their surfaces overlap there, m."""
+    lows, highs = (tuple(f(p[k] for p in branch.points) for k in range(3)) for f in (min, max))
+    for index, stem in enumerate(branches):
+        if stem.order != STEM:
+            break                   # the stems come first
+        if index == branch.parent:
+            continue
+        for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
+            reach = wide + branch.radii[0] + near
+            if any(max(a[k], b[k]) + reach < lows[k] or min(a[k], b[k]) - reach > highs[k] for k in (2, 0, 1)):
+                continue
+            for c, d, r in zip(branch.points, branch.points[1:], branch.radii):
+                over = wide + r - _apart(a, b, c, d)
+                if over > -near:
+                    return index, over
+    return None
+
+
+def _apart(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
+    """The least distance between two pieces of line, a to b and c to d."""
+    one, two, gap = sub(b, a), sub(d, c), sub(a, c)
+    aa, bb, ab = dot(one, one), dot(two, two), dot(one, two)
+    ag, bg = dot(one, gap), dot(two, gap)
+    square = aa * bb - ab * ab
+    s = min(1.0, max(0.0, (ab * bg - bb * ag) / square)) if square > 1e-12 else 0.0
+    t = min(1.0, max(0.0, (ab * s + bg) / bb))
+    s = min(1.0, max(0.0, (ab * t - ag) / aa))
+    return math.dist(add(a, scale(one, s)), add(c, scale(two, t)))
 
 
 def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Branch, ...]:

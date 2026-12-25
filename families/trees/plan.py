@@ -11,10 +11,10 @@ from dataclasses import asdict, dataclass
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, scale
 
-from .foliage import Leaf, plan_leaves
+from .foliage import plan_leaves
 from .growth import Branch, grow
 from .kinds import KINDS
-from .leaf import leaf_mesh
+from .leaf import Leaf, leaf_mesh
 from .paint import bark_colors, leaf_colors
 from .spec import TreeSpec
 from .structure import Frame, Variants, paint_of, pick_variants, plan_frame, seeded_by

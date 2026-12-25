@@ -9,7 +9,7 @@ Thin branches start inside the wood that carries them, without a fillet.
 import math
 from typing import NamedTuple
 
-from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, norm, scale, sub
+from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, face_normal, lerp, norm, scale, sub
 
 from .growth import Branch
 from .structure import Root
@@ -19,11 +19,18 @@ SIDES = ((0.2, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius ov
 CUTS = ((0.2, 0.09), (0.09, 0.13), (0.045, 0.2), (0.0, 1.0))         # radius over -> longest step, m
 JOINED = 0.02                       # a branch thicker than this is blended into its parent, m
 BLEND = 0.75                        # over this much of its radius
-FLARE_RINGS = (0.0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94, 1.02, 1.1)
+FLARE_RINGS = (0.0, 0.035, 0.08, 0.135, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.84, 0.92, 1.0)   # of its height
+TRIES = 3                           # how often a point that turns a face over is moved half back, before all the way
 
 
 def _of(table, radius: float):
     return next(value for over, value in table if radius >= over)
+
+
+def _sides(detail: Detail, radius: float) -> int:
+    """The points round a tube at its start, a number that halves down to its thin end's."""
+    sides = _of(SIDES, radius)
+    return detail.turn(sides, max(1, sides // 4))
 
 
 class Tube:
@@ -103,6 +110,7 @@ class Wood:
         self.uvs: list[tuple] = []
         self.thick: list[float] = []        # the branch's radius at each vertex, for its colour
         self.normals: dict[int, Vec3] = {}
+        self.laid: dict[int, Vec3] = {}     # where a point that a blend moved was on its tube
 
     def ring(self, points: list[Vec3], radius: float) -> list[int]:
         first = len(self.verts)
@@ -157,8 +165,32 @@ class Wood:
                     b, to = other.near(p, first, last)
                 if abs(field) > 0.02 * over + 1e-3 or p[2] < 0.0:
                     continue
+                self.laid.setdefault(i, self.verts[i])
                 self.verts[i] = p
                 self.normals[i] = norm(add(scale(self.normals.get(i, way), 1.0 - share), scale(to, share)))
+
+
+    def unfold(self) -> None:
+        """Move points of the blends back towards their tubes, until no face there is turned over."""
+        faces = [f for f in self.faces if any(i in self.laid for i in f)]
+        tries: dict[int, int] = {}
+        look = faces
+        while back := {i for f in look if self._over(f) for i in f if i in self.laid}:
+            look = [f for f in faces if any(i in back for i in f)]
+            for i in back:
+                tries[i] = tries.get(i, 0) + 1
+                if tries[i] <= TRIES:
+                    self.verts[i] = lerp(self.laid[i], self.verts[i], 0.5)
+                else:
+                    self.verts[i] = self.laid.pop(i)
+                    self.normals.pop(i, None)
+
+    def _over(self, face: tuple[int, ...]) -> bool:
+        """Whether a face, or a triangle at one of its corners, looks the other way than its surface."""
+        out = [self.normals[i] for i in face if i in self.normals]
+        corners = (face,) if len(face) == 3 else [(face[k - 1], face[k], face[(k + 1) % 4]) for k in range(4)]
+        ways = [face_normal(self, corner) for corner in corners]
+        return any(sum(dot(way, normal) for normal in out) < 0.0 for way in ways)
 
 
 def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -> tuple[Mesh, list[float], dict]:
@@ -182,6 +214,7 @@ def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -
             if math.dist(tubes[k].points[0], tube.points[0]) < 2.0 * (tubes[k].radii[0] + tube.radii[0]):
                 _beside(wood, tubes[k], rings[k], tube, rings[-1])
         beside.append(index)
+    wood.unfold()
     mesh = Mesh(tuple(wood.verts), tuple(wood.faces), (ROLE,) * len(wood.faces), tuple(wood.uvs))
     return mesh, wood.thick, wood.normals
 
@@ -218,7 +251,7 @@ class _Run:
     def circle(self, middle: Vec3, radius: float, axis: Vec3, at: int) -> None:
         one, two = _frame(axis, self.side)
         self.side = one
-        if self.last is not None and self.n >= 8 and self.detail.turn(_of(SIDES, radius)) <= self.n // 2:
+        if self.last is not None and self.n >= 8 and self.n % 2 == 0 and self.detail.turn(_of(SIDES, radius)) <= self.n // 2:
             self.n //= 2
         self.lay(_circle(middle, radius, one, two, self.n), middle, radius, at)
 
@@ -231,9 +264,9 @@ class _Run:
 
 def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
     """The first branch from the ground up, its foot flared into a few buttresses."""
-    points, n = tube.points, detail.turn(_of(SIDES, tube.radii[0]))
+    points, n = tube.points, _sides(detail, tube.radii[0])
     run = _Run(wood, (1.0, 0.0, 0.0), n, 2 * math.pi * tube.radii[0], detail)
-    for z in FLARE_RINGS:
+    for z in (share * root.top for share in FLARE_RINGS):
         k = max(1, next(i for i, p in enumerate(points) if p[2] >= z - 1e-9))
         a, b = points[k - 1], points[k]
         t = (z - a[2]) / (b[2] - a[2])
@@ -244,7 +277,7 @@ def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
             out = r * root.swell(z, turn)
             ring.append((p[0] + out * math.cos(turn), p[1] + out * math.sin(turn), z))
         run.lay(ring, p, r, k)
-    run.to_the_tip(tube, next(k for k, p in enumerate(points) if p[2] > FLARE_RINGS[-1] + 0.05))
+    run.to_the_tip(tube, next(k for k, p in enumerate(points) if p[2] > root.top + 0.05))
     return run.rings
 
 
@@ -252,7 +285,7 @@ def _branch(wood: Wood, tube: Tube, parent: Tube, at: int, carrying: list[_Ring]
     """A tube from inside its parent out, the two blended where it is thick enough."""
     r, outer = tube.radii[0], parent.radii[at]
     d = tube.tangent(0)
-    run = _Run(wood, parent.tangent(at), detail.turn(_of(SIDES, r)), 2 * math.pi * r, detail)
+    run = _Run(wood, parent.tangent(at), _sides(detail, r), 2 * math.pi * r, detail)
     if r < JOINED:
         run.circle(add(tube.points[0], scale(d, 0.55 * outer)), r, d, 0)
         start, gone = 1, math.dist(tube.points[0], tube.points[1])

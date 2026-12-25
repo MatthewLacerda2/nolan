@@ -7,6 +7,7 @@ of one over the other, in units of the regression's own error. Two of them hold 
 import math
 
 from .kinds import KINDS
+from .leaf import BLADE
 from .plan import Plan
 
 SPANS: dict[str, dict[str, tuple[float, float]]] = {
@@ -31,5 +32,6 @@ def ratios(plan: Plan) -> dict[str, float]:
              "clear height": d.crown_base}
     if plan.leaves:
         ground = math.pi * d.crown_width ** 2 / 4
-        found["leaf area over the crown's ground"] = sum(species.blade * leaf.width ** 2 for leaf in plan.leaves) / ground
+        found["leaf area over the crown's ground"] = (
+            sum(BLADE * leaf.width ** 2 for leaf in plan.leaves) / ground)
     return found
