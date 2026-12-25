@@ -46,7 +46,9 @@ def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> l
         if r < BARE_TWIG:
             out.append(lerp(tone["twig"], tone["olive"], r / BARE_TWIG * 0.4))
             continue
-        q = (p[0], p[1], p[2] * 0.6)            # flakes are taller than wide
+        x, y, z = p[0], p[1], p[2] * 0.7        # flakes are taller than wide
+        # turned off the trunk's axes, or the noise's own grid shows as upright rectangles
+        q = (0.80 * x + 0.36 * y + 0.48 * z, -0.60 * x + 0.48 * y + 0.64 * z, -0.80 * y + 0.60 * z)
         if r < THIN:
             out.append(lerp(tone["twig"], tone["olive"], 0.4 + 0.6 * noise(q, 0.22, salt + 2)))
             continue
