@@ -34,6 +34,9 @@ SPOKES: dict[str, tuple[int, float, float, float, float]] = {
     "spoke7": (7, 0.06, 0.046, 0.0, 0.0), "spoke10": (10, 0.04, 0.03, 0.0, 0.0),
     "split5": (5, 0.036, 0.03, 0.15, 0.1125), "lattice": (12, 0.016, 0.014, 0.2, -0.2)}
 
+PAIR_STEP = 1e-4            # between the rings of a pair's two spokes, as a share of their length: two corners that
+                            # met in one place would be welded into one
+
 
 # ---------- wheels ---------------------------------------------------------
 
@@ -89,7 +92,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
         for off in ((-1, 1) if apart else (0,)):
             a = 2 * math.pi * k / count + math.pi / 2
             _spoke(mb, a + off * apart, a + off * across, (hub_r - 0.012, rr - 0.016), (w_hub, w_rim),
-                   (hub - 0.002, face - 0.006), back)
+                   (hub - 0.002, face - 0.006), back, PAIR_STEP if off > 0 else 0.0)
     return turned(mb.mesh(), "x")
 
 
@@ -122,12 +125,12 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
 
 
 def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float],
-           widths: tuple[float, float], fronts: tuple[float, float], back: float) -> None:
+           widths: tuple[float, float], fronts: tuple[float, float], back: float, step: float) -> None:
     """A tapered spoke from the hub (angle ang0) to the rim (ang1), its front face bevelled
     and curving out from fronts[0] to fronts[1]. Its ends are hidden in the hub and the
-    rim, so they are left open."""
+    rim, so they are left open. `step` moves its middle rings along it."""
     rings = []
-    for t in (0.0, 0.35, 0.7, 1.0):
+    for t in (0.0, 0.35 + step, 0.7 + step, 1.0):
         ang = ang0 + (ang1 - ang0) * t
         c, s = math.cos(ang), math.sin(ang)
         r = reach[0] + (reach[1] - reach[0]) * t
