@@ -57,7 +57,10 @@ generator draws a crown's foot at 2.9 to 4.6 m, and the lowest branch ends up a 
 The blade is 12 to 25 cm wide and 10 to 20 long, with 3 to 5 lobes; its stalk is 3 to 10 cm [9]. Leaf area
 over ground covered by the crown: 1.9 on average, measured from below through the crown [2]; about 2.5 for unpruned planes
 [3]. The generator uses the upper half of the widths, as fewer, larger leaves cover the same crown, and draws
-2.3 to 2.55 of the area its leaves really have in the mesh, which makes trees of 2.2 to 2.5.
+2.3 to 2.55, counted on the leaves' own mesh. Over 6,000 seeds the trees make 1.57 to 2.56, 2.37 at the median.
+The cited figures are means, not limits: an open crown with few shoots makes less, as its leaves come no closer than
+their spacing on the twig, and is a good tree. The least allowed is 1.3, judged by eye: one of those open trees
+(seed 509, 1.72) still looks healthy with its leaves thinned to 1.46, sparse at 1.2, and bare at 0.86.
 
 ## How they branch: what photographs show
 

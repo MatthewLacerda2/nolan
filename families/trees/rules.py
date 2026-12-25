@@ -102,4 +102,4 @@ def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     """The least and the most a tree of this trunk measures, leaves included."""
     crown = plan.frame.crown
     across = (1.2 * crown.radius, 2 * WIDEST * crown.radius + 2 * LEAF_REACH)
-    return across, across, (0.85 * crown.top, 1.18 * crown.top + LEAF_REACH)
+    return across, across, (0.85 * crown.top, 1.25 * crown.top + LEAF_REACH)

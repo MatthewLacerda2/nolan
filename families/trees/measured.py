@@ -16,7 +16,7 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
         "crown width for its trunk": (-2.0, 2.0),
         "crown length for its trunk": (-2.0, 2.0),
         "clear height": (2.4, 6.0),
-        "leaf area over the crown's ground": (1.9, 2.6),
+        "leaf area over the crown's ground": (1.3, 2.6),
     },
 }
 

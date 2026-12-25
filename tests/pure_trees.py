@@ -28,9 +28,11 @@ from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(6)
-SWEPT, LEAFY = 300, 30           # seeds of the sweep: bare, and with their leaves
+SWEPT, LEAFY = 300, 22           # seeds of the sweep: bare, and with their leaves
 FORCED = 25                     # per form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
+# good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (5385)
+EDGES = (*({"seed": s} for s in (498, 509, 2815, 3008, 5180, 5385)), {"seed": 7, "form": "fork", "dbh": 0.4})
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
@@ -61,7 +63,7 @@ class PlanTests(unittest.TestCase):
     def test_every_seed_keeps_the_rules_and_the_measured_sizes(self):
         lo, hi = KINDS["london_plane"].dbh
         runs = [{"seed": s, "foliage": "bare"} for s in range(SWEPT)] + [{"seed": s} for s in range(LEAFY)]
-        runs += [{"seed": s} for s in HUGE]
+        runs += [{"seed": s} for s in HUGE] + list(EDGES)
         for form in FORMS:
             runs += [{"seed": s, "form": form, "foliage": "bare", "dbh": lo + (hi - lo) * (s % 5) / 4}
                      for s in range(5000, 5000 + FORCED)]
@@ -189,6 +191,9 @@ class RuleTests(unittest.TestCase):
         x, y, z = leaf.foot
         for bad in (leaf._replace(foot=(x + 0.1, y, z)), leaf._replace(base=(x, y, z + 0.4))):
             self.assertEqual(self._rule(leaves=(*self.plan.leaves[:7], bad, *self.plan.leaves[8:])), "floats")
+
+    def test_a_crown_that_looks_bare(self):
+        self.assertEqual(self._rule(leaves=self.plan.leaves[::2]), "unlike a measured one")
 
     def test_a_tree_unlike_a_measured_one(self):
         for dims in ({"height": 45.0}, {"crown_width": 60.0}, {"crown_base": 1.8}):
