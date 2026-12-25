@@ -511,12 +511,16 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(_winding_problem(plan, replace(car, parts=parts)).part, "mirror")
 
     def test_spokes_that_all_but_touch_stay_apart(self):
-        """Two spokes 0.01 mm apart: the weld of a rim's rings must not join them."""
-        wheel = wheel_mesh("split5", 0.40981153651289687, 0.2615974647528224, 0.6334901567385847)
-        plan, car = _plan("pickup", 0), replace(_car("pickup", 0), wheel=wheel)
-        self.assertIsNone(_winding_problem(plan, car))
+        """Two spokes whose corners would be 0.01 mm apart: the weld of a rim's rings must not join them, and a
+        wider one would, but for the step between the rings of a pair."""
+        size = "split5", 0.40981153651289687, 0.2615974647528224, 0.6334901567385847
+        plan, car = _plan("pickup", 0), _car("pickup", 0)
+        with mock.patch.object(parts, "PAIR_STEP", 0.0):
+            close = wheel_mesh(*size)
+        self.assertIsNone(_winding_problem(plan, replace(car, wheel=close)))
         with mock.patch("families.cars.rules.WELD", 1e-5):
-            self.assertEqual(_winding_problem(plan, car).part, "wheel")
+            self.assertEqual(_winding_problem(plan, replace(car, wheel=close)).part, "wheel")
+            self.assertIsNone(_winding_problem(plan, replace(car, wheel=wheel_mesh(*size))))
 
     def test_the_sweep_flags_a_large_reversing_light(self):
         plan, car = _plan("sedan", 1), _car("sedan", 1)
