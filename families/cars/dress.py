@@ -540,10 +540,10 @@ def sides(car: Draft, filler_at: float | None = None, mirror: tuple[float, float
     if v.bumper in ("strip", "strip_side"):
         _strips(car, right, face)
     if v.repeater == "wing":
-        up = k.ra + 0.035
+        z = k.r + k.ra + 0.035
         if "arch_flares" in v.options:
-            up = max(up, _arch_side(k, 0.55 * k.ra, parts.FLARE + 0.035))
-        shape = Shape("round", 0.026, 0.012, k.yf + 0.55 * k.ra, k.r + up - k.belt)
+            z = max(z, k.r + _arch_side(k, 0.55 * k.ra, parts.FLARE + 0.035))
+        shape = Shape("round", 0.026, 0.012, k.yf + 0.55 * k.ra, z - k.belt)
         car.footprint("repeater", face, shape.on(face), BOTH)
         car.wear("repeater", lamps.repeater, at, BOTH, shape=shape)
         x, y, z = face.at(shape.a, shape.b)
