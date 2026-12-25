@@ -42,7 +42,7 @@ A plane planted in a New York street arrives limbed up to 5 feet (1.5 m), its br
 [5]. Later the usual pruning clears 8 feet (2.4 m) over a sidewalk and 14 (4.3 m) over a roadway [6]; those two
 heights are of North American street tree contracts, as no New York document with a number was found. The
 regressions above leave 3.5 to 3.8 m under the crown at any trunk (height less crown length). The
-generator draws 2.9 to 4.6 m.
+generator draws a crown's foot at 2.9 to 4.6 m, and the lowest branch ends up a little over it.
 
 ### Branches
 
@@ -56,7 +56,8 @@ generator draws 2.9 to 4.6 m.
 
 The blade is 12 to 25 cm wide and 10 to 20 long, with 3 to 5 lobes; its stalk is 3 to 10 cm [9]. Leaf area
 over ground covered by the crown: 1.9 on average, measured from below through the crown [2]; about 2.5 for unpruned planes
-[3]. The generator uses the upper half of the widths, as fewer, larger leaves cover the same crown.
+[3]. The generator uses the upper half of the widths, as fewer, larger leaves cover the same crown, and draws
+2.3 to 2.55 of the area its leaves really have in the mesh, which makes trees of 2.2 to 2.5.
 
 ## How they branch: what photographs show
 

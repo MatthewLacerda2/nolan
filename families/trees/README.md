@@ -25,8 +25,9 @@ What a seed picks first is structure:
 - **trunk**: `upright`, `leaning`, or `swept`, leaning and curving up again;
 - how many limbs, where each leaves and where on the crown's edge it ends.
 
-It is a street tree: its low branches are pruned to clear people and traffic (2.9 to 4.6 m at the lowest limb; leaves
-may hang a little under). It stands on the ground with a flared foot; no root, tree pit or guard.
+It is a street tree: its low branches are pruned to clear people and traffic. Over seeds 0 to 499 the lowest
+branch hangs 2.95 to 5.4 m up, 4.15 at the median (`dimensions.crown_base` in the sidecar). It stands on the
+ground with a flared foot; no root, tree pit or guard.
 
 ## Headless generation
 
@@ -61,12 +62,12 @@ under the crown, leaves included), `lean_degrees`, the `foliage`, the number of 
 
 ## Weight
 
-This is the full level of detail, for a tree a few steps away. Over seeds 0 to 47: 86,000 triangles for the smallest,
-249,000 for the median and 479,000 for the largest, a little under half of it wood; the thickest trunk
-reaches about 656,000. The GLB of the median tree is 17 MB (6 to 33 MB), a bare one's 5 MB. The kind's
+This is the full level of detail, for a tree a few steps away. Over seeds 0 to 47: 82,000 triangles for the smallest,
+227,000 for the median and 421,000 for the largest, a little under half of it wood; the thickest trunk
+reaches about 612,000. The GLB of the median tree is 15 MB (5 to 29 MB), a bare one's 5 MB. The kind's
 suggestion is 250,000 and its ceiling 1,000,000.
 
-**A street of thirty at this level is 7.5 million triangles**: too much to draw them all so. A street wants a handful of
+**A street of thirty at this level is 7 million triangles**: too much to draw them all so. A street wants a handful of
 different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The
 plan is ready for those levels: the skeleton and the leaves are data, and `Detail` cuts the wood coarser.
 
