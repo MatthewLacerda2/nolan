@@ -84,7 +84,7 @@ DESIGNS = {
             wheelbase=(2.43, 2.51), tall=(0.852, 0.87), cowl=(0.2, 0.285), belt=(0.622, 0.634),
             width=(1.62, 1.69), overhangs=(0.58, 0.61), front_share=(0.533, 0.55), clearance=(0.135, 0.155),
             wheel=(0.392, 0.41), tyre=(0.262, 0.285), bonnet=(0.89, 0.93), screen=(29.3, 30.7), tumblehome=(19, 21)),
-        wheel_inset=(0.021, 0.026), cowl_rise=(0.015, 0.025), wedge=(0.0, 0.02), nose=(0.07, 0.1),
+        wheel_inset=(0.023, 0.028), cowl_rise=(0.015, 0.025), wedge=(0.0, 0.02), nose=(0.07, 0.1),
         nose_drop=(0.015, 0.025), tail=(0.06, 0.09), tail_lean=(0.02, 0.07), nose_lean=(0.02, 0.08),
         front_taper=(0.015, 0.03), rear_taper=(0.01, 0.02), nose_bow=(0.02, 0.04), tail_bow=(0.01, 0.02),
         screen_bow=(0.03, 0.045), shelf=((0.045, 0.055), (0.05, 0.06)), roof_drop=(0.012, 0.022),
