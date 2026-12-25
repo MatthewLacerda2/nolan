@@ -57,6 +57,17 @@ Least / median / greatest (number of cars). "Front share" is the front overhang'
 - **The sedan's six classes** (A to F below) are its six designs, in that order: `eighties`, `nineties`,
   `sporty`, `executive`, `compact`, `streamline` (`kinds/sedan.py`). Each is held to its own class's span where
   that has at least four cars, else to the sedan's: all the classes and the makers' forms together.
+- **The designs of the coupe and the SUV** are held to classes of the same sort, picked from the tables below;
+  like the sedan's, which car goes in which is a judgement. The hatchback has nine cars and no four of one
+  sort, so its four designs share its span.
+
+  | Design | Its class |
+  |---|---|
+  | coupe `longnose` | Mustang IV, 3 Series coupe (E36), Prelude IV, 240SX (S14) |
+  | coupe `angular` | the forms of the Storm 2+2 1992, Camaro 1988, Beretta 1988 and Cavalier coupe 1988, where inside the coupe's own span |
+  | SUV `wagon` | Explorer III, X5 (E53), Tahoe, Grand Cherokee (WK) |
+  | SUV `softroader` | RAV4 II, CR-V I, Forester I, Escape I |
+  | coupe `curvy` and `muscular`, SUV `offroader` and `crossover` | none of four: the kind's span |
 
 Too thin for a span (one to three cars, taken as a point to move toward):
 

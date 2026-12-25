@@ -80,7 +80,7 @@ KIND = Kind(
         width=(1.8, 1.98), overhangs=(0.59, 0.66), front_share=(0.43, 0.465), clearance=(0.2, 0.24),
         wheel=(0.405, 0.43), tyre=(0.309, 0.319), bonnet=(0.96, 1.0),
         screen=(34.5, 41.5), tumblehome=(12, 17)),
-    cowl_rise=(0.02, 0.05), wedge=(0.0, 0.02), nose=(0.1, 0.16), nose_drop=(0.03, 0.05),
+    wheel_inset=(0.0175, 0.026), cowl_rise=(0.02, 0.05), wedge=(0.0, 0.02), nose=(0.1, 0.16), nose_drop=(0.03, 0.05),
     tail=(0.08, 0.12), tail_drop=(0.03, 0.05), nose_lean=(0.03, 0.1), wheel_gap=(0.05, 0.07),
     rim_ratio=(0.56, 0.64),
     roofs=("single_cab", "extended_cab", "crew_cab", "crew_cab"),
