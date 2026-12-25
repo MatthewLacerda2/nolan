@@ -19,8 +19,9 @@ SIDES = ((0.2, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius ov
 CUTS = ((0.2, 0.09), (0.09, 0.13), (0.045, 0.2), (0.0, 1.0))         # radius over -> longest step, m
 JOINED = 0.02                       # a branch thicker than this is blended into its parent, m
 BLEND = 0.75                        # over this much of its radius
-FLARE_RINGS = (0.0, 0.035, 0.08, 0.135, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.84, 0.92, 1.0)   # of its height
-TRIES = 3                           # how often a point that turns a face over is moved half back, before all the way
+# where the rings of the flare are, as shares of its height
+FLARE_RINGS = (0.0, 0.035, 0.08, 0.135, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.84, 0.92, 1.0)
+TRIES = 3                           # a point that turns a face over goes half back so often, then all the way
 
 
 def _of(table, radius: float):
@@ -251,7 +252,8 @@ class _Run:
     def circle(self, middle: Vec3, radius: float, axis: Vec3, at: int) -> None:
         one, two = _frame(axis, self.side)
         self.side = one
-        if self.last is not None and self.n >= 8 and self.n % 2 == 0 and self.detail.turn(_of(SIDES, radius)) <= self.n // 2:
+        fewer = self.n // 2 if self.n >= 8 and self.n % 2 == 0 else 0
+        if self.last is not None and self.detail.turn(_of(SIDES, radius)) <= fewer:
             self.n //= 2
         self.lay(_circle(middle, radius, one, two, self.n), middle, radius, at)
 

@@ -76,7 +76,8 @@ plan is ready for those levels: the skeleton and the leaves are data, and `Detai
 Recursive branching from a species' numbers, after Weber and Penn (1995). The stems and limbs head for
 places on the crown's envelope, so that together they fill it; branches, branchlets and twigs then leave
 to either side at the species' spacings and angles. The radii come last, by da Vinci's rule, from the
-length of wood each point carries, so nothing is thicker than what holds it. The leaves are as many as
+length of wood each point carries, so nothing is thicker than what holds it. A branch that would run into a
+stem it does not grow on is then pruned, with all it carries. The leaves are as many as
 give the crown its measured leaf area. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
 make geometry from it.
 
