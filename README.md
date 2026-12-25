@@ -5,10 +5,11 @@ assets in headless Blender 5.2 at development time; the game ships the baked res
 Output is a GLB file plus a JSON sidecar that the engine's texture program reads.
 The same generator, parameters and seed always give the same files.
 
-Three families so far, each documented in its own folder:
+Four families so far, each documented in its own folder:
 
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
+- `trees`: street trees by species, the London plane first (`families/trees/README.md`)
 - `vessels`: things spun from a profile, cups first (`families/vessels/README.md`)
 
 ## Layout
@@ -35,6 +36,7 @@ Three families so far, each documented in its own folder:
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
+  - `trees/` street trees: the London plane, leafy or bare; generator, street tool and docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
@@ -140,11 +142,11 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
   moves, such as wheels, are their own objects with the origin at their pivot.
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
-- One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, or along the
-  profile on a revolved asset (vessels).
+- One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
+  profile on a revolved asset (vessels), or along the branch on a tree's bark. A leaf's runs 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
-  memory order, which some Blender operators bring in (`_bevel_seam` in
-  `families/vessels/build.py`).
+  memory order, which some Blender operators bring in (a bevel averages the UVs of the
+  corners that meet in that order).
 
 ## Texturing a Nolan asset
 
@@ -210,6 +212,9 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
+
+A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0`, and `Tree_leaves`, single
+sheets to keep double-sided, a leaf's veins or nothing.
 
 What a family leaves for textures to draw (the glazing bars of a plain face) is in its
 README, with the sidecar fields that place it.
@@ -282,5 +287,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- More families, and more vessel kinds (vase, bottle, bowl) beside the cup.
+- More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup.
 - An MCP wrapper around the CLI.

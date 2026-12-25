@@ -11,7 +11,7 @@ DESCRIPTION = "Vessels spun from a profile: cups (mug, teacup, espresso, tumbler
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the vessels options to the family's subparser."""
-    from .kinds import FORMS, HANDLES, KINDS, MATERIALS
+    from .kinds import FEATURES, FORMS, HANDLES, KINDS, MATERIALS
     parser.add_argument("--kind", default="cup", choices=sorted(KINDS))
     parser.add_argument("--form", default=None, choices=sorted(FORMS),
                         help="the form of the kind (default: the seed's)")
@@ -22,6 +22,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--saucer", default=None, choices=("yes", "no"),
                         help="with or without a saucer (default: the seed's, for forms "
                              "that have one)")
+    parser.add_argument("--feature", default=None, choices=FEATURES,
+                        help="what the wall carries (default: the seed's, among the form's)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -38,7 +40,7 @@ def spec_from_args(args: argparse.Namespace):
     saucer = None if args.saucer is None else args.saucer == "yes"
     return VesselSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed,
                       form=args.form, material=args.material, handle=args.handle,
-                      saucer=saucer)
+                      saucer=saucer, feature=args.feature)
 
 
 @functools.lru_cache(maxsize=1)

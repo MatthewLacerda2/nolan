@@ -10,11 +10,13 @@ XZ = tuple[float, float]
 def rounded_path(corners: Sequence[XZ], radii: Sequence[float],
                  step: float = math.radians(15)) -> list[XZ]:
     """The polyline through `corners` with each inner corner replaced by a circular arc
-    of its radius (radii[i] for corners[i + 1]), shrunk to fit half of each segment."""
+    of its radius (radii[i] for corners[i + 1]), shrunk to fit half of each segment, or most of
+    one that ends the line."""
     out = [corners[0]]
     for i in range(1, len(corners) - 1):
         a, b, c = corners[i - 1], corners[i], corners[i + 1]
-        out.extend(fillet(a, b, c, radii[i - 1], math.dist(a, b) / 2, math.dist(b, c) / 2, step))
+        room_in, room_out = (0.8 if at_end else 0.5 for at_end in (i == 1, i == len(corners) - 2))
+        out.extend(fillet(a, b, c, radii[i - 1], room_in * math.dist(a, b), room_out * math.dist(b, c), step))
     out.append(corners[-1])
     return out
 
@@ -31,7 +33,30 @@ def bezier(p0: XZ, p1: XZ, p2: XZ, p3: XZ, steps: int = 16) -> list[XZ]:
     return out
 
 
-def resample(path: Sequence[XZ], spacing: float) -> list[XZ]:
+def spaced(path: Sequence[XZ], turn: float, zones: Sequence[tuple[float, float]]) -> list[XZ]:
+    """`path`, finely drawn, as points no further apart than their zone says, nor than `turn`
+    radians where it bends. A zone is how near an end it reaches and that distance, nearest first."""
+    fine = _resample(path, zones[0][1] / 3)
+    walk = [0.0]
+    for p, q in zip(fine, fine[1:]):
+        walk.append(walk[-1] + math.dist(p, q))
+    out, last, bent = [fine[0]], 0.0, 0.0
+    for i in range(1, len(fine) - 1):
+        (px, pz), (qx, qz), (rx, rz) = fine[i - 1:i + 2]
+        bent += abs(math.atan2((qx - px) * (rz - qz) - (qz - pz) * (rx - qx),
+                               (qx - px) * (rx - qx) + (qz - pz) * (rz - qz)))
+        left = walk[-1] - walk[i]
+        off = min(walk[i], left)
+        apart = next(d for near, d in zones if off <= near * 1.001)
+        if left < zones[0][1] / 2:
+            break
+        if walk[i] - last >= apart * 0.999 or bent >= turn:
+            out.append(fine[i])
+            last, bent = walk[i], 0.0
+    return [*out, fine[-1]]
+
+
+def _resample(path: Sequence[XZ], spacing: float) -> list[XZ]:
     """`path` as points evenly spaced along its length, ends kept."""
     walk = [0.0]
     for p, q in zip(path, path[1:]):

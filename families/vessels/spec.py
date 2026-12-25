@@ -1,16 +1,16 @@
 """User-facing parameters for one vessel."""
 from dataclasses import dataclass
 
-from .kinds import FORMS, KINDS, MATERIALS
+from .kinds import FEATURES, FORMS, KINDS, MATERIALS
 
 
 @dataclass(frozen=True)
 class VesselSpec:
     """Everything needed to build one vessel. Frozen; invalid values raise ValueError.
 
-    `seed` picks the form (unless `form` names one), its structure (wall, foot, rim,
-    handle, saucer) and its dimensions; `color_seed` picks the colours only (None = same
-    as `seed`). `material`, `handle` and `saucer` override the seed's choice, within
+    `seed` picks the form (unless `form` names one), its structure (wall, feature, foot,
+    rim, handle, saucer) and its dimensions; `color_seed` picks the colours only (None = same
+    as `seed`). `material`, `handle`, `saucer` and `feature` override the seed's choice, within
     what the form comes in."""
 
     kind: str = "cup"
@@ -20,6 +20,7 @@ class VesselSpec:
     material: str | None = None
     handle: str | None = None
     saucer: bool | None = None
+    feature: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -33,13 +34,15 @@ class VesselSpec:
             raise ValueError(f"form {self.form!r} is not a {self.kind}; choose from {forms}")
         if self.material is not None and self.material not in MATERIALS:
             raise ValueError(f"material must be one of {sorted(MATERIALS)}, not {self.material!r}")
+        if self.feature is not None and self.feature not in FEATURES:
+            raise ValueError(f"feature must be one of {FEATURES}, not {self.feature!r}")
         if self.form is not None:
             problem = self.misfit(self.form)
             if problem:
                 raise ValueError(problem)
         elif not self.forms():
             raise ValueError(f"no {self.kind} form takes material={self.material}, "
-                             f"handle={self.handle}, saucer={self.saucer}")
+                             f"handle={self.handle}, saucer={self.saucer}, feature={self.feature}")
 
     def misfit(self, form_name: str) -> str | None:
         """Why the overrides do not fit form `form_name`, or None when they do."""
@@ -52,6 +55,12 @@ class VesselSpec:
                     f"{sorted(set(form.handles))}")
         if self.saucer and form.saucer == 0:
             return f"a {form_name} has no saucer"
+        if self.feature is not None:
+            fits = {f for m in ([self.material] if self.material else form.materials)
+                    for f in form.features_in(m)}
+            if self.feature not in fits:
+                of = f" of {self.material}" if self.material else ""
+                return f"a {form_name}{of} takes no {self.feature!r}; choose from {sorted(fits)}"
         return None
 
     def forms(self) -> tuple[str, ...]:

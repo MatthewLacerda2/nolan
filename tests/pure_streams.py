@@ -29,6 +29,10 @@ from families.buildings.tower_top import UNIT_PITCH, _plant
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.trees import growth
+from families.trees.kinds import KINDS as TREES
+from families.trees.plan import plan_tree
+from families.trees.spec import TreeSpec
 from families.vessels.kinds import FORMS
 from families.vessels.plan import plan_vessel
 from families.vessels.spec import VesselSpec
@@ -52,8 +56,14 @@ def _vessel(form, seed):
     plan_vessel(VesselSpec(form=form, seed=seed))
 
 
+def _tree(kind, seed):
+    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0]))      # the thinnest: the same parts, fewer of each
+
+
 # family: (what plans one seed of a kind, its kinds)
-FAMILIES = {"cars": (_car, CARS), "buildings": (_building, STYLES), "vessels": (_vessel, FORMS)}
+# the slowest first, so that no process is left with it at the end
+FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
+            "vessels": (_vessel, FORMS)}
 
 
 # functions that plan the same parts again by design, so each run may open its streams once more
@@ -238,6 +248,19 @@ class PlaceTests(unittest.TestCase):
             self.assertEqual(small, {(x, y) for x, y in large if abs(x) < 1.5 * UNIT_PITCH and abs(y) < UNIT_PITCH})
             found += len(small)
         self.assertGreater(found, 0)
+
+    def test_a_limb_cut_off_leaves_the_others_alone(self):
+        """A tree's limbs, and what grows on them, hang on where each leaves its stem."""
+        def lines(seed):
+            return {(b.order, b.place): b.points for b in plan_tree(TreeSpec(seed=seed, foliage="bare")).branches if b.order}
+        real = growth._limbs
+        for seed in range(4):
+            whole = lines(seed)
+            with mock.patch.object(growth, "_limbs", lambda *args: real(*args)[1::2]):
+                cut = lines(seed)
+            self.assertLess(len(cut), 0.8 * len(whole))
+            self.assertEqual(cut, {place: whole[place] for place in cut})
+
 
 def _plan(body):
     """A plan of one seed for `stream_problems`, from a function of its streams."""
