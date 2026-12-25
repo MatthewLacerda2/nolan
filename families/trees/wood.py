@@ -15,8 +15,8 @@ from .growth import Branch
 from .structure import Root
 
 ROLE = "bark"
-SIDES = ((0.15, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius over -> sides, halving
-CUTS = ((0.15, 0.09), (0.09, 0.13), (0.045, 0.2), (0.0, 1.0))         # radius over -> longest step, m
+SIDES = ((0.2, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius over -> sides, halving
+CUTS = ((0.2, 0.09), (0.09, 0.13), (0.045, 0.2), (0.0, 1.0))         # radius over -> longest step, m
 JOINED = 0.02                       # a branch thicker than this is blended into its parent, m
 BLEND = 0.75                        # over this much of its radius
 FLARE_RINGS = (0.0, 0.04, 0.09, 0.15, 0.22, 0.3, 0.38, 0.46, 0.54, 0.62, 0.7, 0.78, 0.86, 0.94, 1.02, 1.1)

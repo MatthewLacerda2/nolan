@@ -27,28 +27,36 @@ class Leaf(NamedTuple):
     tone: float         # 0 the darkest to 1 the lightest of the tree's greens
 
 
-def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species,
-                seeded: Streams) -> tuple[Leaf, ...]:
+def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, seeded: Streams) -> tuple[Leaf, ...]:
+    """The leaves of a tree: one every `leaf_spacing` along its shoots, or as far apart as gives the crown
+    the leaf area drawn for the ground it covers."""
+    shoots = [(index, *_shoot(branch)) for index, branch in enumerate(branches) if branch.order >= BRANCH]
+    width = sum(species.leaf_width) / 2
+    area = seeded("leaf area").draw(species.leaf_area) * math.pi * frame.crown.radius ** 2
+    apart = max(species.leaf_spacing, sum(run for _, _, run in shoots) * species.blade * width ** 2 / area)
     middle = (0.0, 0.0, frame.crown.height(0.3))
     leaves = []
-    for index, branch in enumerate(branches):
-        if branch.order < BRANCH:
-            continue
-        dice = seeded("leaves", *branch.place)
-        points = branch.points
-        length = sum(math.dist(p, q) for p, q in zip(points, points[1:]))
-        first = BARE_FOOT * length if branch.order == TWIG else max(0.4 * length, length - SHOOT)
-        side, want, gone = 1.0, first, 0.0
+    for index, first, _ in shoots:
+        branch = branches[index]
+        dice, points = seeded("leaves", *branch.place), branch.points
+        side, gone = 1.0, 0.0
+        want = first + apart * dice.draw((0.0, 1.0))
         for p, q in zip(points, points[1:]):
             step = math.dist(p, q)
             axis = scale(sub(q, p), 1.0 / step)
             while want <= gone + step:
-                foot = add(p, scale(axis, want - gone))
-                leaves.append(_leaf(index, foot, axis, side, middle, frame, species, dice))
+                leaves.append(_leaf(index, add(p, scale(axis, want - gone)), axis, side, middle, frame, species, dice))
                 side = -side
-                want += species.leaf_spacing * dice.draw((0.7, 1.3))
+                want += apart * dice.draw((0.7, 1.3))
             gone += step
     return tuple(leaves)
+
+
+def _shoot(branch: Branch) -> tuple[float, float]:
+    """Where along a branch its leaves begin, and the metres that bear them."""
+    length = sum(map(math.dist, branch.points, branch.points[1:]))
+    first = BARE_FOOT * length if branch.order == TWIG else max(0.4 * length, length - SHOOT)
+    return first, length - first
 
 
 def _leaf(index: int, foot: Vec3, axis: Vec3, side: float, middle: Vec3, frame: Frame, species: Species,

@@ -9,7 +9,7 @@ without, and `color_seed` changes colours only.
 import math
 from dataclasses import asdict, dataclass
 
-from core.mesh import FULL, Detail, Mesh, Vec3
+from core.mesh import FULL, Detail, Mesh, Vec3, add, scale
 
 from .foliage import Leaf, plan_leaves
 from .growth import Branch, grow
@@ -69,12 +69,13 @@ def plan_tree(spec: TreeSpec) -> Plan:
     paint = paint_of(spec)
     bark = paint("bark")
     colors = Colors(paint("green").pick(species.greens), bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
-    return Plan(spec, variants, frame, measure(branches, frame), branches, leaves, colors)
+    return Plan(spec, variants, frame, measure(branches, leaves, frame), branches, leaves, colors)
 
 
-def measure(branches: tuple[Branch, ...], frame: Frame) -> Dims:
-    """The tree's sizes, of its wood alone, so that they are the same with leaves or without."""
+def measure(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...], frame: Frame) -> Dims:
+    """The tree's sizes, leaves included where it has any."""
     crown = [p for b in branches[1:] for p in b.points] + [p for p in branches[0].points if p[2] > frame.fork]
+    crown += [p for leaf in leaves for p in (leaf.base, add(leaf.base, scale(leaf.along, 0.92 * leaf.width)))]
     xs, ys, zs = zip(*crown)
     return Dims(max(zs), frame.dbh, (max(xs) - min(xs) + max(ys) - min(ys)) / 2, min(zs))
 

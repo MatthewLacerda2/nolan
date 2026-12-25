@@ -21,6 +21,7 @@ from .structure import Frame, Variants, seeded_by
 GOLDEN = math.radians(137.5)
 STEM_STEP, LIMB_STEP = 0.5, 0.45        # metres between two points of a line
 TIP = 0.003                             # the least radius, m
+TURN = math.cos(math.radians(50))       # the most a line turns at one point
 MEDIAN_DBH = 0.56                       # what the spacings of kinds.py are for, m
 STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
 
@@ -59,20 +60,25 @@ def _stray(dice: Stream, by: float) -> Vec3:
     return (dice.draw((-by, by)), dice.draw((-by, by)), dice.draw((-by, by)))
 
 
+def _turned(d: Vec3, wanted: Vec3) -> Vec3:
+    """`wanted`, or as near to it as a line that runs along `d` may turn at one point."""
+    wanted = norm(wanted)
+    return wanted if dot(d, wanted) > TURN else norm(add(scale(d, 0.75), scale(wanted, 0.6)))
+
+
 def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, dice: Stream) -> list[Vec3]:
     """A line from `start` that sets off along `d` and wanders to `goal`."""
     points, p = [start], start
     whole = math.dist(start, goal)
     for k in range(int(3 * whole / step)):
         left = math.dist(p, goal)
-        if left < 1.4 * step:
-            break
+        if left < 1.4 * step or (left < 3 * step and dot(d, sub(goal, p)) < 0.5 * left):
+            break               # there, or past it
         pull = 0.12 + 0.55 * (1.0 - left / whole) ** 1.5 if left < whole else 0.12
         kink = 1.6 if k % 3 == 2 else 0.5
-        d = norm(add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
+        d = _turned(d, add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
         p = add(p, scale(d, step))
         points.append(p)
-    points.append(goal)
     return points
 
 
@@ -134,7 +140,7 @@ def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list
     return lines
 
 
-def _limbs(stem: _Line, index: int, v: Variants, frame: Frame, species: Species,
+def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Frame, species: Species,
            seeded: Streams) -> list[_Line]:
     """The limbs up one stem, each to its own place on the envelope."""
     crown, dice = frame.crown, seeded("limbs", index)
@@ -147,10 +153,19 @@ def _limbs(stem: _Line, index: int, v: Variants, frame: Frame, species: Species,
     while z < last:
         node = min(range(2, len(stem.points) - 1), key=lambda i: abs(stem.points[i][2] - z))
         if not out or node > out[-1].node:
-            out.append(_limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded))
+            limb = _limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded)
+            low = min(p[2] for p in limb.points) < frame.crown.base
+            if not low and not any(other is not stem and _meet(limb, other, 0.45 * frame.dbh) for other in stems):
+                out.append(limb)            # one that hangs low or rubs on another stem is pruned
         k += 1
         z += dice.draw(species.limb_spacing) * spread * _coarse(frame)
     return out
+
+
+def _meet(limb: _Line, stem: _Line, near: float) -> bool:
+    """Whether a limb comes nearer than `near` to a stem it does not grow on."""
+    return any(math.dist(p, q) < max(near, 0.5 * STEM_STEP) for p in limb.points[2:] for q in stem.points
+               if abs(p[2] - q[2]) < near)
 
 
 def _coarse(frame: Frame) -> float:
@@ -167,7 +182,7 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     azimuth += dice.draw((-0.3, 0.3))
     share = max(0.0, (p[2] - crown.base) / (crown.top - crown.base))
     goal = crown.surface(min(0.97, share + (1.0 - share) * dice.draw((0.12, 0.34))), azimuth,
-                         dice.draw((0.8, 1.04)))
+                         dice.draw((0.84, 1.08)))
     lowest, highest = species.limb_angle
     off = math.radians(lowest + (highest - lowest) * share + dice.draw((-8.0, 8.0)))
     axis = stem.direction(node)
@@ -204,6 +219,8 @@ def _offshoots(line: _Line, index: int, order: int, frame: Frame, species: Speci
         length = how.length * size * (line.length - gone) + least
         length = max(0.6 * least, min(length, frame.crown.room(p, d, length) + 0.3))
         points = _wander(p, d, length, how.step, how.wander, how.rise, dice)
+        if min(q[2] for q in points) < frame.crown.base:
+            continue            # pruned, to clear the street
         out.append(_Line(order, index, k, points, (*line.place, k)))
     return out
 
@@ -213,7 +230,7 @@ def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
     species, seeded = KINDS[spec.kind], seeded_by(spec)
     lines = _stems(v, frame, species, seeded)
     for index in range(len(lines)):
-        lines += _limbs(lines[index], index, v, frame, species, seeded)
+        lines += _limbs(lines[index], index, lines[:v.stems], v, frame, species, seeded)
     start = 0
     for order in (BRANCH, BRANCHLET, TWIG):
         done = len(lines)
@@ -238,8 +255,12 @@ def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Bra
         if line.order in (STEM, LIMB):      # a fork narrows its stem over a metre, not at a point
             for _ in range(2):
                 own[1:-1] = [(a + 2 * b + c) / 4 for a, b, c in zip(own, own[1:], own[2:])]
-    for line, own in zip(lines[1:], radii[1:]):
-        carrying = radii[line.parent]
-        carrying[line.node] = max(carrying[line.node], own[0])
+    for index in range(len(lines) - 1, -1, -1):
+        own = radii[index]
+        for k in range(len(own) - 2, -1, -1):
+            own[k] = max(own[k], own[k + 1])
+        if index:
+            carrying, node = radii[lines[index].parent], lines[index].node
+            carrying[node] = max(carrying[node], own[0])
     return tuple(Branch(line.order, line.parent, line.node, tuple(line.points), tuple(own), line.place)
                  for line, own in zip(lines, radii))

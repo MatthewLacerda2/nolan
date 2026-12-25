@@ -68,7 +68,9 @@ class Species:
     orders: tuple[Order, Order, Order]  # branches, branchlets, twigs
     share: float                        # the exponent of da Vinci's rule: r^share adds up at a fork
     leaf_width: Range                   # of the blade, m
-    leaf_spacing: float                 # metres of twig between two leaves
+    blade: float                        # its area as the mesh has it, of its width squared
+    leaf_spacing: float                 # the least metres of twig between two leaves
+    leaf_area: Range                    # over the ground under the crown
     petiole: Range                      # m
     bark: dict[str, str]                # what of the bark -> colour
     greens: tuple[str, ...]
@@ -97,7 +99,9 @@ LONDON_PLANE = Species(
             Order(0.1, (0.12, 0.22), (35.0, 68.0), 0.25, (0.28, 0.52), 0.2, 0.25, 0.4)),
     share=2.3,
     leaf_width=(0.17, 0.25),
-    leaf_spacing=0.08,
+    blade=0.37,
+    leaf_spacing=0.065,
+    leaf_area=(1.7, 2.2),
     petiole=(0.03, 0.07),
     bark={"foot": "#6f6455", "old": "#857a66", "olive": "#8f8d6d", "pale": "#c9c3a5", "twig": "#6b5d49"},
     greens=("#5f7f35", "#557733", "#698a3c", "#4d6d30"),
