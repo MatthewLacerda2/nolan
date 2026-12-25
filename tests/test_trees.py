@@ -16,7 +16,7 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.built import built_problem  # noqa: E402
-from core.export import export_glb, triangle_counts  # noqa: E402
+from core.export import export_glb  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.trees import OPEN  # noqa: E402
@@ -40,10 +40,12 @@ class BuildTests(unittest.TestCase):
     def setUp(self):
         _fresh_scene()
 
-    def test_built_trees_keep_the_rules_of_every_asset(self):
+    def test_the_heaviest_trees_keep_the_rules_of_every_asset(self):
+        """The thickest trunk with every form: whole, sized as told, and under the ceiling. Reaching the
+        ceiling means optimising, never trimming the shape."""
         for form in FORMS:
             _fresh_scene()
-            plan = plan_tree(TreeSpec(seed=2, form=form))
+            plan = plan_tree(TreeSpec(seed=5, form=form, dbh=0.9))
             objects = build_tree(plan.spec, plan)
             told = Validation(plan.spec.kind, None, size_ranges(plan), OPEN)
             self.assertIsNone(built_problem(objects, told, CEILING), form)
@@ -68,13 +70,6 @@ class BuildTests(unittest.TestCase):
             if wanted:
                 off += normal.vector.dot(wanted) < 0.99
         self.assertEqual(off, 0)
-
-    def test_the_heaviest_tree_stays_under_the_ceiling(self):
-        """The thickest trunk with every form. Reaching the ceiling means optimising, never trimming the shape."""
-        for form in FORMS:
-            _fresh_scene()
-            total = sum(triangle_counts(build_tree(TreeSpec(seed=5, form=form, dbh=0.9))).values())
-            self.assertLess(total, CEILING, (form, total))
 
     def test_time_budget(self):
         start = time.time()

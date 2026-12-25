@@ -61,9 +61,9 @@ under the crown, leaves included), `lean_degrees`, the `foliage`, the number of 
 
 ## Weight
 
-This is the full level of detail, for a tree a few steps away. Over seeds 0 to 47: 95,000 triangles for the smallest,
-234,000 for the median and 476,000 for the largest, a little under half of it wood; the thickest trunk with four or
-five stems reaches about 660,000. The GLB of the median tree is 15 MB (6 to 33 MB), a bare one's 5 MB. The kind's
+This is the full level of detail, for a tree a few steps away. Over seeds 0 to 47: 86,000 triangles for the smallest,
+234,000 for the median and 476,000 for the largest, a little under half of it wood; the thickest trunk
+reaches about 650,000. The GLB of the median tree is 15 MB (6 to 33 MB), a bare one's 5 MB. The kind's
 suggestion is 240,000 and its ceiling 1,000,000.
 
 **A street of thirty at this level is 7 million triangles**: too much to draw them all so. A street wants a handful of
