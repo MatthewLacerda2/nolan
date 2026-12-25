@@ -145,7 +145,7 @@ DESIGNS = {
         shoulders=("soft", "rear", "wedge"),
         wheels=("hubcap", "hubcap", "steel", "spoke5", "spoke7"), rims=("silver",),
         headlights=("swept", "drop", "swept"), headlight_units=("bowls", "fluted", "projector"),
-        corners=("clear", "amber"), lamp_inner=(0.56, 0.66), lamp_tall=(1.0, 1.0), lamp_wrap=(0.22, 0.3),
+        corners=("clear", "amber"), lamp_inner=(0.56, 0.66), lamp_tall=(1.0, 1.0), lamp_wrap=(0.16, 0.23),
         taillights=("vertical",), taillight_cells=("stacked", "band", "columns", "rounds"),
         grilles=("slot", "split", "wide"), grille_fills=("mesh", "slats", "blades"), grille_frames=("body", "slim", "black"),
         intakes=("wide", "trio", "wide"), bumpers=("painted", "painted", "strip"), handles=("pull",),

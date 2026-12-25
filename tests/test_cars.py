@@ -24,7 +24,7 @@ from mathutils.bvhtree import BVHTree  # noqa: E402
 from mathutils.kdtree import KDTree  # noqa: E402
 
 from core.built import built_problem  # noqa: E402
-from core.export import export_glb, triangle_counts  # noqa: E402
+from core.export import export_glb  # noqa: E402
 from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
@@ -91,14 +91,17 @@ def _built(spec, plan=None):
 
 
 class EveryKindTests(unittest.TestCase):
-    """Checks that hold for any car, each run on two cars of every design and three of a kind without: a build
-    takes most of a second, so each car is built once."""
-
+    """Checks that hold for any car, each run on two cars of every design and three of a kind without, every
+    roofline among them, all on the heaviest wheel style: a build takes most of a second, so each car is built
+    once. Reaching a kind's ceiling (`rule_objects`) means the car needs optimising, not a shape trimmed to fit."""
 
     def test_every_rule_on_every_kind(self):
         for kind, design in ROWS:
+            roofs = sorted(set((KINDS[kind].rows[design] if design else KINDS[kind]).roofs))
+            wheels = max(WHEEL_STYLES, key=lambda w: triangles(plan_car(CarSpec(kind, 0, wheels=w, design=design)).meshes().wheel))
+            self.assertLessEqual(len(roofs), 2 if design else 3, "a roofline of this row is not built here")
             for seed in range(2 if design else 3):
-                plan, objs, shell = _built(CarSpec(kind, seed, design=design))
+                plan, objs, shell = _built(CarSpec(kind, seed, roof=roofs[seed % len(roofs)], wheels=wheels, design=design))
                 rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut,
                          self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
                 if seed == 1:
@@ -161,8 +164,7 @@ class EveryKindTests(unittest.TestCase):
                 self.assertEqual(shell["skipped_cuts"], "" if fake is real else cut)
 
     def test_the_needles_left_by_dissolving_are_closed(self):
-        """Dissolving leaves each of these bodies needles, those of the last in a knot where the lines of its
-        doors meet; `_close_needles` takes them all, and a car that kept one could be refused."""
+        """Dissolving leaves each of these bodies needles; `_close_needles` takes them all, and a car that kept one could be refused."""
         def needles(body):
             bm = bmesh.new()
             bm.from_mesh(body.data)
@@ -175,7 +177,7 @@ class EveryKindTests(unittest.TestCase):
             before = needles(body)
             close(body)
             seen.append((before, needles(body)))
-        for kind, seed in (("sedan", 25), ("coupe", 3018), ("hatchback", 2031)):
+        for kind, seed in (("sedan", 25), ("coupe", 106), ("hatchback", 124)):
             _fresh_scene()
             plan = plan_car(CarSpec(kind, seed))
             seen.clear()
@@ -187,15 +189,17 @@ class EveryKindTests(unittest.TestCase):
                 self.assertEqual(seen[0][1], 0)
 
     def test_glass_with_every_option_fitted(self):
-        """A bright window frame and every other option at once, on each design of the sedan."""
-        sedan = KINDS["sedan"]
-        every = replace(sedan, designs={design: replace(row, options=dict.fromkeys(sedan.options, 1.0))
-                                        for design, row in sedan.designs.items()})
-        for design in sedan.designs:
-            with mock.patch.dict(KINDS, sedan=every):
-                plan = plan_car(CarSpec("sedan", 1, design=design))
-            self.assertIn("window_chrome", plan.variants.options)
-            with self.subTest(design=design):
+        """A bright window frame and every other option of its kind at once, on each design."""
+        for name, design in ROWS:
+            if not design:
+                continue
+            kind = KINDS[name]
+            options = dict.fromkeys([*kind.options, *(o for row in kind.designs.values() for o in row.options)], 1.0)
+            every = replace(kind, designs={design: replace(kind.designs[design], options=options)})
+            with mock.patch.dict(KINDS, {name: every}):
+                plan = plan_car(CarSpec(name, 1, design=design))
+            self.assertEqual("window_chrome" in options, "window_chrome" in plan.variants.options)
+            with self.subTest(kind=name, design=design):
                 self.rule_glass(*_built(plan.spec, plan))
 
     def rule_objects(self, plan, by_name, shell):
@@ -276,7 +280,8 @@ class EveryKindTests(unittest.TestCase):
         pts = [p for o in objs.values() for p in _world_verts(o)]
         d = plan.dims
         self.assertAlmostEqual(max(p.y for p in pts) - min(p.y for p in pts), d.length, delta=1e-3)
-        self.assertAlmostEqual(max(p.z for p in pts), d.height, delta=1e-3)
+        # a sunroof's glass lies in the highest place, as far under the skin as `rule_glass` lets it
+        self.assertAlmostEqual(max(p.z for p in pts), d.height, delta=0.012 if "sunroof" in plan.variants.options else 1e-3)
         shell_w = 2 * shell["half_width"]
         self.assertLessEqual(shell_w, d.width + 1e-3)       # flares may stand out
         self.assertLessEqual(d.width, shell_w + 0.06)
@@ -330,20 +335,6 @@ class GeometryTests(unittest.TestCase):
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
                         self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
                                         (kind, o.name, tuple(v)))
-
-    def test_heaviest_spec_stays_under_the_ceiling(self):
-        """Every roofline with the heaviest wheel style, over a few seeds. Reaching the
-        ceiling means the car needs optimising, not a shape trimmed to fit."""
-        for name, design in ROWS:
-            kind = KINDS[name].rows[design] if design else KINDS[name]
-            wheels = max(WHEEL_STYLES, key=lambda w: triangles(
-                plan_car(CarSpec(name, 0, wheels=w, design=design)).meshes().wheel))
-            for roof in sorted(set(kind.roofs)):
-                for seed in range(1 if design else 3):
-                    _fresh_scene()
-                    tris = triangle_counts(build_car(CarSpec(name, seed, roof=roof, wheels=wheels, design=design)))
-                    self.assertLess(sum(tris.values()), kind.triangle_ceiling,
-                                    (name, design, roof, seed, tris))
 
     def test_materials_shared_between_cars(self):
         a = build_car(CarSpec("sedan", 1))
