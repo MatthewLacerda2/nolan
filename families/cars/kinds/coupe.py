@@ -55,10 +55,10 @@ def _design(rooflines: dict[str, Roof], measured: dict[str, tuple[float, float]]
 DESIGNS = {
     # a long bonnet, the cabin set well back over a short boot
     "longnose": _design(
-        {"coupe_notch": Roof("Long bonnet, a cabin set back and a short boot", 1, rear_run=(0.36, 0.45), deck=(0.28, 0.38),
-                             deck_rise=(0.05, 0.08), window_lean=(0.08, 0.14), broad=(0.04, 0.12)),
-         "coupe_fastback": Roof("Long bonnet under a fastback", 1, rear_run=(0.8, 0.92), deck=(0.04, 0.1),
-                                deck_rise=(0.05, 0.08), window_lean=(0.18, 0.26), broad=(0.06, 0.14))},
+        {"coupe_notch": Roof("Long bonnet, a cabin set back and a short boot", 1, rear_run=(0.5, 0.6), deck=(0.42, 0.52),
+                             deck_rise=(0.02, 0.05), window_lean=(0.1, 0.16), broad=(0.06, 0.14)),
+         "coupe_fastback": Roof("Long bonnet under a fastback", 1, rear_run=(0.86, 0.98), deck=(0.14, 0.22),
+                                deck_rise=(0.02, 0.05), window_lean=(0.18, 0.26), broad=(0.06, 0.14))},
         {"length": (4.433, 4.61), "width": (1.71, 1.823), "height": (1.29, 1.366), "wheelbase": (2.525, 2.7),
          "height / width": (0.731, 0.799), "wheelbase / length": (0.558, 0.609), "track / width": (0.823, 0.864),
          "wheel / height": (0.459, 0.482), "tyre width / wheel": (0.317, 0.327)},
@@ -69,7 +69,7 @@ DESIGNS = {
         roofs=("coupe_notch", "coupe_notch", "coupe_fastback"),
         wheel_inset=(0.01, 0.018), wedge=(0.02, 0.045), nose=(0.16, 0.22), nose_drop=(0.035, 0.055), tail=(0.13, 0.18),
         tail_drop=(0.02, 0.035), nose_lean=(0.02, 0.12), front_taper=(0.05, 0.07), nose_bow=(0.07, 0.1),
-        roof_brow=(0.02, 0.03), roof_peak=(0.5, 0.6), roof_round=(0.16, 0.22), bonnet_crown=(0.03, 0.04),
+        roof_brow=(0.02, 0.03), roof_peak=(0.4, 0.5), roof_round=(0.16, 0.22), bonnet_crown=(0.03, 0.04),
         bonnet_dome=(0.3, 0.45), bonnet_lift=(0.018, 0.028), wing_edge=1.8, boot_rise=(0.0, 0.015),
         barrel=(0.012, 0.02), bumper_out=0.012,
         shoulders=("full", "full", "rear"),
