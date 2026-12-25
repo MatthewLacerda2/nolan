@@ -294,6 +294,12 @@ class PlanTests(unittest.TestCase):
                 with mock.patch.object(tails, "_less_clear", less):
                     self.assertIsNone(_run_problem((spec, None, None)))
                 self.assertTrue(narrowed, lost.format(spec, "a lamp whose reversing light is made smaller"))
+        for seed, limit, without, rule in ((9819, "GLASS_RUN", 0.0, "a slit"), (1564, "PILLAR_MOST", 1.0, "a blank panel")):
+            with self.subTest(f"leaning side glass that needs {limit}"):
+                spec = CarSpec("suv", seed)
+                self.assertIsNone(_run_problem((spec, None, None)))
+                with mock.patch.object(shape, limit, without):
+                    self.assertIn(rule, str(_run_problem((spec, None, None))), lost.format(spec, limit))
         with self.subTest("a rear glass whose foot the tail's corner takes back"):
             taken = []
 
