@@ -6,7 +6,7 @@ import math
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.rules import Problem, Range
 
-from .growth import STEM, Branch, stem_through
+from .growth import STEM, Branch, Stems
 from .kinds import KINDS
 from .measured import SPANS, ratios
 from .plan import Plan
@@ -55,8 +55,9 @@ def _crown_problem(plan: Plan) -> Problem | None:
         for p in stem.points:
             if crown.height(0.1) < p[2] < crown.top - 0.3 and not crown.holds(p, OUTSIDE):
                 return Problem(f"stem {index}", "cuts the crown's envelope", f"at z = {p[2]:.2f}")
+    solid = Stems(plan.branches)
     for index, branch in enumerate(plan.branches):
-        through = branch.order != STEM and stem_through(branch, plan.branches)
+        through = branch.order != STEM and solid.hit(branch)
         if through:
             return Problem(f"{NAMES[branch.order]} {index}", "runs through a stem",
                            f"{through[1]:.3f} m into stem {through[0]}")

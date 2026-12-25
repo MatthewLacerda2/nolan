@@ -13,6 +13,7 @@ from .kinds import Species
 from .leaf import BLADE, Leaf
 from .structure import Frame
 
+OUTWARD = 1.2           # how far a blade faces out from the crown, to its 1 up
 BARE_FOOT = 0.12        # of a twig's length without leaves
 SHOOT = 0.55            # metres at the end of a branch that is no twig which bear leaves too
 
@@ -22,7 +23,9 @@ def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, se
     the leaf area drawn for the ground it covers."""
     shoots = [(index, *_shoot(branch)) for index, branch in enumerate(branches) if branch.order >= BRANCH]
     width = sum(species.leaf_width) / 2
-    area = seeded("leaf area").draw(species.leaf_area) * math.pi * frame.crown.radius ** 2
+    xs, ys, _ = zip(*(p for branch in branches[1:] for p in branch.points))
+    ground = math.pi * (max(xs) - min(xs) + max(ys) - min(ys)) ** 2 / 16
+    area = seeded("leaf area").draw(species.leaf_area) * ground
     apart = max(species.leaf_spacing, sum(run for _, _, run in shoots) * BLADE * width ** 2 / area)
     middle = (0.0, 0.0, frame.crown.height(0.3))
     leaves = []
@@ -60,7 +63,7 @@ def _leaf(index: int, foot: Vec3, axis: Vec3, side: float, middle: Vec3, frame: 
                      (0.0, 0.0, dice.draw((-0.25, 0.5)))))
     width = dice.draw(species.leaf_width)
     base = add(foot, scale(stalk, dice.draw(species.petiole)))
-    light = norm(add(add((0.0, 0.0, 1.0), scale(out, 0.75)),
+    light = norm(add((OUTWARD * out[0], OUTWARD * out[1], 1.0 + 0.75 * out[2]),
                      (dice.draw((-0.55, 0.55)), dice.draw((-0.55, 0.55)), 0.0)))
     along = add(add(stalk, scale(out, 0.35)), (0.0, 0.0, dice.draw((-0.75, -0.05))))
     along = norm(sub(along, scale(light, dot(along, light))))

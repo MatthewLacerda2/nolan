@@ -240,10 +240,13 @@ def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
             lines += _offshoots(lines[index], index, order, frame, species, seeded)
         start = done
     branches = _with_radii(lines, frame, species)
-    while hit := {k for k, b in enumerate(branches) if b.order != STEM and stem_through(b, branches, RUBS)}:
-        lines = _without(lines, hit)
+    while True:
+        stems = Stems(branches)
+        hit = {k for k, branch in enumerate(branches) if branch.order != STEM and stems.hit(branch, RUBS)}
+        if not hit:
+            return branches
+        lines = _without(lines, hit)        # what is left may be a little thicker for it: look again
         branches = _with_radii(lines, frame, species)
-    return branches
 
 
 def _without(lines: list[_Line], pruned: set[int]) -> list[_Line]:
@@ -256,24 +259,35 @@ def _without(lines: list[_Line], pruned: set[int]) -> list[_Line]:
     return kept
 
 
-def stem_through(branch: Branch, branches: tuple[Branch, ...], near: float = 0.0) -> tuple[int, float] | None:
-    """A stem that a branch does not grow on and that it runs into, or comes nearer to than `near`, and
-    how far their surfaces overlap there, m."""
-    lows, highs = (tuple(f(p[k] for p in branch.points) for k in range(3)) for f in (min, max))
-    for index, stem in enumerate(branches):
-        if stem.order != STEM:
-            break                   # the stems come first
-        if index == branch.parent:
-            continue
-        for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
-            reach = wide + branch.radii[0] + near
-            if any(max(a[k], b[k]) + reach < lows[k] or min(a[k], b[k]) - reach > highs[k] for k in (2, 0, 1)):
-                continue
-            for c, d, r in zip(branch.points, branch.points[1:], branch.radii):
-                over = wide + r - _apart(a, b, c, d)
-                if over > -near:
-                    return index, over
-    return None
+class Stems:
+    """A tree's stems, to ask what else runs into them."""
+
+    def __init__(self, branches: tuple[Branch, ...]) -> None:
+        self.thickest = max(branch.radii[0] for branch in branches)
+        self.floors: dict[int, list] = {}           # a metre of height -> the pieces of stem in it
+        for index, stem in enumerate(branches):
+            if stem.order == STEM:
+                for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
+                    for floor in range(math.floor(min(a[2], b[2])), math.floor(max(a[2], b[2])) + 1):
+                        self.floors.setdefault(floor, []).append((index, a, b, wide))
+
+    def hit(self, branch: Branch, near: float = 0.0) -> tuple[int, float] | None:
+        """A stem that a branch does not grow on and that it runs into, or comes nearer to than `near`,
+        and how far their surfaces overlap there, m."""
+        (x0, x1), (y0, y1), (z0, z1) = ((min(line), max(line)) for line in zip(*branch.points))
+        thick = branch.radii[0] + near
+        reach = self.thickest + thick
+        for floor in range(math.floor(z0 - reach), math.floor(z1 + reach) + 1):
+            for index, a, b, wide in self.floors.get(floor, ()):
+                far = wide + thick
+                if (index == branch.parent or max(a[0], b[0]) + far < x0 or min(a[0], b[0]) - far > x1
+                        or max(a[1], b[1]) + far < y0 or min(a[1], b[1]) - far > y1):
+                    continue
+                for c, d, r in zip(branch.points, branch.points[1:], branch.radii):
+                    over = wide + r - _apart(a, b, c, d)
+                    if over > -near:
+                        return index, over
+        return None
 
 
 def _apart(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
