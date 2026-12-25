@@ -253,12 +253,22 @@ def _grip(car: Draft, line: Line, low: float, top: float) -> float:
     z = low + 0.012 + hh
     a = 0.0
     if "spare_wheel" in v.options:
-        z = car.lay.z_bumper[1] + 0.03 + SPARE * car.k.r
-        z, half = min(z, top - hh - 0.02), 0.08
-        edge = min(_line_x(line, z - hh, z + hh)[0], *(x for f in _tail_prints(car) for x, _, _ in f if x > 0.0))
-        a = edge - half - 0.03
-        if a - half < SPARE * car.k.r + 0.01:
+        half, wheel = 0.07, SPARE * car.k.r
+        middle = car.lay.z_bumper[1] + 0.03 + wheel
+
+        def room(z: float) -> tuple[float, float]:
+            """What is free at z, from the wheel's edge to the nearest of the lamps and the opening's line."""
+            near = max(0.0, abs(z - middle) - hh)
+            lamps = [p for p in _tail_prints(car) if p[0][0] > 0.0 and min(v[2] for v in p) - 0.02 < z + hh
+                     and max(v[2] for v in p) + 0.02 > z - hh]
+            return (math.sqrt(max(0.0, wheel ** 2 - near ** 2)),
+                    min([_line_x(line, z - hh, z + hh)[0], *(v[0] for p in lamps for v in p)]))
+        places = [low + 0.02 + hh + (top - low - 0.06 - 2 * hh) * i / 24 for i in range(25)]
+        fits = [z for z in places if room(z)[1] - room(z)[0] > 2 * half + 0.05]
+        if not fits:
             return low + 0.05
+        z = min(fits, key=lambda z: abs(z - middle))
+        a = room(z)[1] - half - 0.03
     elif v.taillights == "bar" or z + hh > top - 0.02:      # no room: it opens by the plate's hollow
         return low + 0.05
     at = Place((a, car.k.y1, z), REAR)

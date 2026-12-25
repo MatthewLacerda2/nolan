@@ -107,7 +107,7 @@ DESIGNS = {
     # a small rounded one: a short soft nose, a rounded roof and tail, oval lamps
     "softroader": _design(
         {"suv_crossover": Roof("Small and rounded, five doors", 2, rear_run=(0.24, 0.32), quarter=0.7,
-                               window_lean=(0.06, 0.12), pillar=(0.1, 0.16)),
+                               window_lean=(0.06, 0.1), pillar=(0.1, 0.14)),
          "suv_3door": Roof("Small and rounded, three doors", 1, rear_run=(0.24, 0.32), size=(0.0, 0.3),
                            window_lean=(0.08, 0.14), broad=(0.0, 0.06))},
         {"length": (4.23, 4.52), "width": (1.735, 1.78), "height": (1.59, 1.702), "wheelbase": (2.49, 2.62),
