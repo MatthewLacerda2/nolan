@@ -1,0 +1,238 @@
+"""The skeleton of a tree: every stem, limb, branch, branchlet and twig as a line with its radii, and
+where each leaves the one that carries it. Pure Python, no mesh.
+
+Recursive branching from a species' numbers (after Weber and Penn, 1995): each order leaves its
+parent at measured spacings and angles, alternately to either side, as a plane's buds stand, and
+wanders on its way. What a plane adds: its stems and limbs head for a place of their own on the
+crown's envelope, so that together they fill it, each with a clump of branches at its end; and they
+kink where a branch leaves them. The radii come last, from what each point carries (da Vinci's
+rule: at a fork, r to the power `share` adds up), so nothing is thicker than what holds it.
+"""
+import math
+from dataclasses import dataclass
+
+from core.mesh import Vec3, add, cross, dot, lerp, norm, scale, sub
+from core.streams import Stream, Streams
+
+from .kinds import KINDS, Species
+from .spec import TreeSpec
+from .structure import Frame, Variants, seeded_by
+
+GOLDEN = math.radians(137.5)
+STEM_STEP, LIMB_STEP = 0.5, 0.45        # metres between two points of a line
+TIP = 0.003                             # the least radius, m
+MEDIAN_DBH = 0.56                       # what the spacings of kinds.py are for, m
+STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
+
+
+@dataclass(frozen=True)
+class Branch:
+    order: int                          # STEM to TWIG
+    parent: int                         # its index in the skeleton, -1 for the trunk
+    node: int                           # the point of the parent it leaves from
+    points: tuple[Vec3, ...]            # the first is that point
+    radii: tuple[float, ...]
+    place: tuple[int, ...]              # where it stands, for the names of its streams
+
+
+class _Line:
+    """A branch while the tree grows."""
+
+    def __init__(self, order: int, parent: int, node: int, points: list[Vec3], place: tuple) -> None:
+        self.order, self.parent, self.node, self.points, self.place = order, parent, node, points, place
+        self.length = sum(math.dist(p, q) for p, q in zip(points, points[1:]))
+
+    def direction(self, k: int) -> Vec3:
+        return norm(sub(self.points[min(k + 1, len(self.points) - 1)], self.points[max(k - 1, 0)]))
+
+
+def _off(axis: Vec3, up: Vec3, angle: float, roll: float) -> Vec3:
+    """The direction `angle` off an axis, turned about it by `roll` from the side that is up."""
+    side = sub(up, scale(axis, dot(up, axis)))
+    side = norm(side) if dot(side, side) > 1e-6 else (1.0, 0.0, 0.0)
+    other = cross(axis, side)
+    out = add(scale(side, math.cos(roll)), scale(other, math.sin(roll)))
+    return norm(add(scale(axis, math.cos(angle)), scale(out, math.sin(angle))))
+
+
+def _stray(dice: Stream, by: float) -> Vec3:
+    return (dice.draw((-by, by)), dice.draw((-by, by)), dice.draw((-by, by)))
+
+
+def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, dice: Stream) -> list[Vec3]:
+    """A line from `start` that sets off along `d` and wanders to `goal`."""
+    points, p = [start], start
+    whole = math.dist(start, goal)
+    for k in range(int(3 * whole / step)):
+        left = math.dist(p, goal)
+        if left < 1.4 * step:
+            break
+        pull = 0.12 + 0.55 * (1.0 - left / whole) ** 1.5 if left < whole else 0.12
+        kink = 1.6 if k % 3 == 2 else 0.5
+        d = norm(add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
+        p = add(p, scale(d, step))
+        points.append(p)
+    points.append(goal)
+    return points
+
+
+def _wander(start: Vec3, d: Vec3, length: float, step: float, wander: float, rise: float,
+            dice: Stream) -> list[Vec3]:
+    """A line `length` long that sets off along `d`, wanders and turns up by `rise` on the way."""
+    count = max(1, round(length / step))
+    points, p = [start], start
+    for _ in range(count):
+        d = norm(add(add(d, (0.0, 0.0, rise / count)), _stray(dice, wander)))
+        p = add(p, scale(d, length / count))
+        points.append(p)
+    return points
+
+
+def _trunk(v: Variants, frame: Frame, species: Species, seeded: Streams) -> tuple[list[Vec3], int]:
+    """The trunk's line to the top of the stem it becomes, and the point where the others leave."""
+    dice = seeded("trunk line")
+    lean, points = math.tan(math.radians(frame.lean)), [(0.0, 0.0, 0.0)]
+    count = max(6, round(frame.fork / 0.4))
+    side = (math.cos(frame.toward), math.sin(frame.toward))
+    sway = dice.draw((-0.5, 0.5)) * frame.dbh * 0.6
+    for k in range(1, count + 1):
+        t = k / count
+        off = lean * frame.fork * (t if v.trunk != "swept" else math.sin(t * math.pi / 2) ** 1.5 * 0.7)
+        bow = sway * math.sin(math.pi * t)
+        points.append((side[0] * off - side[1] * bow, side[1] * off + side[0] * bow, frame.fork * t))
+    return points, count
+
+
+def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list[_Line]:
+    foot, fork = _trunk(v, frame, species, seeded)
+    head, crown = foot[-1], frame.crown
+    turn = seeded("stems' turn").draw((0.0, 2 * math.pi))
+    lines = []
+    for k in range(v.stems):
+        dice = seeded("stem", k)
+        azimuth = turn + 2 * math.pi * k / v.stems + dice.draw((-0.35, 0.35))
+        inside, up, steep = dice.draw((0.0, 1.0)), dice.draw((0.0, 1.0)), dice.draw((0.0, 1.0))
+        if v.form == "leader":
+            goal = crown.surface(0.96, azimuth, 0.5 * inside)
+            away = 0.0
+        elif v.form == "fork":
+            goal = crown.surface(0.88 + 0.1 * up, azimuth, 0.4 + 0.35 * inside)
+            away = math.radians(18 + 16 * steep)
+        else:
+            goal = crown.surface(0.68 + 0.28 * up, azimuth, 0.55 + 0.3 * inside)
+            away = math.radians(26 + 20 * steep)
+        axis = norm(sub(foot[-1], foot[-3]))
+        out = (math.cos(azimuth), math.sin(azimuth), 0.0)
+        d = norm(add(scale(axis, math.cos(away)), scale(out, math.sin(away))))
+        node = fork if k == 0 else max(2, fork - (k - 1) // 2 - (1 if v.stems > 3 and k % 2 else 0))
+        start = head if k == 0 else foot[node]
+        line = _toward(start, d, goal, STEM_STEP, species.limb_wander * 0.55, dice)
+        if k == 0:
+            lines.append(_Line(STEM, -1, 0, foot[:-1] + line, (0,)))
+        else:
+            lines.append(_Line(STEM, 0, node, line, (k,)))
+    return lines
+
+
+def _limbs(stem: _Line, index: int, v: Variants, frame: Frame, species: Species,
+           seeded: Streams) -> list[_Line]:
+    """The limbs up one stem, each to its own place on the envelope."""
+    crown, dice = frame.crown, seeded("limbs", index)
+    spread = 1.0 if v.stems == 1 else 1.0 + 0.35 * v.stems
+    turn = dice.draw((0.0, 2 * math.pi))
+    low = frame.fork + (0.0 if v.stems == 1 else 0.14 * (crown.top - crown.base))
+    out, k = [], 0
+    z = low
+    last = stem.points[-1][2] - 0.1 * (crown.top - crown.base)
+    while z < last:
+        node = min(range(2, len(stem.points) - 1), key=lambda i: abs(stem.points[i][2] - z))
+        if not out or node > out[-1].node:
+            out.append(_limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded))
+        k += 1
+        z += dice.draw(species.limb_spacing) * spread * _coarse(frame)
+    return out
+
+
+def _coarse(frame: Frame) -> float:
+    """How far apart limbs and branches stand, beside the median tree's: they stay about as many."""
+    return (frame.dbh / MEDIAN_DBH) ** 0.45
+
+
+def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame: Frame,
+          species: Species, seeded: Streams) -> _Line:
+    crown, dice, p = frame.crown, seeded("limb", index, node), stem.points[node]
+    if v.stems > 1:         # outward, to the stem's own side
+        own = math.atan2(p[1], p[0])
+        azimuth = own + math.remainder(azimuth, 2 * math.pi) * 0.75
+    azimuth += dice.draw((-0.3, 0.3))
+    share = max(0.0, (p[2] - crown.base) / (crown.top - crown.base))
+    goal = crown.surface(min(0.97, share + (1.0 - share) * dice.draw((0.12, 0.34))), azimuth,
+                         dice.draw((0.8, 1.04)))
+    lowest, highest = species.limb_angle
+    off = math.radians(lowest + (highest - lowest) * share + dice.draw((-8.0, 8.0)))
+    axis = stem.direction(node)
+    out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
+    side = norm(sub(out, scale(axis, dot(out, axis))))
+    d = norm(add(scale(axis, math.cos(off)), scale(side, math.sin(off))))
+    return _Line(LIMB, index, node, _toward(p, d, goal, LIMB_STEP, species.limb_wander, dice), (index, node))
+
+
+NAMES = {BRANCH: "branches", BRANCHLET: "branchlets", TWIG: "twigs"}
+
+
+def _offshoots(line: _Line, index: int, order: int, frame: Frame, species: Species,
+               seeded: Streams) -> list[_Line]:
+    """The next order's branches along one line, alternately to either side."""
+    how = species.orders[order - BRANCH]
+    dice = seeded(NAMES[order], *line.place)
+    side = 1.0 if dice.share() < 0.5 else -1.0
+    first = how.first * line.length
+    if line.order == STEM:
+        first = max(first, 0.62 * line.length)
+    out, gone, want = [], 0.0, first
+    for k in range(1, len(line.points)):
+        gone += math.dist(line.points[k - 1], line.points[k])
+        if gone < want or k == len(line.points) - 1:
+            continue
+        want = gone + dice.draw(how.spacing) * (_coarse(frame) if order == BRANCH else 1.0)
+        side = -side
+        angle = math.radians(dice.draw(how.angle))
+        roll = side * math.radians(dice.draw((20.0, 130.0)))
+        size, least = dice.draw((0.75, 1.15)), dice.draw(how.least)
+        d = _off(line.direction(k), (0.0, 0.0, 1.0), angle, roll)
+        p = line.points[k]
+        length = how.length * size * (line.length - gone) + least
+        length = max(0.6 * least, min(length, frame.crown.room(p, d, length) + 0.3))
+        points = _wander(p, d, length, how.step, how.wander, how.rise, dice)
+        out.append(_Line(order, index, k, points, (*line.place, k)))
+    return out
+
+
+def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
+    """The whole skeleton, each branch after the one that carries it."""
+    species, seeded = KINDS[spec.kind], seeded_by(spec)
+    lines = _stems(v, frame, species, seeded)
+    for index in range(len(lines)):
+        lines += _limbs(lines[index], index, v, frame, species, seeded)
+    start = 0
+    for order in (BRANCH, BRANCHLET, TWIG):
+        done = len(lines)
+        for index in range(0 if order == BRANCH else start, done):
+            lines += _offshoots(lines[index], index, order, frame, species, seeded)
+        start = done
+    return _with_radii(lines, frame, species)
+
+
+def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Branch, ...]:
+    """Each point as thick as what it carries asks for: the wood's whole length beyond it."""
+    carried = [[0.0] * len(line.points) for line in lines]
+    for index in range(len(lines) - 1, -1, -1):         # a branch comes after its parent
+        line, load = lines[index], carried[index]
+        for k in range(len(load) - 2, -1, -1):
+            load[k] += load[k + 1] + math.dist(line.points[k], line.points[k + 1])
+        if line.parent >= 0:
+            carried[line.parent][line.node] += load[0]
+    whole, r = carried[0][0], frame.dbh / 2
+    return tuple(Branch(line.order, line.parent, line.node, tuple(line.points),
+                        tuple(max(TIP, r * (c / whole) ** (1.0 / species.share)) for c in load), line.place)
+                 for line, load in zip(lines, carried))
