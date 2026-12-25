@@ -90,7 +90,11 @@ By eye, because nothing was found or it was found on another shape:
 - The radii of the nose and the tail in plan (`nose`, `tail`), the pillars' widths and where the doors
   are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
   at least as long as the rear door's, and a rear door ends 0.1 m ahead of the rear axle to 0.2 m behind it, sooner on a short cabin.
-- Rear screens of everything but sedans and coupes, and of any car after 1998.
+- **The one side door of a two-door**: it takes 0.57 to 0.64 of the side glass, is 1.5 m long at most where the
+  rear wheel lets it, and ends 0.08 to 0.34 m ahead of that wheel's arch. No published door lengths were found.
+- Rear screens of everything but sedans and coupes, and of any car after 1998. The least height of any rear
+  glass, 0.28 m along it, is the least these cars had before their kinds had designs.
+- A spare wheel in its cover, 2 cm deeper than its tyre is wide; the slope at which a roof rail ends.
 
 **Not found**: corner radii in plan; the windscreen and side lean of full-size and panel vans; the glass lean of a
 pickup; boot height outside the makers' forms (1988 to 1998); approach and departure angles for all but three

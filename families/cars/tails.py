@@ -18,7 +18,7 @@ DEPTH = 0.032           # of the pocket, m
 GAP = 0.007             # of surround seen between the lens and the pocket's edge, m
 BETWEEN = 0.0018        # each cell stands back this far from the line it shares, m
 CLEAR_MOST = 0.95       # of the largest red cell that the reversing light may be, seen from behind
-LESS = 0.7              # and what is left of its width where it would be more
+LESS = 0.7              # and what is left of its height where it would be more
 LEAST = 0.014           # a cell narrower than this is left out, m
 CROWN = {"taillight": 0.011, "reverse": 0.004, "indicator": 0.007}      # how far each bulges
 
@@ -103,10 +103,11 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
 
 
 def _less_clear(cells: Sequence[Cell]) -> list[Cell]:
-    """The same with LESS of the reversing light's width, which the red cell beside it takes."""
-    ends = {(u1, v0, v1): LESS * u1 for role, _, u1, v0, v1, _ in cells if role == "reverse" and u1 < 1}
-    return [(role, ends.get((u0, v0, v1), u0), ends.get((u1, v0, v1), u1) if role == "reverse" else u1, v0, v1, kind)
-            for role, u0, u1, v0, v1, kind in cells]
+    """The same with LESS of the reversing light's height: the line between its row and the next red one moves,
+    over the whole lamp."""
+    v0, v1 = next((v0, v1) for role, _, _, v0, v1, _ in cells if role == "reverse")
+    old, new = (v0, v1 - LESS * (v1 - v0)) if v0 > 0 else (v1, LESS * v1)
+    return [(role, u0, u1, new if a == old else a, new if b == old else b, kind) for role, u0, u1, a, b, kind in cells]
 
 
 def _parts(rooms: Sequence[Outline], a1: float, a0: float, b0: float, b1: float) -> list[Outline]:

@@ -26,8 +26,8 @@ from core.mesh import (FULL, Detail, add, cross, dot, face_area, moved, norm, sc
                        triangles)
 from core.rays import RayMesh
 from families import cars
-from families.cars import measured, parts, shape
-from families.cars.body import J_CREASE, Curve, Surface, glass_columns, half_section
+from families.cars import measured, parts, shape, tails
+from families.cars.body import J_CREASE, Curve, Surface, half_section
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kind import PAINTS, SHOULDERS
 from families.cars.kinds import KINDS
@@ -35,11 +35,12 @@ from families.cars.laid import Place, area
 from families.cars.lamps import UNITS, Shape, fog_lamp
 from families.cars.parts import wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
-from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _frame_problem, _light_problem, _line_problem,
-                                 _measure_problem, _part_problem, _pillar_problem, _spare_problem, _tail_problem, _variant_problem,
-                                 _wheel_problem, _winding_problem, car_problem, size_ranges)
+from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _frame_problem, _glass_problem, _light_problem,
+                                 _line_problem, _measure_problem, _part_problem, _pillar_problem, _rail_problem, _spare_problem,
+                                 _spoiler_problem, _tail_problem, _variant_problem, _wheel_problem, _winding_problem, car_problem,
+                                 size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
-from families.cars.tails import CELLS, _row, _stacked
+from families.cars.tails import CELLS, _less_clear, _row, _stacked
 from tests.measured import span_problem
 from tests.sweep import pooled, sweep_problems
 
@@ -181,17 +182,25 @@ def drawn_runs(count, seed=0):
     return runs
 
 
-OUTLINE_SEEDS = 12          # of each design, in the measure of their outlines
+OUTLINE_SEEDS = 48          # of each design, in the measure of their outlines
 
 
 def _outline(spec):
     """A car's side view as numbers, over its length: the height of the line over it and of its window line
-    at 41 places from nose to tail."""
-    plan = plan_car(spec)
-    lay, length = plan.layout, plan.dims.length
-    nose = plan.wheels[0].hub[1] - plan.dims.front_overhang
-    glass = plan.layout.zones.side_windows[0][0], plan.layout.zones.side_windows[-1][1]
-    ys = [nose + length * i / 40 for i in range(41)]
+    at 41 places from nose to tail. The layout has all of it, so the plan is left there, before it is dressed."""
+    class Settled(Exception):
+        """Carries the keys and the layout out of the recipe."""
+
+    def stop(k, layout):
+        raise Settled(*was(k, layout))
+    was = shape.settled
+    with mock.patch.object(shape, "settled", stop):
+        try:
+            plan_car(spec)
+        except Settled as found:
+            k, lay = found.args
+    length, glass = k.y1 - k.y0, (lay.zones.side_windows[0][0], lay.zones.side_windows[-1][1])
+    ys = [k.y0 + length * i / 40 for i in range(41)]
     return [lay.top.at(y) / length for y in ys] + [
         (lay.belt.at(y) if glass[0] < y < glass[1] else lay.top.at(y)) / length for y in ys]
 
@@ -199,6 +208,12 @@ def _outline(spec):
 def _apart(one, two):
     """The root mean square of what lies between two outlines."""
     return math.sqrt(sum((a - b) ** 2 for a, b in zip(one, two)) / len(one))
+
+
+def _deeper(mesh, by):
+    """What of a spare wheel stands away from the tail, further out."""
+    far = sum(y for _, y, _ in mesh.verts) / len(mesh.verts)
+    return replace(mesh, verts=tuple((x, y + by * (y > far), z) for x, y, z in mesh.verts))
 
 
 def _mean(outlines):
@@ -269,15 +284,27 @@ class PlanTests(unittest.TestCase):
         """A case no seed of the sweep reaches. A seed is held to reaching its case, so a
         change of its draws fails here instead of leaving the case untested."""
         lost = "{} no longer reaches {}: name another seed that does (try a few thousand)"
-        with self.subTest("a short, square tail whose rear glass has no column of faces"):
-            spec, found = CarSpec("van", 726), []
+        with self.subTest("a reversing light that the lamp's outline leaves more room than the red beside it"):
+            for seed in (370, 2142, 2278):
+                spec, narrowed = CarSpec("suv", seed), []
 
-            def columns(*args):
-                found.append(glass_columns(*args))
-                return found[-1]
-            with mock.patch.object(shape, "glass_columns", columns):
-                self.assertIsNone(_run_problem((spec, None, None)))
-            self.assertIn([], found, lost.format(spec, "a rear glass with no columns"))
+                def less(cells):
+                    narrowed.append(cells)
+                    return _less_clear(cells)
+                with mock.patch.object(tails, "_less_clear", less):
+                    self.assertIsNone(_run_problem((spec, None, None)))
+                self.assertTrue(narrowed, lost.format(spec, "a lamp whose reversing light is made smaller"))
+        with self.subTest("a rear glass whose foot the tail's corner takes back"):
+            taken = []
+
+            def keys(k, layout):
+                settled, lay = was(k, layout)
+                taken.append(k.y_rg1 - settled.y_rg1)
+                return settled, lay
+            was = shape.settled
+            with mock.patch.object(shape, "settled", keys):
+                self.assertIsNone(_run_problem((CarSpec("van", 726), None, None)))
+            self.assertGreater(taken[0], 0.02, lost.format("van 726", "a rear glass that the corner cuts"))
 
     def test_the_sweep_flags_parts_laid_across_others(self):
         """What `_footprint_problem` must flag: each part moved onto a window, a shut line, a
@@ -300,6 +327,12 @@ class PlanTests(unittest.TestCase):
             found = _footprint_problem(replace(plan, footprints=(
                 *(f for f in plan.footprints if f is not prints[bad.name]), bad)), car)
             self.assertIn(words, str(found))
+        flared = _plan_from(CarSpec("suv", 1, design="crossover"),
+                            replace(KINDS["suv"].designs["crossover"], options={"arch_flares": 1.0}, repeaters=("wing",)))
+        self.assertIsNone(_footprint_problem(flared, flared.meshes()))
+        light = next(f for f in flared.footprints if f.name == "repeater" and f.outline[0][0] > 0)
+        under = replace(light, outline=tuple((x, y, z - 0.04) for x, y, z in light.outline))
+        self.assertIn("flare", str(_footprint_problem(replace(flared, footprints=(under,)), flared.meshes())))
         van = _plan("van", 0)
         self.assertIsNone(_line_problem(van))
         self.assertIn("twin rear doors", str(_line_problem(replace(van, lines=tuple(
@@ -413,6 +446,26 @@ class PlanTests(unittest.TestCase):
                 (front, middle), (rear, end) = zones.doors
                 late = (front, middle + 0.25), (rear, end)
                 self.assertIn("longer", problem(doors=late).rule)
+
+    def test_the_sweep_flags_a_long_door_that_ends_early(self):
+        """The one door of a two-door has the larger window and ends near the rear wheel; a slit of a rear glass
+        is flagged too."""
+        for kind, design, roof in (("coupe", "muscular", None), ("suv", "offroader", "suv_3door"),
+                                   ("hatchback", "squareback", "hatch_3door")):
+            plan = plan_car(CarSpec(kind, 1, design=design, roof=roof))
+            zones = plan.layout.zones
+            self.assertIsNone(_pillar_problem(plan))
+
+            def problem(**change):
+                return str(_pillar_problem(replace(plan, layout=replace(plan.layout, zones=replace(zones, **change)))))
+            (a, b), (c, d) = zones.side_windows
+            self.assertIn("no larger", problem(side_windows=((a, b - 0.4), (c - 0.4, d))))
+            ((start, end),) = zones.doors
+            self.assertIn("ahead of the rear wheel", problem(doors=((start, end - 0.45),)))
+            head, foot = zones.rear_glass
+            short = replace(plan, layout=replace(plan.layout, zones=replace(zones, rear_glass=(head, head + 0.4 * (foot - head)))))
+            self.assertIsNone(_glass_problem(plan, plan.meshes()))
+            self.assertIn("a slit", str(_glass_problem(short, plan.meshes())))
 
     def test_the_sweep_flags_a_leaning_window_without_room_for_its_frame(self):
         """A column of faces where the frame reaches into a sharp corner folds there; beside an upright edge
@@ -544,13 +597,13 @@ class PlanTests(unittest.TestCase):
     def test_two_designs_differ_more_in_outline_than_two_seeds_of_one(self):
         """The measure of variety: the line over the car, the window line and the screens, all scaled to one
         length. The mean outlines of any two designs, of one kind or of two, lie further apart than two seeds of
-        one design do on average."""
+        one design do on average. OUTLINE_SEEDS of each are enough that it does not depend on which they are."""
         designs = [(name, design) for name, design, _ in _designs()]
-        again = ("sedan", "compact")            # and a second dozen of one
+        again = ("sedan", "compact")            # and as many more of one
         lines = pooled(_outline, [CarSpec(name, s + (k == len(designs)) * OUTLINE_SEEDS, design=design)
                                   for k, (name, design) in enumerate([*designs, again]) for s in range(OUTLINE_SEEDS)])
         *each, same = [lines[i:i + OUTLINE_SEEDS] for i in range(0, len(lines), OUTLINE_SEEDS)]
-        within = [_apart(a, b) for lines in each for a, b in itertools.combinations(lines, 2)]
+        within = [_apart(a, b) for lines in each for a, b in itertools.combinations(lines[:12], 2)]
         usual = sum(within) / len(within)
         typical = {design: _mean(lines) for design, lines in zip(designs, each)}
         kinds = {(name,): _mean([line for (n, _), line in typical.items() if n == name]) for name, _ in designs}
@@ -584,11 +637,37 @@ class PlanTests(unittest.TestCase):
                 self.assertTrue(any(p.name == "grip" for p in car.parts), (name, design, seed))
                 self.assertIsNone(_spare_problem(plan, car))
                 seen[spare] += 1
-                for by, rule in ((0.02, "floats"), (-0.25, "sunk")) if spare else ():
-                    off = replace(car, parts=tuple(replace(p, mesh=moved(p.mesh, (0.0, by, 0.0)))
+                for change, rule in ((lambda m: moved(m, (0.0, 0.05, 0.0)), "floats"),
+                                     (lambda m: moved(m, (0.0, -0.25, 0.0)), "sunk"),
+                                     (lambda m: _deeper(m, 0.15), "deep")) if spare else ():
+                    off = replace(car, parts=tuple(replace(p, mesh=change(p.mesh))
                                                    if p.name == "spare_wheel" else p for p in car.parts))
                     self.assertIn(rule, _spare_problem(plan, off).rule)
         self.assertGreater(min(seen[True], seen[False]), 3)
+
+    def test_a_boot_spoiler_is_as_wide_as_its_lid_and_a_rail_follows_its_roof(self):
+        """On every design that can carry one; what the rules must flag is the same part narrower, tilted or on
+        down the tail."""
+        def with_part(car, name, change):
+            return replace(car, parts=tuple(replace(p, mesh=replace(p.mesh, verts=tuple(change(*v) for v in p.mesh.verts)))
+                                            if p.name == name else p for p in car.parts))
+        seen = Counter()
+        for name, design, base in _rows():
+            for option in base.options:
+                if option not in ("spoiler_lip", "spoiler_wing", "roof_rails", "roof_rack"):
+                    continue
+                plan = _plan_from(CarSpec(name, 3, design=design), replace(base, options={option: 1.0}))
+                car = plan.meshes()
+                rail = option.startswith("roof")
+                rule = _rail_problem if rail else _spoiler_problem
+                self.assertIsNone(rule(plan, car), (name, design, option))
+                part = "rails" if rail else "spoiler"
+                self.assertTrue(any(p.name == part for p in car.parts), (name, design, option))
+                bad = with_part(car, part, (lambda x, y, z: (x, y, z + 0.03 * y)) if rail
+                                else (lambda x, y, z: (0.75 * x, y, z)))
+                self.assertIn("follow" if rail else "as wide", str(rule(plan, bad)), (name, design, option))
+                seen[part] += 1
+        self.assertGreater(min(seen["rails"], seen["spoiler"]), 3)
 
     def test_cladding_is_black_from_arch_to_arch_and_no_other_car_has_it(self):
         """On both sides, under the sill, with a flare round each wheel; the same car without it is painted there."""
@@ -647,7 +726,7 @@ class PlanTests(unittest.TestCase):
                 ("arch", parts.arch, (0.0, r, ra, 2.0, 1.2)), ("core", parts.well_core, (0.0, r, ra, 2.5, 0.5, 0.25)),
                 ("lip", parts.arch_lip, (plan.wheels[2].hub[1], r, ra, 2.0, 0.3)),
                 ("rod", parts.tube, (path, 0.02, "trim")),
-                ("spare wheel", parts.spare_wheel, ((0.0, 2.0, 1.0), 0.35, 0.24, "trim")),
+                ("spare wheel", parts.spare_wheel, ((0.0, 2.0, 1.0), 0.35, 0.24, 0.1, "trim")),
                 ("exhaust", exhaust, ((0.4, 2.0, 0.3), 0.4, "oval")),
                 ("wiper", wiper, ([(0.1 * k, 0.0, 1.0) for k in range(5)], [(0.0, 0.0, 1.0)] * 5,
                                   (0.2, -0.2, 0.9)))):
