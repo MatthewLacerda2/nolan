@@ -42,6 +42,9 @@ KNOWN = [{"form": "espresso", "handle": "angular", "feature": "none", "seed": 31
          {"form": "espresso", "handle": "loop", "seed": 3173}, {"form": "espresso", "handle": "loop", "seed": 2668},
          {"form": "teacup", "handle": "ear", "seed": 3101}, {"form": "espresso", "handle": "loop", "seed": 3214},
          {"form": "mug", "seed": 61}, {"seed": 306}, {"form": "teacup", "seed": 177}, {"form": "teacup", "seed": 2055}]
+# straight metal cups on a set-in foot, whose foot corner once came too near the floor's
+KNOWN += [{"seed": s} for s in (43742, 47654, 228960)] + [{"form": "beaker", "seed": s} for s in (8068, 11200, 17375)] \
+    + [{"form": "mug", "material": "metal", "feature": "bands", "handle": "d", "seed": 2004872898}]
 
 
 def handled() -> list[tuple[str, str]]:
