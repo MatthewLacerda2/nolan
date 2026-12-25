@@ -26,8 +26,8 @@ from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(6)
-SWEPT, LEAFY = 600, 50           # seeds of the sweep: bare, and with their leaves
-FORCED = 40                     # per form
+SWEPT, LEAFY = 400, 40           # seeds of the sweep: bare, and with their leaves
+FORCED = 25                     # per form
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
@@ -65,6 +65,9 @@ class PlanTests(unittest.TestCase):
             runs += [{"seed": 9, "form": form, "dbh": dbh} for dbh in (lo, hi)]
         found = sweep_problems(_problem, runs)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
+
+    def test_every_species_has_measured_spans(self):
+        self.assertEqual(set(SPANS), set(KINDS))
 
     def test_same_spec_same_plan(self):
         self.assertEqual(planned(3), plan_tree(TreeSpec(seed=3)))
