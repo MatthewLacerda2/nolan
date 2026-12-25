@@ -17,6 +17,8 @@ from .lamps import Shape, unit_row
 DEPTH = 0.032           # of the pocket, m
 GAP = 0.007             # of surround seen between the lens and the pocket's edge, m
 BETWEEN = 0.0018        # each cell stands back this far from the line it shares, m
+CLEAR_MOST = 0.95       # of the largest red cell that the reversing light may be, seen from behind
+LESS = 0.7              # and what is left of its height where it would be more
 LEAST = 0.014           # a cell narrower than this is left out, m
 CROWN = {"taillight": 0.011, "reverse": 0.004, "indicator": 0.007}      # how far each bulges
 
@@ -82,22 +84,44 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
         """The a of a share of the whole lamp; one near the seam moves to it."""
         a = a0 + (u - share[0]) / (share[1] - share[0]) * (a1 - a0)
         return joint if joint is not None and abs(a - joint) < 0.13 * (a1 - a0) else a
+
+    def cut(cells: Sequence[Cell]) -> list[tuple[str, Outline, str]]:
+        return [(role, part, kind) for role, u0, u1, v0, v1, kind in cells
+                for part in _parts(rooms, at(u1) if u1 < share[1] else a1 + 1, at(u0) if u0 > share[0] else a0 - 1,
+                                   b0 + v0 * (b1 - b0), b0 + v1 * (b1 - b0))]
+
+    def seen(parts: Sequence[tuple[str, Outline, str]], role: str) -> float:
+        """The largest of a role, as it looks from behind."""
+        return max([area([(x, z) for x, _, z in (face.at(a, b) for a, b in part)])
+                    for name, part, _ in parts if name == role] or [0.0])
+    parts = cut(cells)
+    if seen(parts, "reverse") > CLEAR_MOST * seen(parts, "taillight"):      # a narrow lamp: red takes some of its room
+        parts = cut(_less_clear(cells))
+    out = [relief(face, part, role, DEPTH, CROWN[role], {"smooth": None, "flutes": 0, "ribs": 1}[kind])
+           for role, part, kind in parts]
+    return [pane for pane in out if pane]
+
+
+def _less_clear(cells: Sequence[Cell]) -> list[Cell]:
+    """The same with LESS of the reversing light's height: the line between its row and the next red one moves,
+    over the whole lamp."""
+    v0, v1 = next((v0, v1) for role, _, _, v0, v1, _ in cells if role == "reverse")
+    old, new = (v0, v1 - LESS * (v1 - v0)) if v0 > 0 else (v1, LESS * v1)
+    return [(role, u0, u1, new if a == old else a, new if b == old else b, kind) for role, u0, u1, a, b, kind in cells]
+
+
+def _parts(rooms: Sequence[Outline], a1: float, a0: float, b0: float, b1: float) -> list[Outline]:
+    """What a cell between these limits has of each room, less where it is a sliver."""
     out = []
-    for role, u0, u1, v0, v1, kind in cells:
-        for room in rooms:
-            part = room
-            for na, nb, limit in ((1, 0, at(u1) if u1 < share[1] else a1 + 1),
-                                  (-1, 0, -at(u0) if u0 > share[0] else 1 - a0),
-                                  (0, 1, b0 + v1 * (b1 - b0)), (0, -1, -(b0 + v0 * (b1 - b0)))):
-                part = clip(part, na, nb, limit) if len(part) > 2 else []
-            part = inset(part, BETWEEN) if len(part) > 2 else []
-            if len(part) < 3:
-                continue
+    for part in rooms:
+        for na, nb, limit in ((1, 0, a1), (-1, 0, -a0), (0, 1, b1), (0, -1, -b0)):
+            part = clip(part, na, nb, limit) if len(part) > 2 else []
+        part = inset(part, BETWEEN) if len(part) > 2 else []
+        if len(part) > 2:
             p0, p1, q0, q1 = spread(part)
             if min(p1 - p0, q1 - q0) > LEAST:
-                out.append(relief(face, part, role, DEPTH, CROWN[role],
-                                  {"smooth": None, "flutes": 0, "ribs": 1}[kind]))
-    return [pane for pane in out if pane]
+                out.append(part)
+    return out
 
 
 def _units(face: Face, rooms: Sequence[Outline], hoop: bool, share: tuple[float, float]) -> list[Mesh]:

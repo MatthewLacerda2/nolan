@@ -172,7 +172,8 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
         low, high = spread(wing)[:2]
         cut = low + max(0.018, min(0.03, 0.35 * (high - low)))
         meshes += _cell(face, inset(clip(wing, 1.0, 0.0, cut), 0.001), "indicator", None)
-        wing = inset(clip(wing, -1.0, 0.0, -cut), 0.001)
+        wing = clip(wing, -1.0, 0.0, -cut)
+        wing = inset(wing, 0.001) if len(wing) > 2 else []      # a short one is all stripe
     meshes += _cell(face, wing, "chrome", 0)
 
     m0, m1, _, _ = spread(main)

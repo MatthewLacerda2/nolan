@@ -32,7 +32,8 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description="Car contact sheet")
     p.add_argument("--kinds", default=",".join(KINDS),
-                   help="comma-separated kinds, one row each (default: all)")
+                   help="comma-separated kinds, one row each, or one of a kind's designs as kind:design (default: all)")
+    p.add_argument("--plain", action="store_true", help="everything in one grey")
     p.add_argument("--seeds", type=int, default=6, help="seeds per kind (columns)")
     p.add_argument("--first-seed", type=int, default=0)
     p.add_argument("--columns", type=int, default=0,
@@ -49,7 +50,8 @@ def main():
     cols = min(args.columns or args.seeds, args.seeds)
     cells = []
     for kind in kinds:
-        cars = [build_car(CarSpec(kind, args.first_seed + s)) for s in range(args.seeds)]
+        name, _, design = kind.partition(":")
+        cars = [build_car(CarSpec(name, args.first_seed + s, design=design or None)) for s in range(args.seeds)]
         cells += [cars[i:i + cols] for i in range(0, len(cars), cols)]
     view = DIRECTIONS[args.view]
     objs = lay_out_grid(cells, view)
@@ -59,7 +61,7 @@ def main():
     fit = min(1.0, MAX_SIZE[0] / width, MAX_SIZE[1] / height)    # previews stay cheap
     width, height = int(width * fit), int(height * fit)
     render_preview(args.out, objs, width=width, height=height, samples=args.samples,
-                   device=args.device, view=view, ortho=True)
+                   device=args.device, view=view, ortho=True, plain=args.plain)
     print(f"[nolan] wrote {args.out}")
 
 

@@ -174,6 +174,8 @@ class Zones:
     bumper_front: float                             # front bumper ends at this station
     bumper_rear: float                              # rear bumper starts here
     bumper: str                                     # painted | strip | strip_side | black | chrome
+    clad: bool = False                              # black plastic along the foot of the sides and the bumpers
+    door_from: float | None = None                  # where the front door starts, if not at the wheel arch
 
     @property
     def carried(self) -> tuple[str | None, ...]:
@@ -435,6 +437,8 @@ def _bumper_role(zones: Zones, j: int) -> str | None:
         return "trim"
     if zones.bumper == "chrome" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
         return "chrome" if j > J_SILL else "trim"
+    if zones.clad and J_FLOOR_OUT <= j <= J_SILL:
+        return "trim"
     return None
 
 
@@ -447,6 +451,8 @@ def face_role(zones: Zones, j: int, y: float) -> str:
     if y < zones.bumper_front or y > zones.bumper_rear:
         if bumper := _bumper_role(zones, j):
             return bumper
+    elif zones.clad and j <= J_SILL:
+        return "trim"
     if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.side_windows):
         return "window"
     if J_BELT <= j < J_GLASS_TOP and any(_inside(y, s) for s in zones.black_pillars):

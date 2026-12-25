@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from core.streams import Streams
 
 from . import parts
-from .body import (LEAN_ROOM, Creases, Curve, End, Layout, Zones, glass_columns, roof_station)
+from .body import LEAN_ROOM, Creases, Curve, End, Layout, Zones, roof_station
 from .kind import SHOULDERS, Kind, Range, Roof, Variants
 
 RAKE_FADE = 0.8         # steepest change of a window's lean along the car, m per m
@@ -30,7 +30,13 @@ DOOR_FRAME = 0.035      # from a door's line to the glass on either side of it, 
 PAST_AXLE = (-0.1, 0.2)  # how far behind the rear axle a rear door can end, m
 QUARTER = (0.22, 0.32)  # the least room a quarter window takes, m
 LEANT_PILLAR = 0.12     # and this much more where the glass leans forward over a rear screen that slopes beside it, m
+PILLAR_MOST = 0.37      # and in all, up to where the lean could reach: wider reads as a blank panel, m
+CORNER_GAP = 0.09       # from glass that leans to where the tail's corner is drawn from, `End.bulge` and all, m
+DOOR_MOST = 1.5         # a long door starts behind the wheel arch where it would be longer than this, m
+ARCH_DOOR = (0.08, 0.34)    # and ends this far ahead of the rear one, least and most, m
+FIXED_MOST = 0.85       # the window behind a long door over the door's own, at most
 QUARTER_MIN = 0.16      # least length of a window between the windscreen's pillar and the front door, m
+GLASS_RUN = 0.16        # the least a rear glass runs along the car behind side glass that leans over it, m
 STEEP = 0.3             # a rear glass that runs less than this along the car is a steep one, m
 
 Knots = Sequence[tuple[float, float, float]]    # a line's corners: y, z and how far each is rounded
@@ -76,6 +82,7 @@ class Windows:
     doors: tuple[tuple[str, float], ...]    # each side door, front first, and where it ends:
                                             # front, rear or sliding (which is on one side only)
     lean: float = 0.0                       # how far the last one's rear edge leans forward
+    door_from: float | None = None          # where the front door starts, if not at the wheel arch
 
 
 def _along(r: Range, t: float) -> float:
@@ -99,7 +106,7 @@ def stance(kind: Kind, share: Range, options: Sequence[str], seeded: Streams) ->
     over = wheelbase * seeded("overhangs").draw(d.overhangs)
     ahead = over * seeded("front overhang").draw(d.front_share)
     y0 = -wheelbase / 2 - ahead + (0.14 if "bull_bar" in options else 0.0)
-    y1 = wheelbase / 2 + over - ahead - (0.19 if "spare_wheel" in options else 0.0)
+    y1 = wheelbase / 2 + over - ahead - (parts.SPARE_OUT if "spare_wheel" in options else 0.0)
     r = tall * seeded("wheel diameter").draw(d.wheel) / 2
     clear, belt = seeded("clearance").draw(d.clearance), tall * seeded("belt").draw(d.belt)
     z_bt = clear + kind.bumper_top * (belt - clear)
@@ -128,8 +135,10 @@ def boot(k: Keys, roof: Roof, seeded: Streams) -> Keys:
 
 
 def hatch(k: Keys, roof: Roof, seeded: Streams) -> Keys:
-    """A rear glass that runs on into the rounded tail, so that the tailgate stays one face."""
-    return _glass_to(k, k.y1 - 0.3 * k.tail_r, k.belt + 0.06, roof, seeded)
+    """A rear glass that runs on into the rounded tail, so that the tailgate stays one face, or ends on a
+    ledge of the roofline's `deck`."""
+    end = k.y1 - 0.3 * k.tail_r - seeded("deck").draw(roof.deck)
+    return _glass_to(k, end, k.belt + 0.06 + seeded("deck height").draw(roof.deck_rise), roof, seeded)
 
 
 def _glass_to(k: Keys, end: float, deck: float, roof: Roof, seeded: Streams) -> Keys:
@@ -142,10 +151,10 @@ def _glass_to(k: Keys, end: float, deck: float, roof: Roof, seeded: Streams) -> 
 
 
 def settled(k: Keys, layout: Callable[[Keys], Layout]) -> tuple[Keys, Layout]:
-    """The layout, and the keys it is drawn from: on a short, square tail the roof comes down
-    behind its tip and the rear glass with it, so both are brought in to end at the tip."""
+    """The layout, and the keys it is drawn from: on a short, square tail the roof comes down behind its tip,
+    where the shell ends and the rear glass with it, so both are brought in to end at the tip."""
     lay = layout(k)
-    if not glass_columns(lay, lay.zones.rear_glass):
+    if k.y_rg1 > lay.rear.y:
         k = replace(k, y_rw=k.y_rw - (k.y_rg1 - lay.rear.y), y_rg1=lay.rear.y)
         lay = layout(k)
     return k, lay
@@ -199,7 +208,7 @@ def tail(kind: Kind, k: Keys, seeded: Streams) -> End:
     made = seeded("tail")
     bulge, drop = made.draw((0.02, 0.04)), made.draw(kind.tail_drop)
     return End(y=k.y1 - bulge - kind.bumper_out, radius=k.tail_r, drop=drop, lift=k.heel / 1.5,
-               lean=made.draw((0.05, 0.2)), z_ref=k.z_bumper[1], bulge=bulge, bow=made.draw(kind.tail_bow),
+               lean=made.draw(kind.tail_lean), z_ref=k.z_bumper[1], bulge=bulge, bow=made.draw(kind.tail_bow),
                proud=kind.bumper_out)
 
 
@@ -225,6 +234,16 @@ def _last_glass(k: Keys) -> float:
     return k.y_rw - (0.12 if k.steep else -0.05)
 
 
+def _leant_glass(k: Keys, slant: float) -> float:
+    """And one whose rear edge leans forward by `slant` ends over the rear glass, whose foot the lean must not
+    reach, clear of the tail's round corners, where the frame would have no room."""
+    rear = min(k.y_rg1 - slant / RAKE_FADE, k.y1 - k.tail_r - CORNER_GAP - LEAN_ROOM * slant)
+    gap = EDGE_GAP + LEAN_ROOM * slant
+    if k.y_rw + slant > rear:           # the rear glass starts behind this one: leave it its height
+        rear = min(rear, k.y_rg1 - GLASS_RUN - gap)
+    return rear
+
+
 def _door_end(rear: float, wish: float, furthest: float, quarter: bool, seeded: Streams, pillar: Range
               ) -> tuple[float, bool]:
     """Where the last side door ends, ahead of glass that can run to `rear`, and whether a quarter window
@@ -242,11 +261,12 @@ def four_door_windows(roof: Roof, k: Keys, start: float, quarter: bool, seeded: 
     behind them (`_door_end`). The last glass's rear edge leans forward by
     the roofline's `window_lean`."""
     slant = seeded("side window lean").draw(roof.window_lean)
-    pillar, rear = pillar_width(seeded), _last_glass(k)
-    if slant:           # ends over the rear glass, whose foot the lean must not reach
-        rear = k.y_rg1 - slant / RAKE_FADE
+    pillar, rear, widest = pillar_width(seeded), _last_glass(k), roof.pillar[1]
+    if slant:
+        rear = _leant_glass(k, slant)
+        widest = min(widest + LEANT_PILLAR, PILLAR_MOST - (k.y_rg1 - slant / RAKE_FADE - rear))
     end, quarter = _door_end(rear, k.yr + seeded("rear door").draw(PAST_AXLE), k.yr + PAST_AXLE[1], quarter,
-                             seeded, (roof.pillar[0], roof.pillar[1] + (LEANT_PILLAR if slant else 0.0)))
+                             seeded, (roof.pillar[0], widest))
     glass = end - DOOR_FRAME if quarter else end
     y_b = between_doors(k, start, glass, seeded)
     spans = (start, y_b - pillar / 2), (y_b + pillar / 2, glass)
@@ -264,11 +284,28 @@ def between_doors(k: Keys, start: float, end: float, seeded: Streams) -> float:
                min(even, start + (end - start) * seeded("front door").draw((0.5, 0.53))))
 
 
-def two_door_windows(k: Keys, start: float, seeded: Streams) -> Windows:
-    """One long door a side, and always a quarter window behind it: there is more room than a pillar takes."""
-    rear = _last_glass(k)
-    end = min(k.door_edge + seeded("front door").draw((1.22, 1.4)), rear - seeded("quarter window").draw(QUARTER))
-    return Windows(((start, end - DOOR_FRAME), (end + DOOR_FRAME, rear)), (("front", end),))
+def two_door_windows(kind: Kind, roof: Roof, k: Keys, start: float, seeded: Streams) -> Windows:
+    """One long door a side, and always a smaller fixed window behind it. The door has the kind's `long_door` of the
+    glass, as far as the rear wheel's arch lets it, so it goes back with the cabin, its front edge too where it
+    would be longer than DOOR_MOST. The fixed window's rear edge leans as in `four_door_windows`, and stands ahead of
+    where it could by the roofline's `broad`."""
+    slant = seeded("side window lean").draw(roof.window_lean)
+    rear = _leant_glass(k, slant) if slant else _last_glass(k)
+    rear -= seeded("rear pillar").draw(roof.broad)
+    arch = k.yr - k.ra
+    end = max(start + seeded("front door").draw(kind.long_door) * (rear - start), arch - ARCH_DOOR[1])
+    end = min(end, arch - ARCH_DOOR[0], rear - seeded("quarter window").draw(QUARTER))
+    rear = min(rear, end + DOOR_FRAME + FIXED_MOST * (end - DOOR_FRAME - start))    # the rest is a broader pillar
+    return Windows(((start, end - DOOR_FRAME), (end + DOOR_FRAME, rear)), (("front", end),), slant,
+                   max(k.door_edge, min(end - DOOR_MOST, start - DOOR_FRAME)))
+
+
+def side_windows(kind: Kind, v: Variants, k: Keys, seeded: Streams) -> Callable[[float], Windows]:
+    """Those of a car with one or two side doors, by its roofline."""
+    roof = kind.rooflines[v.roof]
+    if roof.doors == 1:
+        return lambda start: two_door_windows(kind, roof, k, start, seeded)
+    return lambda start: four_door_windows(roof, k, start, v.quarter_window, seeded)
 
 
 # ---------- the whole body -------------------------------------------------
@@ -340,7 +377,8 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
         black_pillars=tuple((a[1], b[0]) for a, b in zip(spans, spans[1:]))
         if "pillar_black" in v.options else (),
         sunroof=sunroof, bumper_front=k.yf - k.ra - 0.03,
-        bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, s_rw, k.y_rg1], rake), bumper=v.bumper)
+        bumper_rear=_apart(k.yr + k.ra + 0.03, [*edges, s_rw, k.y_rg1], rake), bumper=v.bumper, clad="cladding" in v.options,
+        door_from=glass.door_from)
     return Layout(
         top=top, belt=belt, floor=floor, half_width=half_width, crown=crown,
         z_wide=k.clear + 0.55 * (k.belt - k.clear), z_bumper=k.z_bumper,

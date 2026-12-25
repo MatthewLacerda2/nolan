@@ -2,7 +2,7 @@
 
 Procedural traffic cars of roughly 1985-2015, generic (no makes or logos: a plain
 oval stands where a badge would be), at
-PS3/Xbox 360 level: about 38,000 to 53,000 triangles a car today, a fifth of them
+PS3/Xbox 360 level: about 35,000 to 53,000 triangles a car today, a fifth of them
 in its four wheels (each kind's `triangle_suggestion`). This is the `cars`
 family of Nolan (see the top-level `README.md`); it follows the same rules as buildings
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders.
@@ -13,24 +13,40 @@ Commands below run from the repository root.
 | id          | What it is                                                     | Rooflines (seed picks)                     |
 |-------------|----------------------------------------------------------------|--------------------------------------------|
 | `sedan`     | Three-box saloon of six designs, 4.2-5.4 m                     | `notchback`, `sixlight`, `fastback`        |
-| `hatchback` | Short two-box car with a rear hatch, 3.8-4.1 m                 | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
-| `coupe`     | Low two-door, fast roofline, short deck, 1.3-1.4 m tall        | `coupe_notch`, `coupe_fastback`            |
-| `suv`       | Tall two-box, high clearance, big wheels                       | `suv_boxy`, `suv_crossover`                |
+| `hatchback` | Short two-box car with a tailgate, of four designs, 3.7-4.1 m   | `hatch_upright`, `hatch_sloped`, `hatch_3door` |
+| `coupe`     | Low two-door with long doors, of four designs, 1.3-1.4 m tall  | `coupe_notch`, `coupe_fastback`            |
+| `suv`       | Tall two-box, high clearance, big wheels, of four designs      | `suv_boxy`, `suv_wagon`, `suv_crossover`, `suv_3door` |
 | `pickup`    | Cab and open bed, 5.0-5.9 m                                    | `single_cab`, `extended_cab`, `crew_cab`   |
 | `van`       | Tall van, short bonnet, windscreen foot at the front axle      | `van_panel`, `van_windowed`                |
 
 **A kind may hold several `designs`**, each a whole row of its own: proportions, form language, lamps, trim. The
 seed picks one, `--design` asks for one, and the sidecar names it under `variants` (`none` where the kind has
-one). The sedan has six, held to the spans of the six classes of `REFERENCES.md`:
+one). Each is held to the span of its class of real cars where that has at least four (`REFERENCES.md`), else to its kind's:
 
 | design       | What sets it apart                                                                     | Rooflines               |
 |--------------|----------------------------------------------------------------------------------------|-------------------------|
+| **sedan**    |                                                                                        |                         |
 | `eighties`   | flat panels, tight corners, upright screens, square arches, black bumpers standing out | `notchback`, `sixlight` |
 | `nineties`   | soft edges and no crease, a nose and a tail round in plan, oval lamps and grille       | `notchback`, `sixlight` |
 | `sporty`     | a rising window line, a low nose under a short high tail, long swept lamps             | `notchback`, `fastback` |
 | `executive`  | long bonnet and boot, a formal rear pillar, a tall grille, chrome                      | `notchback`, `sixlight` |
 | `compact`    | short and tall, a small boot, small wheels, tail lamps up the corners                  | `notchback`, `fastback` |
 | `streamline` | one arc from the windscreen to a stub of a boot, a third side window, large wheels     | `fastback`              |
+| **hatchback** |                                                                                       |                         |
+| `squareback` | flat panels, an upright tailgate, square arches, black bumpers standing out            | `hatch_upright`, `hatch_3door` |
+| `bubble`     | small and rounded all over, oval or round lamps, no crease                             | `hatch_sloped`, `hatch_3door` |
+| `monobox`    | tall under a high roof, a short nose, tail lamps up the corners                        | `hatch_upright`, `hatch_sloped` |
+| `hothatch`   | low and wide, a rising window line, a roof spoiler, large wheels                       | `hatch_3door`, `hatch_sloped` |
+| **coupe**    |                                                                                        |                         |
+| `longnose`   | a long bonnet, the cabin set well back over a short boot, a wide grille                | `coupe_notch`, `coupe_fastback` |
+| `angular`    | a flat, sharp wedge: a low nose that comes to an edge, slim lamps, black lower bumpers | `coupe_fastback`, `coupe_notch` |
+| `curvy`      | no edge anywhere, one arc from the bonnet to the tail, oval lamps                      | `coupe_fastback`, `coupe_notch` |
+| `muscular`   | a high waist, a narrow band of glass under an arched roof, slim lamps                  | `coupe_fastback`, `coupe_notch` |
+| **SUV**      |                                                                                        |                         |
+| `offroader`  | a box: an upright screen, flat glass, flares of their own, often a spare wheel         | `suv_boxy`, `suv_3door` |
+| `wagon`      | long and upright, three side windows, a tall grille, rails along the roof              | `suv_wagon`, `suv_boxy` |
+| `softroader` | small and soft: a short round nose, a rounded roof and tail                            | `suv_crossover`, `suv_3door` |
+| `crossover`  | a rising window line to a fast tail, slim lamps, black cladding along its foot         | `suv_crossover`, `suv_wagon` |
 
 A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 
@@ -40,8 +56,8 @@ printed beside the actual count), and `triangle_ceiling`, five times that, which
 tests hold for every roofline with the heaviest wheel style. Besides proportions, the
 seed picks: the roofline (rear glass, deck, cab length, doors, a quarter window, which a car
 also gets where a pillar would leave a blank panel), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
-`front`, `wedge`; only the sedan has the creased ones), headlight shape (`rect`,
-`swept`, `wing`, `drop`, `oval`, `slim`, `round_pair`), what is inside it
+`front`, `wedge`), headlight shape (`rect`,
+`swept`, `wing`, `drop`, `oval`, `slim`, `round`, `round_pair`), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
 the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
 `vertical`, `lobe`, `blade`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
@@ -53,7 +69,7 @@ and their finish, a black or painted sill, a repeater on the wing, exhaust tip, 
 (`steel`, `hubcap`, always silver, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`, `lattice`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
-boards, arch flares, black pillars, black mirrors, fog lights, pickup bed cover. Paint
+boards, arch flares, black cladding along the sills and the bumpers' feet (flares come with it), a wiper on a tailgate's glass, black pillars, black mirrors, fog lights, pickup bed cover. Paint
 comes from a palette weighted like the real fleet (white, black, grey and silver are
 about three in four).
 
@@ -85,8 +101,8 @@ Views: `front` (three-quarter), `side`, `rear` (three-quarter), `above`.
 
 Coordinates: metres, Z up, the car stands on z = 0 (tyres touch the ground). The front
 faces -Y; the origin is on the ground midway between the axles. The car is symmetric
-about the YZ plane apart from the exhaust, the wipers, the fuel filler's flap and a van's
-sliding door.
+about the YZ plane apart from the exhaust, the wipers, the fuel filler's flap, a van's
+sliding door and the grip of a tailgate that carries a spare wheel.
 **Left and right are the driver's: facing -Y, left is +X.**
 
 Objects, one per material role (only those the car uses): `Body`, `Glass`, `Trim` (black
@@ -134,13 +150,19 @@ write the new piece there; it moves to `shape.py` or `dress.py` once a second ki
 **A kind's proportions are its `Design`** (`kind.py`): four numbers lead (the wheelbase, the height over the
 width, how far the windscreen's foot is behind the front axle, the beltline over the height) and the rest are
 shares of them, so no seed puts a low roof over a high beltline. The front door starts past the wheel arch;
-where the pillar's foot is ahead of that, a fixed pane fills the corner. A recipe takes any design:
+where the pillar's foot is ahead of that, a fixed pane fills the corner. A two-door's one door takes a share of the
+side glass (`Kind.long_door`) and ends just ahead of the rear wheel, so it starts further back on a long car. A recipe takes any design:
 `replace(kind, design=...)`.
 
 **A kind of several designs** (`Kind.designs`) is a table of such rows, one recipe for all: `plan.pick_design`
 picks a row from the stream `design`, and from there on the plan's kind (`Plan.kind`) is that row. What a design
 needs and no field gives it becomes a field of `Kind` whose default leaves every other car as it is, never a test
-on its name. `tests/pure_cars.py` measures how far apart the designs' side outlines are.
+on its name. `tests/pure_cars.py` measures how far apart the side outlines of the designs of every kind are.
+
+**A fitted part is placed by the body under it, never by a number that suited one body**: a spare wheel leans with
+its tailgate, a boot's spoiler takes the lid's width, a roof rail follows the roof and ends where it falls, a
+repeater, a handle and a filler clear the flare. `rules.py` measures each of them on the finished car, so a new
+design that breaks one is refused.
 
 **No module outside `kinds/` asks which kind, design or roofline a car is**: `tests/pure_cars.py` holds
 that (`kind_tests`).

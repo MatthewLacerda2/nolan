@@ -251,6 +251,21 @@ def wiper(on: Surface, blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Ve
     return None, [rubber, arm, moved(post, pivot)]
 
 
+GRIP = (0.2, 0.017)         # half the length and half the height of a tailgate's grip, m
+
+
+def grip_outline(half: float, hh: float) -> Outline:
+    return rounded([(-half, -hh), (half, -hh), (half, hh), (-half, hh)], 0.01, step=0.05)
+
+
+def grip(face: Face, half: float, hh: float, role: str) -> Made:
+    """The bar a tailgate is lifted by, over the dark hollow for the fingers under it."""
+    return None, [bar(face, (-half, -0.35 * hh), (half, -0.35 * hh), ((-hh, 0.02), (hh, 0.02), (hh, -0.002), (-hh, -0.002)), "trim"),
+                  bar(face, (-half, 0.35 * hh), (half, 0.35 * hh), (
+                      (-0.65 * hh, 0.01), (0.65 * hh, 0.01), (0.65 * hh, -0.008), (0.3 * hh, -0.014),
+                      (-0.4 * hh, -0.014), (-0.65 * hh, -0.008)), role)]
+
+
 TIPS = ("round", "oval", "twin")
 
 

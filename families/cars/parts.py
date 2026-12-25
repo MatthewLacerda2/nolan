@@ -24,12 +24,18 @@ WELD = 1e-6                 # build.py welds the rings two parts of a rim share,
                             # gap of two spokes that all but touch, which must stay apart
 LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of the body, m
 FLARE_OUT = 0.025           # and a flare, where the car has them
+FLARE = 0.07                # how far a flare covers the body round its arch, m
+COVER = 0.02                # how much deeper a spare wheel's cover is than its tyre is wide, m
+SPARE_OUT = 0.26            # what a spare wheel adds to a car's length, m
 ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09}     # height they add over the roof, m
 SPOKES: dict[str, tuple[int, float, float, float, float]] = {
     # count, width at the hub and at the rim; of a pair, how far each stands aside there, radians
     "spoke5": (5, 0.085, 0.062, 0.0, 0.0), "spoke6": (6, 0.072, 0.052, 0.0, 0.0),
     "spoke7": (7, 0.06, 0.046, 0.0, 0.0), "spoke10": (10, 0.04, 0.03, 0.0, 0.0),
     "split5": (5, 0.036, 0.03, 0.15, 0.1125), "lattice": (12, 0.016, 0.014, 0.2, -0.2)}
+
+PAIR_STEP = 1e-4            # between the rings of a pair's two spokes, as a share of their length: two corners that
+                            # met in one place would be welded into one
 
 
 # ---------- wheels ---------------------------------------------------------
@@ -86,7 +92,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
         for off in ((-1, 1) if apart else (0,)):
             a = 2 * math.pi * k / count + math.pi / 2
             _spoke(mb, a + off * apart, a + off * across, (hub_r - 0.012, rr - 0.016), (w_hub, w_rim),
-                   (hub - 0.002, face - 0.006), back)
+                   (hub - 0.002, face - 0.006), back, PAIR_STEP if off > 0 else 0.0)
     return turned(mb.mesh(), "x")
 
 
@@ -119,12 +125,12 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
 
 
 def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float],
-           widths: tuple[float, float], fronts: tuple[float, float], back: float) -> None:
+           widths: tuple[float, float], fronts: tuple[float, float], back: float, step: float) -> None:
     """A tapered spoke from the hub (angle ang0) to the rim (ang1), its front face bevelled
     and curving out from fronts[0] to fronts[1]. Its ends are hidden in the hub and the
-    rim, so they are left open."""
+    rim, so they are left open. `step` moves its middle rings along it."""
     rings = []
-    for t in (0.0, 0.35, 0.7, 1.0):
+    for t in (0.0, 0.35 + step, 0.7 + step, 1.0):
         ang = ang0 + (ang1 - ang0) * t
         c, s = math.cos(ang), math.sin(ang)
         r = reach[0] + (reach[1] - reach[0]) * t
@@ -204,17 +210,17 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low:
     return None, [loft(rings, "body", fan=True)]
 
 
-def arch_flare(on: Surface, y: float, z: float, radius: float, z_low: float) -> Made:
+def arch_flare(on: Surface, y: float, z: float, radius: float, form: float, z_low: float) -> Made:
     """A black plastic flare round one wheel arch, on the +X side, down to height z_low."""
-    n = on.detail.steps(14)
+    n = on.detail.steps(14 if form == 2.0 else 24)      # the corners of a squarer one take more
     rings = []
     a0 = math.asin(max(-1.0, min(1.0, (z_low - z) / (radius + 0.06))))
     for i in range(n + 1):
         t = math.pi - a0 - (math.pi - 2 * a0) * i / n
-        c, s = math.cos(t), math.sin(t)
-        y_in, z_in = y + radius * c, z + radius * s
-        y_out, z_out = y + (radius + 0.07) * c, z + (radius + 0.07) * s
-        x = on.side(y + (radius + 0.035) * c, z + (radius + 0.035) * s)
+        c, s, edge = math.cos(t), math.sin(t), radius * arch_reach(form, t)
+        y_in, z_in = y + edge * c, z + edge * s
+        y_out, z_out = y + (edge + FLARE) * c, z + (edge + FLARE) * s
+        x = on.side(y + (edge + FLARE / 2) * c, z + (edge + FLARE / 2) * s)
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
     return None, [loft(rings, "trim", fan=True)]
@@ -252,14 +258,17 @@ def tube(on: Surface, path: Sequence[Vec3], radius: float, role: str) -> Made:
     return None, [rod(path, radius, role, on.detail)]
 
 
+GAP_BEHIND = 0.012          # between a spare wheel and the nearest of the tail, m
 RAIL, RACK = 0.017, 0.016       # radius of a roof rail and of a rack's bars, m
 
 
-def roof_rail(on: Surface, x: float, y0: float, y1: float, z: float, role: str) -> Made:
-    """A rail along the roof on the +X side, at height z between its two feet."""
-    ys = [y0, y0 + 0.07, y0 + 0.16, y1 - 0.16, y1 - 0.07, y1]
-    hs = [on.top(x, y0) - 0.01, z - 0.012, z, z, z - 0.012, on.top(x, y1) - 0.01]
-    return None, [rod([(x, y, h) for y, h in zip(ys, hs)], RAIL, role, on.detail)]
+def roof_rail(on: Surface, x: float, y0: float, y1: float, lift: float, role: str) -> Made:
+    """A rail along the roof on the +X side, `lift` over it all the way between its two feet."""
+    a, b = y0 + 0.16, y1 - 0.16
+    n = max(2, on.detail.steps(max(2, round((b - a) / 0.15))))
+    path = [(y0, -0.01), (y0 + 0.07, lift - 0.012), *((a + (b - a) * i / n, lift) for i in range(n + 1)),
+            (y1 - 0.07, lift - 0.012), (y1, -0.01)]
+    return None, [rod([(x, y, on.top(x, y) + up) for y, up in path], RAIL, role, on.detail)]
 
 
 def _across(sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role: str) -> Mesh:
@@ -324,9 +333,28 @@ def running_board(on: Surface, y0: float, y1: float, z: float) -> Made:
     return None, [box((x - 0.1, y0, z - 0.02), (x + 0.03, y1, z + 0.03), "trim")]
 
 
-def spare_wheel(on: Surface, centre: Vec3, radius: float, depth: float, role: str) -> Made:
-    """The cover of a spare wheel: a short cylinder along +Y from centre, its far face dished."""
+def tail_rest(on: Surface, z: float, radius: float) -> tuple[float, float]:
+    """How a wheel hangs on the tail, its middle at height z: the y of its back there and how far it leans
+    forward with the tailgate, radians. It clears the tail all round by GAP_BEHIND."""
+    low, high = z - 0.75 * radius, z + 0.75 * radius
+    lean = math.atan2(on.tail(0.0, low) - on.tail(0.0, high), high - low)
+    c, s = math.cos(lean), math.sin(lean)
+    out = max(on.tail(r * math.cos(a), z + c * r * math.sin(a)) + s * r * math.sin(a)
+              for r in (0.0, 0.5 * radius, radius) for a in (math.pi * k / 8 for k in range(-4, 5)))
+    return out + GAP_BEHIND / c, lean
+
+
+def spare_wheel(on: Surface, centre: Vec3, radius: float, depth: float, lean: float, role: str) -> Made:
+    """The cover of a spare wheel, a short cylinder that stands out from `centre`, its far face dished, and the black
+    bracket that holds it to the tail behind."""
     dish = 0.02
-    cover = revolve(((0.0, 0.0), (radius, 0.0), (radius, depth), (radius * 0.6, depth + dish),
-                     (0.0, depth + dish)), 32, role, on.detail, DOWN)
-    return None, [moved(turned(cover, "y"), centre)]
+
+    def on_tail(outline: Sequence[tuple[float, float]], of: str) -> Mesh:
+        mesh = turned(revolve(outline, 32, of, on.detail, DOWN), "y")
+        c, s = math.cos(lean), math.sin(lean)
+        return moved(replace(mesh, verts=tuple((x, y * c - z * s, y * s + z * c) for x, y, z in mesh.verts)), centre)
+    back = on.tail(0.0, centre[2]) - centre[1] - 0.04
+    hold = 0.32 * radius
+    return None, [on_tail(((0.0, 0.0), (radius, 0.0), (radius, depth), (radius * 0.6, depth + dish),
+                           (0.0, depth + dish)), role),
+                  on_tail(((0.0, back), (hold, back), (hold, 0.02), (0.0, 0.02)), "trim")]

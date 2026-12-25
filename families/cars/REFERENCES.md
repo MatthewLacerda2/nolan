@@ -57,6 +57,17 @@ Least / median / greatest (number of cars). "Front share" is the front overhang'
 - **The sedan's six classes** (A to F below) are its six designs, in that order: `eighties`, `nineties`,
   `sporty`, `executive`, `compact`, `streamline` (`kinds/sedan.py`). Each is held to its own class's span where
   that has at least four cars, else to the sedan's: all the classes and the makers' forms together.
+- **The designs of the coupe and the SUV** are held to classes of the same sort, picked from the tables below;
+  like the sedan's, which car goes in which is a judgement. The hatchback has nine cars and no four of one
+  sort, so its four designs share its span.
+
+  | Design | Its class |
+  |---|---|
+  | coupe `longnose` | Mustang IV, 3 Series coupe (E36), Prelude IV, 240SX (S14) |
+  | coupe `angular` | the forms of the Storm 2+2 1992, Camaro 1988, Beretta 1988 and Cavalier coupe 1988, where inside the coupe's own span |
+  | SUV `wagon` | Explorer III, X5 (E53), Tahoe, Grand Cherokee (WK) |
+  | SUV `softroader` | RAV4 II, CR-V I, Forester I, Escape I |
+  | coupe `curvy` and `muscular`, SUV `offroader` and `crossover` | none of four: the kind's span |
 
 Too thin for a span (one to three cars, taken as a point to move toward):
 
@@ -79,7 +90,11 @@ By eye, because nothing was found or it was found on another shape:
 - The radii of the nose and the tail in plan (`nose`, `tail`), the pillars' widths and where the doors
   are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
   at least as long as the rear door's, and a rear door ends 0.1 m ahead of the rear axle to 0.2 m behind it, sooner on a short cabin.
-- Rear screens of everything but sedans and coupes, and of any car after 1998.
+- **The one side door of a two-door**: it takes 0.57 to 0.64 of the side glass, is 1.5 m long at most where the
+  rear wheel lets it, and ends 0.08 to 0.34 m ahead of that wheel's arch. No published door lengths were found.
+- Rear screens of everything but sedans and coupes, and of any car after 1998. The least height of any rear
+  glass, 0.28 m along it, is the least these cars had before their kinds had designs.
+- A spare wheel in its cover, 2 cm deeper than its tyre is wide; the slope at which a roof rail ends.
 
 **Not found**: corner radii in plan; the windscreen and side lean of full-size and panel vans; the glass lean of a
 pickup; boot height outside the makers' forms (1988 to 1998); approach and departure angles for all but three

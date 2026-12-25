@@ -20,6 +20,7 @@ from core.streams import streams
 
 from . import geometry
 from .body import ROWS, Layout, Surface, glass_ends, row_line
+from .dress import ROUND
 from .kind import Kind, Variants
 from .kinds import KINDS
 from .lines import Line
@@ -94,17 +95,22 @@ def pick_variants(spec: CarSpec) -> Variants:
         options = tuple(o for o in options if o != "roof_rails")
     if "window_chrome" in options and "pillar_black" not in options:
         options += ("pillar_black",)        # one bright frame round all the side windows
+    if "cladding" in options:
+        options = tuple(o for o in options if o != "running_boards")    # which would hide it
+        if "arch_flares" not in options:
+            options += ("arch_flares",)     # it runs round the wheels too
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
     rim = {"steel": "steel", "hubcap": "silver"}.get(wheels) or seeded("rim finish").pick(kind.rims)
     units = seeded("headlight units").pick(kind.headlight_units)
     plate = seeded("rear plate place").pick(kind.rear_plates)
     if "spare_wheel" in options:
-        plate = "bumper"            # the wheel is where it would be
+        plate = "bumper"            # the wheel is where it would be, and before the foot of the glass
+        options = tuple(o for o in options if o != "rear_wiper")
     headlights = seeded("headlight shape").pick(kind.headlights)
     taillights = seeded("taillight shape").pick(kind.taillights)
     cells = seeded("taillight cells").pick(kind.taillight_cells)
-    if headlights == "round_pair" and units != "projector":
+    if headlights in ROUND and units != "projector":
         units = "bowls"             # one round unit is all a round lamp holds
     if taillights == "round":
         cells = "rounds"
@@ -115,7 +121,7 @@ def pick_variants(spec: CarSpec) -> Variants:
     frame = seeded("grille frame").pick(kind.grille_frames)
     if grille == "none":
         fill = frame = "none"
-    corner = "none" if headlights == "round_pair" else seeded("headlight corner").pick(kind.corners)
+    corner = "none" if headlights in ROUND else seeded("headlight corner").pick(kind.corners)
     if headlights == "oval" and corner == "amber":
         corner = "stripe"           # an oval's end is too low for an amber foot
     return Variants(
@@ -140,7 +146,7 @@ def pick_variants(spec: CarSpec) -> Variants:
         rear_plate=plate,
         handles=seeded("door handles").pick(kind.handles),
         handle_finish=seeded("handle finish").pick(kind.handle_finishes),
-        sill=seeded("sill").pick(kind.sills),
+        sill="trim" if "cladding" in options else seeded("sill").pick(kind.sills),
         repeater=seeded("repeater").pick(kind.repeaters),
         exhaust=seeded("exhaust tip").pick(kind.exhausts),
     )

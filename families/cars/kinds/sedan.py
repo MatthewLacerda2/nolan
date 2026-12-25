@@ -1,4 +1,4 @@
-"""A three-box saloon: bonnet, cabin and boot, four doors."""
+"""A three-box saloon: bonnet, cabin and boot, four doors. Its recipe makes the two-door coupe too."""
 from dataclasses import replace
 
 from core.streams import Streams
@@ -11,7 +11,7 @@ from ..structure import Draft
 def _layout(kind: Kind, v: Variants, k: shape.Keys, seeded: Streams) -> Layout:
     return shape.body(
         kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded), rear=shape.tail(kind, k, seeded),
-        windows=lambda start: shape.four_door_windows(kind.rooflines[v.roof], k, start, v.quarter_window, seeded),
+        windows=shape.side_windows(kind, v, k, seeded),
         cabin_end=k.y_rg1 + 0.3, rear_bow=-0.7)
 
 
@@ -256,7 +256,7 @@ DESIGNS = {
          "wheel / height": (0.442, 0.484), "tyre width / wheel": (0.305, 0.376),
          "windscreen foot behind the front axle": (0.17, 0.47)},
         design=Design(
-            wheelbase=(2.74, 2.85), tall=(0.768, 0.779), cowl=(0.2, 0.42), belt=(0.65, 0.658),
+            wheelbase=(2.74, 2.85), tall=(0.7687, 0.779), cowl=(0.2, 0.42), belt=(0.65, 0.658),
             width=(1.8, 1.89), overhangs=(0.72, 0.74), front_share=(0.455, 0.47), clearance=(0.13, 0.15),
             wheel=(0.455, 0.466), tyre=(0.307, 0.328), bonnet=(0.8, 0.84), screen=(23.5, 26.5), tumblehome=(26, 28.5)),
         wheel_inset=(0.008, 0.015), cowl_rise=(0.02, 0.035), wedge=(0.03, 0.06), belt_kick=(0.0, 0.025), nose=(0.22, 0.3), nose_drop=(0.05, 0.08),
