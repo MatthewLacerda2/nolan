@@ -117,7 +117,7 @@ DESIGNS = {
          "windscreen foot behind the front axle": (0.25, 0.32)},
         design=Design(
             wheelbase=(2.5, 2.61), tall=(0.932, 0.952), cowl=(0.26, 0.31), belt=(0.612, 0.622),
-            width=(1.735, 1.78), overhangs=(0.7, 0.725), front_share=(0.4705, 0.4745), clearance=(0.18, 0.2),
+            width=(1.735, 1.78), overhangs=(0.7, 0.725), front_share=(0.4728, 0.4748), clearance=(0.18, 0.2),
             wheel=(0.408, 0.419), tyre=(0.308, 0.316), bonnet=(0.86, 0.9), screen=(31.4, 33), tumblehome=(16, 19)),
         wheel_inset=(0.0, 0.004), wedge=(0.02, 0.04), nose=(0.32, 0.4), nose_drop=(0.08, 0.1), tail=(0.13, 0.17), tail_lean=(0.1, 0.16),
         nose_lean=(0.2, 0.35), front_taper=(0.025, 0.04), rear_taper=(0.05, 0.08), nose_bow=(0.12, 0.16),

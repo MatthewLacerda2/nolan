@@ -26,7 +26,7 @@ LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of t
 FLARE_OUT = 0.025           # and a flare, where the car has them
 FLARE = 0.07                # how far a flare covers the body round its arch, m
 COVER = 0.02                # how much deeper a spare wheel's cover is than its tyre is wide, m
-SPARE_OUT = 0.25            # what a spare wheel adds to a car's length, m
+SPARE_OUT = 0.26            # what a spare wheel adds to a car's length, m
 ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09}     # height they add over the roof, m
 SPOKES: dict[str, tuple[int, float, float, float, float]] = {
     # count, width at the hub and at the rim; of a pair, how far each stands aside there, radians
