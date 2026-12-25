@@ -150,13 +150,19 @@ write the new piece there; it moves to `shape.py` or `dress.py` once a second ki
 **A kind's proportions are its `Design`** (`kind.py`): four numbers lead (the wheelbase, the height over the
 width, how far the windscreen's foot is behind the front axle, the beltline over the height) and the rest are
 shares of them, so no seed puts a low roof over a high beltline. The front door starts past the wheel arch;
-where the pillar's foot is ahead of that, a fixed pane fills the corner. A recipe takes any design:
+where the pillar's foot is ahead of that, a fixed pane fills the corner. A two-door's one door takes a share of the
+side glass (`Kind.long_door`) and ends just ahead of the rear wheel, so it starts further back on a long car. A recipe takes any design:
 `replace(kind, design=...)`.
 
 **A kind of several designs** (`Kind.designs`) is a table of such rows, one recipe for all: `plan.pick_design`
 picks a row from the stream `design`, and from there on the plan's kind (`Plan.kind`) is that row. What a design
 needs and no field gives it becomes a field of `Kind` whose default leaves every other car as it is, never a test
 on its name. `tests/pure_cars.py` measures how far apart the side outlines of the designs of every kind are.
+
+**A fitted part is placed by the body under it, never by a number that suited one body**: a spare wheel leans with
+its tailgate, a boot's spoiler takes the lid's width, a roof rail follows the roof and ends where it falls, a
+repeater, a handle and a filler clear the flare. `rules.py` measures each of them on the finished car, so a new
+design that breaks one is refused.
 
 **No module outside `kinds/` asks which kind, design or roofline a car is**: `tests/pure_cars.py` holds
 that (`kind_tests`).
