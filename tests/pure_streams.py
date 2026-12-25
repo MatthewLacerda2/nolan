@@ -57,12 +57,13 @@ def _vessel(form, seed):
 
 
 def _tree(kind, seed):
-    plan_tree(TreeSpec(kind, seed))
+    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0]))      # the thinnest: the same parts, fewer of each
 
 
 # family: (what plans one seed of a kind, its kinds)
-FAMILIES = {"cars": (_car, CARS), "buildings": (_building, STYLES), "vessels": (_vessel, FORMS),
-            "trees": (_tree, TREES)}
+# the slowest first, so that no process is left with it at the end
+FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
+            "vessels": (_vessel, FORMS)}
 
 
 # functions that plan the same parts again by design, so each run may open its streams once more
