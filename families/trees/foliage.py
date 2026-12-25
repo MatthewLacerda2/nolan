@@ -7,7 +7,7 @@ import math
 from typing import NamedTuple
 
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
-from core.streams import Streams
+from core.streams import Stream, Streams
 
 from .growth import BRANCH, TWIG, Branch
 from .kinds import Species
@@ -38,16 +38,18 @@ def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, se
     leaves = []
     for index, first, _ in shoots:
         branch = branches[index]
-        dice, points = seeded("leaves", *branch.place), branch.points
+        place, points = (branch.order, *branch.place), branch.points
+        spacing, turning = seeded("leaf spacing", *place), seeded("leaves", *place)
         side, gone = 1.0, 0.0
-        want = first + apart * dice.draw((0.0, 1.0))
+        want = first + apart * spacing.draw((0.0, 1.0))
         for p, q in zip(points, points[1:]):
             step = math.dist(p, q)
             axis = scale(sub(q, p), 1.0 / step)
             while want <= gone + step:
-                leaves.append(_leaf(index, add(p, scale(axis, want - gone)), axis, side, middle, frame, species, dice))
+                foot = add(p, scale(axis, want - gone))
+                leaves.append(_leaf(index, foot, axis, side, middle, frame, species, turning))
                 side = -side
-                want += apart * dice.draw((0.7, 1.3))
+                want += apart * spacing.draw((0.7, 1.3))
             gone += step
     return tuple(leaves)
 
@@ -60,7 +62,7 @@ def _shoot(branch: Branch) -> tuple[float, float]:
 
 
 def _leaf(index: int, foot: Vec3, axis: Vec3, side: float, middle: Vec3, frame: Frame, species: Species,
-          dice) -> Leaf:
+          dice: Stream) -> Leaf:
     out = norm(sub(foot, middle))
     across = cross(axis, (0.0, 0.0, 1.0))
     across = norm(across) if dot(across, across) > 1e-4 else (1.0, 0.0, 0.0)

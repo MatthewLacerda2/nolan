@@ -251,7 +251,7 @@ class PlaceTests(unittest.TestCase):
     def test_a_limb_cut_off_leaves_the_others_alone(self):
         """A tree's limbs, and what grows on them, hang on where each leaves its stem."""
         def lines(seed):
-            return {b.place: b.points for b in plan_tree(TreeSpec(seed=seed, foliage="bare")).branches if b.order}
+            return {(b.order, b.place): b.points for b in plan_tree(TreeSpec(seed=seed, foliage="bare")).branches if b.order}
         real = growth._limbs
         for seed in range(4):
             whole = lines(seed)

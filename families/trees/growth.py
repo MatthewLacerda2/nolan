@@ -133,7 +133,7 @@ def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list
         d = norm(add(scale(axis, math.cos(away)), scale(out, math.sin(away))))
         node = fork if k == 0 else max(2, fork - (k - 1) // 2 - (1 if v.stems > 3 and k % 2 else 0))
         start = head if k == 0 else foot[node]
-        line = _toward(start, d, goal, STEM_STEP, species.limb_wander * 0.55, dice)
+        line = _toward(start, d, goal, STEM_STEP, species.limb_wander * 0.55, seeded("stem line", k))
         if k == 0:
             lines.append(_Line(STEM, -1, 0, foot[:-1] + line, (0,)))
         else:
@@ -148,12 +148,13 @@ def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Fram
     spread = 1.0 if v.stems == 1 else 1.0 + 0.35 * v.stems
     turn = dice.draw((0.0, 2 * math.pi))
     low = frame.fork + (0.0 if v.stems == 1 else 0.14 * (crown.top - crown.base))
-    out, k = [], 0
+    out, k, tried = [], 0, -1
     z = low
     last = stem.points[-1][2] - 0.1 * (crown.top - crown.base)
     while z < last:
         node = min(range(2, len(stem.points) - 1), key=lambda i: abs(stem.points[i][2] - z))
-        if not out or node > out[-1].node:
+        if node > tried:
+            tried = node
             limb = _limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded)
             low = min(p[2] for p in limb.points) < frame.crown.base
             if not low and not any(other is not stem and _meet(limb, other, 0.6 * frame.dbh) for other in stems):
@@ -190,17 +191,15 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
     side = norm(sub(out, scale(axis, dot(out, axis))))
     d = norm(add(scale(axis, math.cos(off)), scale(side, math.sin(off))))
-    return _Line(LIMB, index, node, _toward(p, d, goal, LIMB_STEP, species.limb_wander, dice), (index, node))
-
-
-NAMES = {BRANCH: "branches", BRANCHLET: "branchlets", TWIG: "twigs"}
+    line = _toward(p, d, goal, LIMB_STEP, species.limb_wander, seeded("limb line", index, node))
+    return _Line(LIMB, index, node, line, (index, node))
 
 
 def _offshoots(line: _Line, index: int, order: int, frame: Frame, species: Species,
                seeded: Streams) -> list[_Line]:
     """The next order's branches along one line, alternately to either side."""
     how = species.orders[order - BRANCH]
-    dice = seeded(NAMES[order], *line.place)
+    dice = seeded("offshoots", order, *line.place)
     side = 1.0 if dice.share() < 0.5 else -1.0
     first = how.first * line.length
     if line.order == STEM:
@@ -219,7 +218,8 @@ def _offshoots(line: _Line, index: int, order: int, frame: Frame, species: Speci
         p = line.points[k]
         length = how.length * size * (line.length - gone) + least
         length = max(0.6 * least, min(length, frame.crown.room(p, d, length) + 0.3))
-        points = _wander(p, d, length, how.step, how.wander, how.rise, dice)
+        points = _wander(p, d, length, how.step, how.wander, how.rise,
+                         seeded("offshoot line", order, *line.place, k))
         if min(q[2] for q in points) < frame.crown.base:
             continue            # pruned, to clear the street
         out.append(_Line(order, index, k, points, (*line.place, k)))
