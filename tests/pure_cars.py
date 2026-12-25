@@ -590,6 +590,18 @@ class PlanTests(unittest.TestCase):
                     self.assertIn(rule, _spare_problem(plan, off).rule)
         self.assertGreater(min(seen[True], seen[False]), 3)
 
+    def test_cladding_is_black_from_arch_to_arch_and_no_other_car_has_it(self):
+        """On both sides, under the sill, with a flare round each wheel; the same car without it is painted there."""
+        base = KINDS["suv"].designs["crossover"]
+        for on in (True, False):
+            row = replace(base, options={"cladding": float(on)})
+            plan = _plan_from(CarSpec("suv", 1, design="crossover"), row)
+            shell, (sill, _) = plan.surface.shell, plan.layout.z_bumper
+            low = {role for f, role in zip(shell.faces, shell.roles) for x, y, z in [shell.verts[f[0]]]
+                   if abs(x) > 0.8 and abs(y) < 0.7 and z < sill}
+            self.assertEqual("trim" in low, on)
+            self.assertEqual("arch_flares" in plan.variants.options, on)
+
     def test_only_a_recipe_asks_for_a_kind(self):
         """Every module of the family but those in kinds/, and what `kind_tests` must flag and pass."""
         problems = [p for path in sorted(pathlib.Path(cars.__file__).parent.glob("*.py"))

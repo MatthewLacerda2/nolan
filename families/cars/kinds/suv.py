@@ -33,7 +33,7 @@ COMMON = Kind(
     grilles=("wide", "arch", "slot"),
     intakes=("slot", "wide", "trio"),
     bumpers=("black", "painted", "strip"),
-    triangle_suggestion=47000, triangle_ceiling=235000,
+    triangle_suggestion=46000, triangle_ceiling=230000,
     bonnet_lift=(0.015, 0.028), front_taper=(0.04, 0.07), rear_taper=(0.02, 0.04),
     nose_bow=(0.06, 0.1), tail_bow=(0.03, 0.05), screen_bow=(0.07, 0.1),
     bumper_top=0.46, chin=(0.03, 0.06),
