@@ -91,7 +91,7 @@ By eye, because nothing was found or it was found on another shape:
   are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
   at least as long as the rear door's, and a rear door ends 0.1 m ahead of the rear axle to 0.2 m behind it, sooner on a short cabin.
 - **The one side door of a two-door**: it takes 0.57 to 0.64 of the side glass, is 1.5 m long at most where the
-  rear wheel lets it, and ends 0.08 to 0.34 m ahead of that wheel's arch. No published door lengths were found.
+  rear wheel and its own glass let it (up to 1.6 m where they do not), and ends 0.08 to 0.34 m ahead of that wheel's arch. No published door lengths were found.
 - Rear screens of everything but sedans and coupes, and of any car after 1998. The least height of any rear
   glass, 0.28 m along it, is the least these cars had before their kinds had designs.
 - A spare wheel in its cover, 2 cm deeper than its tyre is wide; the slope at which a roof rail ends.
