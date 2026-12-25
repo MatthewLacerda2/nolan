@@ -54,17 +54,17 @@ def _design(rooflines: dict[str, Roof], measured: dict[str, tuple[float, float]]
 DESIGNS = {
     # a long bonnet, the cabin set well back over a short boot
     "longnose": _design(
-        {"coupe_notch": Roof("Long bonnet, a cabin set back and a short boot", 1, rear_run=(0.5, 0.6), deck=(0.42, 0.52),
+        {"coupe_notch": Roof("Long bonnet, a cabin set back and a short boot", 1, rear_run=(0.5, 0.6), deck=(0.32, 0.4),
                              deck_rise=(0.02, 0.05), window_lean=(0.1, 0.16), broad=(0.06, 0.14)),
-         "coupe_fastback": Roof("Long bonnet under a fastback", 1, rear_run=(0.86, 0.98), deck=(0.14, 0.22),
+         "coupe_fastback": Roof("Long bonnet under a fastback", 1, rear_run=(0.86, 0.98), deck=(0.1, 0.17),
                                 deck_rise=(0.02, 0.05), window_lean=(0.18, 0.26), broad=(0.06, 0.14))},
         {"length": (4.433, 4.61), "width": (1.71, 1.823), "height": (1.29, 1.366), "wheelbase": (2.525, 2.7),
          "height / width": (0.731, 0.799), "wheelbase / length": (0.558, 0.609), "track / width": (0.823, 0.864),
          "wheel / height": (0.459, 0.482), "tyre width / wheel": (0.317, 0.327)},
         design=Design(
             wheelbase=(2.61, 2.68), tall=(0.738, 0.75), cowl=(0.45, 0.494), belt=(0.664, 0.67),
-            width=(1.745, 1.81), overhangs=(0.704, 0.722), front_share=(0.434, 0.455), clearance=(0.12, 0.14),
-            wheel=(0.468, 0.48), tyre=(0.319, 0.325), bonnet=(0.87, 0.91), screen=(26, 29.5), tumblehome=(24, 27)),
+            width=(1.745, 1.81), overhangs=(0.704, 0.722), front_share=(0.486, 0.499), clearance=(0.12, 0.14),
+            wheel=(0.468, 0.48), tyre=(0.319, 0.325), bonnet=(0.9, 0.94), screen=(26, 29.5), tumblehome=(24, 27)),
         roofs=("coupe_notch", "coupe_notch", "coupe_fastback"),
         wheel_inset=(0.01, 0.018), wedge=(0.02, 0.045), nose=(0.16, 0.22), nose_drop=(0.035, 0.055), tail=(0.13, 0.18),
         tail_drop=(0.02, 0.035), nose_lean=(0.02, 0.12), front_taper=(0.05, 0.07), nose_bow=(0.07, 0.1),
