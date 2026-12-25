@@ -107,7 +107,7 @@ DESIGNS = {
     # a small rounded one: a short soft nose, a rounded roof and tail, oval lamps
     "softroader": _design(
         {"suv_crossover": Roof("Small and rounded, five doors", 2, rear_run=(0.22, 0.29), quarter=0.85,
-                               window_lean=(0.06, 0.1), pillar=(0.1, 0.14)),
+                               window_lean=(0.05, 0.08), pillar=(0.1, 0.13)),
          "suv_3door": Roof("Small and rounded, three doors", 1, rear_run=(0.24, 0.32), size=(0.0, 0.3),
                            window_lean=(0.08, 0.14), broad=(0.0, 0.06))},
         {"length": (4.23, 4.52), "width": (1.735, 1.78), "height": (1.59, 1.702), "wheelbase": (2.49, 2.62),
@@ -119,7 +119,7 @@ DESIGNS = {
             wheelbase=(2.5, 2.61), tall=(0.932, 0.952), cowl=(0.26, 0.31), belt=(0.612, 0.622),
             width=(1.735, 1.78), overhangs=(0.7, 0.725), front_share=(0.4705, 0.4745), clearance=(0.18, 0.2),
             wheel=(0.408, 0.419), tyre=(0.308, 0.316), bonnet=(0.86, 0.9), screen=(31.4, 33), tumblehome=(16, 19)),
-        wheel_inset=(0.0, 0.004), wedge=(0.02, 0.04), nose=(0.32, 0.4), nose_drop=(0.08, 0.1), tail=(0.16, 0.2), tail_lean=(0.1, 0.18),
+        wheel_inset=(0.0, 0.004), wedge=(0.02, 0.04), nose=(0.32, 0.4), nose_drop=(0.08, 0.1), tail=(0.13, 0.17), tail_lean=(0.1, 0.16),
         nose_lean=(0.2, 0.35), front_taper=(0.025, 0.04), rear_taper=(0.05, 0.08), nose_bow=(0.12, 0.16),
         tail_bow=(0.07, 0.1), screen_bow=(0.1, 0.13), roof_drop=(0.06, 0.085), roof_brow=(0.03, 0.04),
         roof_peak=(0.4, 0.5), roof_round=(0.28, 0.36), roof_crown=(0.06, 0.075), roof_edge=(0.06, 0.07),

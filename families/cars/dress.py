@@ -250,27 +250,30 @@ def _grip(car: Draft, line: Line, low: float, top: float) -> float:
     """The grip of a tailgate, over `low`; beside a spare wheel, which hides the middle, a short one at the
     edge that opens. Returns the least height of a badge over it."""
     v, (half, hh) = car.v, fittings.GRIP
-    z = low + 0.012 + hh
-    a = 0.0
+
+    def free(z: float) -> float:
+        """How far out from the middle it may reach at z: to the nearest of the lamps and the opening's line."""
+        lamps = [p for p in _tail_prints(car) if p[0][0] > 0.0 and min(q[2] for q in p) - 0.02 < z + hh
+                 and max(q[2] for q in p) + 0.02 > z - hh]
+        return min([_line_x(line, z - hh, z + hh)[0], *(q[0] for p in lamps for q in p)]) - 0.025
+    z, a = low + 0.012 + hh, 0.0
     if "spare_wheel" in v.options:
         half, wheel = 0.07, SPARE * car.k.r
         middle = car.lay.z_bumper[1] + 0.03 + wheel
 
-        def room(z: float) -> tuple[float, float]:
-            """What is free at z, from the wheel's edge to the nearest of the lamps and the opening's line."""
+        def room(z: float) -> float:
+            """What is free beside the wheel at z."""
             near = max(0.0, abs(z - middle) - hh)
-            lamps = [p for p in _tail_prints(car) if p[0][0] > 0.0 and min(v[2] for v in p) - 0.02 < z + hh
-                     and max(v[2] for v in p) + 0.02 > z - hh]
-            return (math.sqrt(max(0.0, wheel ** 2 - near ** 2)),
-                    min([_line_x(line, z - hh, z + hh)[0], *(v[0] for p in lamps for v in p)]))
+            return free(z) - math.sqrt(max(0.0, wheel ** 2 - near ** 2))
         places = [low + 0.02 + hh + (top - low - 0.06 - 2 * hh) * i / 24 for i in range(25)]
-        fits = [z for z in places if room(z)[1] - room(z)[0] > 2 * half + 0.05]
+        fits = [z for z in places if room(z) > 2 * half + 0.025]
         if not fits:
             return low + 0.05
         z = min(fits, key=lambda z: abs(z - middle))
-        a = room(z)[1] - half - 0.03
-    elif v.taillights == "bar" or z + hh > top - 0.02:      # no room: it opens by the plate's hollow
+        a = free(z) - half
+    elif v.taillights == "bar" or z + hh > top - 0.02 or free(z) < 0.1:     # no room: it opens by the plate's hollow
         return low + 0.05
+    half = min(half, free(z) - a)
     at = Place((a, car.k.y1, z), REAR)
     points = fittings.grip_outline(half, hh)
     car.wear("grip", fittings.grip, at, half=half, hh=hh, role=v.handle_finish)

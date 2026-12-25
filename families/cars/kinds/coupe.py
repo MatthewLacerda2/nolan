@@ -98,7 +98,7 @@ DESIGNS = {
             width=(1.74, 1.79), overhangs=(0.74, 0.77), front_share=(0.53, 0.555), clearance=(0.125, 0.145),
             wheel=(0.46, 0.468), tyre=(0.324, 0.334), bonnet=(0.735, 0.775), screen=(27, 29.5), tumblehome=(22, 25)),
         roofs=("coupe_fastback", "coupe_fastback", "coupe_notch"),
-        wheel_inset=(0.034, 0.039), cowl_rise=(0.015, 0.022), wedge=(0.07, 0.1), nose=(0.08, 0.12), nose_drop=(0.02, 0.03),
+        wheel_inset=(0.036, 0.041), cowl_rise=(0.015, 0.022), wedge=(0.07, 0.1), nose=(0.08, 0.12), nose_drop=(0.02, 0.03),
         tail=(0.06, 0.1), tail_drop=(0.008, 0.015), tail_lean=(0.0, 0.04), nose_lean=(0.0, 0.1), front_taper=(0.02, 0.04),
         rear_taper=(0.01, 0.025), nose_bow=(0.03, 0.05), tail_bow=(0.01, 0.03), screen_bow=(0.03, 0.05),
         shelf=((0.05, 0.06), (0.055, 0.075)), roof_drop=(0.035, 0.055), roof_brow=(0.006, 0.012), roof_peak=(0.25, 0.35),
@@ -144,7 +144,7 @@ DESIGNS = {
     ),
     # a modern one: a high waist that climbs to the tail, a narrow band of glass under an arched roof, large wheels
     "muscular": _design(
-        {"coupe_fastback": Roof("High waist under an arched roof", 1, rear_run=(0.76, 0.84), deck=(0.14, 0.2),
+        {"coupe_fastback": Roof("High waist under an arched roof", 1, rear_run=(0.74, 0.82), deck=(0.14, 0.2),
                                 deck_rise=(0.13, 0.155), window_lean=(0.18, 0.21)),
          "coupe_notch": Roof("High waist, with a short high boot", 1, rear_run=(0.58, 0.7), deck=(0.24, 0.34),
                              deck_rise=(0.13, 0.17), window_lean=(0.16, 0.22), broad=(0.0, 0.08))},
