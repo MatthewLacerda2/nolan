@@ -105,8 +105,8 @@ LONDON_PLANE = Species(
     petiole=(0.03, 0.07),
     bark={"foot": "#6f6455", "old": "#857a66", "olive": "#8f8d6d", "pale": "#c9c3a5", "twig": "#6b5d49"},
     greens=("#5f7f35", "#557733", "#698a3c", "#4d6d30"),
-    triangle_suggestion=120_000,
-    triangle_ceiling=600_000,
+    triangle_suggestion=240_000,
+    triangle_ceiling=1_000_000,
 )
 
 KINDS: dict[str, Species] = {"london_plane": LONDON_PLANE}

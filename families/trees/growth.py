@@ -125,6 +125,7 @@ def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list
             goal = crown.surface(0.88 + 0.1 * up, azimuth, 0.4 + 0.35 * inside)
             away = math.radians(18 + 16 * steep)
         else:
+            up = 1.0 - 0.3 * up if k == 0 else up       # one of them makes the top
             goal = crown.surface(0.68 + 0.28 * up, azimuth, 0.55 + 0.3 * inside)
             away = math.radians(26 + 20 * steep)
         axis = norm(sub(foot[-1], foot[-3]))
@@ -164,8 +165,8 @@ def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Fram
 
 def _meet(limb: _Line, stem: _Line, near: float) -> bool:
     """Whether a limb comes nearer than `near` to a stem it does not grow on."""
-    return any(math.dist(p, q) < max(near, 0.5 * STEM_STEP) for p in limb.points[2:] for q in stem.points
-               if abs(p[2] - q[2]) < near)
+    near = max(near, 0.7 * STEM_STEP)       # between two of the stem's points too
+    return any(abs(p[2] - q[2]) < near and math.dist(p, q) < near for p in limb.points[2:] for q in stem.points)
 
 
 def _coarse(frame: Frame) -> float:

@@ -91,5 +91,6 @@ def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     root = Root(foot.draw((0.3, 0.55)), dbh * foot.draw((0.45, 0.7)), round(foot.draw((3.5, 6.5))),
                 foot.draw((0.15, 0.4)), foot.draw((0.0, 6.2832)))
     # a street tree leans to the light, the side its crown grows to
-    return Frame(dbh, clear + seeded("fork height").draw((0.0, 0.9)), degrees,
+    fork = clear + seeded("fork height").draw((0.0, 0.9)) + (0.8 if v.stems > 3 else 0.0)   # some leave lower
+    return Frame(dbh, fork, degrees,
                  toward + lean.draw((-0.6, 0.6)), crown, root)

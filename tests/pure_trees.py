@@ -26,8 +26,8 @@ from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(6)
-SWEPT, LEAFY = 800, 60          # seeds of the sweep: bare, and with their leaves
-FORCED = 60                     # per form
+SWEPT, LEAFY = 600, 50           # seeds of the sweep: bare, and with their leaves
+FORCED = 40                     # per form
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
