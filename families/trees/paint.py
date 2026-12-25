@@ -44,11 +44,11 @@ def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> l
     out = []
     for p, r in zip(verts, thick):
         if r < BARE_TWIG:
-            out.append(lerp(tone["twig"], tone["olive"], r / BARE_TWIG * 0.7))
+            out.append(lerp(tone["twig"], tone["olive"], r / BARE_TWIG * 0.4))
             continue
         q = (p[0], p[1], p[2] * 0.6)            # flakes are taller than wide
         if r < THIN:
-            out.append(lerp(tone["olive"], tone["pale"], noise(q, 0.22, salt + 2)))
+            out.append(lerp(tone["twig"], tone["olive"], 0.4 + 0.6 * noise(q, 0.22, salt + 2)))
             continue
         flake = 0.65 * noise(q, 0.16, salt) + 0.35 * noise(q, 0.07, salt + 1)
         fresh = noise(q, 0.22, salt + 2)
