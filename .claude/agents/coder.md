@@ -1,6 +1,6 @@
 ---
 name: coder
-description: The coder for one Nolan issue, on Opus. The orchestrator dispatches it with the issue number and the URL of its `Brief` comment (`issue-batch`); it writes the branch in the branch's own worktree and reports through its pull request.
+description: The local coder for one Nolan issue, on Opus, for a branch that needs the operator's machine (`issue-batch`, *Cloud or local*). The orchestrator dispatches it with the issue number and the URL of its `Brief` comment (`issue-batch`); it writes the branch in the branch's own worktree and reports through its pull request.
 model: opus
 effort: medium
 ---
