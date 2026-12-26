@@ -20,7 +20,7 @@ import bpy  # noqa: E402
 
 from core.preview import render_preview  # noqa: E402
 from core.sheet import lay_out_grid  # noqa: E402
-from core.views import DEFAULT_VIEW, DIRECTIONS  # noqa: E402
+from core.views import DEFAULT_VIEW, DIRECTIONS, ENGINES  # noqa: E402
 from families.cars.build import build_car  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
 from families.cars.spec import CarSpec  # noqa: E402
@@ -42,8 +42,14 @@ def main():
     p.add_argument("--out", default="out/cars/sheet.png")
     p.add_argument("--px", type=int, default=260, help="picture width per column, pixels")
     p.add_argument("--samples", type=int, default=16)
-    p.add_argument("--device", default=None, choices=["CPU", "GPU"])
+    p.add_argument("--engine", default=None, choices=ENGINES,
+                   help="what draws the picture (default: eevee, or cycles where it cannot run)")
+    p.add_argument("--device", default=None, choices=["CPU", "GPU"],
+                   help="where cycles runs (default: whichever is less busy); eevee runs on the GPU, "
+                        "so CPU draws with cycles")
     args = p.parse_args(argv)
+    if args.engine == "eevee" and args.device == "CPU":
+        p.error("--engine eevee runs on the GPU only: drop --device CPU")
     kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -60,9 +66,9 @@ def main():
     width, height = args.px * cols, max(200, int(args.px * aspect * rows))
     fit = min(1.0, MAX_SIZE[0] / width, MAX_SIZE[1] / height)    # previews stay cheap
     width, height = int(width * fit), int(height * fit)
-    render_preview(args.out, objs, width=width, height=height, samples=args.samples,
-                   device=args.device, view=view, ortho=True, plain=args.plain)
-    print(f"[nolan] wrote {args.out}")
+    used = render_preview(args.out, objs, width=width, height=height, samples=args.samples,
+                          engine=args.engine, device=args.device, view=view, ortho=True, plain=args.plain)
+    print(f"[nolan] wrote {args.out} (drawn with {used})")
 
 
 main()

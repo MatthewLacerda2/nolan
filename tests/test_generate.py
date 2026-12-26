@@ -91,6 +91,9 @@ class BatchTests(unittest.TestCase):
                      ["--count", "2", "--out-dir", out, "--no-sheet", "--view", "side"],
                      ["--count", "2", "--out-dir", out, "--no-sheet", "--plain"],
                      ["--view", "side"], ["--plain"], ["--preview", out + ".png", "--view", "top"],
+                     ["--preview", out + ".png", "--view"], ["--engine", "cycles"],
+                     ["--count", "2", "--out-dir", out, "--no-sheet", "--engine", "cycles"],
+                     ["--preview", out + ".png", "--engine", "eevee", "--preview-device", "CPU"],
                      ["--jobs", "2"], ["--sheet-only"],
                      ["--count", "2", "--out-dir", out, "--jobs", "0"],
                      ["--count", "2", "--out-dir", out, "--no-sheet", "--sheet-only"],
@@ -108,6 +111,32 @@ class BatchTests(unittest.TestCase):
             for argv in ([], ["--view", "close-up", "--plain"]):
                 self.run_tool(*VESSELS, "--preview", os.path.join(self.tmp, "p.png"), *argv)
         self.assertEqual(asked, [("front", False), ("close-up", True)])
+
+    def test_several_views_write_a_picture_each_from_one_build(self):
+        drawn, built = [], []
+        real = generate._build
+
+        def counted(family, args):
+            built.append(args.seed)
+            return real(family, args)
+
+        def fake(path, assets, *_, **kw):
+            drawn.append((os.path.basename(path), kw["view"], kw["plain"], kw["engine"]))
+            return "EEVEE"
+        with mock.patch.object(generate, "_build", counted), \
+                mock.patch.object(generate, "render_sheet", fake), \
+                mock.patch.object(generate, "render_preview", fake):
+            self.run_tool(*VESSELS, "--count", "2", "--plain", "--out-dir", self.tmp,
+                          "--view", "rear", "close-up", "rear")
+            self.run_tool(*VESSELS, "--preview", os.path.join(self.tmp, "p.png"),
+                          "--view", "side", "close-up", "--engine", "eevee")
+        # a cup's close-up is one that its family has Cycles draw, unless told otherwise
+        self.assertEqual(drawn, [
+            ("sheet_rear.png", "rear", False, None), ("sheet_rear_plain.png", "rear", True, None),
+            ("sheet_close-up.png", "close-up", False, "cycles"),
+            ("sheet_close-up_plain.png", "close-up", True, "cycles"),
+            ("p_side.png", "side", False, "eevee"), ("p_close-up.png", "close-up", False, "eevee")])
+        self.assertEqual(built, [0, 1, 0])
 
     def test_view_and_plain_reach_the_sheets(self):
         asked = []
@@ -232,7 +261,11 @@ class RefusalTests(unittest.TestCase):
         for argv, left in ((["--sheet-only"], ["cup_1.glb", "cup_1.json", "cup_9.glb", "sheet_01.png",
                                                "sheet_plain.png"]),
                            (["--no-sheet"], ["cup_9.glb", "manifest.json", *old[3:]]),
-                           (["--plain"], ["cup_9.glb", "manifest.json", "sheet_01.png"])):
+                           (["--plain"], ["cup_9.glb", "manifest.json", "sheet_01.png"]),
+                           (["--view", "front", "rear", "--plain"],
+                            ["cup_9.glb", "manifest.json", "sheet.png", "sheet_01.png", "sheet_plain.png"])):
+            if "rear" in argv:
+                old += ["sheet_front.png", "sheet_rear.png", "sheet_rear_plain.png"]
             self.files_of_an_earlier_run(*old)
             with self.assertRaisesRegex(SystemExit, "3 of 3 vessels refused"):
                 generate.main([*VESSELS, "--seed", "1", "--count", "3", "--jobs", "1", "--out-dir", self.out, *argv])

@@ -246,9 +246,8 @@ blender -b --factory-startup -P families/buildings/tools/street.py -- --mode roo
 
 ## Previews
 
-Previews use Cycles at 640x480, 24 samples, with denoising. `auto` picks whichever of
-CPU or GPU is less busy at that moment (a short `/proc/stat` sample against
-`nvidia-smi`), and falls back to CPU if the GPU is unavailable or nearly full.
+640x480, 24 samples. What draws them, and what `--engine` and `--preview-device` choose, is in
+the root README (*EEVEE draws the pictures*).
 
 ## Add-on
 

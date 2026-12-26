@@ -8,7 +8,7 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-from .preview import Frame, choose_render_device, render_preview, shared_frame
+from .preview import Frame, Renderer, choose_renderer, render_preview, shared_frame
 from .views import DEFAULT_VIEW, DIRECTIONS
 
 COLUMNS, ROWS = 8, 6        # of a full sheet
@@ -132,14 +132,15 @@ def load_asset(path: str) -> list[bpy.types.Object]:
 
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                  labels: Sequence[str], view: str = DEFAULT_VIEW, samples: int = 16,
-                 device: str | None = None, see_through: Sequence[str] = (),
-                 plain: bool = False) -> str:
+                 engine: str | None = None, device: str | None = None,
+                 see_through: Sequence[str] = (), plain: bool = False) -> Renderer:
     """One picture of `assets` (each a list of objects built at the origin, all in this
     scene), COLUMNS to a row, each with its label (its seed) in the corner.
 
     Every asset is rendered on its own, from the same angle at the same scale, so sizes
     compare, any view of core/views.py works and the graphics card holds one asset at a
-    time. `plain` and `see_through` are `render_preview`'s. Returns the device used."""
+    time. `engine`, `device`, `plain` and `see_through` are `render_preview`'s. Returns
+    what drew the last of them."""
     if not assets or len(assets) != len(labels):
         raise ValueError(f"a sheet needs assets and one label each, "
                          f"not {len(assets)} and {len(labels)}")
@@ -150,8 +151,9 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
     sheet = np.full((rows * height, columns * width, 4), BLANK, dtype=np.float32)
     sheet[..., 3] = 1.0
 
-    device = device or choose_render_device()
-    hidden = [(o, o.hide_render) for objs in assets for o in objs]
+    used = choose_renderer(engine, device)
+    homes = [(o, o.hide_render, o.users_collection) for objs in assets for o in objs]
+    stage = bpy.context.scene.collection
     render = bpy.context.scene.render
     for name in STAMPS:         # Blender's own burned-in text, showing the label alone
         setattr(render, f"use_stamp_{name}", name == "note")
@@ -162,27 +164,33 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
     cycles.denoising_quality, cycles.denoising_prefilter = "FAST", "NONE"
     render.stamp_foreground, render.stamp_background = (1, 1, 1, 1), (0, 0, 0, 0.6)
     try:
-        for o, _ in hidden:
-            o.hide_render = True
+        for o, _was, collections in homes:      # out of the scene: hidden ones still slow a render
+            o.hide_render = False
+            for c in collections:
+                c.objects.unlink(o)
         with tempfile.TemporaryDirectory(prefix="nolan_sheet_") as tmp:
             cell = os.path.join(tmp, "cell.png")
             for i, (objs, label) in enumerate(zip(assets, labels)):
                 for o in objs:
-                    o.hide_render = False
+                    stage.objects.link(o)
                 render.stamp_note_text = label
-                device = render_preview(cell, objs, width=width, height=height,
-                                        samples=samples, device=device, view=view,
-                                        see_through=see_through, ortho=view in DIRECTIONS,
-                                        plain=plain, frame=frame)
+                used = render_preview(cell, objs, width=width, height=height,
+                                      samples=samples, engine=used.engine, device=used.device,
+                                      view=view, see_through=see_through,
+                                      ortho=view in DIRECTIONS, plain=plain, frame=frame)
                 for o in objs:
-                    o.hide_render = True
+                    stage.objects.unlink(o)
                 top, left = i // columns * height, i % columns * width
                 # a line of BLANK stays between cells
                 sheet[top:top + height - 1, left:left + width - 1] = (
                     _read_pixels(cell)[:-1, :-1])
     finally:
         render.use_stamp = False
-        for o, was in hidden:
+        for o, was, collections in homes:
             o.hide_render = was
+            if stage.objects.get(o.name) == o:      # of a cell that failed
+                stage.objects.unlink(o)
+            for c in collections:
+                c.objects.link(o)
     _write_pixels(path, sheet)
-    return device
+    return used

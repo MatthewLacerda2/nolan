@@ -46,17 +46,19 @@ the image with `Read`, write down what is wrong, fix, repeat.
   while iterating and 32 at most for a final example; weak denoising is enough. The one
   exception is the review sheet below, about 2400 pixels wide.
 - **Look close.** One asset in each view of `core/views.py`
-  (`tools/generate.py --preview <png> --view <name>`): `front`, `side`, `rear`, `above`,
-  `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
+  (`tools/generate.py --preview <png> --view <name> <name> ...`, one build for them all):
+  `front`, `side`, `rear`, `above`, `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
   where the surface does, so a dent or a crease that shading hides shows there.
 - **Before readying, 48 seeds of each kind you changed, in grey and in colour**:
   `tools/generate.py -- <family> <kind options> --count 48 --sheet-only --plain --view
-  <name> --out-dir <scratch>` writes both sheets. Read the grey one first: colour hides
-  sameness. Open a seed that looks wrong on its own. While iterating, a smaller `--count`
-  is enough.
+  front rear --out-dir <scratch>` builds them once and writes a grey and a colour sheet of
+  each view, so never start a run per view. Read the grey ones first: colour hides sameness.
+  Open a seed that looks wrong on its own. While iterating, a smaller `--count` is enough.
 - **Judge it against the real thing**: would someone name the kind from its silhouette?
   Is every part where it sits on a real one, at a believable size? In the grey sheet,
   how many distinct assets do you see?
+- **EEVEE draws by default, Cycles settles a doubt**: what looks wrong in a reflection of the asset
+  itself or in deep shade is looked at again with `--engine cycles` before it is called a fault.
 - **Fix what is plainly wrong before readying**: a hole, a dent, a face inside-out, a
   part floating or sunk, parts that z-fight.
 - **Before and after.** A change to an existing generator renders the same specs on

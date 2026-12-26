@@ -45,7 +45,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from core.rules import Validation  # noqa: E402
-from core.views import DEFAULT_VIEW, VIEWS  # noqa: E402
+from core.views import DEFAULT_VIEW, ENGINES, VIEWS  # noqa: E402
 
 
 def add_common_arguments(parser: argparse.ArgumentParser) -> None:
@@ -54,13 +54,19 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
                         help="the asset's seed; with --count, the first of consecutive seeds")
     parser.add_argument("--out", help="GLB path; the sidecar <out>.json goes next to it")
     parser.add_argument("--preview", help="PNG preview path")
-    parser.add_argument("--view", default=None, choices=VIEWS,
+    parser.add_argument("--view", nargs="+", default=None, choices=VIEWS,
                         help=f"where --preview, or a batch's sheet, looks from (default: "
-                             f"{DEFAULT_VIEW}, a three-quarter)")
+                             f"{DEFAULT_VIEW}, a three-quarter); several write a picture each, "
+                             f"from one build, the view in its name")
     parser.add_argument("--plain", action="store_true",
                         help="--preview in one grey, glass darker, so only shape speaks; a "
                              "batch writes such a sheet beside the coloured one")
-    parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"])
+    parser.add_argument("--engine", default=None, choices=ENGINES,
+                        help="what draws the pictures (default: eevee, in a fraction of the time; "
+                             "cycles where it cannot run, or for a picture that must be right)")
+    parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"],
+                        help="where Cycles runs (auto: whichever is less busy); eevee runs on "
+                             "the GPU, so CPU draws with Cycles")
     parser.add_argument("--blend", help=".blend path, saved uncompressed")
     parser.add_argument("--count", type=int, default=None,
                         help="build this many assets, from --seed on, into --out-dir")
@@ -93,6 +99,8 @@ def check_family(name: str, family) -> list[str]:
         for opt in sorted(tool_options() & set(p._option_string_actions)):
             problems.append(f"{where}: add_arguments declares {opt}, which tools/generate.py "
                             f"owns; remove it (generate(args) still reads it from args)")
+    problems += [f"{where}: PREVIEW_CYCLES names {view!r}; the views are {', '.join(VIEWS)}"
+                 for view in getattr(family, "PREVIEW_CYCLES", ()) if view not in VIEWS]
     return problems
 
 

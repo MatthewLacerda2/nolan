@@ -19,7 +19,8 @@ from mathutils import Vector  # noqa: E402
 
 from core import preview  # noqa: E402
 from core.materials import role_material  # noqa: E402
-from core.preview import EYE_HEIGHT, close_up_aim, render_preview  # noqa: E402
+from core.preview import (EYE_HEIGHT, Renderer, choose_renderer, close_up_aim,  # noqa: E402
+                          render_preview)
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
 from families.vessels.build import build_vessel  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
@@ -61,6 +62,9 @@ def _camera_at_render(test: unittest.TestCase, obj: bpy.types.Object, width: int
         hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), seen["eye"], ahead)
         seen["middle"] = hit[0] and hit[4].name == obj.name
         seen["hit"] = hit[1].copy()
+        frame = cam.data.view_frame(scene=scene)
+        seen["edges"] = [scene.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.matrix_world @ c.lerp(
+            Vector((0, 0, c.z)), 0.01) if cam.data.type == "ORTHO" else seen["eye"], ahead)[0] for c in frame]
         seen["marks"] = [world_to_camera_view(scene, cam, Vector(m)) for m in marks]
 
     bpy.app.handlers.render_pre.append(grab)
@@ -118,6 +122,15 @@ class TestViews(unittest.TestCase):
     def test_directions_frame_the_whole_asset(self):
         for where, cam in self.each((self.CUP, self.CAR, self.HOUSE, self.TOWER), DIRECTIONS):
             self.assert_framed(cam["corners"], where)
+
+    def test_the_ground_fills_an_ortho_picture(self):
+        """It is kept small there; a sheet still shows no edge of it, whatever the asset's shape."""
+        lowest = min(DIRECTIONS, key=lambda v: Vector(DIRECTIONS[v]).normalized().z)
+        for size in (self.CUP, self.CAR, self.HOUSE, self.TOWER):
+            cell = max(3, min(16, round(12 * size[2] / max(size[:2]))))     # about the asset's own shape
+            for width, height in ((12, 12), (12, cell)):
+                cam = _camera_at_render(self, _block(*size), width, height, view=lowest, ortho=True)
+                self.assertEqual(cam["edges"], [True] * 4, (size, width, height))
 
     def test_eye_level_frames_what_a_person_sees_whole(self):
         for where, cam in self.each((self.CUP, self.CAR), (EYE_LEVEL,)):
@@ -246,25 +259,87 @@ class TestSceneIsLeftAlone(unittest.TestCase):
         self.assertEqual(render((glass,))[1], grey)     # a tumbler: nothing to tell it from
 
 
-class TestDeviceFallback(unittest.TestCase):
-    def run_failing_on(self, *failing: str) -> tuple[str, list[str]]:
-        scene = types.SimpleNamespace(cycles=types.SimpleNamespace(device="GPU"))
-        tried = []
+EEVEE, GPU, CPU = Renderer("eevee", "GPU"), Renderer("cycles", "GPU"), Renderer("cycles", "CPU")
+
+
+class TestRenderer(unittest.TestCase):
+    def run_failing_on(self, first: Renderer, *failing: Renderer) -> tuple[Renderer, list[Renderer]]:
+        scene = types.SimpleNamespace(cycles=types.SimpleNamespace(device=None))
+        tried, now = [], []
+
+        def set_up(scene, renderer, *_):
+            scene.cycles.device = renderer.device
+            now[:] = [renderer]
 
         def render(**_):
-            tried.append(scene.cycles.device)
-            if scene.cycles.device in failing:
+            tried.append(now[0])
+            if now[0] in failing:
                 raise RuntimeError("out of memory")
         ops = types.SimpleNamespace(render=types.SimpleNamespace(render=render))
-        with mock.patch.object(preview, "bpy", types.SimpleNamespace(ops=ops)):
-            preview._render(scene)
-        return scene.cycles.device, tried
+        with mock.patch.object(preview, "bpy", types.SimpleNamespace(ops=ops)), \
+                mock.patch.object(preview, "_set_up", set_up):
+            return preview._render(scene, first, 1, 1.0), tried
 
     def test_a_render_that_fails_on_the_gpu_runs_on_the_cpu(self):
-        self.assertEqual(self.run_failing_on("GPU"), ("CPU", ["GPU", "CPU"]))
-        self.assertEqual(self.run_failing_on(), ("GPU", ["GPU"]))
-        with self.assertRaises(RuntimeError):
-            self.run_failing_on("GPU", "CPU")
+        for first in (EEVEE, GPU):
+            self.assertEqual(self.run_failing_on(first, first), (CPU, [first, CPU]))
+            self.assertEqual(self.run_failing_on(first), (first, [first]))
+            with self.assertRaises(RuntimeError):
+                self.run_failing_on(first, first, CPU)
+
+    def choose(self, engine=None, device=None, problem=None, free=6000.0) -> Renderer:
+        with mock.patch.object(preview, "eevee_problem", lambda: problem), \
+                mock.patch.object(preview, "choose_render_device", lambda: "CPU"), \
+                mock.patch.object(preview, "_gpu_load", lambda: free and (0.0, free)):
+            return choose_renderer(engine, device)
+
+    def test_eevee_draws_unless_cycles_or_the_cpu_is_asked_for(self):
+        for asked, drawn in (((), EEVEE), (("eevee",), EEVEE), (("eevee", "GPU"), EEVEE),
+                             ((None, "GPU"), EEVEE), ((None, "CPU"), CPU), (("cycles",), CPU),
+                             (("cycles", "GPU"), GPU)):
+            self.assertEqual(self.choose(*asked), drawn, asked)
+        for wrong in (("eevee", "CPU"), ("workbench",)):
+            with self.assertRaises(ValueError, msg=wrong):
+                self.choose(*wrong)
+
+    def test_cycles_stands_in_where_eevee_cannot_run(self):
+        self.assertEqual(self.choose(problem="no card"), CPU)
+        self.assertEqual(self.choose("eevee", problem="no card"), CPU)
+        self.assertEqual(self.choose(None, "GPU", problem="no card"), GPU)
+        self.assertEqual(self.choose(free=300.0), CPU)      # the card is full
+        self.assertEqual(self.choose(free=None), EEVEE)     # not NVIDIA's: its load is unknown
+
+    def test_a_shader_folder_that_cannot_be_made_stops_nothing(self):
+        in_the_way = os.path.join(temp_dir(self), "file")
+        open(in_the_way, "w").close()       # not a read-only folder: root may write to those
+        name = "__GL_SHADER_DISK_CACHE_PATH"
+        with mock.patch.object(preview, "SHADERS", os.path.join(in_the_way, "gl-shaders")), \
+                mock.patch.dict(os.environ):
+            os.environ.pop(name, None)
+            self.assertEqual(self.choose(), EEVEE)
+            self.assertNotIn(name, os.environ)
+
+    def test_the_check_for_a_graphics_card(self):
+        for said, words in (("noise\ngraphics: NVIDIA Some Card 9\n", None),
+                            ("graphics: SOFTWARE llvmpipe (LLVM 20)\n", "only llvmpipe"),
+                            ("Writing: blender.crash.txt\n", "no OpenGL")):
+            done = types.SimpleNamespace(stdout=said)
+            with mock.patch.object(preview.subprocess, "run", lambda *_, **__: done):
+                problem = preview.eevee_problem.__wrapped__()
+            if words is None:
+                self.assertIsNone(problem)
+            else:
+                self.assertIn(words, problem)
+
+    def test_a_picture_is_drawn_whatever_this_machine_has(self):
+        """The real check and the real engine: EEVEE here, Cycles where there is no card."""
+        obj = _cube(1.0)
+        path = os.path.join(temp_dir(self), "p.png")
+        used = render_preview(path, [obj], width=16, height=16, samples=1)
+        self.assertEqual(used == EEVEE, bpy.context.scene.render.engine == "BLENDER_EEVEE")
+        if preview.eevee_problem():
+            self.assertEqual(used.engine, "cycles")
+        self.assertTrue(os.path.isfile(path))
 
 
 if __name__ == "__main__":

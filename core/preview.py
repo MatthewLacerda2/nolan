@@ -1,13 +1,16 @@
-"""Low-cost preview renders (Cycles, low res, few samples, denoised).
+"""Low-cost preview renders: low resolution, few samples.
 
-Preview device is chosen per call: whichever of CPU or GPU is less busy right
-now, judged by a short /proc/stat sample and nvidia-smi. Anything that fails
-falls back to CPU, so a missing driver never blocks a headless run.
+EEVEE draws them, on the graphics card, unless Cycles is asked for. A machine where EEVEE has
+no graphics card to run on gets Cycles instead, with a printed line. Cycles runs on whichever
+of CPU or GPU is less busy right now, judged by a short /proc/stat sample and nvidia-smi;
+what fails there falls back to the CPU, so a missing driver never blocks a headless run.
 """
+import functools
 import math
 import os
 import shutil
 import subprocess
+import tempfile
 import time
 
 from collections.abc import Callable, Sequence
@@ -17,11 +20,14 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .materials import GLASS_ROLES
-from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, EYE_LEVEL, VIEWS
+from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, ENGINES, EYE_LEVEL, VIEWS
 
 GROUND_MIN = 2000.0         # metres, the ground plane's side: its edge is the horizon
 GROUND_SHARE = 200.0        # of the asset's largest dimension, for one that needs more
+GROUND_ORTHO = 30.0         # the same without a horizon: what the lowest of DIRECTIONS shows. No
+                            # wider, as EEVEE spreads its shadow pixels over all the depth in view
 SKY_FILL = 0.45             # the sky's strength for all but reflections
+GROUND_LIGHT = (0.11, 0.115, 0.13, 1)   # linear: what the sunlit ground plane sends back
 PLAIN_GREY, PLAIN_GLASS = 0.35, 0.04     # linear: a plain render's one grey, and its glass
 PLAIN_ROUGHNESS = 0.6
 COAT_ROUGHNESS = 0.3        # a material this smooth is drawn under a clear coat
@@ -31,6 +37,20 @@ EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stret
 CLOSE_UP_SHARE = 0.35       # of the asset's largest dimension, what a close-up shows
 CLOSE_UP_FOOT = 0.5         # of the height: above any saucer, below a car's bonnet
 CLOSE_UP_MAX = 6.0          # metres: a building's entrance, however tall it is
+
+
+EEVEE, CYCLES = ENGINES
+GPU_FREE_MIN = 1500.0       # MiB of the card's memory a preview scene wants
+SHADERS = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
+                       "nolan", "gl-shaders")
+# how thick EEVEE takes what it sees: a share of the asset, and the most, in metres. Thicker,
+# and a car's roof rail shades and mirrors the roof under it as a wall would
+THICKNESS = (0.1, 0.03)
+# EEVEE's shadow pixel, the same two. Finer than this, a cup's rim shadows itself in specks
+SHADOW_GRAIN = (0.004, 0.001)
+PROBE = """import gpu
+gpu.init()
+print("graphics:", gpu.platform.device_type_get(), gpu.platform.renderer_get(), flush=True)"""
 
 
 # ---------- load sampling -------------------------------------------------
@@ -75,7 +95,7 @@ def choose_render_device() -> str:
     if gpu is None:
         return "CPU"
     gpu_busy, free_mib = gpu
-    if free_mib < 1500:  # not enough room for a preview scene
+    if free_mib < GPU_FREE_MIN:
         return "CPU"
     return "GPU" if gpu_busy < cpu_busy else "CPU"
 
@@ -98,6 +118,103 @@ def _enable_gpu() -> bool:
                 d.use = d.type != "CPU"
             return True
     return False
+
+
+# ---------- engine --------------------------------------------------------
+
+class Renderer(NamedTuple):
+    """What draws a preview: one of ENGINES, and "GPU" or "CPU"."""
+    engine: str
+    device: str
+
+    def __str__(self) -> str:
+        return "EEVEE" if self.engine == EEVEE else f"Cycles on the {self.device}"
+
+
+@functools.cache
+def eevee_problem() -> str | None:
+    """Why EEVEE cannot draw on this machine, or None. A Blender of its own asks: one that
+    finds no OpenGL dies on the spot, with no error to catch. OpenGL done by the processor
+    (a machine without a graphics card, CI's) counts as none: EEVEE's shaders alone take it
+    longer than the whole picture takes Cycles."""
+    with tempfile.TemporaryDirectory(prefix="nolan_probe_") as tmp:    # its crash report
+        try:
+            said = subprocess.run(
+                [bpy.app.binary_path, "-b", "--factory-startup", "--python-expr", PROBE],
+                capture_output=True, text=True, errors="replace", timeout=60,
+                env={**os.environ, "TMPDIR": tmp}).stdout
+        except (OSError, subprocess.SubprocessError) as err:
+            return f"the check for a graphics card failed ({err})"
+    found = [line.split(maxsplit=2)[1:] for line in said.splitlines()
+             if line.startswith("graphics: ")]
+    if not found:
+        return "Blender finds no OpenGL"
+    kind, name = found[0]
+    return f"there is no graphics card, only {name}" if kind == "SOFTWARE" else None
+
+
+def _keep_shaders() -> None:
+    """Have NVIDIA's driver keep EEVEE's compiled shaders in a folder of our own. The one it
+    shares among all programs takes no more once it is full (1 GB), and then every Blender
+    compiles them again, 20 s against 2. The driver reads this at the first render. The folder
+    only saves time: where it cannot be made, the driver goes on with its own."""
+    if "__GL_SHADER_DISK_CACHE_PATH" in os.environ:
+        return
+    try:
+        os.makedirs(SHADERS, exist_ok=True)
+    except OSError as err:
+        print(f"[nolan] EEVEE's shaders are not kept, each run may compile them again: {err}", flush=True)
+        return
+    os.environ["__GL_SHADER_DISK_CACHE_PATH"] = SHADERS
+
+
+def choose_renderer(engine: str | None = None, device: str | None = None) -> Renderer:
+    """What to draw with. EEVEE needs the graphics card, so asking for the CPU asks for Cycles;
+    where the card is missing or full, Cycles stands in and a line says why."""
+    if engine not in (None, *ENGINES):
+        raise ValueError(f"no engine named {engine!r}; the engines are {', '.join(ENGINES)}")
+    if engine == EEVEE and device == "CPU":
+        raise ValueError("EEVEE runs on the graphics card only; drop the CPU or use cycles")
+    if engine != CYCLES and device != "CPU":
+        problem = eevee_problem()
+        if not problem and device is None:
+            load = _gpu_load()
+            if load and load[1] < GPU_FREE_MIN:
+                problem = f"the graphics card has {load[1]:.0f} MiB free"
+        if not problem:
+            _keep_shaders()
+            return Renderer(EEVEE, "GPU")
+        print(f"[nolan] no EEVEE here, drawing with Cycles: {problem}", flush=True)
+    return Renderer(CYCLES, device or choose_render_device())
+
+
+def _scaled(share: tuple[float, float], size: float) -> float:
+    return min(share[0] * size, share[1])
+
+
+def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: float) -> None:
+    """Point `scene` at `renderer`, at preview settings for an asset `size` metres large."""
+    if renderer.engine == EEVEE:
+        scene.render.engine = "BLENDER_EEVEE"
+        eevee = scene.eevee
+        eevee.taa_render_samples = samples
+        # without these what lies in shade (under a car, behind a grille) is lit as if in the
+        # open. At full resolution, as thin parts smear at half; its denoiser blurs them too
+        eevee.use_raytracing = True
+        eevee.fast_gi_resolution = "1"
+        tracing = eevee.ray_tracing_options
+        tracing.resolution_scale, tracing.use_denoise = "1", False
+        eevee.fast_gi_thickness_near = tracing.screen_trace_thickness = _scaled(THICKNESS, size)
+        return
+    scene.render.engine = "CYCLES"
+    use_gpu = renderer.device == "GPU" and _enable_gpu()
+    scene.cycles.device = "GPU" if use_gpu else "CPU"
+    scene.cycles.samples = samples
+    scene.cycles.use_denoising = True
+    try:
+        scene.cycles.denoiser = "OPENIMAGEDENOISE"
+    except TypeError:
+        pass
 
 
 # ---------- preview -------------------------------------------------------
@@ -221,7 +338,7 @@ def close_up_aim(objects: Sequence[bpy.types.Object], lo: Vector,
 class Frame(NamedTuple):
     """What the camera is placed for when several assets are rendered one by one from the
     same angle at the same scale (a sheet's cells): all of them, not the one it renders."""
-    corners: list[Vector]       # of every object's own box
+    corners: list[Vector]       # of the objects' own boxes, the outermost ones
     close_up: float             # metres across a close-up, enough for the largest
 
 
@@ -235,7 +352,14 @@ def shared_frame(assets: Sequence[Sequence[bpy.types.Object]], view: str) -> Fra
     boxes = [world_corners(objs) for objs in assets]
     span = max((close_up_aim(objs, *_box(box))[1] for objs, box in zip(assets, boxes)),
                default=0.0) if view == CLOSE_UP else 0.0
-    return Frame([c for box in boxes for c in box], span)
+    # only the outermost corner each way the camera and the box around them ask about: there are
+    # thousands in a sheet, and every cell of it goes through them
+    ways = [Vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    if view in DIRECTIONS:
+        rot = _look(-Vector(DIRECTIONS[view]).normalized())
+        ways += [rot.col[0], rot.col[1]]
+    corners = [c for box in boxes for c in box]
+    return Frame([pick(corners, key=way.dot) for way in ways for pick in (min, max)], span)
 
 
 def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
@@ -251,10 +375,15 @@ def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
 
 
 def _sky(world: bpy.types.World) -> None:
-    """A gradient made of nodes for paint and glass to reflect: dark below the horizon,
-    a bright band on it, blue overhead. The hard step at the horizon is what draws a line
+    """A gradient made of nodes for paint and glass to reflect: the ground below the
+    horizon, a bright band on it, blue overhead. The hard step at the horizon is what draws a line
     over a car's body. Reflections see it at full strength and everything else at SKY_FILL,
-    or its light on a pale body would drown that line."""
+    or its light on a pale body would drown that line. Below the horizon it is as bright as
+    the lit ground, whatever looks at it: EEVEE reflects the ground plane only where the
+    picture shows it, and this everywhere else."""
+    # EEVEE makes a second sun of a sky's brightest part; of this band it makes one that comes out
+    # differently in one picture of five, with tints and stray patches of shadow
+    world.sun_threshold = 0.0
     world.use_nodes = True
     tree = world.node_tree
     tree.nodes.clear()
@@ -267,7 +396,14 @@ def _sky(world: bpy.types.World) -> None:
     output = tree.nodes.new("ShaderNodeOutputWorld")
     path = tree.nodes.new("ShaderNodeLightPath")
     strength = tree.nodes.new("ShaderNodeMapRange")     # glossy ray 0 or 1, to the strength
-    strength.inputs["To Min"].default_value = SKY_FILL
+    below = tree.nodes.new("ShaderNodeMath")            # 1 below the horizon, else 0
+    below.operation = "LESS_THAN"
+    below.inputs[1].default_value = 0.0
+    fill = tree.nodes.new("ShaderNodeMapRange")
+    fill.inputs["To Min"].default_value = SKY_FILL
+    tree.links.new(axes.outputs["Z"], below.inputs[0])
+    tree.links.new(below.outputs["Value"], fill.inputs["Value"])
+    tree.links.new(fill.outputs["Result"], strength.inputs["To Min"])
     tree.links.new(path.outputs["Is Glossy Ray"], strength.inputs["Value"])
     tree.links.new(strength.outputs["Result"], background.inputs["Strength"])
     tree.links.new(coord.outputs["Generated"], axes.inputs["Vector"])
@@ -276,7 +412,7 @@ def _sky(world: bpy.types.World) -> None:
     tree.links.new(ramp.outputs["Color"], background.inputs["Color"])
     tree.links.new(background.outputs["Background"], output.inputs["Surface"])
     stops = ramp.color_ramp.elements
-    stops[0].position, stops[0].color = 0.499, (0.03, 0.03, 0.032, 1)
+    stops[0].position, stops[0].color = 0.499, GROUND_LIGHT
     stops[1].position, stops[1].color = 1.0, (0.07, 0.15, 0.4, 1)
     for position, color in ((0.501, (3.5, 3.3, 3.0, 1)), (0.56, (2.2, 2.4, 2.7, 1)),
                             (0.66, (0.35, 0.55, 0.95, 1))):
@@ -330,26 +466,34 @@ def _preview_materials(objects: Sequence[bpy.types.Object], see_through: Sequenc
     return put_back
 
 
-def _render(scene: bpy.types.Scene) -> None:
+def _render(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: float) -> Renderer:
     """Render to the scene's path; what fails on the GPU (its memory is shared with other
-    programs) is rendered again on the CPU."""
+    programs) is rendered again by Cycles on the CPU. Returns what drew it."""
+    _set_up(scene, renderer, samples, size)
+    if renderer.engine == CYCLES:
+        renderer = Renderer(CYCLES, scene.cycles.device)    # a GPU that Cycles cannot use is none
     try:
         bpy.ops.render.render(write_still=True)
+        return renderer
     except RuntimeError as err:
-        if scene.cycles.device == "CPU":
+        if renderer.device == "CPU":
             raise
-        print(f"[nolan] the GPU render failed, trying the CPU: {err}")
-        scene.cycles.device = "CPU"
-        bpy.ops.render.render(write_still=True)
+        print(f"[nolan] {renderer} failed, trying Cycles on the CPU: {err}")
+    renderer = Renderer(CYCLES, "CPU")
+    _set_up(scene, renderer, samples, size)
+    bpy.ops.render.render(write_still=True)
+    return renderer
 
 
 def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 640,
-                   height: int = 480, samples: int = 24, device: str | None = None,
+                   height: int = 480, samples: int = 24, engine: str | None = None,
+                   device: str | None = None,
                    view: str | tuple[float, float, float] = DEFAULT_VIEW,
                    eye_z: float | None = None, see_through: Sequence[str] = (),
                    lens: float = 70.0, ground_size: float | None = None, ortho: bool = False,
-                   plain: bool = False, frame: Frame | None = None) -> str:
-    """Render `objects` quickly to a PNG. Returns the device used.
+                   plain: bool = False, frame: Frame | None = None) -> Renderer:
+    """Render `objects` quickly to a PNG. Returns what drew it: `engine` and `device` ask for
+    one (`choose_renderer`).
 
     `view` is a name from core/views.py, or a vector from the asset to the camera. With
     `eye_z` the camera is kept at that height (street level, rooftop) and only the
@@ -358,7 +502,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     drawn at alpha 0.45 for this render only (thin parts such as railings then read as a
     frame).
     `lens` is the focal length in mm, `ground_size` the side of the square ground plane in
-    metres (by default wide enough that its edge is the horizon); `ortho` uses an
+    metres (by default wide enough that its edge is the horizon, or out of an `ortho` picture); `ortho` uses an
     orthographic camera (contact sheets). `plain` draws the asset in one grey, its glass
     darker, for this render only. `frame` (`shared_frame`) places the camera for several
     assets, of which `objects` is one."""
@@ -371,18 +515,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
         view = DIRECTIONS[view]
 
     scene = bpy.context.scene
-    scene.render.engine = "CYCLES"
-
-    device = device or choose_render_device()
-    use_gpu = device == "GPU" and _enable_gpu()
-    scene.cycles.device = "GPU" if use_gpu else "CPU"
-
-    scene.cycles.samples = samples
-    scene.cycles.use_denoising = True
-    try:
-        scene.cycles.denoiser = "OPENIMAGEDENOISE"
-    except TypeError:
-        pass
+    renderer = choose_renderer(engine, device)
     scene.render.resolution_x = width
     scene.render.resolution_y = height
     scene.render.resolution_percentage = 100
@@ -396,7 +529,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     lo, hi = _box(corners)
 
     # ground plane for context
-    g = (ground_size or max(GROUND_MIN, GROUND_SHARE * max(hi - lo))) / 2
+    size = max(hi - lo)
+    g = (ground_size or (GROUND_ORTHO * size if ortho
+                         else max(GROUND_MIN, GROUND_SHARE * size))) / 2
     ground_mesh = bpy.data.meshes.new("PreviewGround")
     ground_mesh.from_pydata(
         [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
@@ -430,6 +565,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     # light and world
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
     sun_data.energy = 3.0
+    sun_data.shadow_maximum_resolution = _scaled(SHADOW_GRAIN, size)
     sun = bpy.data.objects.new("PreviewSun", sun_data)
     sun.rotation_euler = (0.9, 0.2, 0.6)
     scene.collection.objects.link(sun)
@@ -439,7 +575,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
 
     put_back = _preview_materials(objects, see_through, plain)
     try:
-        _render(scene)
+        used = _render(scene, renderer, samples, size)
     finally:
         put_back()
 
@@ -457,4 +593,4 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
             elif isinstance(data, bpy.types.Light):
                 bpy.data.lights.remove(data)
     bpy.data.materials.remove(ground_mat)
-    return scene.cycles.device
+    return used

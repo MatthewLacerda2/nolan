@@ -15,9 +15,9 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from core import sheet  # noqa: E402
+from core import preview, sheet  # noqa: E402
 from core.materials import COLOR_ATTR, paint, role_material  # noqa: E402
-from core.views import VIEWS  # noqa: E402
+from core.views import DIRECTIONS, VIEWS  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
 
@@ -92,6 +92,37 @@ class SheetTests(unittest.TestCase):
             self.render(assets)
         self.assertEqual([o.hide_render for objs in assets for o in objs], [False, True])
         self.assertFalse(bpy.context.scene.render.use_stamp)
+
+    def test_objects_go_back_to_their_collections_when_a_cell_fails(self):
+        assets = [_block(1, 1, 1), _block(1, 1, 1)]
+        own = bpy.data.collections.new("Own")
+        bpy.context.scene.collection.children.link(own)
+        bpy.context.scene.collection.objects.unlink(assets[1][0])
+        own.objects.link(assets[1][0])
+        shown = []
+
+        def fail_at_the_second(path, objs, **_):
+            shown.append([o.name for o in bpy.context.scene.objects])
+            if len(shown) == 2:
+                raise RuntimeError("no memory")
+            sheet._write_pixels(path, np.zeros((sheet.CELL_MIN, sheet.CELL_MIN, 4), dtype=np.float32))
+            return preview.Renderer("cycles", "CPU")
+        with mock.patch.object(sheet, "render_preview", fail_at_the_second), \
+                mock.patch.object(sheet, "_cell_size", lambda *_: (sheet.CELL_MIN, sheet.CELL_MIN)), \
+                self.assertRaises(RuntimeError):
+            self.render(assets)
+        self.assertEqual(shown, [["Block"], ["Block.001"]])     # one asset in the scene at a time
+        self.assertEqual([o.users_collection for (o,) in assets], [(bpy.context.scene.collection,), (own,)])
+
+    def test_a_sheet_frames_as_all_its_corners_would(self):
+        """`shared_frame` keeps only the outermost ones."""
+        assets = [_block(0.3, 2.0, 0.7), _block(2.0, 0.5, 1.5), _block(1.0, 1.0, 3.0)]
+        bpy.context.view_layer.update()
+        every = [c for objs in assets for c in preview.world_corners(objs)]
+        for view in DIRECTIONS:
+            kept = preview.shared_frame(assets, view)
+            self.assertLess(len(kept.corners), len(every))
+            self.assertEqual(sheet._cell_size(kept, view), sheet._cell_size(preview.Frame(every, 0.0), view), view)
 
     def test_a_kept_asset_comes_back_whole_and_shares_its_materials(self):
         paths = [os.path.join(temp_dir(self), f"{i}.blend") for i in range(2)]
