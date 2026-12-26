@@ -9,7 +9,7 @@ import numpy as np
 
 from core.materials import COLOR_ATTR, role_material
 from core.mesh import Mesh
-from core.objects import mesh_object
+from core.objects import mesh_object, stamp
 
 from .plan import Plan, plan_tree
 from .spec import TreeSpec
@@ -47,7 +47,5 @@ def build_tree(spec: TreeSpec, plan: Plan | None = None,
         leaves = role_material(f"{PREFIX}leaves", 0.55, 0.0, double_sided=True)
         objects.append(_painted("Leaves", *plan.foliage(), leaves, collection))
     for obj in objects:
-        obj[TAG] = True
-        obj[f"{TAG}_kind"] = spec.kind
-        obj[f"{TAG}_seed"] = spec.seed
+        stamp(obj, TAG, kind=spec.kind, seed=spec.seed)
     return objects

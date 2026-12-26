@@ -119,7 +119,7 @@ paint colour is already in COLOR_0, so a paint texture is neutral, and `CarGen_g
 near-black surface that needs reflections: the root `README.md`, *Texturing a Nolan asset*,
 has the rules.
 Every object carries `car_gen`, `car_gen_kind` and `car_gen_seed` custom properties
-(wheels also `car_gen_steers`).
+(wheels also `car_gen_steers`); a seed of 2^31 or more is kept there as text.
 
 The sidecar (`<out>.json`, `plan_to_dict` in `plan.py`) holds the spec, the variants the
 seed chose, the colours, dimensions (length, width without mirrors and door handles,
