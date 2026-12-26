@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from core.mesh import Vec3, add, cross, dot, lerp, norm, scale, sub
 from core.streams import Stream, Streams
 
+from .crown import Crown
 from .kinds import KINDS, Species
 from .spec import TreeSpec
 from .structure import Frame, Variants, seeded_by
@@ -22,6 +23,7 @@ GOLDEN = math.radians(137.5)
 STEM_STEP, LIMB_STEP = 0.5, 0.45        # metres between two points of a line
 RUBS = 0.01                             # a branch this near a stem it does not grow on is pruned, m
 TIP = 0.003                             # the least radius, m
+OVER, ARCH = 0.6, 1.0                   # a limb rises about this far over the crown's envelope at most, and over its end, m
 TURN = math.cos(math.radians(50))       # the most a line turns at one point
 MEDIAN_DBH = 0.56                       # what the spacings of kinds.py are for, m
 STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
@@ -67,8 +69,18 @@ def _turned(d: Vec3, wanted: Vec3) -> Vec3:
     return wanted if dot(d, wanted) > TURN else norm(add(scale(d, 0.75), scale(wanted, 0.6)))
 
 
-def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, dice: Stream) -> list[Vec3]:
-    """A line from `start` that sets off along `d` and wanders to `goal`."""
+def _under(p: Vec3, d: Vec3, goal: Vec3, step: float, crown: Crown) -> Vec3:
+    """`d`, levelled out where a line would loop over the crown or its own end: the nearer, the flatter."""
+    climb = max(0.0, min(crown.roof(p) + OVER, goal[2] + ARCH) - p[2]) / (3.0 * step)
+    if d[2] <= climb:
+        return d
+    out = (d[0] + 0.3 * (goal[0] - p[0]), d[1] + 0.3 * (goal[1] - p[1]), 0.0)
+    level = math.sqrt(1.0 - climb * climb)
+    return add(scale(norm(out), level), (0.0, 0.0, climb))
+
+
+def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, crown: Crown, dice: Stream) -> list[Vec3]:
+    """A line from `start` that sets off along `d` and wanders to `goal`, under the crown's roof."""
     points, p = [start], start
     whole = math.dist(start, goal)
     for k in range(int(3 * whole / step)):
@@ -77,7 +89,8 @@ def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, dice: 
             break               # there, or past it
         pull = 0.12 + 0.55 * (1.0 - left / whole) ** 1.5 if left < whole else 0.12
         kink = 1.6 if k % 3 == 2 else 0.5
-        d = _turned(d, add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
+        wanted = norm(add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
+        d = _turned(d, _under(p, wanted, goal, step, crown))
         p = add(p, scale(d, step))
         points.append(p)
     return points
@@ -134,7 +147,8 @@ def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list
         d = norm(add(scale(axis, math.cos(away)), scale(out, math.sin(away))))
         node = fork if k == 0 else max(2, fork - (k - 1) // 2 - (1 if v.stems > 3 and k % 2 else 0))
         start = head if k == 0 else foot[node]
-        line = _toward(start, d, goal, STEM_STEP, species.limb_wander * 0.55, seeded("stem line", k))
+        line = _toward(start, d, goal, STEM_STEP, species.limb_wander * 0.55, crown,
+                       seeded("stem line", k))
         if k == 0:
             lines.append(_Line(STEM, -1, 0, foot[:-1] + line, (0,)))
         else:
@@ -192,7 +206,8 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
     side = norm(sub(out, scale(axis, dot(out, axis))))
     d = norm(add(scale(axis, math.cos(off)), scale(side, math.sin(off))))
-    line = _toward(p, d, goal, LIMB_STEP, species.limb_wander, seeded("limb line", index, node))
+    line = _toward(p, d, goal, LIMB_STEP, species.limb_wander, crown,
+                   seeded("limb line", index, node))
     return _Line(LIMB, index, node, line, (index, node))
 
 

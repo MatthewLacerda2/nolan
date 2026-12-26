@@ -15,7 +15,7 @@ from collections import Counter
 from dataclasses import replace
 
 from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, triangles
-from families.trees.growth import BRANCH, LIMB, STEM, TWIG
+from families.trees.growth import ARCH, BRANCH, LIMB, OVER, STEM, TWIG
 from families.trees.kinds import FORMS, KINDS
 from families.trees.leaf import BLADE, leaf_mesh
 from families.trees.measured import SPANS, ratios
@@ -31,8 +31,9 @@ SEEDS = range(6)
 SWEPT, LEAFY = 300, 22           # seeds of the sweep: bare, and with their leaves
 FORCED = 25                     # per form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
-# good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (5385)
-EDGES = (*({"seed": s} for s in (498, 509, 2815, 3008, 5180, 5385)), {"seed": 7, "form": "fork", "dbh": 0.4})
+# good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (393)
+EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4})
+STEEP = (31625, 30908, 30469, 30226, 30457, 203)    # a limb sets off steeply, and used to loop over the crown
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
@@ -99,6 +100,15 @@ class PlanTests(unittest.TestCase):
         small, large = (plan_tree(TreeSpec(seed=4, dbh=d, foliage="bare")).dims for d in (0.4, 0.8))
         self.assertGreater(large.height, 1.25 * small.height)
         self.assertGreater(large.crown_width, 1.4 * small.crown_width)
+
+    def test_no_limb_loops_over_the_crown(self):
+        """A limb rises little over the end it heads for, and over the crown's top."""
+        for seed in STEEP:
+            plan = planned(seed, "bare")
+            for limb in (b for b in plan.branches if b.order == LIMB):
+                peak = max(p[2] for p in limb.points)
+                self.assertLess(peak, limb.points[-1][2] + ARCH + 0.4, seed)
+                self.assertLess(peak, plan.frame.crown.top + OVER + 0.4, seed)
 
     def test_the_radii_follow_da_vinci(self):
         """Up a stem, what a fork takes off is what leaves there, about: the wood has no step."""
