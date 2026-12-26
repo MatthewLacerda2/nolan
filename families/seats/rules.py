@@ -1,0 +1,136 @@
+"""The rules a seat's plan keeps: `seat_problem` gives the first one it breaks. Pure Python; the ones on the
+finished mesh are in core/built.py.
+"""
+from itertools import combinations
+
+from core.mesh import Vec2, signed_volume
+from core.rules import Problem, Range, depth_inside
+
+from .kinds import KINDS
+from .measured import SPANS, ratios
+from .parts import REST, Bar, Joint, Shape, meet, named, surface_problem
+from .plan import PERSON, Plan
+
+GAP = 5e-4              # parts that are to touch are at most this far apart, m
+CROSS = 8e-4            # and those that are not to are at most this far into each other, m
+LEVEL = 1e-6            # how near z = 0 a foot is, m
+MARGIN = 0.03           # how far inside its feet a chair's weight falls, m
+SAT = 0.02              # and with a person's on it
+
+
+def seat_problem(plan: Plan) -> Problem | None:
+    return _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan) or _ratio_problem(plan)
+
+
+def _joint_problem(plan: Plan) -> Problem | None:
+    """A part off what holds it, or further into it than its joint; or one that nothing holds."""
+    parts = named(plan.parts)
+    if len(parts) < len(plan.parts):
+        return Problem("chair", "two parts of one name", str(sorted(parts)))
+    links = {name: set() for name in parts}
+    for part in plan.parts:
+        for joint in part.joins:
+            if joint.to not in parts:
+                return Problem(part.name, "floats", f"its holder {joint.to!r} is not there")
+            problem = _loose(part, parts[joint.to], joint)
+            if problem:
+                return problem
+            links[part.name].add(joint.to)
+            links[joint.to].add(part.name)
+    held, new = set(), [name for name, part in parts.items() if part.box[0][2] < LEVEL]
+    while new:
+        name = new.pop()
+        if name not in held:
+            held.add(name)
+            new += sorted(links[name] - held)
+    loose = [name for name in parts if name not in held]
+    return Problem(loose[0], "floats", "nothing it is joined to stands on the ground") if loose else None
+
+
+def _loose(part: Shape, holder: Shape, joint: Joint) -> Problem | None:
+    if joint.how == REST:
+        deep = max(surface_problem(part, holder)[0], surface_problem(holder, part)[0])
+        if deep < -GAP:
+            return Problem(part.name, "floats", f"{min(-deep, 9.0) * 1000:.1f} mm off the {joint.to} it rests on")
+        if deep > joint.limit:
+            return Problem(part.name, "goes too far into what holds it",
+                           f"{deep * 1000:.1f} mm into the {joint.to}, not {joint.limit * 1000:.1f}")
+        return None
+    out = min(holder.depth(p) for p in part.end(joint.how))
+    if out < -GAP:
+        return Problem(part.name, "its end is not in what holds it", f"{-out * 1000:.1f} mm of it shows out of the {joint.to}")
+    reach = surface_problem(part, holder)[1]
+    if reach > joint.limit:
+        return Problem(part.name, "goes too far into what holds it", f"over {reach * 1000:.0f} mm of the {joint.to}")
+    return None
+
+
+def _crossing_problem(plan: Plan) -> Problem | None:
+    """Two parts that go through each other where no joint is."""
+    for a, b in combinations(plan.parts, 2):
+        if any(j.to == b.name for j in a.joins) or any(j.to == a.name for j in b.joins) or not meet(a.box, b.box):
+            continue
+        for one, two in ((a, b), (b, a)):
+            deep = surface_problem(one, two)[0]
+            if deep > CROSS:
+                return Problem(one.name, "crosses another part", f"{deep * 1000:.1f} mm into the {two.name}")
+    return None
+
+
+def hull(points: list[Vec2]) -> list[Vec2]:
+    """The convex outline round some points, counter-clockwise."""
+    points = sorted(set(points))
+
+    def half(row: list[Vec2]) -> list[Vec2]:
+        out = []
+        for p in row:
+            while len(out) > 1 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1])
+                                    - (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return half(points) + half(points[::-1])
+
+
+def _standing_problem(plan: Plan) -> Problem | None:
+    """A leg off the floor, or a chair that tips over, empty or sat on."""
+    lowest = min((v[2], name) for name, meshes in plan.solids.items() for m in meshes for v in m.verts)
+    if lowest[0] < -LEVEL:
+        return Problem(lowest[1], "below the ground", f"at z = {lowest[0]:.4f}")
+    touching = {name: [v[:2] for m in meshes for v in m.verts if v[2] < 1e-4] for name, meshes in plan.solids.items()}
+    for part in plan.parts:
+        if isinstance(part, Bar) and part.feet and not touching[part.name]:
+            return Problem(part.name, "off the ground", "its foot does not reach z = 0")
+    feet = hull([p for some in touching.values() for p in some])
+    if len(feet) < 3:
+        return Problem("chair", "tips over", "it stands on a line")
+    weight, x, y = plan.weight
+    if depth_inside((x, y), feet) < MARGIN:
+        return Problem("chair", "tips over", f"its weight falls {depth_inside((x, y), feet) * 1000:.0f} mm inside its feet")
+    for sx, sy in plan.sat_on:
+        both = ((x * weight + sx * PERSON) / (weight + PERSON), (y * weight + sy * PERSON) / (weight + PERSON))
+        if depth_inside(both, feet) < SAT:
+            return Problem("chair", "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {depth_inside(both, feet) * 1000:.0f} mm "
+                                                 f"inside its feet")
+    return None
+
+
+def _ratio_problem(plan: Plan) -> Problem | None:
+    found = ratios(plan)
+    for name, (lo, hi) in SPANS[plan.spec.kind].items():
+        if name in found and not lo <= found[name] <= hi:
+            return Problem("chair", "unlike a measured one", f"its {name} is {found[name]:.3f}, not {lo} to {hi}")
+    return None
+
+
+def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
+    """The least and the most a seat of this kind measures over all."""
+    spans = SPANS[plan.spec.kind]
+    return spans["width over all"], spans["depth over all"], spans["height"]
+
+
+def volume(meshes) -> float:
+    return sum(signed_volume(m) for m in meshes)
+
+
+KINDS_HELD = tuple(KINDS)
