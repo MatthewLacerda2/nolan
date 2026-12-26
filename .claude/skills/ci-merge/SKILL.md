@@ -71,9 +71,9 @@ The orchestrator merges, never a coder, and only a PR whose newest review record
 `Verdict: merge on <sha>` (or that has a `No review:` comment), with its head at that
 sha or only merges of `main` after it.
 
-1. **Update it if `main` moved**: in the branch's worktree (a cloud branch has none yet:
-   `git fetch origin && git worktree add .claude/worktrees/<branch> <branch>`), `git fetch
-   origin && git merge origin/main`, push. No hand edit was needed: the verdict stands. A conflict:
+1. **Update it if `main` moved**: in the branch's worktree (a cloud branch's is brought up
+   to date first: `issue-batch`, *A cloud branch's worktree here*), `git fetch origin &&
+   git merge origin/main`, push. No hand edit was needed: the verdict stands. A conflict:
    *Updating a branch from `main`*, below.
 2. **Wait for the run on that head, and read it finished**:
    `gh pr checks <n> --watch`, then `gh run view <id> --json headSha,status,conclusion`

@@ -51,8 +51,10 @@ in both places; these are the differences:
 
 ## Check the issue's blockers yourself
 
-Before writing code, read the issue body for "Blocked by" and check each blocker's
-state on GitHub. If one is still open, stand down (a comment on the issue, its first
+Before writing code, read both places a blocker stands: GitHub's own relationships (`gh api
+repos/MatthewLacerda2/nolan/issues/<n>/dependencies/blocked_by --jq '.[] | [.number, .state]'`)
+and "Blocked by" in the issue body, whose issues' state you check. A block your prompt or your
+brief says the operator has lifted does not count. If one is still open, stand down (a comment on the issue, its first
 line `Standing down`; no branch) and say which issue should go first.
 
 ## Read first

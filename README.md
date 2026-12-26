@@ -155,7 +155,8 @@ work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
 
 Most branches are written in Claude Code cloud sessions: Ubuntu 24.04, about 4 cores and 16 GB, no graphics
 card. `make coder ISSUE=<n>` starts the coder of an issue on its newest `Brief` comment, as a routine that
-runs once; `ARGS=--dry-run` prints the routine and creates nothing. It needs `claude`, logged in, and `gh`.
+runs once; `ARGS=--dry-run` prints the routine and creates nothing. It refuses an issue with an open blocker,
+unless the operator has lifted the block (`ARGS=--unblocked`). It needs `claude`, logged in, and `gh`.
 How a batch uses it is in the `issue-batch` skill.
 
 They run in an environment of Nolan's own, made once at [claude.ai/code](https://claude.ai/code) (the

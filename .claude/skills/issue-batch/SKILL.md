@@ -7,7 +7,7 @@ description: Run a set of Nolan issues from board to merged — how many branche
 
 The user writes many issues and asks for them in batches, leaving how many and in what
 order to you. CLAUDE.md holds the rules a batch runs on (the limits per kind of agent,
-one worktree per branch, stage labels, branch names, draft on the first commit);
+one worktree per local branch, stage labels, branch names, draft on the first commit);
 `coder-brief.md` holds what every coder follows; `ci-merge` holds the gates and the
 merge. This skill is how the orchestrator runs a batch on top of them.
 
@@ -127,8 +127,9 @@ costs a review round. Before writing a brief:
 **Launching a coder: post the `Brief`, then launch.**
 
 **In the cloud**, `make coder ISSUE=N` (`ARGS=--dry-run` to see the routine first). It takes
-the issue's newest `Brief`, refuses an issue that must not start or a brief by someone who
-cannot push, and prints the link its session appears under. It does not count the coders
+the issue's newest `Brief`, refuses an issue that is closed, `planning`, `human` or blocked by
+an open one, or a brief by someone who cannot push (`ARGS=--unblocked` only when the operator
+has lifted the block), and prints the link its session appears under. It does not count the coders
 running or see that a brief was launched before: that is yours. Nobody can talk to the
 session, so the brief carries everything, and nothing in it may rest on a file that is only
 on this machine. A coder that has opened no pull request after half an hour is looked at
@@ -162,13 +163,21 @@ Per pull request that turns ready:
 
 1. Read the diff and the description; check the `Gates` and `Looked at` lines.
 2. **A cloud branch that changes what a generator makes: draw its 48** (`coder-brief.md`,
-   *Look at what you make*) in a worktree of the branch, in EEVEE, grey first. What is
-   plainly wrong goes back as a `Round: review` before a reviewer reads it.
+   *Look at what you make*) in its worktree here, brought up to date (below), in EEVEE, grey
+   first. What is plainly wrong goes back as a `Round: review` before a reviewer reads it.
 3. Run `independent-review`, or post `No review: <why>`.
 4. On `Verdict: merge`, take it through `ci-merge`: update from `main` if behind, wait
    for a green CI run on that head, remove the worktree, squash-merge and delete the
    branch.
 5. Re-read the board.
+
+**A cloud branch's worktree here is brought up to date before every use**: its coder pushes
+from elsewhere, and an old worktree draws the old geometry with no error. From the main
+checkout:
+
+    git fetch origin
+    git worktree add .claude/worktrees/<branch> <branch>    # only when it is missing
+    git -C .claude/worktrees/<branch> merge --ff-only origin/<branch>
 
 What needs this machine and no coder is the orchestrator's: a full example set
 re-rendered on `main` after a merge, a comparison across families.

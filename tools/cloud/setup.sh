@@ -75,8 +75,9 @@ download() {
     local url=https://download.blender.org/release/Blender${version%.*}/blender-$version-linux-x64.tar.xz
     local part
     mkdir -p "$store" && part=$(mktemp -d "$store/part.XXXXXX") || return 1
-    if ! curl -sSfL --retry 3 -o "$part/archive" "$url"; then
-        echo "could not download $url; a cloud environment must allow the domain download.blender.org" \
+    # a stalled download ends well inside the ten minutes a session's hook may take
+    if ! timeout 300 curl -sSfL --retry 3 -o "$part/archive" "$url"; then
+        echo "could not download $url within 5 minutes; a cloud environment must allow the domain download.blender.org" \
              "(README.md, Cloud sessions)"
     elif ! echo "$sha256  $part/archive" | sha256sum -c --status; then
         echo "$url does not match its published sha256; nothing was installed"

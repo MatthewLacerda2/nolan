@@ -32,11 +32,13 @@ def _comment(ident: int, body: str, who: str = "owner") -> dict:
             "html_url": f"https://github.com/o/r/issues/7#issuecomment-{ident}"}
 
 
-def _github(comments, state="open", labels=(), **extra):
+def _github(comments, state="open", labels=(), blockers=(), **extra):
     """A stand-in for `launch.gh`: one issue, #7, where only `owner` can push."""
     def ask(path: str):
         if path.endswith("/permission"):
             return {"permission": "write" if "/owner/" in path else "read"}
+        if "/dependencies/blocked_by" in path:
+            return [{"number": n, "state": s} for n, s in blockers]
         if "/comments" in path:
             return comments
         return {"number": 7, "title": "A title", "state": state, "labels": [{"name": n} for n in labels], **extra}
@@ -93,13 +95,14 @@ class RoutineTests(unittest.TestCase):
 
 
 class CommandTests(unittest.TestCase):
-    def _run(self, *argv, environment="env_x"):
+    def _run(self, *argv, environment="env_x", blockers=(), make=None):
         """`make coder` against stand-ins: the exit code, what it printed and the routines it made."""
         made, said = [], io.StringIO()
         with mock.patch.object(launch, "ENVIRONMENT", environment), \
                 mock.patch.object(launch, "repository", return_value="o/r"), \
                 contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
-            code = launch.main(list(argv), _github([_comment(1, "Brief")]), lambda body: made.append(body) or "trig_1")
+            code = launch.main(list(argv), _github([_comment(1, "Brief")], blockers=blockers),
+                               make or (lambda body: made.append(body) or "trig_1"))
         return code, said.getvalue(), made
 
     def test_a_launch_creates_one_routine_and_links_it(self):
@@ -111,6 +114,28 @@ class CommandTests(unittest.TestCase):
         code, said, made = self._run("7", "--dry-run")
         self.assertEqual((code, made), (0, []))
         self.assertIn('"environment_id": "env_x"', said)
+
+    def test_an_open_blocker_stops_it_until_the_operator_lifts_it(self):
+        blockers = [(5, "closed"), (6, "open")]
+        code, said, made = self._run("7", blockers=blockers)
+        self.assertEqual((code, made), (1, []))
+        self.assertIn("blocked by #6, still open", said)
+        code, _, made = self._run("7", "--unblocked", blockers=blockers)
+        self.assertEqual((code, len(made)), (0, 1))
+        self.assertIn("lifted its block by #6:", self._prompt(made[0]))
+
+    def test_a_closed_blocker_does_not_count(self):
+        code, _, made = self._run("7", blockers=[(5, "closed")])
+        self.assertEqual((code, len(made)), (0, 1))
+        self.assertNotIn("block", self._prompt(made[0]))
+
+    def _prompt(self, body: dict) -> str:
+        return body["job_config"]["ccr"]["events"][0]["data"]["message"]["content"]
+
+    def test_only_what_was_surely_not_made_is_called_not_launched(self):
+        for error, surely in ((launch.Refused("no"), True), (launch.Unsure("silence"), False)):
+            code, said, _ = self._run("7", make=mock.Mock(side_effect=error))
+            self.assertEqual((code, "not launched" in said), (1, surely), said)
 
     def test_without_an_environment_nothing_is_created(self):
         code, said, made = self._run("7", environment=None)
@@ -144,12 +169,24 @@ class CreateTests(unittest.TestCase):
         for made in ({"id": "trig_1"}, {"trigger": {"id": "trig_1"}}):
             self.assertEqual(self._create(json.dumps({"status": 200, "json": json.dumps(made)})), "trig_1")
 
-    def test_what_claude_ai_refuses_is_said(self):
-        for answer in (json.dumps({"status": 400, "json": '{"error": "bad model"}'}), "bad model", ""):
-            with self.assertRaisesRegex(launch.Refused, "did not create.*" + ("bad model" if answer else "")):
+    def test_what_claude_ai_refuses_is_said_whatever_the_body_holds(self):
+        for body in ('{"error": "bad model"}', '{"id": "req_1", "error": "bad model"}'):
+            with self.assertRaisesRegex(launch.Refused, "400.*bad model"):
+                self._create(json.dumps({"status": 400, "json": body}))
+
+    def test_an_unclear_answer_says_the_routine_may_exist(self):
+        for answer in (json.dumps({"status": 200, "json": "{}"}), json.dumps({"status": 201, "json": None}),
+                       json.dumps({"status": 200, "json": "null"}), "timed out", ""):
+            with self.assertRaisesRegex(launch.Unsure, "may exist"):
                 self._create(answer)
 
-    def test_a_missing_or_silent_claude_is_said(self):
+    def test_a_claude_that_dies_once_asked_may_have_made_it(self):
+        dies = ("import json, sys; asked = json.loads(input()); "
+                "print(json.dumps({'id': asked['id'], 'result': {}}), flush=True); input(); input()")
+        with self.assertRaisesRegex(launch.Unsure, "may exist"):
+            launch.create({}, (sys.executable, "-c", dies))
+
+    def test_a_claude_that_was_never_asked_made_nothing(self):
         for command in (("/nowhere/claude",), (sys.executable, "-c", "")):
             with self.assertRaises(launch.Refused):
                 launch.create({}, command)
@@ -233,6 +270,19 @@ class HookTests(unittest.TestCase):
         said = self._run(CLAUDE_CODE_REMOTE="true")
         for told in ("HEAD is 0 commits behind", "the new setup ran", "No graphics card"):
             self.assertIn(told, said)
+
+    def test_main_is_kept_where_git_prunes_on_every_fetch(self):
+        self._git(self.clone, "config", "fetch.prune", "true")
+        self._setup_says("echo the new setup ran\n")
+        self.assertIn("HEAD is 0 commits behind", self._run(CLAUDE_CODE_REMOTE="true"))
+
+    def test_a_detached_head_stays_where_it_was_put(self):
+        self._git(self.clone, "checkout", "-q", "--detach")
+        base = self._git(self.clone, "rev-parse", "HEAD")
+        self._setup_says("echo the new setup ran\n")
+        said = self._run(CLAUDE_CODE_REMOTE="true")
+        self.assertEqual(self._git(self.clone, "rev-parse", "HEAD"), base)
+        self.assertIn("No graphics card", said)
 
     def test_work_in_progress_is_left_alone(self):
         self._git(self.clone, "commit", "-q", "--allow-empty", "-m", "work")

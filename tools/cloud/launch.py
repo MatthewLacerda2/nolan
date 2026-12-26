@@ -30,6 +30,7 @@ CODER = os.path.join(ROOT, ".claude", "agents", "coder.md")     # pins the model
 STOPS = {"planning", "human"}
 PROMPT = ("Read `.claude/skills/issue-batch/coder-brief.md` and follow it.\n"
           "Issue(s): #{number}. Your brief is the comment at {brief}; read it there, not the newest `Brief`.")
+LIFTED = " The operator has lifted its block by {blockers}: do not stand down for it."
 # ToolSearch loads the GitHub tools
 TOOLS = ["Bash", "Read", "Write", "Edit", "Glob", "Grep", "Skill", "TodoWrite", "ToolSearch", "WebFetch", "WebSearch"]
 LEAD = datetime.timedelta(minutes=2)    # the API refuses a time already past
@@ -38,6 +39,14 @@ TIMEOUT = 90                            # seconds for the whole talk with claude
 
 class Refused(Exception):
     """Why nothing was launched, said as it is."""
+
+
+class Unsure(Exception):
+    """The create was sent and no clear answer came back, so the routine may exist."""
+
+    def __init__(self, what: str):
+        super().__init__(f"{what}; the routine may exist all the same, so look at https://claude.ai/code/routines "
+                         f"before a second try: two coders on one branch overwrite each other")
 
 
 def gh(path: str):
@@ -63,8 +72,15 @@ def is_brief(comment: dict) -> bool:
     return (comment.get("body") or "").strip().split("\n")[0].strip() == "Brief"
 
 
+def open_blockers(repo: str, number: int, ask=gh) -> list[int]:
+    """The issues that block this one (GitHub's own relationship) and are still open."""
+    return [b["number"] for b in ask(f"repos/{repo}/issues/{number}/dependencies/blocked_by?per_page=100")
+            if b["state"] == "open"]
+
+
 def find_brief(repo: str, number: int, ask=gh) -> tuple[dict, dict]:
-    """The issue and its newest brief, or `Refused` when a coder must not start on it."""
+    """The issue and its newest brief, or `Refused` when a coder must not start on it. Its blockers
+    are `open_blockers`'s."""
     issue = ask(f"repos/{repo}/issues/{number}")
     if "pull_request" in issue:
         raise Refused(f"#{number} is a pull request; launch the issue it closes")
@@ -93,9 +109,18 @@ def pinned_model(path: str = CODER) -> str:
     return found[1]
 
 
-def routine(repo: str, issue: dict, brief: dict, model: str, environment: str | None, now: datetime.datetime) -> dict:
-    """The routine that starts the coder of `issue` on `brief`, once, a moment after `now`."""
+def _named(numbers: list[int]) -> str:
+    return " and ".join(f"#{n}" for n in numbers)
+
+
+def routine(repo: str, issue: dict, brief: dict, model: str, environment: str | None, now: datetime.datetime,
+            lifted: list[int] | tuple[()] = ()) -> dict:
+    """The routine that starts the coder of `issue` on `brief`, once, a moment after `now`. `lifted`
+    are its open blockers, when the operator said to go on in spite of them."""
     number = issue["number"]
+    prompt = PROMPT.format(number=number, brief=brief["html_url"])
+    if lifted:
+        prompt += LIFTED.format(blockers=_named(lifted))
     return {
         "name": f"nolan #{number} {issue['title']}"[:60].rstrip(),
         "run_once_at": (now.astimezone(datetime.timezone.utc) + LEAD).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -112,14 +137,15 @@ def routine(repo: str, issue: dict, brief: dict, model: str, environment: str | 
                 "session_id": "",
                 "type": "user",
                 "parent_tool_use_id": None,
-                "message": {"role": "user", "content": PROMPT.format(number=number, brief=brief["html_url"])},
+                "message": {"role": "user", "content": prompt},
             }}],
         }},
     }
 
 
 def create(body: dict, command: tuple[str, ...] = ("claude", "mcp", "serve")) -> str:
-    """Create the routine `body` and return its id; `Refused` when claude.ai did not."""
+    """Create the routine `body` and return its id; `Refused` when it was not made, `Unsure` when it
+    was asked for and may have been."""
     try:
         server = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                   stderr=subprocess.DEVNULL, text=True)
@@ -138,11 +164,11 @@ def create(body: dict, command: tuple[str, ...] = ("claude", "mcp", "serve")) ->
                 continue    # a log line
             if message.get("id") == ident:
                 if "error" in message:
-                    raise Refused(f"claude mcp serve: {message['error']}")
+                    raise failed(f"claude mcp serve: {message['error']}")
                 return message["result"]
-        raise Refused("claude mcp serve ended without an answer; look at claude.ai/code/routines before a second try, "
-                      "as the routine may exist")
+        raise failed("claude mcp serve ended without an answer")
 
+    failed = Refused        # until the create is sent
     timer = threading.Timer(TIMEOUT, server.kill)
     timer.start()
     try:
@@ -150,34 +176,48 @@ def create(body: dict, command: tuple[str, ...] = ("claude", "mcp", "serve")) ->
                                                 "clientInfo": {"name": "nolan-coder", "version": "1"}})
         answer(1)
         send(method="notifications/initialized")
+        failed = Unsure
         send(id=2, method="tools/call", params={"name": "RemoteTrigger",
                                                 "arguments": {"action": "create", "body": body}})
         text = "".join(part.get("text", "") for part in answer(2).get("content", []))
     except BrokenPipeError:
-        raise Refused("claude mcp serve ended before it was asked; is claude logged in?") from None
+        raise failed("claude mcp serve ended while it was being asked") from None
     finally:
         timer.cancel()
         server.kill()
         server.communicate()
     try:
         told = json.loads(text)
+        status = int(told["status"])
+    except (ValueError, KeyError, TypeError):
+        raise Unsure(f"claude answered with no status: {text[:500]}") from None
+    if not 200 <= status < 300:
+        raise Refused(f"claude.ai answered {status}: {text[:500]}")
+    try:
         made = json.loads(told["json"])
         return (made.get("trigger") or made)["id"]
     except (ValueError, KeyError, TypeError, AttributeError):
-        raise Refused(f"claude.ai did not create the routine: {text[:500]}") from None
+        raise Unsure(f"claude.ai answered {status} without the routine's id: {text[:500]}") from None
 
 
 def main(argv: list[str], ask=gh, make=create) -> int:
     parser = argparse.ArgumentParser(prog="make coder", description="Start the cloud coder of one issue.")
     parser.add_argument("issue", type=int, help="the issue's number")
     parser.add_argument("--dry-run", action="store_true", help="print the routine and create nothing")
+    parser.add_argument("--unblocked", action="store_true",
+                        help="launch in spite of open blockers: only when the operator has lifted the block")
     args = parser.parse_args(argv)
     try:
         if not ENVIRONMENT and not args.dry_run:
             raise Refused(NO_ENVIRONMENT)
         repo = repository()
         issue, brief = find_brief(repo, args.issue, ask)
-        body = routine(repo, issue, brief, pinned_model(), ENVIRONMENT, datetime.datetime.now(datetime.timezone.utc))
+        blockers = open_blockers(repo, args.issue, ask)
+        if blockers and not args.unblocked:
+            raise Refused(f"#{args.issue} is blocked by {_named(blockers)}, still open; do that first, or, only if the "
+                          f"operator has lifted the block: make coder ISSUE={args.issue} ARGS=--unblocked")
+        body = routine(repo, issue, brief, pinned_model(), ENVIRONMENT, datetime.datetime.now(datetime.timezone.utc),
+                       lifted=blockers)
         if args.dry_run:
             print(json.dumps(body, indent=2))
             print("coder: a dry run, nothing was created" + ("" if ENVIRONMENT else f". {NO_ENVIRONMENT}"))
@@ -185,6 +225,9 @@ def main(argv: list[str], ask=gh, make=create) -> int:
         made = make(body)
     except Refused as why:
         print(f"coder: not launched: {why}", file=sys.stderr)
+        return 1
+    except Unsure as why:
+        print(f"coder: {why}", file=sys.stderr)
         return 1
     print(f"coder: #{args.issue} starts at {body['run_once_at']} on {brief['html_url']}\n"
           f"coder: its session is linked from https://claude.ai/code/routines/{made}")

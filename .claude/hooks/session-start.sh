@@ -29,13 +29,14 @@ You are in a cloud session of Nolan, not on the operator's machine. Its rules ar
 EOF
 }
 
-# The clone can come from an older snapshot. A clean checkout with no commits of its own follows main.
+# The clone can come from an older snapshot. A clean branch with no commits of its own follows main; a
+# detached HEAD was put where it is on purpose, and this runs again in mid-session, after a compaction.
 fresh_main() {
-    if ! git fetch --quiet origin main:refs/remotes/origin/main; then
+    if ! git fetch --quiet origin refs/heads/main:refs/remotes/origin/main; then
         echo "origin/main could not be fetched and may be old; before you branch: git fetch origin main"
         return
     fi
-    if git diff --quiet HEAD && git merge-base --is-ancestor HEAD origin/main; then
+    if git symbolic-ref -q HEAD >/dev/null && git diff --quiet HEAD && git merge-base --is-ancestor HEAD origin/main; then
         git merge --ff-only --quiet origin/main || echo "HEAD could not follow origin/main: git status"
     fi
     echo "origin/main is $(git rev-parse --short origin/main); HEAD is $(git rev-list --count HEAD..origin/main) commits behind it"
