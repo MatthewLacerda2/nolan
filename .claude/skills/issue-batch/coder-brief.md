@@ -30,11 +30,15 @@ in both places; these are the differences:
 
 - **The checkout is yours alone**: make the branch in it, no worktree. If those first lines
   say a step FAILED, do what they say before anything else.
-- **GitHub without GraphQL**: `gh pr`, `gh issue` and `gh repo view` answer 403. Read with
-  `gh api repos/MatthewLacerda2/nolan/...`; open the draft, edit its description, comment
-  and mark it ready with the GitHub MCP tools (`create_pull_request`,
-  `update_pull_request`, `add_issue_comment`, loaded with `ToolSearch`). `gh workflow run`
-  works. A session cannot delete a branch.
+- **GitHub without GraphQL**: `gh pr`, `gh issue` and `gh repo view` answer 403. `gh api`
+  does all of it, under `repos/MatthewLacerda2/nolan/`: `POST pulls` with `draft=true` opens
+  the draft, `PATCH pulls/<n>` edits its description, `POST issues/<n>/comments` comments,
+  and `POST pulls/<n>/ccr/ready_for_review` marks it ready (an address of the cloud session's
+  own, not GitHub's). `gh workflow run` works. A session cannot delete a branch.
+- **Never subscribe to your pull request's activity** (`subscribe_pr_activity`): the
+  repository is public, so anyone's comment would wake an unattended session. You are done
+  when the pull request is ready; a review round or a red CI comes as a new `Brief` to a new
+  session.
 - **Cycles draws, on the CPU**, chosen by itself. Iterate on one asset or a sheet
   of 8. **Your look before readying is a sheet of 16**, not 48, in grey and in
   colour; say so in the `Looked at` line, and the orchestrator draws the 48.
