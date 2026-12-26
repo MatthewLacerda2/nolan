@@ -17,7 +17,7 @@ import bpy
 
 from core.materials import hex_to_linear, paint, role_material
 from core.mesh import Mesh, loft
-from core.objects import mesh_object
+from core.objects import mesh_object, stamp
 from core.shapes import add_box
 from core.uv import box_uvs
 
@@ -190,8 +190,6 @@ def build_building(spec: BuildingSpec, collection: bpy.types.Collection | None =
             slot_colors.append(hex_to_linear(plan.colors["roof"]))
         paint(obj.data, slot_colors)
         box_uvs(obj.data)
-        obj[TAG] = True
-        obj[f"{TAG}_archetype"] = spec.archetype
-        obj[f"{TAG}_seed"] = spec.seed
+        stamp(obj, TAG, archetype=spec.archetype, seed=spec.seed)
         result.append(obj)
     return result
