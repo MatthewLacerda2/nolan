@@ -23,6 +23,7 @@ sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
 
+from core.objects import stamp  # noqa: E402
 from core.rules import Problem, Validation  # noqa: E402
 from core.sheet import CELL_MAX  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -391,6 +392,39 @@ class ContractTests(unittest.TestCase):
             _objs, doc = generate._build(family, parser.parse_args([name]))
             self.assertEqual(contract.check_sidecar(name, doc), [], name)
             self.assertEqual(doc["family"], name)
+
+    def built_with(self, name: str, seed: int) -> tuple[list, dict]:
+        """The seed properties of the objects that a run of a family's default asset wrote, and its sidecar."""
+        out = os.path.join(temp_dir(self), "a.glb")
+        generate.main([name, "--seed", str(seed), "--out", out])
+        self.assertTrue(os.path.getsize(out))
+        with open(out[:-4] + ".json") as f:
+            doc = json.load(f)
+        kept = [v for o in bpy.data.objects for k, v in o.items() if k.endswith("_gen_seed")]
+        self.assertEqual(len(kept), len(bpy.data.objects), "an object without its seed")
+        return kept, doc
+
+    def test_every_family_writes_a_seed_past_blenders_integers(self):
+        """The property is text there, and the sidecar has the number."""
+        for name in contract.families():
+            with self.subTest(name):
+                kept, doc = self.built_with(name, 4294967295)
+                self.assertEqual(set(kept), {"4294967295"})
+                self.assertEqual(doc["spec"]["seed"], 4294967295)
+
+    def test_every_family_keeps_a_small_seed_as_an_integer(self):
+        for name in contract.families():
+            with self.subTest(name):
+                kept, _doc = self.built_with(name, 3)
+                self.assertEqual({(type(v), v) for v in kept}, {(int, 3)})
+
+    def test_a_stamp_turns_to_text_where_blenders_integers_end(self):
+        obj = bpy.data.objects.new("stamped", None)
+        for value, kept in ((2 ** 31 - 1, 2 ** 31 - 1), (2 ** 31, "2147483648"),
+                            (-2 ** 31, -2 ** 31), (-2 ** 31 - 1, "-2147483649"), (True, True), ("cup", "cup")):
+            stamp(obj, "some_gen", value=value)
+            self.assertEqual((type(obj["some_gen_value"]), obj["some_gen_value"]), (type(kept), kept))
+        self.assertIs(obj["some_gen"], True)
 
     def test_a_sidecar_missing_a_key_is_flagged(self):
         problems = contract.check_sidecar("fake", {"family": "fake", "variants": {}})

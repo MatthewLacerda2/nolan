@@ -12,7 +12,7 @@ import bpy
 
 from core.materials import COLOR_ATTR, hex_to_linear, role_material
 from core.mesh import Mesh
-from core.objects import mesh_object
+from core.objects import mesh_object, stamp
 
 from .kinds import MATERIALS
 from .plan import Plan, plan_vessel
@@ -56,8 +56,5 @@ def build_vessel(spec: VesselSpec, plan: Plan | None = None,
         objects.append(saucer)
     for obj in objects:
         obj.data.materials.append(material(v.material))
-        obj[TAG] = True
-        obj[f"{TAG}_kind"] = spec.kind
-        obj[f"{TAG}_form"] = v.form
-        obj[f"{TAG}_seed"] = spec.seed
+        stamp(obj, TAG, kind=spec.kind, form=v.form, seed=spec.seed)
     return objects

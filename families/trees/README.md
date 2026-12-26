@@ -54,7 +54,7 @@ is five triangles, a stalk and three folded lobes, seen from both sides (`Tree_l
 Colours are in the corner colour attribute `COLOR_0`: the patches of the bark, which are larger than a tiling
 texture, and a green per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
 along it, in metres; on a leaf U runs across the blade and V along it, 0 to 1. Every object
-carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties.
+carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties (text for a seed of 2^31 or more).
 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `species`, the `variants` the seed chose,
 `dimensions` (height, trunk diameter at breast height, crown width, `crown_base`: the clear height

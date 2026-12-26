@@ -24,7 +24,7 @@ import numpy as np
 from core.built import SKIPPED
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.mesh import FULL, Detail, Mesh, mirror_x
-from core.objects import mesh_object
+from core.objects import mesh_object, stamp
 from core.uv import box_uvs
 
 from .geometry import Car
@@ -388,9 +388,7 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
         me.attributes.remove(me.attributes[SHELL_NORMAL])
     paint(me, [hex_to_linear(c) for c in colors])
     box_uvs(me)
-    obj[TAG] = True
-    obj[f"{TAG}_kind"] = plan.spec.kind
-    obj[f"{TAG}_seed"] = plan.spec.seed
+    stamp(obj, TAG, kind=plan.spec.kind, seed=plan.spec.seed)
 
 
 def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
@@ -451,10 +449,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         obj = bpy.data.objects.new(w.name, meshes[w.side])
         obj.location = w.hub
         collection.objects.link(obj)
-        obj[TAG] = True
-        obj[f"{TAG}_kind"] = spec.kind
-        obj[f"{TAG}_seed"] = spec.seed
-        obj[f"{TAG}_steers"] = w.steers
+        stamp(obj, TAG, kind=spec.kind, seed=spec.seed, steers=w.steers)
         result.append(obj)
     bpy.context.view_layer.update()     # so callers see the wheels' world matrices
     return result
