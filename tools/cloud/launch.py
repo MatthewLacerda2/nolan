@@ -19,9 +19,9 @@ import sys
 import threading
 import uuid
 
-# Nolan's own cloud environment (README.md, *Cloud sessions*); its id is not a secret. None until it
-# is made. No other environment stands in for it: it allows Blender's domain and runs the setup.
-ENVIRONMENT: str | None = None
+# Nolan's own cloud environment (README.md, *Cloud sessions*): it allows Blender's domain and runs the
+# setup, so no other one stands in for it. Its id is not a secret; None refuses every launch.
+ENVIRONMENT: str | None = "env_01BNz7jw39vByfYyPTnxBnNh"
 NO_ENVIRONMENT = ("Nolan has no cloud environment yet. Make one at claude.ai/code (README.md, *Cloud sessions*, says "
                   "what goes in it) and write its id, env_..., in ENVIRONMENT of tools/cloud/launch.py")
 
@@ -125,6 +125,9 @@ def routine(repo: str, issue: dict, brief: dict, model: str, environment: str | 
         "name": f"nolan #{number} {issue['title']}"[:60].rstrip(),
         "run_once_at": (now.astimezone(datetime.timezone.utc) + LEAD).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "enabled": True,
+        # Left out, the session gets every connector of the operator's claude.ai account (mail, calendar,
+        # documents). It runs unattended, reads a public repository's text and needs only GitHub.
+        "clear_mcp_connections": True,
         "job_config": {"ccr": {
             "environment_id": environment,
             "session_context": {

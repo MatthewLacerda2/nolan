@@ -174,7 +174,8 @@ environment selector under the message box, *New environment*):
   `|| true` because a setup script that fails keeps the session from starting; the session's hook runs the
   same script again and says what is missing.
 
-Its id (`env_...`) goes into `ENVIRONMENT` of `tools/cloud/launch.py`; until it does, the command refuses.
+Its id (`env_...`) is `ENVIRONMENT` in `tools/cloud/launch.py`; an environment made anew has a new one. A
+coder gets none of the operator's claude.ai connectors (mail, calendar, documents), only the GitHub tools.
 The environment keeps what the setup script installed for about two days. Then, at the start of every cloud
 session, `.claude/hooks/session-start.sh` fetches `origin/main`, runs what is missing of the setup and tells
 the session what differs there. On any other machine the hook does nothing.

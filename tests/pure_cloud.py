@@ -78,6 +78,9 @@ class RoutineTests(unittest.TestCase):
         self.assertEqual(ccr["environment_id"], "env_x")
         self.assertEqual(ccr["session_context"]["sources"][0]["git_repository"]["url"], "https://github.com/o/r")
 
+    def test_it_asks_for_none_of_the_operators_connectors(self):
+        self.assertIs(self._routine()["clear_mcp_connections"], True)
+
     def test_it_fires_after_now_in_utc(self):
         self.assertEqual(self._routine()["run_once_at"], "2026-01-03T00:01:30Z")
 
