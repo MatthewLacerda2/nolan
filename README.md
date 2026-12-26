@@ -85,7 +85,8 @@ colours. Glass is a material whose role is in `GLASS_ROLES` (`core/materials.py`
 **EEVEE draws the pictures, `--engine cycles` one that must be right.** EEVEE takes a fraction of the
 time and shows the same shapes, seams, shadows and reflections of the sky. What an asset reflects of itself
 (a handle in a mug's wall, the inside of a cup) it only guesses, and a shiny part in deep shade (an exhaust
-under a car) comes out too bright: before calling such a thing a fault, look at it in Cycles. EEVEE needs a
+under a car) comes out too bright. Deep shade is paler (the inside of a cup, a tree's crown) and shallow
+relief fainter (a panel in a blank wall). Look at such a thing in Cycles before judging it. EEVEE needs a
 graphics card; without one, or with the card's memory full, Cycles draws and the run says so.
 `--preview-device` says where Cycles runs (`auto` picks whichever is less busy); as EEVEE never runs on
 the CPU, `--preview-device CPU` draws with Cycles. The first picture ever made on a machine takes about
