@@ -1,17 +1,62 @@
-"""The mesh of a tree's leaves: each a stalk and a blade of three folded lobes. Pure Python."""
+"""The mesh of a tree's leaves: each a stalk and a blade of a few folded triangles, by the species' shape.
+Pure Python."""
 from typing import NamedTuple
 
 from core.mesh import Mesh, Vec3, add, cross, face_area, scale
 
-
 ROLE = "leaves"
-# the blade, as shares of its width: across, along, and how far it dips below its middle
-BASE, TOP = (0.0, 0.0, 0.0), (0.0, 0.92, -0.16)
-NOTCH, LOBE = (0.24, 0.52, 0.03), (0.5, 0.38, -0.08)
 STALK = 0.004           # half as wide as a stalk is at its twig, m
-FACES = ((0, 1, 2), (2, 3, 4), (2, 4, 5), (2, 5, 6), (2, 6, 7))
-UVS = tuple(tuple(((0.5, 0.0), (0.5, 0.0), (0.5, 0.05), (1.0, 0.41), (0.74, 0.57), (0.5, 1.0), (0.26, 0.57),
-                   (0.0, 0.41))[i] for i in face) for face in FACES)
+
+
+class Shape:
+    """A blade, as shares of its width: `points` are across, along, and how far over its middle, the first
+    where the stalk ends; `faces` count them from 0. One whose stalk is too short to see has none drawn."""
+
+    def __init__(self, points: tuple[Vec3, ...], faces: tuple[tuple[int, int, int], ...], stalk: bool = True) -> None:
+        self.points, self.stalk = points, stalk
+        first = 2 if stalk else 0       # the stalk's two points on the twig come before the blade's
+        self.faces = (((0, 1, 2),) if stalk else ()) + tuple(tuple(first + i for i in face) for face in faces)
+        self.reach = max(y for _, y, _ in points)
+        uvs = ((0.5, 0.0),) * first + tuple((round(0.5 + x, 4), round(max(0.0, y) / self.reach, 4)) for x, y, _ in points)
+        self.uvs = tuple(tuple(uvs[i] for i in face) for face in self.faces)
+        self.corners = first + len(points)
+        corners = [scale(p, 1.0) for p in points]
+        blade = Mesh(tuple(corners), faces, (ROLE,) * len(faces))
+        self.area = sum(face_area(blade, face) for face in faces)      # of its width squared
+
+
+def _pinnate(pairs: int) -> Shape:
+    """Leaflets to either side of a rib and one at its end, each a triangle on the rib."""
+    points, faces, step = [(0.0, 0.0, 0.0)], [], 1.6 / pairs
+    for k in range(pairs):
+        y, first = 0.1 + step * k, len(points)
+        size = 0.5 * (0.8 + 0.2 * min(k, pairs - 1 - k, 1))
+        dip = -0.12 * (y / 1.6) ** 2
+        points += [(0.0, y, dip), (0.0, y + 0.8 * step, dip), (size, y + 0.75 * step, dip - 0.1),
+                   (-size, y + 0.75 * step, dip - 0.1)]
+        faces += [(first, first + 2, first + 1), (first, first + 1, first + 3)]
+    end = len(points)
+    points += [(-0.12, 1.66, -0.13), (0.12, 1.66, -0.13), (0.0, 2.05, -0.2)]
+    return Shape(tuple(points), (*faces, (end, end + 1, end + 2)))
+
+
+SHAPES: dict[str, Shape] = {
+    # a plane's: three broad lobes
+    "palmate": Shape(((0.0, 0.0, 0.0), (0.5, 0.38, -0.08), (0.24, 0.52, 0.03), (0.0, 0.92, -0.16), (-0.24, 0.52, 0.03),
+                      (-0.5, 0.38, -0.08)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5))),
+    # an oak's: two pairs of lobes and one at the end, cut nearly to the rib
+    "lobed": Shape(((0.0, 0.0, 0.0), (0.0, 0.5, 0.0), (0.0, 0.85, -0.03), (0.46, 0.46, -0.08), (-0.46, 0.46, -0.08),
+                    (0.5, 0.95, -0.1), (-0.5, 0.95, -0.1), (0.13, 0.8, -0.03), (0.0, 1.35, -0.14), (-0.13, 0.8, -0.03)),
+                   ((0, 3, 1), (0, 1, 4), (1, 5, 2), (1, 2, 6), (7, 8, 9))),
+    # a ginkgo's: a fan with a notch in its edge
+    "fan": Shape(((0.0, 0.0, 0.0), (0.5, 0.5, -0.05), (0.27, 0.74, 0.04), (0.0, 0.66, -0.02), (-0.27, 0.74, 0.04),
+                  (-0.5, 0.5, -0.05)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5))),
+    # an elm's: a pointed oval folded along its rib
+    "oval": Shape(((0.0, 0.0, 0.0), (0.5, 0.8, 0.1), (0.0, 1.9, -0.12), (-0.5, 0.8, 0.1)), ((0, 1, 2), (0, 2, 3)),
+                  stalk=False),
+    # a honey locust's: a rib with leaflets, each of which stands for about two and a half
+    "pinnate": _pinnate(5),
+}
 
 
 class Leaf(NamedTuple):
@@ -24,25 +69,17 @@ class Leaf(NamedTuple):
     tone: float         # 0 the darkest to 1 the lightest of the tree's greens
 
 
-def leaf_mesh(leaves: tuple[Leaf, ...]) -> Mesh:
-    """Eight vertices and five triangles a leaf, in the leaves' order. UVs: U across the blade and V
+def leaf_mesh(leaves: tuple[Leaf, ...], shape: Shape) -> Mesh:
+    """`shape.corners` vertices and `shape.faces` a leaf, in the leaves' order. UVs: U across the blade and V
     along it, 0 to 1."""
     verts, faces = [], []
-    left_notch, left_lobe = ((-x, y, z) for x, y, z in (NOTCH, LOBE))
     for leaf in leaves:
         across, first = cross(leaf.along, leaf.face), len(verts)
-        verts += [add(leaf.foot, scale(across, -STALK)), add(leaf.foot, scale(across, STALK))]
-        for x, y, z in (BASE, LOBE, NOTCH, TOP, left_notch, left_lobe):
+        if shape.stalk:
+            verts += [add(leaf.foot, scale(across, -STALK)), add(leaf.foot, scale(across, STALK))]
+        for x, y, z in shape.points:
             x, y, z = x * leaf.width, y * leaf.width, z * leaf.width
             verts.append(tuple(p + x * a + y * b + z * c
                                for p, a, b, c in zip(leaf.base, across, leaf.along, leaf.face)))
-        faces += [tuple(first + i for i in f) for f in FACES]
-    return Mesh(tuple(verts), tuple(faces), (ROLE,) * len(faces), UVS * len(leaves))
-
-
-def _blade() -> float:
-    leaf = leaf_mesh((Leaf(0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.0, 0.0),))
-    return sum(face_area(leaf, face) for face in leaf.faces[1:])        # the first is the stalk
-
-
-BLADE = _blade()        # the area of a leaf's blade, of its width squared
+        faces += [tuple(first + i for i in f) for f in shape.faces]
+    return Mesh(tuple(verts), tuple(faces), (ROLE,) * len(faces), shape.uvs * len(leaves))

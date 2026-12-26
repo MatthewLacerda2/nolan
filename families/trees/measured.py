@@ -7,17 +7,18 @@ of one over the other, in units of the regression's own error. Two of them hold 
 import math
 
 from .kinds import KINDS
-from .leaf import BLADE
+from .leaf import SHAPES
 from .plan import Plan
 
+COMMON = {"height for its trunk": (-2.0, 2.0), "crown width for its trunk": (-2.0, 2.0),
+          "crown length for its trunk": (-2.0, 2.0), "clear height": (2.4, 6.0)}
+AREA = "leaf area over the crown's ground"
 SPANS: dict[str, dict[str, tuple[float, float]]] = {
-    "london_plane": {
-        "height for its trunk": (-2.0, 2.0),
-        "crown width for its trunk": (-2.0, 2.0),
-        "crown length for its trunk": (-2.0, 2.0),
-        "clear height": (2.4, 6.0),
-        "leaf area over the crown's ground": (1.3, 2.6),
-    },
+    "london_plane": {**COMMON, AREA: (1.3, 2.6)},
+    "honey_locust": {**COMMON, AREA: (0.8, 2.4)},
+    "pin_oak": {**COMMON, AREA: (1.3, 2.6)},
+    "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.7, 2.3)},
+    "american_elm": {**COMMON, "clear height": (2.4, 7.0), AREA: (1.3, 2.6)},
 }
 
 
@@ -32,6 +33,6 @@ def ratios(plan: Plan) -> dict[str, float]:
              "clear height": d.crown_base}
     if plan.leaves:
         ground = math.pi * d.crown_width ** 2 / 4
-        found["leaf area over the crown's ground"] = (
-            sum(BLADE * leaf.width ** 2 for leaf in plan.leaves) / ground)
+        found[AREA] = (
+            SHAPES[species.leaf].area * sum(leaf.width ** 2 for leaf in plan.leaves) / ground)
     return found

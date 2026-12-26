@@ -8,6 +8,7 @@ from core.rules import Problem, Range
 
 from .growth import STEM, Branch, Stems
 from .kinds import KINDS
+from .leaf import SHAPES
 from .measured import SPANS, ratios
 from .plan import Plan
 
@@ -65,7 +66,8 @@ def _crown_problem(plan: Plan) -> Problem | None:
 
 
 def _leaf_problem(plan: Plan) -> Problem | None:
-    longest = KINDS[plan.spec.kind].petiole[1] + 1e-6
+    species = KINDS[plan.spec.kind]
+    longest, reach = species.petiole[1] + 1e-6, SHAPES[species.leaf].reach
     for index, leaf in enumerate(plan.leaves):
         twig = plan.branches[leaf.branch]
         off = _outside(leaf.foot, twig)
@@ -73,7 +75,7 @@ def _leaf_problem(plan: Plan) -> Problem | None:
             return Problem(f"leaf {index}", "floats", f"its stalk starts {off:.3f} m off its twig")
         if math.dist(leaf.foot, leaf.base) > longest:
             return Problem(f"leaf {index}", "floats", "its blade is off its stalk")
-        if min(leaf.base[2], leaf.base[2] + leaf.along[2] * leaf.width) < 0.0:
+        if min(leaf.base[2], leaf.base[2] + leaf.along[2] * leaf.width * reach) < 0.0:
             return Problem(f"leaf {index}", "below the ground", f"at z = {leaf.base[2]:.2f}")
     return None
 
