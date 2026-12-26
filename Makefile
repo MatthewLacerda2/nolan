@@ -21,7 +21,7 @@ endif
 export BLENDER PYTHON
 PY_DIRS := core families tools tests
 
-.PHONY: help gates python syntax pure contract test-pure test clean
+.PHONY: help gates python syntax pure contract test-pure test coder clean
 
 help:
 	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on"
@@ -31,6 +31,7 @@ help:
 	@echo "make contract every family defines what tools/generate.py uses, declares none of its options, validates its default asset without Blender and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
 	@echo "make test-pure every tests/pure_*.py in plain Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
+	@echo "make coder    start the cloud coder of ISSUE=<n> on its newest brief (ARGS=--dry-run prints it only)"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
 gates: syntax pure contract test-pure test
@@ -73,6 +74,10 @@ test-pure: python
 test: T ?= $(sort $(wildcard tests/test_*.py))
 test:
 	@printf '%s\n' $(T) | xargs -n 1 -P $(JOBS) sh tools/run_test.sh
+
+# A cloud session that writes the branch of one issue (tools/cloud/launch.py says how).
+coder: python
+	@$(if $(ISSUE),,echo "coder: which issue? make coder ISSUE=88"; exit 1;) $(PYTHON) tools/cloud/launch.py $(ISSUE) $(ARGS)
 
 clean:
 	@rm -rf .gates tests/out; find . -name __pycache__ -type d -not -path './.claude/*' -prune -exec rm -rf {} +
