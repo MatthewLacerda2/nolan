@@ -369,12 +369,14 @@ def main(argv: list[str]) -> None:
     p = _parser(found)
     args = p.parse_args(argv)
     family = found[args.family]
+    if args.engine == "eevee" and args.preview_device == "CPU":
+        p.error("--engine eevee runs on the GPU only: drop --preview-device CPU")
     if args.count is None:
         if args.out_dir or args.no_sheet or args.sheet_only or args.jobs is not None:
             p.error("--out-dir, --no-sheet, --sheet-only and --jobs are for a batch: "
                     "add --count N")
-        if (args.view or args.plain) and not args.preview:
-            p.error("--view and --plain are for the preview: add --preview <png>")
+        if (args.view or args.plain or args.engine) and not args.preview:
+            p.error("--view, --plain and --engine are for the preview: add --preview <png>")
         single(family, args)
         return
     refused = [f"--{o}" for o in SINGLE_ONLY if getattr(args, o)]
@@ -386,8 +388,8 @@ def main(argv: list[str]) -> None:
         p.error("--jobs needs a positive number of processes")
     if args.no_sheet and args.sheet_only:
         p.error("--no-sheet and --sheet-only together leave nothing to make")
-    if args.no_sheet and (args.view or args.plain):
-        p.error("--view and --plain are for a batch's sheet: drop --no-sheet")
+    if args.no_sheet and (args.view or args.plain or args.engine):
+        p.error("--view, --plain and --engine are for a batch's sheet: drop --no-sheet")
     batch(family, args, argv)
 
 

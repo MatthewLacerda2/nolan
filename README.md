@@ -16,7 +16,7 @@ Four families so far, each documented in its own folder:
 
 - `core/` code shared by every family
   - `export.py` GLB export, the JSON sidecar, triangle counts
-  - `preview.py` low-cost Cycles preview renders, with the CPU/GPU choice
+  - `preview.py` low-cost preview renders, in EEVEE or Cycles
   - `views.py` the named preview views, one list for every tool
   - `sheet.py` contact sheets: many assets in one picture, each rendered on its own from
     the same angle at the same scale
@@ -61,8 +61,8 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
 
 Options common to every family: `--seed` (default 0), `--out` (GLB; the sidecar
 `<out>.json` is written next to it), `--preview` (PNG), `--view` (what the preview shows,
-below), `--plain` (the preview in one grey), `--preview-device auto|CPU|GPU` (`auto` picks
-whichever is less busy), `--blend` (.blend, saved uncompressed). It prints
+one or more, below), `--plain` (the preview in one grey), `--engine eevee|cycles` and
+`--preview-device auto|CPU|GPU` (what draws it, below), `--blend` (.blend, saved uncompressed). It prints
 the triangle count per object, and the total beside the kind's suggestion and ceiling.
 `-- --help` lists the families and `-- buildings --help` the family's options.
 
@@ -78,6 +78,18 @@ the picture). A preview judges shape: it has no textures, its sky puts a horizon
 and glass, and smooth materials wear a clear coat for the render alone. With `--plain`
 everything is one matt grey, glass a darker one, so only shape speaks; the GLB keeps its
 colours. Glass is a material whose role is in `GLASS_ROLES` (`core/materials.py`).
+
+**Several views come from one build**: `--view front rear` writes `<preview>_front.png` and
+`<preview>_rear.png`; with one view the picture keeps the name given.
+
+**EEVEE draws the pictures, `--engine cycles` one that must be right.** EEVEE takes a fraction of the
+time and shows the same shapes, seams, shadows and reflections of the sky. What an asset reflects of itself
+(a handle in a mug's wall, the inside of a cup) it only guesses, and a shiny part in deep shade (an exhaust
+under a car) comes out too bright: before calling such a thing a fault, look at it in Cycles. EEVEE needs a
+graphics card; without one, or with the card's memory full, Cycles draws and the run says so.
+`--preview-device` says where Cycles runs (`auto` picks whichever is less busy); as EEVEE never runs on
+the CPU, `--preview-device CPU` draws with Cycles. The first picture ever made on a machine takes about
+half a minute more, as EEVEE compiles its shaders; on NVIDIA's driver they are kept in `~/.cache/nolan`.
 
 ## Generating a batch
 
@@ -96,9 +108,9 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
   refused seed, the part, the rule it broke and the detail. Nothing from the machine.
 - `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed,
   all from the same angle (`--view`, any of the above) at the same scale, so sizes
-  compare. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
+  compare. Several views write a sheet each, `sheet_front.png`, `sheet_rear.png`, from one build. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
   `sheet_01.png`, `sheet_02.png`, ... `--plain` adds the same sheet in one grey,
-  `sheet_plain.png`, where sameness that colour hides shows. `--no-sheet` skips them,
+  `sheet_plain.png` (`sheet_rear_plain.png`), where sameness that colour hides shows. `--no-sheet` skips them,
   `--sheet-only` writes them and nothing else.
 
 Each asset is built once, for its files and the sheet alike. `--jobs N` shares the builds out
@@ -111,7 +123,7 @@ The sheets to review a kind by:
 
 ```sh
 blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
-    --count 48 --sheet-only --plain --view side --out-dir out/cars/sedan_review
+    --count 48 --sheet-only --plain --view front rear --out-dir out/cars/sedan_review
 ```
 
 A batch is one kind; the family's other options apply to every asset. `--out`,
@@ -245,6 +257,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   times higher, over which an asset is refused; the family's tests build the heaviest spec. Reaching it means
   the asset needs optimising, never trimming the shape to fit.
 - `PREVIEW_SEE_THROUGH` (optional) material names drawn partly transparent in previews.
+- `PREVIEW_CYCLES` (optional) the views that Cycles draws unless `--engine` says otherwise, where
+  EEVEE shows what is not there; with the reason in a comment.
 
 Import `bpy` and the family's Blender modules inside `generate`, so the family's pure
 modules can be imported and tested without Blender. `make contract` checks the names

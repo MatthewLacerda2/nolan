@@ -99,6 +99,8 @@ def check_family(name: str, family) -> list[str]:
         for opt in sorted(tool_options() & set(p._option_string_actions)):
             problems.append(f"{where}: add_arguments declares {opt}, which tools/generate.py "
                             f"owns; remove it (generate(args) still reads it from args)")
+    problems += [f"{where}: PREVIEW_CYCLES names {view!r}; the views are {', '.join(VIEWS)}"
+                 for view in getattr(family, "PREVIEW_CYCLES", ()) if view not in VIEWS]
     return problems
 
 

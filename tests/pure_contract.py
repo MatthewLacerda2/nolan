@@ -41,6 +41,13 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("triangle_targets", problems[0])
 
+    def test_a_cycles_view_that_is_no_view_is_flagged(self):
+        for views, problems in ((("close-up",), 0), (("top", "close-up"), 1)):
+            found = contract.check_family("fake", _family(
+                DESCRIPTION="x", add_arguments=lambda p: None, generate=print, triangle_targets=print,
+                validate=print, PREVIEW_CYCLES=views))
+            self.assertEqual(len(found), problems, found)
+
     def test_every_family_validates_its_default_asset_without_blender(self):
         for name, family in contract.families().items():
             self.assertEqual(contract.check_validate(name, family), [], name)

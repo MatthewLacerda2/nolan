@@ -271,7 +271,8 @@ class PreviewTests(unittest.TestCase):
             used = render_preview(path, objs, width=320, height=240, samples=8, device=device)
             self.assertTrue(os.path.exists(path))
             self.assertGreater(os.path.getsize(path), 1000)
-            self.assertIn(used, ("CPU", "GPU"))
+            self.assertEqual(used.engine, "cycles" if device == "CPU" else used.engine)
+            self.assertIn(used.device, ("CPU", "GPU"))
             # reuse the same objects; the helper removes its own temporary objects
             self.assertTrue(all(o.name in bpy.data.objects for o in objs))
 
