@@ -30,20 +30,28 @@ A conversation that plans issues doesn't wait: ask its questions right away.
 
 The limits are CLAUDE.md's; the reasons are here, so they are kept, not re-argued.
 
+- **Cloud coders ≤3**: each has a machine of its own, but they share the operator's usage
+  limits, and merging is one at a time anyway.
 - **Local coders ≤2**: a coder's loop is generate, render, look. Two share the GPU and
-  the cores without starving each other; a third finishes nothing sooner, and merging
-  is one at a time anyway.
+  the cores without starving each other; a third finishes nothing sooner.
 - **Read-only agents** (research, review, planning) **without limit**: they run
   nothing heavy.
+- **Cloud or local.** A branch goes to the cloud unless it needs what only the operator's
+  machine has: the graphics card (EEVEE itself, how it draws), a timing on this machine, a
+  file of the operator's (rusty's checkout, for one), or a big set of renders for the
+  operator to judge. A cloud session draws with Cycles on the CPU, which is enough to look
+  at a shape.
 - **Who runs on what.** The orchestrator runs on whatever model the operator picked;
   everything that writes or judges code runs on the model its definition pins: `coder`
   and `reviewer`, both on Opus at medium (`.claude/agents/`). Dispatch them by
-  `subagent_type` and never pass `model` or `effort`, which would override the pin. The
+  `subagent_type` and never pass `model` or `effort`, which would override the pin. A cloud
+  coder gets the model from the same file (`tools/cloud/launch.py` reads it) and the effort
+  from `.claude/settings.json`. The
   orchestrator's own quick read-only searches run on what it picks.
 - **A small issue rides in a branch in flight** when it edits files that branch already
   edits: that branch's brief takes it, and its PR closes both (a `Closes #N` line each),
   so no second coder, conflict or CI round is paid. Otherwise it gets its own coder.
-- **One worktree per branch**, under `.claude/worktrees/`, off the latest `main`,
+- **One worktree per local branch**, under `.claude/worktrees/`, off the latest `main`,
   removed the moment it merges. Each worktree writes its own `out/` and `.gates/`.
 
 ## What runs together: file collision, not count
@@ -116,7 +124,17 @@ costs a review round. Before writing a brief:
 - write "Builds on PR #N merged" only after `gh pr view N --json state` says `MERGED`;
 - file an issue first and cite the number it got, never the one you expect.
 
-**Launching a coder: post the `Brief`, then dispatch.** The `Agent` tool with
+**Launching a coder: post the `Brief`, then launch.**
+
+**In the cloud**, `make coder ISSUE=N` (`ARGS=--dry-run` to see the routine first). It takes
+the issue's newest `Brief`, refuses an issue that must not start or a brief by someone who
+cannot push, and prints the link its session appears under. It does not count the coders
+running or see that a brief was launched before: that is yours. Nobody can talk to the
+session, so the brief carries everything, and nothing in it may rest on a file that is only
+on this machine. A coder that has opened no pull request after half an hour is looked at
+there.
+
+**Locally**, the `Agent` tool with
 `subagent_type: coder`, no `model` argument, its prompt the issue number and the URL of
 the `Brief` comment:
 
@@ -128,7 +146,8 @@ Issue(s): #N. Your brief is the comment at <the brief's URL>; read it there, not
 **A re-brief** (a review round, a red CI, a conflict) is a new `Brief` comment on the
 issue with a `Round:` line under `Brief` naming why, `Round: review | ci | conflict |
 other`, that says **add commits on top, merge `origin/main` in only if the PR
-conflicts, never rebase**. A coder still listed is resumed with `SendMessage`, naming
+conflicts, never rebase**. In the cloud it is `make coder` again, a new session. A local
+coder still listed is resumed with `SendMessage`, naming
 the new comment; otherwise a fresh `coder` is dispatched on it. The record of the round
 is on the PR (`independent-review`, step 2), the instruction only on the issue.
 
@@ -142,11 +161,14 @@ branch.
 Per pull request that turns ready:
 
 1. Read the diff and the description; check the `Gates` and `Looked at` lines.
-2. Run `independent-review`, or post `No review: <why>`.
-3. On `Verdict: merge`, take it through `ci-merge`: update from `main` if behind, wait
+2. **A cloud branch that changes what a generator makes: draw its 48** (`coder-brief.md`,
+   *Look at what you make*) in a worktree of the branch, in EEVEE, grey first. What is
+   plainly wrong goes back as a `Round: review` before a reviewer reads it.
+3. Run `independent-review`, or post `No review: <why>`.
+4. On `Verdict: merge`, take it through `ci-merge`: update from `main` if behind, wait
    for a green CI run on that head, remove the worktree, squash-merge and delete the
    branch.
-4. Re-read the board.
+5. Re-read the board.
 
 What needs this machine and no coder is the orchestrator's: a full example set
 re-rendered on `main` after a merge, a comparison across families.

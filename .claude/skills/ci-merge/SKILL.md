@@ -58,7 +58,7 @@ failing tests' names; `T=tests/test_cars.py` runs one file.
 of looking green.
 
 - **The CI job runs the same verb** (`.github/workflows/ci.yml`, job `gates`), on a
-  machine with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
+  machine that `tools/cloud/setup.sh` readied, as it does a cloud session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
 - **A bug fix's test must fail without the fix.** Check it by hand before readying:
   run the new test on the merge base with only the test file laid over it.
@@ -71,8 +71,9 @@ The orchestrator merges, never a coder, and only a PR whose newest review record
 `Verdict: merge on <sha>` (or that has a `No review:` comment), with its head at that
 sha or only merges of `main` after it.
 
-1. **Update it if `main` moved**: in the branch's worktree, `git fetch origin && git
-   merge origin/main`, push. No hand edit was needed: the verdict stands. A conflict:
+1. **Update it if `main` moved**: in the branch's worktree (a cloud branch has none yet:
+   `git fetch origin && git worktree add .claude/worktrees/<branch> <branch>`), `git fetch
+   origin && git merge origin/main`, push. No hand edit was needed: the verdict stands. A conflict:
    *Updating a branch from `main`*, below.
 2. **Wait for the run on that head, and read it finished**:
    `gh pr checks <n> --watch`, then `gh run view <id> --json headSha,status,conclusion`

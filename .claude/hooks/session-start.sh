@@ -21,7 +21,7 @@ main() {
 You are in a cloud session of Nolan, not on the operator's machine. Its rules are in
 .claude/skills/issue-batch/coder-brief.md, *In a cloud session*. In short:
 - No graphics card: Cycles draws, on the CPU, and the tools choose it by themselves. Keep a sheet to
-  8 to 16 assets and a picture small.
+  8 assets while you iterate and 16 at the end.
 - `gh pr` and `gh issue` are refused (GraphQL): use `gh api repos/...` or the GitHub MCP tools
   (load them with ToolSearch).
 - Leave no background job running when your turn ends: the session ends with it.

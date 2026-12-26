@@ -41,6 +41,8 @@ Four families so far, each documented in its own folder:
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
+- `tools/cloud/` the cloud sessions: `setup.sh` puts Blender and its libraries on a bare machine (CI
+  runs it too), `launch.py` starts the coder of an issue (`make coder`)
 - `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
@@ -148,6 +150,36 @@ The gates outside Blender run on the Python version in `.python-version`, which 
 without a `python<version>` on `PATH` they run `python3` and say so (`PYTHON=<path>` names
 another). A test's temp folder is `temp_dir(self)` (`tests/temp.py`), removed when it ends. How
 work is done here (issues, branches, reviews, merging) is in `CLAUDE.md`.
+
+## Cloud sessions
+
+Most branches are written in Claude Code cloud sessions: Ubuntu 24.04, about 4 cores and 16 GB, no graphics
+card. `make coder ISSUE=<n>` starts the coder of an issue on its newest `Brief` comment, as a routine that
+runs once; `ARGS=--dry-run` prints the routine and creates nothing. It needs `claude`, logged in, and `gh`.
+How a batch uses it is in the `issue-batch` skill.
+
+They run in an environment of Nolan's own, made once at [claude.ai/code](https://claude.ai/code) (the
+environment selector under the message box, *New environment*):
+
+- **Network access**: *Limited*, *Allow package managers* checked, and one allowed domain,
+  `download.blender.org`.
+- **Setup script**, one line, so that what it does is always `main`'s:
+
+  ```sh
+  curl -sSfL https://raw.githubusercontent.com/MatthewLacerda2/nolan/main/tools/cloud/setup.sh | bash || true
+  ```
+
+  `|| true` because a setup script that fails keeps the session from starting; the session's hook runs the
+  same script again and says what is missing.
+
+Its id (`env_...`) goes into `ENVIRONMENT` of `tools/cloud/launch.py`; until it does, the command refuses.
+The environment keeps what the setup script installed for about two days. Then, at the start of every cloud
+session, `.claude/hooks/session-start.sh` fetches `origin/main`, runs what is missing of the setup and tells
+the session what differs there. On any other machine the hook does nothing.
+
+`tools/cloud/setup.sh` is the one place that says which Blender Nolan runs on: to change it, change its
+version and sha256. With `--user` it needs no root: Blender goes to `~/blender` with a link in
+`~/.local/bin`, and it only names the packages.
 
 ## Conventions
 

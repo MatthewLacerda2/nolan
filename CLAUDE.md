@@ -109,10 +109,12 @@ Generation is **development time only**; a game ships the baked files.
 - **Merging is serialized, one tested tree at a time:** a PR merges green on the latest
   `main`, squashed; a branch is updated by **merging `main` in, never rebasing**
   (`ci-merge`).
-- **Coding parallelises; merging does not.** **Local coders ≤2, read-only agents
-  without limit**; **one worktree per branch** under `.claude/worktrees/`; split issues
-  by responsibility, never by parallelism. Coders run on this machine: a generator is
-  judged by looking at its renders, which needs Blender and the GPU here.
+- **Coding parallelises; merging does not.** **A branch is written in a cloud session by
+  default** (`make coder ISSUE=<n>`), and locally when it needs the graphics card (EEVEE
+  itself), a timing on the operator's machine or the operator's files. **Cloud coders ≤3,
+  local coders ≤2, read-only agents without limit**; **one worktree per local branch**
+  under `.claude/worktrees/`; split issues by responsibility, never by parallelism.
+  Reviewing and merging stay local.
   **The orchestrator is the session the operator talks to. It writes issues and briefs,
   never code** (a doc or doctrine PR aside); **every coder runs on Opus and every
   reviewer on Opus, all at medium effort**, pinned in `.claude/agents/`; a reviewer is
@@ -256,7 +258,8 @@ seed chose).
 - **Look at what you make.** Geometry that passes its tests can still look wrong: a
   branch that changes what a generator makes renders it, opens the images and fixes
   what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
-  proves nothing: a sheet of 48, in grey and in colour, shows what is broken or repeats.
+  proves nothing: a sheet of 48, in grey and in colour, shows what is broken or repeats (a
+  cloud coder looks at 16, and the orchestrator draws the 48 before the review).
   **No image goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;

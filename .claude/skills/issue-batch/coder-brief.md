@@ -23,6 +23,32 @@ operator, not work; never started.`), never an issue. The comment's first line i
 recommendation**. A default, a proportion the real world answers and a choice the PR
 names under its decisions are not questions: decide, write it in the PR, go on.
 
+## In a cloud session
+
+`CLAUDE_CODE_REMOTE` is `true` there, and the session's first lines say so. This file holds
+in both places; these are the differences:
+
+- **The checkout is yours alone**: make the branch in it, no worktree. If those first lines
+  say a step FAILED, do what they say before anything else.
+- **GitHub without GraphQL**: `gh pr`, `gh issue` and `gh repo view` answer 403. Read with
+  `gh api repos/MatthewLacerda2/nolan/...`; open the draft, edit its description, comment
+  and mark it ready with the GitHub MCP tools (`create_pull_request`,
+  `update_pull_request`, `add_issue_comment`, loaded with `ToolSearch`). `gh workflow run`
+  works. A session cannot delete a branch.
+- **Cycles draws, on the CPU**, chosen by itself. Iterate on one asset or a sheet
+  of 8. **Your look before readying is a sheet of 16**, not 48, in grey and in
+  colour; say so in the `Looked at` line, and the orchestrator draws the 48.
+- **A call ends within ten minutes and nothing runs on after your turn**: a session whose
+  turn ends with a job in the background ends with it, and its pull request stays a silent
+  draft. The gates take longer than one call, so run them in several, each with a
+  ten-minute timeout: `make syntax pure contract`, then `make test-pure`, then `make test`, the
+  last two by files (`T="tests/pure_cars.py tests/pure_trees.py"`) where they do not fit.
+  Every file on the head commit is `make gates`. A call that was moved to the background is
+  waited for in the same turn.
+- **What is not pushed dies with the session**, renders and scratch files too.
+- **Nobody can talk to you.** Never wait for an answer: the pull request and the issue's
+  comments are the only way out, and a session that stood down is finished.
+
 ## Check the issue's blockers yourself
 
 Before writing code, read the issue body for "Blocked by" and check each blocker's
@@ -49,7 +75,8 @@ the image with `Read`, write down what is wrong, fix, repeat.
   (`tools/generate.py --preview <png> --view <name> <name> ...`, one build for them all):
   `front`, `side`, `rear`, `above`, `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
   where the surface does, so a dent or a crease that shading hides shows there.
-- **Before readying, 48 seeds of each kind you changed, in grey and in colour**:
+- **Before readying, 48 seeds of each kind you changed (16 in a cloud session), in grey and in
+  colour**:
   `tools/generate.py -- <family> <kind options> --count 48 --sheet-only --plain --view
   front rear --out-dir <scratch>` builds them once and writes a grey and a colour sheet of
   each view, so never start a run per view. Read the grey ones first: colour hides sameness.
@@ -109,7 +136,7 @@ Beyond what changed, why, the effect and the decisions:
   why.
 - **A `Looked at` line** on a branch that changes what a generator makes: what was
   rendered (kinds, seeds, views; before and after for a change) and what you saw, in a
-  sentence or two: of the 48 in grey, how many distinct assets, and which seeds were
+  sentence or two: of the 48 (or 16) in grey, how many distinct assets, and which seeds were
   wrong and how. Say what you did *not* check. Your look catches broken; the operator
   judges good. The independent review treats a missing line as a finding.
 - **Triangle counts and seconds per asset** when the branch adds or changes a
@@ -128,12 +155,12 @@ Beyond what changed, why, the effect and the decisions:
 ## Protocol
 
 - Branch as the brief names it, off the latest `origin/main` (`git fetch origin` first),
-  in its own worktree under `.claude/worktrees/`.
+  in its own worktree under `.claude/worktrees/` (in a cloud session, in the checkout).
 - Open a **draft** PR on the first commit. Title carries `(#N)`. Body: what changed /
   why / effect / decisions, `Closes #N` (one line per issue, each on a line of its own).
 - **A PR that leaves its issue open writes `Refs #N`**, and never puts a closing keyword
   next to a number it doesn't mean to close.
-- Push often: the machine can lose power, and an unpushed branch is one disk away from
+- Push often: the machine can lose power, a cloud session can end, and an unpushed branch is one disk away from
   gone.
 - **Merge `main` in, never rebase a pushed branch**, and only when the PR conflicts or
   the brief says so. On a re-brief, add commits on top.
