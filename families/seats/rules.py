@@ -9,7 +9,7 @@ from core.rules import Problem, Range, depth_inside
 from .kinds import KINDS
 from .measured import SPANS, ratios
 from .parts import REST, Bar, Joint, Shape, meet, named, surface_problem
-from .plan import PERSON, Plan
+from .plan import PERSON, Plan, stands
 
 GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
@@ -99,7 +99,7 @@ def _standing_problem(plan: Plan) -> Problem | None:
         return Problem(lowest[1], "below the ground", f"at z = {lowest[0]:.4f}")
     touching = {name: [v[:2] for m in meshes for v in m.verts if v[2] < 1e-4] for name, meshes in plan.solids.items()}
     for part in plan.parts:
-        if isinstance(part, Bar) and part.feet and not touching[part.name]:
+        if isinstance(part, Bar) and stands(part) and not touching[part.name]:
             return Problem(part.name, "off the ground", "its foot does not reach z = 0")
     feet = hull([p for some in touching.values() for p in some])
     if len(feet) < 3:

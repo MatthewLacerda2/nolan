@@ -44,6 +44,11 @@ class Field:
         out += self.curve * (1.0 - (u / self.half(v)) ** 2)
         return add((u, self.y, self.z), add(scale(self.up, v), scale(self.behind, out)))
 
+    def sunk(self, u: float, sink: float) -> float:
+        """The v at which a place of the back lies `sink` under the level of its foot, wherever u is: its
+        middle, being further back, is lower."""
+        return (self.curve * (1.0 - (u / self.low) ** 2) * math.sin(self.lean) - sink) / math.cos(self.lean)
+
     def facing(self, u: float, v: float) -> Vec3:
         """The direction square to it at a place, to the front."""
         slope = 2 * self.curve * u / self.half(v) ** 2
@@ -55,15 +60,16 @@ class Field:
         """A line from side to side, `over` past each and `arch` higher in the middle."""
         h = self.half(v)
         us = [(h + over) * (2 * k / steps - 1) for k in range(steps + 1)]
-        return tuple(self.at(u, v + arch * (1 - (u / (h + over)) ** 2), out) for u in us)
+        return tuple(self.at(u, v + arch * (1 - (u / (h + over)) ** 2) ** 2, out) for u in us)      # level at its ends
 
 
 def crest(f: Field, v: float, tall: float, thick: float, left: str, right: str, name: str = "crest",
-          over: float | None = None, arch: float = 0.0, role: str = "back") -> Bar:
-    """A curved rail across the back: sunk in the posts, or, `over` past them, on top of them."""
+          over: float | None = None, short: float = 0.0, arch: float = 0.0, role: str = "back") -> Bar:
+    """A curved rail across the back: sunk in the posts, its ends `short` of
+    their middles; or, `over` past them, on top of them."""
     ends = () if over is None else (FIRST, LAST)
     joins = () if ends else (sunk(left, FIRST), sunk(right, LAST))
-    return Bar(name, role, f.across(v, arch=arch, over=over or 0.0), thick, tall, f.up, joins, round=False,
+    return Bar(name, role, f.across(v, arch=arch, over=-short if over is None else over), thick, tall, f.up, joins, round=False,
                eased=ends, edge=min(0.006, 0.3 * thick))
 
 
@@ -77,7 +83,7 @@ def uprights(f: Field, count: int, reach: float, v0: float, v1: float, low: str,
     """Slats, or `spindle`s of a profile, from what is under them to what is over."""
     out = []
     for k, u in enumerate(places(count, reach)):
-        a, b = f.at(u * f.half(v0), v0), f.at(u * f.half(v1), v1)
+        a, b = f.at(u * f.half(v0), v0 if v0 > 0 else f.sunk(u * f.low, -v0)), f.at(u * f.half(v1), v1)
         joins = (sunk(low, FIRST), sunk(high, LAST))
         if spindle:
             path, sizes = tuple(add(a, scale(add(b, scale(a, -1)), t)) for t, _ in spindle), tuple(s for _, s in spindle)
@@ -94,7 +100,7 @@ def sheet(f: Field, v0: float, v1: float, thick: float, joins: tuple[Joint, ...]
     """A panel or a woven sheet between v0 and v1, `inset` from the field's sides."""
     middle, h = (v0 + v1) / 2, (v1 - v0) / 2
     a, b = f.half(v0) - inset, f.half(v1) - inset
-    outline = rounded(((-a, -h), (a, -h), (b, h), (-b, h)), (corner,) * 4, 0.03)
+    outline = rounded(((-a, -h), (a, -h), (b, h), (-b, h)), (0, 0, corner, corner), 0.03)
     # the slab's middle surface lies in the field
     half = max(a, b)
     rise = f.curve * (half / f.half(middle)) ** 2
@@ -113,7 +119,8 @@ def crossed(f: Field, v0: float, v1: float, width: float, thick: float, left: st
         us = [2 * i / 8 - 1 for i in range(9)]
         path = [f.at(u * f.half(a + (b - a) * (u + 1) / 2), a + (b - a) * (u + 1) / 2, off) for u in us]
         joins = (sunk(left, FIRST), sunk(right, LAST)) + ((rests("cross 0"),) if k else ())
-        out.append(Bar(f"cross {k}", "back", tuple(path), width, thick, scale(f.behind, -1.0), joins, round=False, edge=0.002))
+        out.append(Bar(f"cross {k}", "back", tuple(path), width, thick, scale(f.behind, -1.0), joins, round=False, edge=0.002,
+                       sizes=(0.8, 0.9, *(1.0,) * 5, 0.9, 0.8)))
     return out
 
 
@@ -145,7 +152,9 @@ class Holders:
     low: float                  # where the filling starts, up from the seat's top
     seat: str | None = None     # uprights stand in the seat itself, from `sink` under its top; else on a rail
     sink: float = 0.0
+    arm: float | None = None    # how far up the arms meet the posts
     high: str | None = None     # what is over it, where that is there already; else a crest is made
+    corner: float = 0.0         # how round the corners of that are, which uprights and panels keep off
     over: float | None = None   # a made crest sits on the posts, this far past them; None: between them
 
 
@@ -157,26 +166,31 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     size = seeded("back rails")
     share, arch, slim = size.draw((0.0, 1.0)), size.draw((0.0, 0.022)), size.draw((0.8, 1.0))
     round_rails = v.build == "tube"
+    if h.post < 0.015:          # a flat bar is too thin to hold a rail that rises from it
+        arch = 0.0
     if v.back == "ladder":
         return _rungs(f, h, seeded, share, arch)
     tall = 0.048 + 0.05 * share if v.back != "open" else 0.075 + 0.07 * share
     if v.back in ("panel", "woven"):
-        tall *= 0.75
+        tall, arch = 0.75 * tall, 0.0
+    arch = min(arch, 0.28 * tall)           # what ends in the crest's middle line stays in it
     parts: list[Shape] = []
-    top = f.top if h.high else f.top - tall / 2
+    top = f.top - (h.post if h.high else tall) / 2
     if not h.high:
-        parts.append(crest(f, top, tall, h.rail, h.left, h.right, over=h.over, arch=arch))
+        parts.append(crest(f, top, tall, h.rail, h.left, h.right, over=h.over, short=0.22 * h.post, arch=arch))
         if h.over is not None:
             parts[0] = _on_posts(parts[0], h)
     high = h.high or "crest"
     edge = h.high and h.post / 2 or tall / 2            # from `top` to the underside of what is there
 
     def low_rail(at: float, size: float) -> str:
+        if h.arm is not None and abs(at - h.arm) < size / 2 + 0.022:
+            at = h.arm + (size / 2 + 0.022) * (1 if at > h.arm else -1)
         if round_rails:
             parts.append(Bar("low rail", "frame", f.across(at), h.rail, h.rail, f.up,
                              (sunk(h.left, FIRST), sunk(h.right, LAST))))
         else:
-            parts.append(crest(f, at, size, h.rail * slim, h.left, h.right, "low rail"))
+            parts.append(crest(f, at, size, h.rail * slim, h.left, h.right, "low rail", short=0.22 * h.post))
         return "low rail"
     if v.back == "open":
         if f.top - tall - h.low > 0.2 or h.high:
@@ -199,7 +213,7 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
         return parts
     if v.back == "cross":
         low_rail(h.low, 0.04)
-        wide = 0.03 + 0.012 * share
+        wide = 0.026 + 0.010 * share
         gap = 0.62 * wide + 0.004
         parts += crossed(f, h.low + 0.02 + gap, top - edge - gap, wide, 0.28 * h.rail, h.left, h.right)
         return parts
@@ -210,17 +224,18 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     else:
         low, half = low_rail(h.low, 0.035), 0.0175
     held = tuple(dict.fromkeys((*held, rests(low, 0.03))))
+    corner = max(0.0, h.corner - h.post / 2 + GROOVE)
     v0, v1 = h.low + half - GROOVE, top - edge + GROOVE
     if v.back == "woven":
         pattern = seeded("weave").pick(("plain", "checked", "open"))
         weave = {"pitch": 0.016 if pattern != "open" else 0.013, "strand": 0.55 if pattern == "open" else 0.9,
                  "checks": 2 if pattern == "checked" and v.place == "outdoor" else 0}
-        parts.append(sheet(f, v0, v1, 0.006, held, h.post / 2 - GROOVE, weave=weave))
+        parts.append(sheet(f, v0, v1, 0.006, held, h.post / 2 - GROOVE, corner, weave=weave))
     elif v.seat == "pad":
-        parts.append(sheet(f, v0, v1, min(0.026, 1.5 * h.rail), held, h.post / 2 - GROOVE, role="pad", crown=0.012,
+        parts.append(sheet(f, v0, v1, min(0.026, 1.5 * h.rail), held, h.post / 2 - GROOVE, corner, role="pad", crown=0.012,
                            edge=0.009))
     else:
-        parts.append(sheet(f, v0, v1, 0.45 * h.rail, held, h.post / 2 - GROOVE))
+        parts.append(sheet(f, v0, v1, 0.45 * h.rail, held, h.post / 2 - GROOVE, corner))
     return parts
 
 
@@ -249,21 +264,25 @@ def _uprights(v: Variants, f: Field, h: Holders, seeded: Streams, room: float, v
     gap = (2 * room - count * width) / (count + 1)
     if gap < 0.01:
         count, gap = count - 1, (2 * room - (count - 1) * width) / count
-    reach = (room - gap - width / 2) / f.half(h.low) if count > 1 else 0.0
+    reach = min((room - gap - width / 2) / f.half(h.low), (f.half(top) - 1.1 * h.corner - width / 2) / f.half(top))
+    while count > 2 and 2 * reach * f.half(h.low) / (count - 1) < width + 0.01:
+        count -= 1
     return uprights(f, count, reach, v0, top, low, high, width, thick, "upright", spindle=spindle)
 
 
 def _rungs(f: Field, h: Holders, seeded: Streams, share: float, arch: float) -> list[Shape]:
     """Slats across, the top one the tallest: two on a low back, up to five on a high one."""
-    room = f.top - h.low
+    room = f.top - h.low - (h.corner if h.high else 0.0)
     most = max(2, min(5, int(room / 0.085)))
     count = min(most, seeded("rungs").pick((1, 2, 3, 3, 4, 5)))
     pitch = room / count
     tall = min(0.105, pitch * (0.42 + 0.22 * share))
-    first = f.top - (h.post if h.high else 0.0) - tall / 2 - (0.012 if h.high else 0.0)
+    first = f.top - tall / 2 - (max(h.post + 0.012, h.corner) if h.high else 0.0)
+    while count > 1 and (first - h.low - tall / 2) / max(1, count - 0.4) < tall + 0.012:
+        count -= 1
     out = []
     for k in range(count):
         at = first - k * (first - h.low - tall / 2) / max(1, count - 0.4)
         out.append(crest(f, at, tall * (1.0 if k == 0 else 0.86), 0.62 * h.rail, h.left, h.right, f"slat {k}",
-                         arch=0.0 if h.high else arch * (1.0 if k == 0 else 0.7)))
+                         short=(0.32 if h.high else 0.24) * h.post, arch=0.0 if h.high else arch * (1.0 if k == 0 else 0.7)))
     return out

@@ -54,7 +54,7 @@ class Bar(Part):
     joins: tuple[Joint, ...] = ()
     round: bool = True
     sizes: tuple[float, ...] = ()   # the section's scale at each point; () for 1
-    feet: tuple[str, ...] = ()      # the ends that are cut level on the floor: FIRST, LAST
+    level: tuple[str, ...] = ()     # the ends that are cut level, as a foot is on the floor: FIRST, LAST
     eased: tuple[str, ...] = ()     # the ends that are seen, whose edge is taken off
     closed: bool = False
     sides: int = 12
@@ -101,7 +101,7 @@ class Bar(Part):
     def end(self, which: str) -> list[Vec3]:
         """The outline of an end, a hair inside its edge."""
         k = 0 if which == FIRST else -1
-        return self.ring(self.path[k], self.frames[k], 0.97 * self.scales[k])
+        return self.ring(self.path[k], self.frames[k], 0.93 * self.scales[k])
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
@@ -115,7 +115,15 @@ class Bar(Part):
                 t = k / steps
                 frame = tuple(norm(lerp(a, b, t)) for a, b in zip(self.frames[i], self.frames[j]))
                 out += self.ring(lerp(p, q, t), frame, self.scales[i] + (self.scales[j] - self.scales[i]) * t)
+        for which in self.level:        # nothing of it goes past the plane it is cut at
+            z, ring = self._cut(which)
+            out = [(x, y, max(h, z) if ring > 0 else min(h, z)) for x, y, h in out]
         return tuple(out)
+
+    def _cut(self, which: str) -> tuple[float, int]:
+        """The height a level end is cut at, and whether the bar goes up from there or down."""
+        tip, inner = (self.path[0], self.path[1]) if which == FIRST else (self.path[-1], self.path[-2])
+        return tip[2], 1 if inner[2] > tip[2] else -1
 
     @cached_property
     def _segments(self) -> tuple:
@@ -152,10 +160,12 @@ class Bar(Part):
             depth = (1.0 - math.hypot(u / half_w, v / half_h)) * min(half_w, half_h)
         else:
             depth = min(half_w - u, half_h - v)
-        if starts:
-            depth = min(depth, s)
-        if ends:
-            depth = min(depth, length - s)
+        for open_, which, past in ((starts, FIRST, s), (ends, LAST, length - s)):
+            if open_ and which not in self.level:
+                depth = min(depth, past)
+        for which in self.level:
+            z, way = self._cut(which)
+            depth = min(depth, way * (p[2] - z))
         return depth, self.lengths[i] + c
 
     def depth(self, p: Vec3) -> float:

@@ -1,12 +1,12 @@
 """Steamed wood: one rod for the rear legs and the hoop of the back, a ring for the seat, and lighter hoops."""
 import math
-from core.mesh import Vec2, Vec3
 
+from core.mesh import Vec2, Vec3, add, scale
 from core.streams import Streams
 
-from ..back import X, Field, uprights
+from ..back import X, Field
 from ..base import board, leg, woven_seat
-from ..lines import at_height, bent, oval
+from ..lines import at_height, bent, oval, reach_at
 from ..parts import FIRST, LAST, Bar, Shape, Weave, rests, sunk
 from ..structure import Sizes, Variants
 
@@ -33,10 +33,10 @@ def bentwood(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     path = (*_leg_line(feet[0]), *line, *_leg_line(feet[1])[::-1])
     sizes = tuple(0.8 + 0.2 * min(1.0, p[2] / (0.7 * top)) if p[2] < top else 1.0 - 0.14 * (p[2] - top) / (s.height - top)
                   for p in path)
-    parts.append(Bar("hoop", "frame", path, t, t, sizes=sizes, feet=(FIRST, LAST)))
+    parts.append(Bar("hoop", "frame", path, t, t, sizes=sizes, level=(FIRST, LAST)))
     # front legs, up into the ring
     yf = -0.33 * s.depth
-    xf = _reach(ring, yf)
+    xf = reach_at(ring, yf)
     for k, side in ((-1, "left"), (1, "right")):
         parts.append(leg(f"leg front {side}", (k * (xf + 0.75 * out), yf - 0.9 * out, 0.0), (k * xf, yf, zr), t,
                          ((0, 0.72), (0.6, 1.0), (0.9, 1.04), (1, 0.98)), (sunk("ring", LAST),), False))
@@ -49,14 +49,9 @@ def bentwood(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     return parts
 
 
-def _reach(ring: tuple[Vec2, ...], y: float) -> float:
-    from ..lines import reach_at
-    return reach_at(ring, y)
-
-
 def _touching(ring: tuple[Vec2, ...], y: float, gap: float) -> float:
     """How far out a rod stands at some y that is `gap` off the ring's line."""
-    a, b = _reach(ring, y), _reach(ring, y) + 0.1
+    a, b = reach_at(ring, y), reach_at(ring, y) + 0.1
     for _ in range(40):
         middle = (a + b) / 2
         near = min(_from((middle, y), p, q) for p, q in zip(ring, (*ring[1:], ring[0])))
@@ -88,6 +83,15 @@ def _hoop(f: Field, t: float, inset: float, shoulder: float, start: float = 0.05
     return out
 
 
+def _under_hoop(f: Field, t: float, shoulder: float, u: float) -> float:
+    """How far up the hoop's middle line lies over a place of the back."""
+    base, high = 0.42 * f.top, f.top - t / 2
+    v = high
+    for _ in range(4):
+        v = base + (high - base) * (1 - min(1.0, abs(u) / f.half(v)) ** shoulder) ** (1 / shoulder)
+    return v
+
+
 def _lower_ring(parts: list[Shape], z: float) -> Bar:
     """A light hoop inside the four legs, against each."""
     lines = {p.name: p for p in parts if isinstance(p, Bar)}
@@ -108,7 +112,7 @@ def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float
     if v.seat == "woven":
         return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), pattern="open")]
     if v.seat == "pad":
-        cover = tuple((x * 1.02, y * 1.02) for x, y in ring)
+        cover = tuple((x * 0.95, y * 0.93) for x, y in ring)
         return [board(cover, s.seat - 0.006, 0.0205, (rests("ring"),), 0.010, -0.006, "pad", "pad"),
                 board(inner, top - 0.002, 0.008, (rests("ring", 0.012),), 0.002)]
     return [board(inner, top - 0.002, 0.010, (rests("ring", 0.012),), 0.002, 0.003)]
@@ -117,28 +121,28 @@ def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float
 def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, parts: list[Shape], tall: float) -> list[Shape]:
     if v.back == "hoop":            # a second, smaller hoop inside the first, out of the ring
         within, thin = seeded("inner hoop").draw((0.052, 0.078)), 0.62 * t
-        rear = f.y + 0.0
         line = _hoop(f, thin, within, shoulder, 0.05)
         ring = next(p for p in parts if p.name == "ring")
         foot = [(k * (f.low - within), _behind(ring, f.low - within), f.z - tall / 2) for k in (-1, 1)]
         return [Bar("inner hoop", "back", (foot[0], *line, foot[1]), thin, thin,
                     joins=(sunk("ring", FIRST), sunk("ring", LAST)), sides=10)]
     share = seeded("bentwood rails").draw((0.0, 1.0))
-    low, high = (0.26 + 0.1 * share) * f.top, (0.72 + 0.06 * share) * f.top
+    low = (0.26 + 0.1 * share) * f.top
     if v.back == "open":            # one broad bent rail across, and maybe one under it
-        return [Bar("crest", "back", f.across((low + high) / 2 + 0.06), 0.011, 0.075 + 0.05 * share, f.up,
-                    (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
-    rails = [Bar("low rail", "back", f.across(low), 0.016, 0.026, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
+        line = f.across((0.40 + 0.04 * share) * f.top, over=-0.3 * t)
+        return [Bar("crest", "back", line, 0.013, 0.08 + 0.04 * share, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False,
+                    sizes=tuple(0.55 + 0.45 * math.sin(math.pi * k / (len(line) - 1)) ** 0.5 for k in range(len(line))))]
+    rails = [Bar("low rail", "back", f.across(low, over=-0.3 * t), 0.016, 0.026, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
     if v.back == "slats":
-        for k, slat in enumerate(uprights(f, 3, 0.44, low, f.top - t / 2, "low rail", "hoop", 0.026 + 0.012 * share, 0.008, "upright")):
-            rails.append(slat)
+        for k, u in enumerate((-0.42 * f.low, 0.0, 0.42 * f.low)):
+            rails.append(Bar(f"upright {k}", "back", (f.at(u, low), f.at(u, _under_hoop(f, t, shoulder, u))), 0.026 + 0.012 * share,
+                             0.008, f.facing(u, low), (sunk("low rail", FIRST), sunk("hoop", LAST)), round=False))
         return rails
     # a woven sheet in the hoop, over the rail
     line = _hoop(f, t, t / 2 - 0.004, shoulder)
     middle = (low + f.top) / 2
     places = []
     for p in line:
-        v_up = (p[2] - f.z + 0.0) / math.cos(f.lean)
         places.append((p[0], _along(f, p)))
     base = low + 0.008
     arc = [(u, w - middle) for u, w in places if w > base + 0.01]
@@ -146,7 +150,6 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
     outline = ((-half, base - middle), (half, base - middle), *[(u, w) for u, w in arc[::-1]])
     wide = max(u for u, _ in outline)
     rise = f.curve * (wide / f.half(middle)) ** 2
-    from core.mesh import add, scale
     origin = add(f.at(0.0, middle, 0.003), scale(f.behind, -rise))
     return [*rails, Weave("panel", "back", origin, X, f.up, outline, 0.006, (rests("hoop", 0.012), rests("low rail", 0.02)),
                           curve=(-rise, 0.0), pitch=0.013, strand=0.55)]
@@ -175,7 +178,7 @@ def _arms(s: Sizes, f: Field, seeded: Streams, parts: list[Shape], ring: tuple[V
     for k, side in ((-1, "left"), (1, "right")):
         middle = len(hoop) // 2
         root = at_height(hoop[:middle + 1] if k < 0 else hoop[middle:][::-1], z)
-        foot = _reach(ring, front)
+        foot = reach_at(ring, front)
         wide = max(abs(root[0]), foot) + out
         path = bent((root, (k * wide, root[1] - 0.09, z), (k * wide, front - 0.03, z - 0.004), (k * foot, front, zr)), 0.075, 8)
         made.append(Bar(f"arm {side}", "frame", path, thin, thin, joins=(sunk("hoop", FIRST), sunk("ring", LAST)), sides=10))

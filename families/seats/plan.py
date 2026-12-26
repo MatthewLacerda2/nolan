@@ -20,6 +20,7 @@ from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by
 from .styles import STYLES, colours
 
 PLAN_VERSION: int = 1
+RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
 PERSON = 80.0           # who sits on it, kg
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 2500.0, "steel": 2500.0, "cane": 500.0, "cord": 700.0, "wicker": 900.0,
            "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}     # kg/m3; metal's is of a tube's outside, as it is hollow
@@ -66,13 +67,20 @@ class Plan:
     @cached_property
     def dims(self) -> Dims:
         lo, hi = bounds([m for some in self.solids.values() for m in some])
-        top = [p for p in self.parts if p.name in ("pad", "seat") or p.name.startswith("seat slat")]
+        top = [p for p in self.parts if p.name in ("pad", "seat", *RIMS) or p.name.startswith("seat slat")]
+        wide = bounds([m for p in top for m in self.solids[p.name]])
         if any(p.name == "pad" for p in top):
             top = [p for p in top if p.name == "pad"]
-        a, b = bounds([m for p in top for m in self.solids[p.name]])
+        a, b = wide[0], (*wide[1][:2], bounds([m for p in top for m in self.solids[p.name]])[1][2])
         arms = [m for p in self.parts if p.name in ("arm left", "arm right") for m in self.solids[p.name]]
         return Dims(hi[0] - lo[0], hi[1] - lo[1], hi[2], b[2], b[0] - a[0], b[1] - a[1],
-                    bounds(arms)[1][2] if arms else None, max(p.width for p in self.parts if isinstance(p, Bar) and _is_leg(p)))
+                    bounds(arms)[1][2] if arms else None, self.leg_thickness)
+
+    @property
+    def leg_thickness(self) -> float:
+        legs = [p.width for p in self.parts if isinstance(p, Bar) and _is_leg(p)]
+        column = [p.width * min(p.sizes) for p in self.parts if p.name == "column"]
+        return max(legs or column)
 
     @cached_property
     def weight(self) -> tuple[float, float, float]:
@@ -96,8 +104,13 @@ class Plan:
         return stack_step(self.parts) if self.variants.build in ("tube", "joined") else None
 
 
+def stands(p: Bar) -> bool:
+    """Whether an end of it is a foot on the floor."""
+    return any(p.path[0 if end == "first" else -1][2] == 0.0 for end in p.level)
+
+
 def _is_leg(p: Bar) -> bool:
-    return bool(p.feet) and p.role == "frame" and p.name != "column" or p.name.startswith("side ")
+    return stands(p) and p.role == "frame" and p.name != "column" or p.name.startswith("side ")
 
 
 def joined(meshes: list[Mesh]) -> Mesh:

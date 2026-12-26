@@ -56,16 +56,15 @@ def _bar(bar: Bar, detail: Detail) -> Mesh:
         up = ups[k]
         path[end], sizes[end], ups[end] = [p for p, _ in tip], [z for _, z in tip], [up] * len(tip)
     mesh = sweep(path, section, ups, bar.role, closed=bar.closed, grow=sizes)
-    if not bar.feet:
+    if not bar.level:
         return mesh
     verts, n = list(mesh.verts), len(section)
-    for which in bar.feet:          # each corner of the end slides down its own side to the floor
+    for which in bar.level:          # each corner of the end slides along its own side to one height
         ring, inner = (range(n), n) if which == FIRST else (range(len(verts) - n, len(verts)), -n)
+        z = bar.path[0 if which == FIRST else -1][2]
         for i in ring:
             p, q = verts[i], verts[i + inner]
-            if abs(q[2] - p[2]) > 1e-9:
-                verts[i] = add(p, scale(sub(q, p), -p[2] / (q[2] - p[2])))
-            verts[i] = (verts[i][0], verts[i][1], 0.0)
+            verts[i] = (*add(p, scale(sub(q, p), (z - p[2]) / (q[2] - p[2])))[:2], z)
     return replace(mesh, verts=tuple(verts))
 
 

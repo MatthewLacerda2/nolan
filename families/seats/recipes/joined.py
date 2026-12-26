@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from ..back import Field, Holders, fill
 from ..base import SHAPES, TURNINGS, board, leg, notched, rail, rush_seat, slats_across, stretchers
-from ..lines import along, at_height, bent
+from ..lines import along, at_height, bent, toward
 from ..parts import FIRST, LAST, Bar, Shape, named, rests, sunk
 from ..structure import Sizes, Variants
 
@@ -31,11 +31,11 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     slim = 0.62 if on_top else 0.78
     parts: list[Shape] = []
     for x, side in ((-1, "left"), (1, "right")):
-        foot = (x * (xb + 0.35 * math.tan(s.splay) * s.seat), yb + 1.5 * math.tan(s.splay) * s.seat, 0.0)
+        foot = (x * (xb + 0.35 * math.tan(s.splay) * s.seat), yb + 1.2 * math.tan(s.splay) * s.seat, 0.0)
         line = bent((foot, f.at(x * xb, 0.0), f.at(x * f.high, end)), 0.3, 8)
         sizes = tuple(0.74 + 0.26 * min(1.0, p[2] / (0.8 * s.seat)) if p[2] < s.seat
                       else 1.0 - (1.0 - slim) * (p[2] - s.seat) / (line[-1][2] - s.seat) for p in line)
-        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), (), not round_, sizes, (FIRST,),
+        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), (), round_, sizes, (FIRST,),
                          () if on_top else (LAST,), edge=0.004))
     posts = [p.name for p in parts]
 
@@ -59,7 +59,8 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
 
     # rails
     zr, wide = (s.seat - 0.016 if rush else under - tall / 2), (0.021 if rush else 0.5 * t)
-    corners = [(-xf, yf, zr), (xf, yf, zr), (xb, yb, zr), (-xb, yb, zr)]
+    standing = named(parts)
+    corners = [at_height(standing[name].path, zr) for name in (*fore, posts[1], posts[0])]
     ends = (*fore, posts[1], posts[0])
     rails = [rail(name, corners[a], corners[b], (ends[a], ends[b]), t, wide, tall, rush)
              for name, a, b in (("rail front", 0, 1), ("rail right", 1, 2), ("rail rear", 3, 2), ("rail left", 0, 3))]
@@ -82,7 +83,7 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
 
 def _front(name, foot, top, under, t, shape, eased) -> Bar:
     """A front leg, thickest where the rails meet it, and slimmer from the seat up under an arm."""
-    share = under / top[2]
+    share = min(1.0, under / top[2])
     profile = tuple((k * share, w) for k, w in SHAPES[shape])
     if share < 0.99:
         profile = (*profile, (1.0, 0.72 if share < 0.9 else 1.0))
@@ -121,9 +122,9 @@ def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: tupl
     thick, z, made = 0.022, s.seat + s.arm - 0.011, []
     for x, side, front in ((-1, "left", fore[0]), (1, "right", fore[1])):
         post = named(parts)[f"leg rear {side}"]
-        root = at_height(post.path, z + rise)
         tip = named(parts)[front].path[-1]
-        line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, 0.62), (0.75, 1.0), (1, 0.94)))
+        root = toward(at_height(post.path, z + rise), tip, 0.22 * s.leg)       # what crosses the back ends behind it
+        line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, min(0.62, 0.56 * s.leg / wide)), (0.75, 1.0), (1, 0.94)))
         made.append(Bar(f"arm {side}", "frame", line, wide, thick, (0.0, 0.0, 1.0),
                         (sunk(post.name, FIRST), rests(front, 0.02)), False, sizes, eased=(LAST,), edge=0.006))
     return made

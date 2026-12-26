@@ -27,7 +27,7 @@ def leg(name: str, foot: Vec3, top: Vec3, thick: float, shape: Profile, joins: t
         eased: tuple[str, ...] = (), role: str = "frame") -> Bar:
     """A straight leg from the floor up; `flat` for a square section."""
     path, sizes = along(foot, top, shape)
-    return Bar(name, role, path, thick, thick, (0.0, 1.0, 0.0), joins, not flat, sizes, (FIRST,), eased, edge=0.004)
+    return Bar(name, role, path, thick, thick, (0.0, 1.0, 0.0), joins, not flat, sizes, (FIRST,) if eased else (FIRST, LAST), eased, edge=0.004)
 
 
 def rail(name: str, a: Vec3, b: Vec3, legs: tuple[str, str], leg_thick: float, thick: float, tall: float,
@@ -87,16 +87,16 @@ def slats_across(rails: dict[str, Bar], y0: float, y1: float, half_at, z: float,
         b, y = a + width, a + width / 2
         half = min([half_at(y), *(x for lo, hi, x in posts if a < hi and lo < b)])
         ends = ((-half, y, z + thick / 2), (half, y, z + thick / 2))
-        under = tuple(rests(name) for name, r in rails.items() if _under(r, a, b, half))
+        under = tuple(rests(name) for name, r in rails.items() if _under(r, a, b, half, z))
         out.append(Bar(f"seat slat {k}", role, ends, width, thick, (0.0, 0.0, 1.0), under, round=False, eased=(FIRST, LAST),
                        edge=0.0035))
     return out
 
 
-def _under(bar: Bar, a: float, b: float, half: float) -> bool:
-    """Whether a rail passes well under a slat."""
-    (lx, ly, _), (hx, hy, _) = bar.box
-    return min(b, hy) - max(a, ly) > 0.008 and (abs(lx + hx) < 0.02 or min(abs(lx), abs(hx)) < half - 0.004)
+def _under(bar: Bar, a: float, b: float, half: float, z: float) -> bool:
+    """Whether a rail whose top is at z passes well under a slat from y = a to b, `half` long to each side."""
+    there = [abs(p[0]) for p in bar.samples if a + 0.004 < p[1] < b - 0.004 and abs(p[2] - z) < 0.003]
+    return bool(there) and min(there) < half - 0.004
 
 
 def board(outline: tuple[Vec2, ...], top: float, thick: float, joins: tuple[Joint, ...], edge: float, dish: float = 0.0,

@@ -21,7 +21,7 @@ def folding(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     inner = x - thin                                        # the short ones, against them
     side_x = inner - thin                                   # and the seat's side rails, against those
     under = s.seat - slat
-    zr = under - 0.6 * deep / 2 - 0.002                     # the rails' middle
+    zr = under - 0.6 * deep / 2                     # the rails' middle
     yb = s.depth / 2 - 0.012                                # where the long leg passes the seat
     fore, aft = size.draw((0.44, 0.52)) * s.depth, size.draw((0.60, 0.70)) * s.depth
     f = Field(yb, s.seat, s.lean, x, x, (s.height - s.seat) / math.cos(s.lean), s.curve)
@@ -29,12 +29,12 @@ def folding(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     hook = 0.45 * deep
     for side, k in (("left", -1), ("right", 1)):
         long = bent(((k * x, -fore, 0.0), f.at(k * x, 0.02), f.at(k * x, f.top)), 0.16, 10)
-        parts.append(Bar(f"long leg {side}", "frame", long, deep, thin, (1.0, 0.0, 0.0), (), False, feet=(FIRST,), eased=(LAST,),
+        parts.append(Bar(f"long leg {side}", "frame", long, deep, thin, (1.0, 0.0, 0.0), (), False, level=(FIRST,), eased=(LAST,),
                          edge=0.0025))
         front = -s.depth / 2 + 0.05
-        short = ((k * inner, aft, 0.0), (k * inner, front, zr))
+        short = ((k * inner, aft, 0.0), (k * inner, front, zr - 0.25 * deep))
         parts.append(Bar(f"short leg {side}", "frame", short, deep, thin, (1.0, 0.0, 0.0), (rests(f"long leg {side}"),), False,
-                         feet=(FIRST,), eased=(LAST,), edge=0.0025))
+                         level=(FIRST,), eased=(LAST,), edge=0.0025))
         rail = ((k * side_x, -s.depth / 2 + 0.012, zr), (k * side_x, yb - 0.004, zr))
         parts.append(Bar(f"rail {side}", "frame", rail, thin, 0.6 * deep, (0.0, 0.0, 1.0), (rests(f"short leg {side}"),), False,
                          eased=(FIRST, LAST), edge=0.0025))
