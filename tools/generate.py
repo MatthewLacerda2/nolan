@@ -42,6 +42,7 @@ and optionally PREVIEW_SEE_THROUGH and PREVIEW_CYCLES; its sidecar carries top-l
 """
 import argparse
 import concurrent.futures
+import functools
 import json
 import os
 import signal
@@ -90,6 +91,18 @@ def _triangle_line(total: int, family, args) -> str:
     return f"{total} triangles (suggestion {suggestion}, ceiling {ceiling})"
 
 
+@functools.cache
+def _factory_settings() -> None:
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def _empty_scene() -> None:
+    """A new, empty file. Blender's own settings are read once a process: with them it starts all
+    its add-ons again, which takes longer than building a cup."""
+    _factory_settings()
+    bpy.ops.wm.read_homefile(use_factory_startup=True, use_empty=True, load_ui=False)
+
+
 def _build(family, args) -> tuple[list, dict]:
     """One asset in a fresh, empty scene, as a single run builds it: nothing left from
     an earlier asset can rename this one's objects (`Body.001`) in the GLB. Raises `Refused` for
@@ -98,7 +111,7 @@ def _build(family, args) -> tuple[list, dict]:
         told = family.validate(args)
         problem = told.problem
         if not problem:
-            bpy.ops.wm.read_factory_settings(use_empty=True)
+            _empty_scene()
             objs, doc = family.generate(args)
             problem = built_problem(objs, told, family.triangle_targets(args)[1])
     except Exception as err:
@@ -354,7 +367,7 @@ def sheet_pictures(args, name: str) -> list[tuple[str, str, bool]]:
 
 def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
     """The contact sheet `name` of the assets kept in `tmp`, in all its `sheet_pictures`."""
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _empty_scene()
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
     for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()

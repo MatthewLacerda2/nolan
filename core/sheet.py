@@ -152,7 +152,8 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
     sheet[..., 3] = 1.0
 
     used = choose_renderer(engine, device)
-    hidden = [(o, o.hide_render) for objs in assets for o in objs]
+    homes = [(o, o.hide_render, o.users_collection) for objs in assets for o in objs]
+    stage = bpy.context.scene.collection
     render = bpy.context.scene.render
     for name in STAMPS:         # Blender's own burned-in text, showing the label alone
         setattr(render, f"use_stamp_{name}", name == "note")
@@ -163,27 +164,33 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
     cycles.denoising_quality, cycles.denoising_prefilter = "FAST", "NONE"
     render.stamp_foreground, render.stamp_background = (1, 1, 1, 1), (0, 0, 0, 0.6)
     try:
-        for o, _ in hidden:
-            o.hide_render = True
+        for o, _was, collections in homes:      # out of the scene: hidden ones still slow a render
+            o.hide_render = False
+            for c in collections:
+                c.objects.unlink(o)
         with tempfile.TemporaryDirectory(prefix="nolan_sheet_") as tmp:
             cell = os.path.join(tmp, "cell.png")
             for i, (objs, label) in enumerate(zip(assets, labels)):
                 for o in objs:
-                    o.hide_render = False
+                    stage.objects.link(o)
                 render.stamp_note_text = label
                 used = render_preview(cell, objs, width=width, height=height,
                                       samples=samples, engine=used.engine, device=used.device,
                                       view=view, see_through=see_through,
                                       ortho=view in DIRECTIONS, plain=plain, frame=frame)
                 for o in objs:
-                    o.hide_render = True
+                    stage.objects.unlink(o)
                 top, left = i // columns * height, i % columns * width
                 # a line of BLANK stays between cells
                 sheet[top:top + height - 1, left:left + width - 1] = (
                     _read_pixels(cell)[:-1, :-1])
     finally:
         render.use_stamp = False
-        for o, was in hidden:
+        for o, was, collections in homes:
             o.hide_render = was
+            if stage.objects.get(o.name) == o:      # of a cell that failed
+                stage.objects.unlink(o)
+            for c in collections:
+                c.objects.link(o)
     _write_pixels(path, sheet)
     return used

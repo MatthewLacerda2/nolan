@@ -24,6 +24,8 @@ from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, ENGINES, EYE_LEVEL, VIEWS
 
 GROUND_MIN = 2000.0         # metres, the ground plane's side: its edge is the horizon
 GROUND_SHARE = 200.0        # of the asset's largest dimension, for one that needs more
+GROUND_ORTHO = 30.0         # the same without a horizon: what the lowest of DIRECTIONS shows. No
+                            # wider, as EEVEE spreads its shadow pixels over all the depth in view
 SKY_FILL = 0.45             # the sky's strength for all but reflections
 GROUND_LIGHT = (0.11, 0.115, 0.13, 1)   # linear: what the sunlit ground plane sends back
 PLAIN_GREY, PLAIN_GLASS = 0.35, 0.04     # linear: a plain render's one grey, and its glass
@@ -41,7 +43,9 @@ EEVEE, CYCLES = ENGINES
 GPU_FREE_MIN = 1500.0       # MiB of the card's memory a preview scene wants
 SHADERS = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
                        "nolan", "gl-shaders")
-THICKNESS = (0.1, 0.5)      # how thick EEVEE takes what it sees: share of the asset, most, metres
+# how thick EEVEE takes what it sees: a share of the asset, and the most, in metres. Thicker,
+# and a car's roof rail shades and mirrors the roof under it as a wall would
+THICKNESS = (0.1, 0.03)
 # EEVEE's shadow pixel, the same two. Finer than this, a cup's rim shadows itself in specks
 SHADOW_GRAIN = (0.004, 0.001)
 PROBE = """import gpu
@@ -328,7 +332,7 @@ def close_up_aim(objects: Sequence[bpy.types.Object], lo: Vector,
 class Frame(NamedTuple):
     """What the camera is placed for when several assets are rendered one by one from the
     same angle at the same scale (a sheet's cells): all of them, not the one it renders."""
-    corners: list[Vector]       # of every object's own box
+    corners: list[Vector]       # of the objects' own boxes, the outermost ones
     close_up: float             # metres across a close-up, enough for the largest
 
 
@@ -342,7 +346,14 @@ def shared_frame(assets: Sequence[Sequence[bpy.types.Object]], view: str) -> Fra
     boxes = [world_corners(objs) for objs in assets]
     span = max((close_up_aim(objs, *_box(box))[1] for objs, box in zip(assets, boxes)),
                default=0.0) if view == CLOSE_UP else 0.0
-    return Frame([c for box in boxes for c in box], span)
+    # only the outermost corner each way the camera and the box around them ask about: there are
+    # thousands in a sheet, and every cell of it goes through them
+    ways = [Vector(axis) for axis in ((1, 0, 0), (0, 1, 0), (0, 0, 1))]
+    if view in DIRECTIONS:
+        rot = _look(-Vector(DIRECTIONS[view]).normalized())
+        ways += [rot.col[0], rot.col[1]]
+    corners = [c for box in boxes for c in box]
+    return Frame([pick(corners, key=way.dot) for way in ways for pick in (min, max)], span)
 
 
 def _place_close_up(cam: bpy.types.Object, objects: Sequence[bpy.types.Object],
@@ -482,7 +493,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     drawn at alpha 0.45 for this render only (thin parts such as railings then read as a
     frame).
     `lens` is the focal length in mm, `ground_size` the side of the square ground plane in
-    metres (by default wide enough that its edge is the horizon); `ortho` uses an
+    metres (by default wide enough that its edge is the horizon, or out of an `ortho` picture); `ortho` uses an
     orthographic camera (contact sheets). `plain` draws the asset in one grey, its glass
     darker, for this render only. `frame` (`shared_frame`) places the camera for several
     assets, of which `objects` is one."""
@@ -509,7 +520,9 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     lo, hi = _box(corners)
 
     # ground plane for context
-    g = (ground_size or max(GROUND_MIN, GROUND_SHARE * max(hi - lo))) / 2
+    size = max(hi - lo)
+    g = (ground_size or (GROUND_ORTHO * size if ortho
+                         else max(GROUND_MIN, GROUND_SHARE * size))) / 2
     ground_mesh = bpy.data.meshes.new("PreviewGround")
     ground_mesh.from_pydata(
         [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
@@ -543,7 +556,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     # light and world
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
     sun_data.energy = 3.0
-    sun_data.shadow_maximum_resolution = _scaled(SHADOW_GRAIN, max(hi - lo))
+    sun_data.shadow_maximum_resolution = _scaled(SHADOW_GRAIN, size)
     sun = bpy.data.objects.new("PreviewSun", sun_data)
     sun.rotation_euler = (0.9, 0.2, 0.6)
     scene.collection.objects.link(sun)
@@ -553,7 +566,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
 
     put_back = _preview_materials(objects, see_through, plain)
     try:
-        used = _render(scene, renderer, samples, max(hi - lo))
+        used = _render(scene, renderer, samples, size)
     finally:
         put_back()
 
