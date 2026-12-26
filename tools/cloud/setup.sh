@@ -41,6 +41,7 @@ main() {
 step() {
     local start=$SECONDS out status=ok
     out=$("$2" 2>&1) || status=FAILED
+    [ "$status" = FAILED ] || out=${out##*$'\n'}      # apt chats; the last line is the step's own
     printf 'setup: %-9s %s in %ss: %s\n' "$1" "$status" $((SECONDS - start)) "$out"
     [ "$status" = ok ]
 }

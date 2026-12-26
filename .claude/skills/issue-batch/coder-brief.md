@@ -160,8 +160,8 @@ Beyond what changed, why, the effect and the decisions:
   why / effect / decisions, `Closes #N` (one line per issue, each on a line of its own).
 - **A PR that leaves its issue open writes `Refs #N`**, and never puts a closing keyword
   next to a number it doesn't mean to close.
-- Push often: the machine can lose power, a cloud session can end, and an unpushed branch is one disk away from
-  gone.
+- Push often: the machine can lose power, a cloud session can end, and an unpushed branch
+  is one disk away from gone.
 - **Merge `main` in, never rebase a pushed branch**, and only when the PR conflicts or
   the brief says so. On a re-brief, add commits on top.
 - Green gates → mark the PR **ready for review**, and end.
