@@ -16,3 +16,4 @@ DIRECTIONS: dict[str, tuple[float, float, float]] = {
 EYE_LEVEL, CLOSE_UP = "eye-level", "close-up"
 VIEWS: tuple[str, ...] = (*DIRECTIONS, EYE_LEVEL, CLOSE_UP)
 DEFAULT_VIEW = "front"
+ENGINES: tuple[str, ...] = ("eevee", "cycles")    # what draws a preview, the default first

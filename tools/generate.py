@@ -14,11 +14,15 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --seed            the asset's seed (default 0); with --count, the first of the batch
     --out             GLB output path (optional); a sidecar <out>.json is written next to it
     --preview         PNG preview path (optional)
-    --view            what --preview, or a batch's sheet, shows: front (the default, a
-                      three-quarter), side, rear, above, eye-level or close-up (core/views.py)
+    --view V ...      what --preview, or a batch's sheet, shows: front (the default, a
+                      three-quarter), side, rear, above, eye-level or close-up (core/views.py).
+                      Several give a picture each from one build, named <name>_<view>.png
     --plain           --preview in one grey, glass darker, so only shape speaks; a batch
                       writes sheet_plain.png beside sheet.png. The GLB keeps its colours
-    --preview-device  auto | CPU | GPU   (auto = whichever is less busy)
+    --engine          eevee (the default) or cycles, slower and right where eevee is not
+                      (core/preview.py)
+    --preview-device  where Cycles runs: auto (whichever is less busy), CPU or GPU. eevee runs
+                      on the GPU only, so CPU draws with Cycles
     --blend           .blend output path (optional), saved uncompressed
     --count N         a batch: N assets from consecutive seeds, into --out-dir
     --out-dir         the batch folder: <kind>_<seed>.glb and .json, manifest.json and
@@ -145,11 +149,31 @@ def _sidecar_path(glb: str) -> str:
     return os.path.splitext(glb)[0] + ".json"
 
 
+def _views(args) -> list[str]:
+    return list(dict.fromkeys(args.view or [DEFAULT_VIEW]))
+
+
+def picture_paths(args, path: str) -> dict[str, str]:
+    """The picture of each view asked for: `path` itself, or with several `<path>_<view>.png`."""
+    views = _views(args)
+    stem, end = os.path.splitext(path)
+    return {v: path if len(views) == 1 else f"{stem}_{v}{end}" for v in views}
+
+
+def _drawing(family, args) -> dict:
+    """What a preview and a sheet are both told: the engine, the device and see_through."""
+    return {"engine": args.engine,
+            "device": None if args.preview_device == "auto" else args.preview_device,
+            "see_through": getattr(family, "PREVIEW_SEE_THROUGH", ())}
+
+
 def single(family, args) -> None:
+    pictures = picture_paths(args, args.preview) if args.preview else {}
     try:
         objs, sidecar_doc = _build(family, args)
     except Refused as err:
-        _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.preview, args.blend)))
+        _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.blend)),
+                *pictures.values())
         raise SystemExit(f"[nolan] {err}; nothing is written")
     tris = triangle_counts(objs)
     print(f"[nolan] {args.family}: built {_triangle_line(sum(tris.values()), family, args)}: "
@@ -159,12 +183,9 @@ def single(family, args) -> None:
         sidecar = _sidecar_path(args.out)
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
-    if args.preview:
-        device = None if args.preview_device == "auto" else args.preview_device
-        used = render_preview(args.preview, objs, device=device,
-                              view=args.view or DEFAULT_VIEW, plain=args.plain,
-                              see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
-        print(f"[nolan] wrote {args.preview} (rendered on {used})")
+    for view, path in pictures.items():
+        used = render_preview(path, objs, view=view, plain=args.plain, **_drawing(family, args))
+        print(f"[nolan] wrote {path} (drawn with {used})")
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=False)
         print(f"[nolan] wrote {args.blend}")
@@ -299,7 +320,7 @@ def batch(family, args, argv: list[str]) -> None:
             if name and good:
                 sheets(family, args, name, good, tmp)
             elif name:
-                _remove(*sheet_paths(args, name))
+                _remove(*(path for path, _view, _plain in sheet_pictures(args, name)))
     rejected = [e for e in entries if "rule" in e]
     if not args.sheet_only:
         assets = [e for e in entries if "rule" not in e]
@@ -321,23 +342,23 @@ def sheet_chunks(seeds: Sequence[int]) -> list[tuple[str, Sequence[int]]]:
     return [(f"sheet_{n:02d}.png", c) for n, c in enumerate(chunks, 1)]
 
 
-def sheet_paths(args, name: str) -> list[str]:
-    """Where the contact sheet `name` goes, and with --plain its grey one."""
-    names = [name, name.replace(".png", "_plain.png")] if args.plain else [name]
-    return [os.path.join(args.out_dir, n) for n in names]
+def sheet_pictures(args, name: str) -> list[tuple[str, str, bool]]:
+    """(path, view, plain) of the contact sheet `name` from every view, and with --plain of
+    the grey one beside each."""
+    paths = picture_paths(args, os.path.join(args.out_dir, name))
+    return [("_plain".join(os.path.splitext(path)) if plain else path, view, plain)
+            for view, path in paths.items() for plain in ((False, True) if args.plain else (False,))]
 
 
 def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
-    """The contact sheet `name` of the assets kept in `tmp`, and with --plain its grey one."""
-    device = None if args.preview_device == "auto" else args.preview_device
+    """The contact sheet `name` of the assets kept in `tmp`, in all its `sheet_pictures`."""
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
-    for plain, path in enumerate(sheet_paths(args, name)):
+    for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()
-        used = render_sheet(path, assets, [str(s) for s in seeds],
-                            view=args.view or DEFAULT_VIEW, device=device, plain=bool(plain),
-                            see_through=getattr(family, "PREVIEW_SEE_THROUGH", ()))
-        print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, rendered on {used} "
+        used = render_sheet(path, assets, [str(s) for s in seeds], view=view, plain=plain,
+                            **_drawing(family, args))
+        print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, drawn with {used} "
               f"in {time.perf_counter() - start:.0f} s)")
 
 
