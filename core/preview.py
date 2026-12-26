@@ -375,6 +375,9 @@ def _sky(world: bpy.types.World) -> None:
     or its light on a pale body would drown that line. Below the horizon it is as bright as
     the lit ground, whatever looks at it: EEVEE reflects the ground plane only where the
     picture shows it, and this everywhere else."""
+    # EEVEE makes a second sun of a sky's brightest part; of this band it makes one that comes out
+    # differently in one picture of five, with tints and stray patches of shadow
+    world.sun_threshold = 0.0
     world.use_nodes = True
     tree = world.node_tree
     tree.nodes.clear()
