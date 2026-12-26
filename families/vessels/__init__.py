@@ -8,6 +8,8 @@ import functools
 
 DESCRIPTION = "Vessels spun from a profile: cups (mug, teacup, espresso, tumbler, goblet, beaker)"
 
+# a cup's rim close by shows its own inside in the glaze, and EEVEE breaks that off in steps
+PREVIEW_CYCLES = ("close-up",)
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the vessels options to the family's subparser."""

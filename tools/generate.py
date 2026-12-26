@@ -37,7 +37,7 @@ An asset that breaks a rule or fails to build is refused: nothing of it is writt
 earlier run left under its names is removed, a batch goes on without it, and the exit code is 1.
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
-and optionally PREVIEW_SEE_THROUGH; its sidecar carries top-level `family`, `kind` and
+and optionally PREVIEW_SEE_THROUGH and PREVIEW_CYCLES; its sidecar carries top-level `family`, `kind` and
 `variants`, which name a batch's files and fill its manifest.
 """
 import argparse
@@ -160,9 +160,11 @@ def picture_paths(args, path: str) -> dict[str, str]:
     return {v: path if len(views) == 1 else f"{stem}_{v}{end}" for v in views}
 
 
-def _drawing(family, args) -> dict:
-    """What a preview and a sheet are both told: the engine, the device and see_through."""
-    return {"engine": args.engine,
+def _drawing(family, args, view: str) -> dict:
+    """What a preview and a sheet are both told: the view, the engine, the device and
+    see_through."""
+    needs_cycles = view in getattr(family, "PREVIEW_CYCLES", ())
+    return {"view": view, "engine": args.engine or ("cycles" if needs_cycles else None),
             "device": None if args.preview_device == "auto" else args.preview_device,
             "see_through": getattr(family, "PREVIEW_SEE_THROUGH", ())}
 
@@ -184,7 +186,7 @@ def single(family, args) -> None:
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
     for view, path in pictures.items():
-        used = render_preview(path, objs, view=view, plain=args.plain, **_drawing(family, args))
+        used = render_preview(path, objs, plain=args.plain, **_drawing(family, args, view))
         print(f"[nolan] wrote {path} (drawn with {used})")
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=False)
@@ -356,8 +358,8 @@ def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
     for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()
-        used = render_sheet(path, assets, [str(s) for s in seeds], view=view, plain=plain,
-                            **_drawing(family, args))
+        used = render_sheet(path, assets, [str(s) for s in seeds], plain=plain,
+                            **_drawing(family, args, view))
         print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, drawn with {used} "
               f"in {time.perf_counter() - start:.0f} s)")
 

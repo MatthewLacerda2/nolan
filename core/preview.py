@@ -41,6 +41,9 @@ EEVEE, CYCLES = ENGINES
 GPU_FREE_MIN = 1500.0       # MiB of the card's memory a preview scene wants
 SHADERS = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"),
                        "nolan", "gl-shaders")
+THICKNESS = (0.1, 0.5)      # how thick EEVEE takes what it sees: share of the asset, most, metres
+# EEVEE's shadow pixel, the same two. Finer than this, a cup's rim shadows itself in specks
+SHADOW_GRAIN = (0.004, 0.001)
 PROBE = """import gpu
 gpu.init()
 print("graphics:", gpu.platform.device_type_get(), gpu.platform.renderer_get(), flush=True)"""
@@ -175,8 +178,12 @@ def choose_renderer(engine: str | None = None, device: str | None = None) -> Ren
     return Renderer(CYCLES, device or choose_render_device())
 
 
-def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int) -> None:
-    """Point `scene` at `renderer`, at preview settings."""
+def _scaled(share: tuple[float, float], size: float) -> float:
+    return min(share[0] * size, share[1])
+
+
+def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: float) -> None:
+    """Point `scene` at `renderer`, at preview settings for an asset `size` metres large."""
     if renderer.engine == EEVEE:
         scene.render.engine = "BLENDER_EEVEE"
         eevee = scene.eevee
@@ -187,6 +194,7 @@ def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int) -> None:
         eevee.fast_gi_resolution = "1"
         tracing = eevee.ray_tracing_options
         tracing.resolution_scale, tracing.use_denoise = "1", False
+        eevee.fast_gi_thickness_near = tracing.screen_trace_thickness = _scaled(THICKNESS, size)
         return
     scene.render.engine = "CYCLES"
     use_gpu = renderer.device == "GPU" and _enable_gpu()
@@ -438,10 +446,10 @@ def _preview_materials(objects: Sequence[bpy.types.Object], see_through: Sequenc
     return put_back
 
 
-def _render(scene: bpy.types.Scene, renderer: Renderer, samples: int) -> Renderer:
+def _render(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: float) -> Renderer:
     """Render to the scene's path; what fails on the GPU (its memory is shared with other
     programs) is rendered again by Cycles on the CPU. Returns what drew it."""
-    _set_up(scene, renderer, samples)
+    _set_up(scene, renderer, samples, size)
     if renderer.engine == CYCLES:
         renderer = Renderer(CYCLES, scene.cycles.device)    # a GPU that Cycles cannot use is none
     try:
@@ -452,7 +460,7 @@ def _render(scene: bpy.types.Scene, renderer: Renderer, samples: int) -> Rendere
             raise
         print(f"[nolan] {renderer} failed, trying Cycles on the CPU: {err}")
     renderer = Renderer(CYCLES, "CPU")
-    _set_up(scene, renderer, samples)
+    _set_up(scene, renderer, samples, size)
     bpy.ops.render.render(write_still=True)
     return renderer
 
@@ -535,6 +543,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     # light and world
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")
     sun_data.energy = 3.0
+    sun_data.shadow_maximum_resolution = _scaled(SHADOW_GRAIN, max(hi - lo))
     sun = bpy.data.objects.new("PreviewSun", sun_data)
     sun.rotation_euler = (0.9, 0.2, 0.6)
     scene.collection.objects.link(sun)
@@ -544,7 +553,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
 
     put_back = _preview_materials(objects, see_through, plain)
     try:
-        used = _render(scene, renderer, samples)
+        used = _render(scene, renderer, samples, max(hi - lo))
     finally:
         put_back()
 
