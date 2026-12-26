@@ -106,12 +106,13 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
   `--jobs`, so `generate.py -- <argv> --out-dir <dir>` rebuilds the batch) and per asset
   its seed, file names, total triangles and the `variants` its seed chose; under `rejected`, per
   refused seed, the part, the rule it broke and the detail. Nothing from the machine.
-- `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed,
-  all from the same angle (`--view`, any of the above) at the same scale, so sizes
-  compare. Several views write a sheet each, `sheet_front.png`, `sheet_rear.png`, from one build. A full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
+- `sheet.png`, a contact sheet of the whole batch: rows of 8 assets, each with its seed, all
+  from the same angle (`--view`, any of the above) at the same scale, so sizes compare.
+  Several views write a sheet each, `sheet_front.png`, `sheet_rear.png`, from one build. A
+  full sheet is 48 assets, 2400 pixels wide unless they are slender; past that,
   `sheet_01.png`, `sheet_02.png`, ... `--plain` adds the same sheet in one grey,
-  `sheet_plain.png` (`sheet_rear_plain.png`), where sameness that colour hides shows. `--no-sheet` skips them,
-  `--sheet-only` writes them and nothing else.
+  `sheet_plain.png` (`sheet_rear_plain.png`), where sameness that colour hides shows.
+  `--no-sheet` skips them, `--sheet-only` writes them and nothing else.
 
 Each asset is built once, for its files and the sheet alike. `--jobs N` shares the builds out
 over N headless Blenders, 3 by default and fewer for a small batch; the files are the same

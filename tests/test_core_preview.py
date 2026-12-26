@@ -62,6 +62,9 @@ def _camera_at_render(test: unittest.TestCase, obj: bpy.types.Object, width: int
         hit = scene.ray_cast(bpy.context.evaluated_depsgraph_get(), seen["eye"], ahead)
         seen["middle"] = hit[0] and hit[4].name == obj.name
         seen["hit"] = hit[1].copy()
+        frame = cam.data.view_frame(scene=scene)
+        seen["edges"] = [scene.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.matrix_world @ c.lerp(
+            Vector((0, 0, c.z)), 0.01) if cam.data.type == "ORTHO" else seen["eye"], ahead)[0] for c in frame]
         seen["marks"] = [world_to_camera_view(scene, cam, Vector(m)) for m in marks]
 
     bpy.app.handlers.render_pre.append(grab)
@@ -119,6 +122,14 @@ class TestViews(unittest.TestCase):
     def test_directions_frame_the_whole_asset(self):
         for where, cam in self.each((self.CUP, self.CAR, self.HOUSE, self.TOWER), DIRECTIONS):
             self.assert_framed(cam["corners"], where)
+
+    def test_the_ground_fills_an_ortho_picture(self):
+        """It is kept small there; a sheet still shows no edge of it, whatever the asset's shape."""
+        lowest = min(DIRECTIONS, key=lambda v: Vector(DIRECTIONS[v]).normalized().z)
+        for size in (self.CUP, self.CAR, self.HOUSE, self.TOWER):
+            for width, height in ((12, 12), (12, 16)):
+                cam = _camera_at_render(self, _block(*size), width, height, view=lowest, ortho=True)
+                self.assertEqual(cam["edges"], [True] * 4, (size, width, height))
 
     def test_eye_level_frames_what_a_person_sees_whole(self):
         for where, cam in self.each((self.CUP, self.CAR), (EYE_LEVEL,)):
