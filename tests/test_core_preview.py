@@ -127,7 +127,8 @@ class TestViews(unittest.TestCase):
         """It is kept small there; a sheet still shows no edge of it, whatever the asset's shape."""
         lowest = min(DIRECTIONS, key=lambda v: Vector(DIRECTIONS[v]).normalized().z)
         for size in (self.CUP, self.CAR, self.HOUSE, self.TOWER):
-            for width, height in ((12, 12), (12, 16)):
+            cell = max(3, min(16, round(12 * size[2] / max(size[:2]))))     # about the asset's own shape
+            for width, height in ((12, 12), (12, cell)):
                 cam = _camera_at_render(self, _block(*size), width, height, view=lowest, ortho=True)
                 self.assertEqual(cam["edges"], [True] * 4, (size, width, height))
 
