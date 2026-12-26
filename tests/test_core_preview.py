@@ -309,6 +309,16 @@ class TestRenderer(unittest.TestCase):
         self.assertEqual(self.choose(free=300.0), CPU)      # the card is full
         self.assertEqual(self.choose(free=None), EEVEE)     # not NVIDIA's: its load is unknown
 
+    def test_a_shader_folder_that_cannot_be_made_stops_nothing(self):
+        in_the_way = os.path.join(temp_dir(self), "file")
+        open(in_the_way, "w").close()       # not a read-only folder: root may write to those
+        name = "__GL_SHADER_DISK_CACHE_PATH"
+        with mock.patch.object(preview, "SHADERS", os.path.join(in_the_way, "gl-shaders")), \
+                mock.patch.dict(os.environ):
+            os.environ.pop(name, None)
+            self.assertEqual(self.choose(), EEVEE)
+            self.assertNotIn(name, os.environ)
+
     def test_the_check_for_a_graphics_card(self):
         for said, words in (("noise\ngraphics: NVIDIA Some Card 9\n", None),
                             ("graphics: SOFTWARE llvmpipe (LLVM 20)\n", "only llvmpipe"),

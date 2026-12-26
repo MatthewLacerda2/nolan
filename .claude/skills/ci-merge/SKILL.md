@@ -58,7 +58,7 @@ failing tests' names; `T=tests/test_cars.py` runs one file.
 of looking green.
 
 - **The CI job runs the same verb** (`.github/workflows/ci.yml`, job `gates`), on a
-  machine with no GPU: a preview asked for on the GPU falls back to the CPU there. A
+  machine with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
 - **A bug fix's test must fail without the fix.** Check it by hand before readying:
   run the new test on the merge base with only the test file laid over it.

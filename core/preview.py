@@ -156,10 +156,16 @@ def eevee_problem() -> str | None:
 def _keep_shaders() -> None:
     """Have NVIDIA's driver keep EEVEE's compiled shaders in a folder of our own. The one it
     shares among all programs takes no more once it is full (1 GB), and then every Blender
-    compiles them again, 20 s against 2. The driver reads this at the first render."""
-    if "__GL_SHADER_DISK_CACHE_PATH" not in os.environ:
+    compiles them again, 20 s against 2. The driver reads this at the first render. The folder
+    only saves time: where it cannot be made, the driver goes on with its own."""
+    if "__GL_SHADER_DISK_CACHE_PATH" in os.environ:
+        return
+    try:
         os.makedirs(SHADERS, exist_ok=True)
-        os.environ["__GL_SHADER_DISK_CACHE_PATH"] = SHADERS
+    except OSError as err:
+        print(f"[nolan] EEVEE's shaders are not kept, each run may compile them again: {err}", flush=True)
+        return
+    os.environ["__GL_SHADER_DISK_CACHE_PATH"] = SHADERS
 
 
 def choose_renderer(engine: str | None = None, device: str | None = None) -> Renderer:
