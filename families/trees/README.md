@@ -111,16 +111,22 @@ another season) and the colours. The site and the season are in the `spec`.
 
 This is the full level of detail, for a tree a few steps away.
 
-| kind | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
+| kind, in summer | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
 |---|---|---|---|---|---|---|
 | `london_plane` | 81,000 | 228,000 | 422,000 | 15 MB (29) | 250,000 | 1,000,000 |
+| in a park | 134,000 | 269,000 | 449,000 | 18 MB (31) | 275,000 | |
 | `honey_locust` | 108,000 | 473,000 | 828,000 | 48 MB (83) | 475,000 | 2,000,000 |
+| in a park | 129,000 | 439,000 | 736,000 | 44 MB (74) | 475,000 | |
 | `pin_oak` | 87,000 | 264,000 | 516,000 | 23 MB (46) | 275,000 | 2,000,000 |
-| `ginkgo` | 108,000 | 256,000 | 428,000 | 18 MB (31) | 250,000 | 1,500,000 |
+| in a park | 130,000 | 352,000 | 652,000 | 31 MB (58) | 350,000 | |
+| `ginkgo` | 126,000 | 290,000 | 566,000 | 21 MB (41) | 300,000 | 1,500,000 |
+| in a park | 241,000 | 438,000 | 822,000 | 32 MB (61) | 425,000 | |
 | `american_elm` | 278,000 | 534,000 | 918,000 | 38 MB (67) | 550,000 | 2,500,000 |
+| in a park | 327,000 | 540,000 | 947,000 | 41 MB (70) | 550,000 | |
 
-Over seeds 0 to 47 for the plane, 0 to 15 for the others. The smaller a species' leaf, the more of them cover the same
-crown: an elm has about 145,000. A tree of the thickest trunk takes more than the most here (a honey locust up to about 1,280,000).
+Over seeds 0 to 47 for the street's plane, 0 to 15 for the others. The smaller a species' leaf, the more of them cover the same
+crown: an elm has about 145,000. A tree of the thickest trunk takes more than the most here (a honey locust up to about 1,280,000). An autumn tree
+has no more than its summer one, and a winter tree only the wood.
 
 **A street of thirty at this level is 7 to 17 million triangles**: too much to draw them all so. A street wants a handful of
 different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The

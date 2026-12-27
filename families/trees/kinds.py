@@ -263,7 +263,7 @@ GINKGO = Species(
     bark={"foot": "#4d463c", "old": "#544c40", "pale": "#8d8272", "twig": "#6e604f"},
     greens=("#7a9a3e", "#6f9038", "#86a348", "#668634"),
     autumn=(("#e6c32c", "#d4a926"), ("#ecce43", "#dcb431"), ("#dcb92e", "#c89d2a")),
-    triangle_suggestion=250_000,
+    triangle_suggestion=300_000,
     triangle_ceiling=1_500_000,
 )
 
@@ -324,7 +324,8 @@ PARK: dict[str, Species] = {
                 "spreading": CrownShape((0.36, 0.5), (0.6, 0.75), (2.2, 2.7), 0.7, -0.7),
                 "dome": CrownShape((0.26, 0.36), (0.7, 0.85), (1.9, 2.2), -0.2, 0.4)},
         limb_angle=(66.0, 30.0),
-        limb_goal=((0.04, 0.24), (0.12, 0.34))),
+        limb_goal=((0.04, 0.24), (0.12, 0.34)),
+        triangle_suggestion=275_000),
     "honey_locust": replace(
         HONEY_LOCUST,
         height=Allometry(0.575, 0.55, 0.15),
@@ -346,7 +347,8 @@ PARK: dict[str, Species] = {
         crowns={"pyramid": CrownShape((0.08, 0.15), (0.85, 0.95), (2.0, 2.3), 0.0, 0.0),
                 "steeple": CrownShape((0.06, 0.13), (0.85, 0.95), (1.8, 2.0), -0.4, 0.4),
                 "broad": CrownShape((0.14, 0.24), (0.8, 0.95), (1.9, 2.2), 0.6, -0.5)},
-        limb_goal=((-0.3, -0.12), (0.15, 0.35))),
+        limb_goal=((-0.3, -0.12), (0.15, 0.35)),
+        triangle_suggestion=350_000),
     "ginkgo": replace(
         GINKGO,
         height=Allometry(0.974, 0.45, 0.15),
@@ -359,7 +361,8 @@ PARK: dict[str, Species] = {
                 "column": CrownShape((0.34, 0.48), (0.7, 0.85), (1.8, 2.2), -0.4, 0.5),
                 "cone": CrownShape((0.14, 0.24), (0.7, 0.9), (1.2, 1.5), 0.2, 0.0)},
         limb_angle=(60.0, 30.0),
-        limb_goal=((0.16, 0.38), (0.35, 0.7))),
+        limb_goal=((0.16, 0.38), (0.35, 0.7)),
+        triangle_suggestion=425_000),
     "american_elm": replace(
         AMERICAN_ELM,
         height=Allometry(1.13, 0.42, 0.15),
