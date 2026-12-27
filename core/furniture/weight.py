@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 
 from core.mesh import Mesh, cross, dot, face_area
 
-from .parts import Shape
+from .parts import Bar, Shape
 
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
            "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}        # kg/m3
@@ -21,7 +21,7 @@ def weight(parts: Sequence[Shape], solids: Mapping[str, Sequence[Mesh]], surface
             v, x, y = _moments(m)
             density = DENSITY[surface]
             if surface in ("metal", "steel"):       # it is hollow, or one sheet that the mesh gives two faces
-                wall = SHEET / 2 if p.role != "frame" else WALL if p.round else SHEET
+                wall = SHEET / 2 if p.role != "frame" else WALL if isinstance(p, Bar) and p.round else SHEET
                 density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
             total, mx, my = total + density * v, mx + density * x, my + density * y
     return total, mx / total, my / total
