@@ -70,7 +70,7 @@ def _chain(tag: str, x: float, y: float, top: float, low: float, on: str) -> lis
 def _single(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     canopy, top = _canopy("canopy", 0.0, 0.0, seeded("canopy size").draw((0.055, 0.068)), seeded)
     parts, on, z = _hung("", v.hangs, 0.0, 0.0, top, s.drop, "canopy")
-    more, light = head("", s.shade, bulb, DOWN.on(z), on, v.holder, 0.006)
+    more, light = head("", s.shade, bulb, DOWN.on(z), on, v.holder)
     return [canopy, *parts, *more], [light]
 
 
@@ -88,7 +88,7 @@ def _cluster(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sh
         x, y = (out * math.cos(a), out * math.sin(a)) if k < ring else (0.0, 0.0)
         long = s.drop + step * (k * 2 % count if count % 2 else k) * 0.9
         cords, on, z = _hung(f" {k}", "cord", x, y, thick, long, "canopy")
-        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, y, -z)), on, v.holder, CORD / 2)
+        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, y, -z)), on, v.holder)
         parts += [*cords, *more]
         lights.append(light)
     return parts, lights
@@ -121,7 +121,7 @@ def _bar(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
         start = z + tall - 0.0012 - (0.004 if beam.round else 0.0)
         stub = spun(f"stub {k}", "frame", DOWN._replace(at=(x, 0.0, -start)), [(0.0, 0.0075), (0.006, 0.0075), (0.008, 0.006), (stub_long, 0.006), (stub_long + 0.010, 0.012)],
                     (rests("beam", 0.006),), sides=12)
-        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, 0.0, -start - stub_long - 0.010)), stub.name, v.holder, 0.012)
+        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, 0.0, -start - stub_long - 0.010)), stub.name, v.holder)
         parts += [stub, *more]
         lights.append(light)
     return parts, lights
@@ -154,7 +154,7 @@ def _chandelier(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list
         path = curved([((start + (out - start) * t) * dx, (start + (out - start) * t) * dy, -hub + h) for t, h in marks], 5)
         arm = wire(f"arm {k}", path, 0.0105 if role == "frame" else 0.012, (sunk("column", FIRST),), sides=10, up=(-dy, dx, 0.0))
         way = Way(path[-1], (0.0, 0.0, 1.0), (dx, dy, 0.0))
-        more, light = head(f" {k}", s.shade, bulb, way, arm.name, v.holder, 0.0055)
+        more, light = head(f" {k}", s.shade, bulb, way, arm.name, v.holder)
         parts += [arm, *more]
         lights.append(light)
     return parts, lights
@@ -184,7 +184,7 @@ def _hoop(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape
         a = 2 * math.pi * k / n
         dx, dy = math.cos(a), math.sin(a)
         way = Way((out * dx, out * dy, level + tall / 2 - 0.0006), (0.0, 0.0, 1.0), (dx, dy, 0.0))
-        more, light = head(f" {k}", s.shade, bulb, way, "hoop", v.holder, 0.010)
+        more, light = head(f" {k}", s.shade, bulb, way, "hoop", v.holder)
         parts += more
         lights.append(light)
     return parts, lights
@@ -206,7 +206,7 @@ def _spokes(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
         d: Vec3 = (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
         near, end = 0.7 * r, r + long
         arm = wire(f"arm {k}", tuple((d[0] * t, d[1] * t, middle + d[2] * t) for t in (near, end)), 0.0085, (sunk("ball", FIRST),), sides=10, up=(-math.sin(a), math.cos(a), 0.0))
-        more, light = head(f" {k}", s.shade, bulb, leaning((d[0] * end, d[1] * end, middle + d[2] * end), d), arm.name, v.holder, 0.0045)
+        more, light = head(f" {k}", s.shade, bulb, leaning((d[0] * end, d[1] * end, middle + d[2] * end), d), arm.name, v.holder)
         parts += [arm, *more]
         lights.append(light)
     return parts, lights

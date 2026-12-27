@@ -149,8 +149,8 @@ def socket(name: str, way: Way, on: str, limit: float = 0.002) -> Bar:
                 (rests(on, limit),), sides=16)
 
 
-def head(tag: str, s: Shade, bulb: str, way: Way, on: str, holder: str, stem: float) -> Head:
-    """The head at the end of the part `on`, whose radius is `stem` there. `tag` tells one of several."""
+def head(tag: str, s: Shade, bulb: str, way: Way, on: str, holder: str) -> Head:
+    """The head at the end of the part `on`. `tag` tells one of several."""
     if holder == "candle":
         return _candle(tag, s, bulb, way, on)
     if s.form == "bare":
@@ -194,19 +194,14 @@ def _light(way: Way, h: float, bulb: str, shines: str, shell: Shell | None, open
     return Light(way.point(middle), shines, tuple(c + 0.0 for c in axis), bulb, beam)
 
 
-def _spokes(tag: str, shell: Shell, h: float, hub: str, way: Way, start: float, r: float, rise: float) -> list[Shape]:
-    """A ring in the shade at its height `h`, and three spokes to it from the part `hub`, whose radius is `r` at `start` along the
-    way. `rise` is how much further along the way the ring is than that."""
+def _spokes(tag: str, shell: Shell, h: float, hub: str, way: Way, start: float, r: float) -> list[Shape]:
+    """A ring in the shade at its height `h`, and three spokes to it from the part `hub`, whose radius is `r` at `start` along the way."""
     ring, count = shell.hoop("ring carrier" + tag, h, WIRE), len(shell.outline)
     out: list[Shape] = [ring]
     for k in range(3):
         end = ring.path[(k * count // 3) // 2 * 2 if shell.pleat else k * count // 3]
-        d = tuple(a - b for a, b in zip(end, way.point(start + rise)))
-        far = math.hypot(*d)
-        out_way = tuple(c / far for c in d)
-        near = tuple(a + b * (r - 0.003) for a, b in zip(way.point(start), out_way))
-        points = [near, tuple(a + b * 0.45 * far for a, b in zip(way.point(start), out_way)), end] if abs(rise) > 0.003 else [near, end]
-        out.append(wire(f"spoke {k}" + tag, points, 0.0026, (sunk(hub, FIRST), sunk(ring.name, LAST)), up=way.along))
+        near = add(way.point(start), scale(norm(sub(end, way.point(start))), r - 0.003))
+        out.append(wire(f"spoke {k}" + tag, [near, end], 0.0026, (sunk(hub, FIRST), sunk(ring.name, LAST)), up=way.along))
     return out
 
 
@@ -229,7 +224,7 @@ def _harp(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     knob = FINIALS[s.finial]
     finial = spun("finial" + tag, "frame", way.on(hh + 0.0014), [(0.0, 0.012), (0.004, 0.012), (0.0045, 0.004), *knob],
                   (rests(harp.name, 0.003),), sides=14, solid=True)
-    spokes = _spokes(tag, shell, drop - 0.0034, finial.name, way, hh + 0.0034, 0.010, 0.0)
+    spokes = _spokes(tag, shell, drop - 0.0034, finial.name, way, hh + 0.0034, 0.010)
     parts = [socket("socket" + tag, way, on), saddle, bulb_bar("bulb" + tag, bulb, way.on(HOLDER), "socket" + tag), harp, finial, shell,
              *spokes, *_rims(tag, shell, drop > 0.010)]
     return parts, _light(way, HOLDER, bulb, "both", shell, -1)
@@ -255,7 +250,7 @@ def _carried(tag: str, s: Shade, bulb: str, way: Way, on: str, back: bool) -> He
         h = 0.010
     parts: list[Shape] = [socket("socket" + tag, way, on), bulb_bar("bulb" + tag, bulb, way.on(HOLDER), "socket" + tag)]
     collar = spun("collar" + tag, "frame", way, [(start - 0.0025, 0.0235), (start + 0.0025, 0.0235)], (rests("socket" + tag, 0.03),), sides=16)
-    parts += [collar, shell, *_spokes(tag, shell, h, collar.name, way, start, 0.0235, 0.0)]
+    parts += [collar, shell, *_spokes(tag, shell, h, collar.name, way, start, 0.0235)]
     if s.cover == "linen":
         parts += _rims(tag, shell, abs(h - 0.0025) > 0.008)
     closed = shell.line[0][1] <= 0
@@ -353,5 +348,5 @@ def _candle(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     collar = spun("collar" + tag, "frame", way, [(start - 0.0025, 0.0165), (start + 0.0025, 0.0165)], (rests(sleeve.name, 0.03),), sides=14)
     low = 0.30 * s.tall
     shell = make_shell("shade" + tag, s, way.on(start + s.tall - low), 0.0, True)
-    parts += [collar, shell, *_spokes(tag, shell, s.tall - low, collar.name, way, start, 0.0165, 0.0), *_rims(tag, shell, True)]
+    parts += [collar, shell, *_spokes(tag, shell, s.tall - low, collar.name, way, start, 0.0165), *_rims(tag, shell, True)]
     return parts, _light(way, foot + long, bulb, "both", shell, -1)

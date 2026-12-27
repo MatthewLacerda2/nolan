@@ -273,14 +273,14 @@ class HeadTests(unittest.TestCase):
 
     def test_how_far_it_goes_is_told_beforehand(self):
         for holder, shade, way in self._heads():
-            parts, _ = head("", shade, "pear", way, "stem", holder, 0.012)
+            parts, _ = head("", shade, "pear", way, "stem", holder)
             far = max(sum(a * b for a, b in zip(v, way.along)) for p in parts for m in solid_of(p) for v in m.verts)
             self.assertAlmostEqual(far, over(shade, "pear", holder), delta=0.004, msg=(holder, shade))
 
     def test_a_shade_is_seen_from_inside(self):
         """From its bulb every way meets the shade's inner face, or leaves by an opening."""
         for holder, shade, way in self._heads():
-            shell = next(p for p in head("", shade, "pear", way, "stem", holder, 0.012)[0] if p.name == "shade")
+            shell = next(p for p in head("", shade, "pear", way, "stem", holder)[0] if p.name == "shade")
             mesh = shell_mesh(shell)
             self.assertGreater(signed_volume(mesh), 0.0)
             middle = tuple(a + b * 0.6 * shade.tall for a, b in zip(shell.origin, shell.axis))
@@ -297,7 +297,7 @@ class HeadTests(unittest.TestCase):
 
     def test_the_depth_of_a_shell_is_that_of_its_mesh(self):
         for holder, shade, way in self._heads():
-            shell = next(p for p in head("", shade, "pear", way, "stem", holder, 0.012)[0] if p.name == "shade")
+            shell = next(p for p in head("", shade, "pear", way, "stem", holder)[0] if p.name == "shade")
             for h, r in shell.line[1:-1]:
                 if r > 0.01:
                     for inward, inside in ((0.5, True), (-0.6, False), (1.9, False)):

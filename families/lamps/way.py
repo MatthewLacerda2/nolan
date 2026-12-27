@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from core.furniture.lines import curved
 from core.furniture.parts import Bar, Joint
-from core.mesh import Vec3, add, cross, norm, scale, sub
+from core.mesh import Vec3, add, cross, norm, scale
 
 Line = Sequence[tuple[float, float]]        # (how far along, radius)
 BACK = 2e-3             # and a line that turns back by more than this has no room for what is on it
@@ -76,9 +76,3 @@ def wire(name: str, points: Sequence[Vec3], thick: float, joins: tuple[Joint, ..
          up: Vec3 | None = None, **more) -> Bar:
     """A round rod or a tube along a line."""
     return Bar(name, role, tuple(points), thick, thick, up, joins, sides=sides, **more)
-
-
-def upright_to(a: Vec3, b: Vec3) -> Vec3:
-    """A direction square to a line, as near to upright as can be."""
-    way = norm(sub(b, a))
-    return norm(cross(cross(way, (0.0, 0.0, 1.0)), way)) if abs(way[2]) < 0.999 else (1.0, 0.0, 0.0)

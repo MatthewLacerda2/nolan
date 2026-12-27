@@ -9,7 +9,6 @@ from core.streams import Streams
 
 from ..balance import foot
 from ..light import SHORT, Light, bulb_bar, head, make_shell, over
-from ..shell import solid_of
 from ..structure import Sizes, Variants
 from ..way import UP, Way, leaning, spun, wire
 
@@ -43,7 +42,7 @@ def _arc(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> tuple[
     path += [(x0 + crest + (out - crest) * math.sin(a), 0.0, end + (top - end) * math.cos(a)) for a in turns]
     pole = wire("pole", path, 2 * r, (sunk("foot", FIRST, 0.3),), sides=14, up=(0.0, 1.0, 0.0))
     stub, way = _tip("stub", path[-1], (0.0, 0.0, -1.0), r + 0.001, ("pole",), 0.035)
-    more, light = head("", s.shade, bulb, way, "stub", v.holder, r)
+    more, light = head("", s.shade, bulb, way, "stub", v.holder)
     others = [pole, stub, *more]
     surface = v.body if v.body != "none" else v.metal
     heavy = v.body != "none"
@@ -61,7 +60,7 @@ def _pharmacy(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> t
     arm = wire("arm", ((r + 0.002, 0.0, z), (out, 0.0, z)), 1.35 * r, (sunk("slide", FIRST),), sides=12, up=(0.0, 0.0, 1.0))
     knob = spun("knob", "frame", Way((out - 0.012, 0.0, z), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), [(0.0, 0.007), (0.004, 0.012), (0.020, 0.012), (0.024, 0.006)], (rests("arm", 0.03),), sides=16)
     stub, way = _tip("stub", (out, 0.0, z), (math.sin(tilt), 0.0, -math.cos(tilt)), 0.0075, ("knob", "arm"), 0.034)
-    more, light = head("", s.shade, bulb, way, "stub", v.holder, 0.0085)
+    more, light = head("", s.shade, bulb, way, "stub", v.holder)
     others = [pole, slide, arm, knob, stub, *more]
     return [foot("frame", v.metal, (0.90 if tall else 0.62) * s.foot, (0.010, 0.040), others, _surfaces(v)), *others], [light]
 
@@ -85,7 +84,7 @@ def _tree(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> tuple
         slope = math.radians(seeded("tree head", k).draw((15.0, 52.0)))
         down = (math.sin(slope) * dx, math.sin(slope) * dy, -math.cos(slope)) if v.holder == "cap" else (0.0, 0.0, 1.0)
         stub, way = _tip(f"stub {k}", tip, down, 0.0075, (joint.name, arm.name), 0.030)
-        more, light = head(f" {k}", s.shade, bulb, way, stub.name, v.holder, 0.0085)
+        more, light = head(f" {k}", s.shade, bulb, way, stub.name, v.holder)
         parts += [band, arm, joint, stub, *more]
         lights.append(light)
     return [foot("frame", v.metal, s.foot, (0.012, 0.030), parts, _surfaces(v)), *parts], lights
@@ -143,7 +142,7 @@ def _gooseneck(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> 
         line = curved(((0.0, 0.0, 0.006), (0.0, 0.0, 0.30 * long), (0.10 * long, 0.0, 0.48 * long), (0.52 * long, 0.0, 0.54 * long)), 6)
     neck = wire("neck", line, 2 * r, (sunk(_held(v), FIRST),), sides=12, up=(0.0, 1.0, 0.0))
     stub, way = _tip("stub", line[-1], (math.sin(tilt), 0.0, -math.cos(tilt)), r + 0.001, ("neck",), 0.022)
-    more, light = head("", s.shade, bulb, way, "stub", v.holder, r)
+    more, light = head("", s.shade, bulb, way, "stub", v.holder)
     collar = spun("collar foot", "frame", UP, [(0.005, 0.016), (0.040, 0.0155), (0.047, 0.009)], (sunk(_held(v), FIRST), rests("neck", 0.05)), sides=18)
     return [collar, neck, stub, *more], light
 
@@ -197,7 +196,7 @@ def _jointed(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> tu
         more, light = _strip(s, c, on)
     else:
         stub, way = _tip("stub", c, (math.sin(tilt), 0.0, -math.cos(tilt)), 0.0075, on, 0.034)
-        more, light = head("", s.shade, bulb, way, "stub", v.holder, 0.0085)
+        more, light = head("", s.shade, bulb, way, "stub", v.holder)
         more = [stub, *more]
     parts += more
     return parts, light
@@ -221,7 +220,7 @@ def _boom(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool) -> tuple
     heavy = spun("weight", "frame", Way(ends[0], scale(d, -1.0), (0.0, 1.0, 0.0)), [(-0.004, 0.012), (0.0, 0.0165), (0.040, 0.0165), (0.045, 0.012)], (rests("arm", 0.03),), sides=20, solid=True)
     wrist = _knuckle("wrist", ends[1], 0.0105, 0.012, (rests("arm", 0.03),))
     stub, way = _tip("stub", ends[1], (math.sin(tilt), 0.0, -math.cos(tilt)), 0.0075, ("wrist", "arm"), 0.032)
-    more, light = head("", s.shade, bulb, way, "stub", v.holder, 0.0085)
+    more, light = head("", s.shade, bulb, way, "stub", v.holder)
     return [post, pin, arm, heavy, wrist, stub, *more], light
 
 

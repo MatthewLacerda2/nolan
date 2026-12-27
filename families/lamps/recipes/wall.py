@@ -69,7 +69,7 @@ def _arm(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
             head_way, on = Way((end[0], end[1], end[2] + 0.026 * way), (0.0, 0.0, way)), stub.name
         else:
             head_way, on = Way(end, (0.0, 0.0, way)), arm.name
-        more, light = head(tag, s.shade, bulb, head_way, on, v.holder, 0.005)
+        more, light = head(tag, s.shade, bulb, head_way, on, v.holder)
         parts += more
         lights.append(light)
     return parts, lights
@@ -105,7 +105,7 @@ def _swing(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shap
     for name, p, q, z, joints in (("arm one", a, b, 0.006, ("pivot", "elbow")), ("arm two", b, c, -drop, ("elbow", "end"))):
         parts.append(wire(name, ((p[0], p[1], z), (q[0], q[1], z)), 0.0100, (rests(joints[0], 0.02), rests(joints[1], 0.02)), sides=12, up=(0.0, 0.0, 1.0)))
     way = Way((c[0], c[1], ends[1] if up else ends[0]), (0.0, 0.0, 1.0 if up else -1.0))
-    more, light = head("", s.shade, bulb, way, "end", v.holder, 0.7 * r)
+    more, light = head("", s.shade, bulb, way, "end", v.holder)
     return [*parts, *more], [light]
 
 
@@ -124,7 +124,7 @@ def _sconce(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
                  "swan": ((0.0, 0.0), (0.20, 0.7 * dip), (0.42, 0.5 * dip), (0.66, -0.4 * dip), (0.88, -0.6 * dip), (0.99, 0.0), (1.0, lift + 0.012))}[v.form]
         path = curved([(near + (x - near) * t, start + (out - start) * t, low + h) for t, h in marks], 5)
         arm = wire("arm" + tag, path, 0.0095, (sunk("boss" + tag, FIRST),), sides=10, up=(1.0, 0.0, 0.0))
-        more, light = head(tag, s.shade, bulb, Way(path[-1], (0.0, 0.0, 1.0)), arm.name, v.holder, 0.0048)
+        more, light = head(tag, s.shade, bulb, Way(path[-1], (0.0, 0.0, 1.0)), arm.name, v.holder)
         parts += [arm, *more]
         lights.append(light)
     return parts, lights
@@ -134,7 +134,7 @@ def _spot(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape
     size = seeded("spot")
     boss = _boss("boss", 0.0, 0.0, 0.018, 0.016 + size.draw((0.004, 0.030)))
     end = boss.path[-1]
-    more, light = head("", s.shade, bulb, OUT._replace(at=end), "boss", v.holder, 0.010)
+    more, light = head("", s.shade, bulb, OUT._replace(at=end), "boss", v.holder)
     return [_plate(v, seeded), boss, *more], [light]
 
 
@@ -147,11 +147,11 @@ def _on_plate(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[S
         low = -0.55 * over(s.shade, bulb, v.holder)
         arm = wire("arm", curved(((0.0, -PLATE - 0.008, 0.0), (0.0, 0.35 * out, 0.4 * low), (0.0, 0.62 * out, low - 0.012), (0.0, 0.93 * out, low - 0.006), (0.0, out, low + 0.02)), 5), 0.0125,
                    (sunk("boss", FIRST),), sides=12, up=(1.0, 0.0, 0.0))
-        more, light = head("", s.shade, bulb, Way(arm.path[-1], (0.0, 0.0, 1.0)), "arm", v.holder, 0.006)
+        more, light = head("", s.shade, bulb, Way(arm.path[-1], (0.0, 0.0, 1.0)), "arm", v.holder)
         return [_plate(v, seeded), _boss("boss", 0.0, 0.0), arm, *more], [light]
     boss = _boss("boss", 0.0, 0.0, 0.024, 0.010 + more_out)
     slope = leaning(boss.path[-1], (0.0, -1.0, 0.0))
-    more, light = head("", s.shade, bulb, slope, "boss", v.holder, 0.014)
+    more, light = head("", s.shade, bulb, slope, "boss", v.holder)
     return [_plate(v, seeded), boss, *more], [light]
 
 
