@@ -366,3 +366,9 @@ holds what it can of this (its docstring says what it cannot see), with a test o
 - `core/parts.py` for loading one-off parts.
 - More families and kinds: the open issues say which.
 - An MCP wrapper around the CLI.
+
+## Licence
+
+Nolan is under the [MIT licence](LICENSE). What you generate with it (the meshes and
+their sidecars) is yours to use in anything, commercial games included, with no credit
+owed.
