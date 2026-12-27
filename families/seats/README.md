@@ -84,7 +84,7 @@ a fringe) with `--pose leaning --lean <lean_degrees>`, turn it about Z by `facin
 ```sh
 blender -b --factory-startup -P tools/generate.py -- seats --kind sofa --seed 8 --out out/seats/sofa_8.glb
 blender -b --factory-startup -P tools/generate.py -- seats --kind pillow --seed 1 --color-seed 8 --style mid_century \
-    --pose leaning --lean 12.5 --out out/seats/pillow_1.glb
+    --pose leaning --lean 9.1 --out out/seats/pillow_1.glb
 ```
 
 ## Headless generation
