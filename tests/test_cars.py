@@ -27,7 +27,7 @@ from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
 from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Validation  # noqa: E402
+from core.rules import Validation, box_of, boxes_meet  # noqa: E402
 from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
@@ -91,7 +91,7 @@ def _built(spec, plan=None):
 
 
 class EveryKindTests(unittest.TestCase):
-    """Checks that hold for any car, each run on two cars of every design and three of a kind without, every
+    """Checks that hold for any car, each run on two cars or more of every design and three of a kind without, every
     roofline among them, all on the heaviest wheel style: a build takes most of a second, so each car is built
     once. Reaching a kind's ceiling (`rule_objects`) means the car needs optimising, not a shape trimmed to fit."""
 
@@ -99,8 +99,7 @@ class EveryKindTests(unittest.TestCase):
         for kind, design in ROWS:
             roofs = sorted(set((KINDS[kind].rows[design] if design else KINDS[kind]).roofs))
             wheels = max(WHEEL_STYLES, key=lambda w: triangles(plan_car(CarSpec(kind, 0, wheels=w, design=design)).meshes().wheel))
-            self.assertLessEqual(len(roofs), 2 if design else 3, "a roofline of this row is not built here")
-            for seed in range(2 if design else 3):
+            for seed in range(max(len(roofs), 2 if design else 3)):
                 plan, objs, shell = _built(CarSpec(kind, seed, roof=roofs[seed % len(roofs)], wheels=wheels, design=design))
                 rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut,
                          self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
@@ -177,7 +176,8 @@ class EveryKindTests(unittest.TestCase):
             before = needles(body)
             close(body)
             seen.append((before, needles(body)))
-        for kind, seed in (("sedan", 25), ("coupe", 106), ("hatchback", 124)):
+        # the van's has two corners in one place at its end: drawn to a point first, then sewn
+        for kind, seed in (("sedan", 25), ("coupe", 106), ("hatchback", 124), ("van", 47)):
             _fresh_scene()
             plan = plan_car(CarSpec(kind, seed))
             seen.clear()
@@ -243,8 +243,9 @@ class EveryKindTests(unittest.TestCase):
         frame, where the seed fits one, is Chrome beside the side windows."""
         tree = BVHTree.FromPolygons([Vector(v) for v in shell["car"].shell.verts],
                                     [list(f) for f in shell["car"].shell.faces])
+        panes = [box_of(part.mesh.verts) for part in shell["car"].parts if "glass" in part.mesh.roles]    # a bed cap's
         for p in objs["Glass"].data.polygons:
-            if p.area < 1e-5:
+            if p.area < 1e-5 or any(boxes_meet((p.center, p.center), box, -1e-4) for box in panes):
                 continue
             near, normal, _, _ = tree.find_nearest(p.center)
             depth = (near - p.center).dot(normal)
@@ -303,8 +304,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(fingerprint(), fingerprint())
 
     def test_built_body_is_symmetric(self):
-        """To 2 mm, and at a shut line to less than its width, a bevel at each side of a groove at least as
-        wide, as the boolean may merge a corner across it on one side where the line crosses a crease."""
+        """To 2 mm, and within 2 cm of a shut line's middle to 9 mm: where a line crosses a crease or a pressed panel the
+        boolean may merge a corner on one side of the car and not on the other, off the groove itself too."""
         def tree_of(points):
             points = [Vector((sx * p[0], p[1], p[2])) for p in points for sx in (1, -1)]
             tree = KDTree(len(points))
@@ -319,7 +320,7 @@ class GeometryTests(unittest.TestCase):
             # what is one-sided: the exhaust, the wipers, the fuel filler's line, a van's
             # sliding door
             sliding = any(line.name == "door_sliding" for line in plan.lines)
-            alone_parts = ("exhaust", "wipers", "wiper_rear", *(("handle",) if sliding else ()),
+            alone_parts = ("exhaust", "wipers", "wiper_rear", *(("handle", "door_rail", "handle_rear") if sliding else ()),
                            *(("grip",) if "spare_wheel" in plan.variants.options else ()))
             alone = tree_of([p for line in plan.lines for p, _ in line.path
                              if line.name in ("fuel_filler", "door_sliding")]
@@ -333,7 +334,7 @@ class GeometryTests(unittest.TestCase):
                 for v in verts:
                     if alone.find(v)[2] > 0.2:
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
-                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
+                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.02 else 2e-3,
                                         (kind, o.name, tuple(v)))
 
     def test_materials_shared_between_cars(self):

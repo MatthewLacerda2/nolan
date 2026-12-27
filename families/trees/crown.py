@@ -42,6 +42,12 @@ class Crown:
         r = self.reach(z, azimuth) * inside
         return (r * math.cos(azimuth), r * math.sin(azimuth), z)
 
+    def roof(self, p: Vec3) -> float:
+        """The height of the envelope's upper side over a point; past its edge, that of its widest part."""
+        azimuth = math.atan2(p[1], p[0])
+        out = min(1.0, math.hypot(p[0], p[1]) / self.reach(self.height(self.widest), azimuth))
+        return self.height(self.widest + (1.0 - self.widest) * (1.0 - out ** self.fullness) ** (1.0 / self.fullness))
+
     def holds(self, p: Vec3, by: float = 1.0) -> bool:
         """Whether a point is inside, the envelope scaled `by` out from its axis."""
         return math.hypot(p[0], p[1]) <= by * self.reach(p[2], math.atan2(p[1], p[0]))

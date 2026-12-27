@@ -14,7 +14,7 @@ from core.mesh import FULL, Detail, Mesh, Vec3, add, scale
 from .foliage import plan_leaves
 from .growth import Branch, grow
 from .kinds import KINDS
-from .leaf import Leaf, leaf_mesh
+from .leaf import SHAPES, Leaf, leaf_mesh
 from .paint import bark_colors, leaf_colors
 from .spec import TreeSpec
 from .structure import Frame, Variants, paint_of, pick_variants, plan_frame, seeded_by
@@ -51,13 +51,13 @@ class Plan:
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The wood's mesh, the colour of each of its vertices, and the normals of those where one
         branch blends into another; made on demand."""
-        mesh, thick, normals = wood_mesh(self.branches, self.frame.root, detail)
+        mesh, thick, grain, normals = wood_mesh(self.branches, self.frame.root, detail)
         c = self.colors
-        return mesh, bark_colors(mesh.verts, thick, KINDS[self.spec.kind].bark, c.peel, c.salt), normals
+        return mesh, bark_colors(mesh.verts, thick, grain, KINDS[self.spec.kind], c.peel, c.salt), normals
 
     def foliage(self) -> tuple[Mesh, list[Vec3]]:
         """The leaves' mesh and the colour of each leaf."""
-        return leaf_mesh(self.leaves), leaf_colors(self.leaves, self.colors.green)
+        return leaf_mesh(self.leaves, SHAPES[KINDS[self.spec.kind].leaf]), leaf_colors(self.leaves, self.colors.green)
 
 
 def plan_tree(spec: TreeSpec) -> Plan:
@@ -69,13 +69,14 @@ def plan_tree(spec: TreeSpec) -> Plan:
     paint = paint_of(spec)
     bark = paint("bark")
     colors = Colors(paint("green").pick(species.greens), bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
-    return Plan(spec, variants, frame, measure(branches, leaves, frame), branches, leaves, colors)
+    return Plan(spec, variants, frame, measure(branches, leaves, frame, SHAPES[species.leaf].reach),
+                branches, leaves, colors)
 
 
-def measure(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...], frame: Frame) -> Dims:
-    """The tree's sizes, leaves included where it has any."""
+def measure(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...], frame: Frame, reach: float) -> Dims:
+    """The tree's sizes, leaves included where it has any; `reach` is a blade's length for its width."""
     crown = [p for b in branches[1:] for p in b.points] + [p for p in branches[0].points if p[2] > frame.fork]
-    crown += [p for leaf in leaves for p in (leaf.base, add(leaf.base, scale(leaf.along, 0.92 * leaf.width)))]
+    crown += [p for leaf in leaves for p in (leaf.base, add(leaf.base, scale(leaf.along, reach * leaf.width)))]
     xs, ys, zs = zip(*crown)
     return Dims(max(zs), frame.dbh, (max(xs) - min(xs) + max(ys) - min(ys)) / 2, min(zs))
 

@@ -118,7 +118,7 @@ def rear_line(skin: Skin, lay: Layout, s_top: float, z_low: float, x_low: float,
     line = rounded(half, radii, step=0.04, closed=False)
     if not crosses:
         path = face.path(line)
-        return Line("tailgate", path, sides=(1, -1))
+        return Line("rear", path, sides=(1, -1))
     lead = [_onto(face, p) for p in station_line(lay, s_top) if p[0] < side[0][0] - 0.02][::-1]
     whole = [*lead, *line]      # from the middle, along the front edge, to the foot
     corner = rounded(whole, [0.07 if k == len(lead) else 0.0 for k in range(len(whole))],

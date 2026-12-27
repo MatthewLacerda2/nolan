@@ -10,7 +10,7 @@ Five families so far, each documented in its own folder:
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
 - `seats`: chairs in six styles, indoor and outdoor (`families/seats/README.md`)
-- `trees`: street trees by species, the London plane first (`families/trees/README.md`)
+- `trees`: street trees of five species (`families/trees/README.md`)
 - `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
 
 ## Layout
@@ -42,7 +42,7 @@ Five families so far, each documented in its own folder:
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
   - `seats/` chairs: solid, joined, bentwood, tubular and folding, put together from `core/furniture/`
-  - `trees/` street trees: the London plane, leafy or bare; generator, street tool and docs
+  - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
     (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
@@ -50,7 +50,8 @@ Five families so far, each documented in its own folder:
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
 - `tools/cloud/` the cloud sessions: `setup.sh` puts Blender and its libraries on a bare machine (CI
   runs it too), `launch.py` starts the coder of an issue (`make coder`)
-- `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log
+- `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log;
+  `tools/run_tests.py`, which it starts, picks the file's tests, all or one part of them
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
   `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
@@ -147,6 +148,7 @@ make gates                            # syntax, pure, contract, every test file:
 make test-pure                        # the plan tests and seed sweeps, without Blender
 make test-pure T=tests/pure_cars.py   # one of them
 make test T=tests/test_cars.py        # one test file inside headless Blender
+make gates PART=2/8                   # the second of eight parts of the tests, as CI shares them out
 ```
 
 A test that needs no Blender goes in `tests/pure_<name>.py`, which plain
@@ -349,5 +351,5 @@ repeats a case in its `PlaceTests`.
 
 - `core/parts.py` for loading one-off parts.
 - Stools and benches (`seats`), and the rest of the furniture: tables, cabinets, sofas, beds.
-- More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
+- More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
 - An MCP wrapper around the CLI.

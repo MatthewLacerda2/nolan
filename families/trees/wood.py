@@ -21,6 +21,7 @@ JOINED = 0.02                       # a branch thicker than this is blended into
 BLEND = 0.75                        # over this much of its radius
 # where the rings of the flare are, as shares of its height
 FLARE_RINGS = (0.0, 0.035, 0.08, 0.135, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.84, 0.92, 1.0)
+APART = 10.0                        # from branch to branch along the grain, m, so that no two have the same bark
 TRIES = 3                           # a point that turns a face over goes half back so often, then all the way
 
 
@@ -110,12 +111,14 @@ class Wood:
         self.faces: list[tuple[int, ...]] = []
         self.uvs: list[tuple] = []
         self.thick: list[float] = []        # the branch's radius at each vertex, for its colour
+        self.grain: list[Vec3] = []         # and its place on the branch: across it, twice, and along it
         self.normals: dict[int, Vec3] = {}
         self.laid: dict[int, Vec3] = {}     # where a point that a blend moved was on its tube
 
-    def ring(self, points: list[Vec3], radius: float) -> list[int]:
+    def ring(self, points: list[Vec3], radius: float, grain: list[Vec3]) -> list[int]:
         first = len(self.verts)
         self.verts += points
+        self.grain += grain
         self.thick += [radius] * len(points)
         return list(range(first, first + len(points)))
 
@@ -135,8 +138,8 @@ class Wood:
             self.uvs += [((u0, v0), (u1, v0), (u0, v1)), ((u1, v0), (u2, v0), (u2, v1)),
                          ((u1, v0), (u2, v1), (u0, v1))]
 
-    def tip(self, ring: list[int], point: Vec3, v0: float, v1: float, girth: float) -> None:
-        n, end = len(ring), self.ring([point], 0.0)[0]
+    def tip(self, ring: list[int], point: Vec3, v0: float, v1: float, girth: float, start: float) -> None:
+        n, end = len(ring), self.ring([point], 0.0, [(0.0, 0.0, start + v1)])[0]
         for s in range(n):
             u0, u1 = girth * s / n, girth * (s + 1) / n
             self.faces.append((ring[s], ring[(s + 1) % n], end))
@@ -194,9 +197,9 @@ class Wood:
         return any(sum(dot(way, normal) for normal in out) < 0.0 for way in ways)
 
 
-def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -> tuple[Mesh, list[float], dict]:
-    """The mesh of all the wood, the branch's radius at each of its vertices, and the normals of
-    those on a blend."""
+def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -> tuple[Mesh, list[float], list[Vec3], dict]:
+    """The mesh of all the wood, the branch's radius at each of its vertices, their places along the
+    grain, and the normals of those on a blend."""
     wood = Wood()
     tubes, rings = [], []
     joined: dict[int, list[int]] = {}       # a branch -> those blended into it so far
@@ -207,7 +210,7 @@ def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -
             rings.append(_trunk(wood, tube, root, detail))
             continue
         parent = tubes[branch.parent]
-        rings.append(_branch(wood, tube, parent, parent.nodes[branch.node], rings[branch.parent], detail))
+        rings.append(_branch(wood, tube, parent, parent.nodes[branch.node], rings[branch.parent], detail, index * APART))
         if tube.radii[0] < JOINED:
             continue
         beside = joined.setdefault(branch.parent, [])
@@ -217,7 +220,7 @@ def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -
         beside.append(index)
     wood.unfold()
     mesh = Mesh(tuple(wood.verts), tuple(wood.faces), (ROLE,) * len(wood.faces), tuple(wood.uvs))
-    return mesh, wood.thick, wood.normals
+    return mesh, wood.thick, wood.grain, wood.normals
 
 
 def _frame(axis: Vec3, side: Vec3) -> tuple[Vec3, Vec3]:
@@ -235,15 +238,18 @@ def _circle(p: Vec3, r: float, one: Vec3, two: Vec3, n: int) -> list[Vec3]:
 class _Run:
     """Lays a tube ring by ring, halving its sides as it thins."""
 
-    def __init__(self, wood: Wood, side: Vec3, n: int, girth: float, detail: Detail) -> None:
+    def __init__(self, wood: Wood, side: Vec3, n: int, girth: float, detail: Detail, start: float = 0.0) -> None:
         self.wood, self.side, self.n, self.girth, self.detail = wood, side, n, girth, detail
+        self.start = start          # where along the grain it begins
         self.last, self.middle, self.walk = None, None, 0.0
         self.rings: list[_Ring] = []
 
-    def lay(self, points: list[Vec3], middle: Vec3, radius: float, at: int) -> None:
-        ids = self.wood.ring(points, radius)
+    def lay(self, points: list[Vec3], middle: Vec3, radius: float, one: Vec3, two: Vec3, at: int) -> None:
+        """A ring of points round a middle; `one` and `two` are square to the branch there."""
+        gone = math.dist(self.middle, middle) if self.last is not None else 0.0
+        out = [sub(p, middle) for p in points]
+        ids = self.wood.ring(points, radius, [(dot(o, one), dot(o, two), self.start + self.walk + gone) for o in out])
         if self.last is not None:
-            gone = math.dist(self.middle, middle)
             self.wood.band(self.last, ids, self.walk, self.walk + gone, self.girth)
             self.walk += gone
         self.last, self.middle = ids, middle
@@ -255,13 +261,13 @@ class _Run:
         fewer = self.n // 2 if self.n >= 8 and self.n % 2 == 0 else 0
         if self.last is not None and self.detail.turn(_of(SIDES, radius)) <= fewer:
             self.n //= 2
-        self.lay(_circle(middle, radius, one, two, self.n), middle, radius, at)
+        self.lay(_circle(middle, radius, one, two, self.n), middle, radius, one, two, at)
 
     def to_the_tip(self, tube: Tube, start: int) -> None:
         for k in range(start, len(tube.points) - 1):
             self.circle(tube.points[k], tube.radii[k], tube.tangent(k), k)
         end = tube.points[-1]
-        self.wood.tip(self.last, end, self.walk, self.walk + math.dist(self.middle, end), self.girth)
+        self.wood.tip(self.last, end, self.walk, self.walk + math.dist(self.middle, end), self.girth, self.start)
 
 
 def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
@@ -278,23 +284,24 @@ def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
             turn = 2 * math.pi * s / n
             out = r * root.swell(z, turn)
             ring.append((p[0] + out * math.cos(turn), p[1] + out * math.sin(turn), z))
-        run.lay(ring, p, r, k)
+        run.lay(ring, p, r, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), k)
     run.to_the_tip(tube, next(k for k, p in enumerate(points) if p[2] > root.top + 0.05))
     return run.rings
 
 
-def _branch(wood: Wood, tube: Tube, parent: Tube, at: int, carrying: list[_Ring], detail: Detail) -> list[_Ring]:
-    """A tube from inside its parent out, the two blended where it is thick enough."""
+def _branch(wood: Wood, tube: Tube, parent: Tube, at: int, carrying: list[_Ring], detail: Detail,
+            start: float) -> list[_Ring]:
+    """A tube from inside its parent out, the two blended where it is thick enough; its grain begins at `start`."""
     r, outer = tube.radii[0], parent.radii[at]
     d = tube.tangent(0)
-    run = _Run(wood, parent.tangent(at), _sides(detail, r), 2 * math.pi * r, detail)
+    run = _Run(wood, parent.tangent(at), _sides(detail, r), 2 * math.pi * r, detail, start)
     if r < JOINED:
         run.circle(add(tube.points[0], scale(d, 0.55 * outer)), r, d, 0)
-        start, gone = 1, math.dist(tube.points[0], tube.points[1])
-        while start < len(tube.points) - 1 and gone < 1.5 * outer:
-            start += 1
-            gone += math.dist(tube.points[start - 1], tube.points[start])
-        run.to_the_tip(tube, start)
+        first, gone = 1, math.dist(tube.points[0], tube.points[1])
+        while first < len(tube.points) - 1 and gone < 1.5 * outer:
+            first += 1
+            gone += math.dist(tube.points[first - 1], tube.points[first])
+        run.to_the_tip(tube, first)
         return run.rings
     over = BLEND * r
     reach = outer + r + over                # from the parent's line, past which nothing is blended

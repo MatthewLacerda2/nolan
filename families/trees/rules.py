@@ -8,6 +8,7 @@ from core.rules import Problem, Range
 
 from .growth import STEM, Branch, Stems
 from .kinds import KINDS
+from .leaf import SHAPES
 from .measured import SPANS, ratios
 from .plan import Plan
 
@@ -16,8 +17,10 @@ PARTED = 1e-6           # a branch starts at most this far off its parent's line
 LOOSE = 1e-3            # and a leaf's stalk this far outside its twig, m
 OUTSIDE = 1.12          # a stem stays in the crown's envelope, this much wider
 SHARPEST = math.radians(80)     # the most a line turns at one point
+COIL = 1.8              # a branch is at most this many times as long as from its start to its end
 LEAF_REACH = 0.4        # a leaf ends at most this far off its twig, m
-WIDEST = 1.35           # a crown at its widest, of twice its mean radius
+WIDEST, SLIMMEST = 1.25, 1.43   # a crown's width, of twice its mean radius times the furthest a limb reaches,
+#                                 and of that radius times the least
 
 
 def tree_problem(plan: Plan) -> Problem | None:
@@ -45,6 +48,9 @@ def _wood_problem(branches: tuple[Branch, ...]) -> Problem | None:
         for a, b, c in zip(points, points[1:], points[2:]):
             if dot(norm(sub(b, a)), norm(sub(c, b))) < math.cos(SHARPEST):
                 return Problem(name, "folds back", f"at {tuple(round(x, 2) for x in b)}")
+        length, span = sum(math.dist(a, b) for a, b in zip(points, points[1:])), math.dist(points[0], points[-1])
+        if length > COIL * span:
+            return Problem(name, "coils", f"{length:.1f} m long, its ends {span:.1f} m apart")
     return None
 
 
@@ -65,7 +71,8 @@ def _crown_problem(plan: Plan) -> Problem | None:
 
 
 def _leaf_problem(plan: Plan) -> Problem | None:
-    longest = KINDS[plan.spec.kind].petiole[1] + 1e-6
+    species = KINDS[plan.spec.kind]
+    longest, reach = species.petiole[1] + 1e-6, SHAPES[species.leaf].reach
     for index, leaf in enumerate(plan.leaves):
         twig = plan.branches[leaf.branch]
         off = _outside(leaf.foot, twig)
@@ -73,7 +80,7 @@ def _leaf_problem(plan: Plan) -> Problem | None:
             return Problem(f"leaf {index}", "floats", f"its stalk starts {off:.3f} m off its twig")
         if math.dist(leaf.foot, leaf.base) > longest:
             return Problem(f"leaf {index}", "floats", "its blade is off its stalk")
-        if min(leaf.base[2], leaf.base[2] + leaf.along[2] * leaf.width) < 0.0:
+        if min(leaf.base[2], leaf.base[2] + leaf.along[2] * leaf.width * reach) < 0.0:
             return Problem(f"leaf {index}", "below the ground", f"at z = {leaf.base[2]:.2f}")
     return None
 
@@ -100,6 +107,6 @@ def _ratio_problem(plan: Plan) -> Problem | None:
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     """The least and the most a tree of this trunk measures, leaves included."""
-    crown = plan.frame.crown
-    across = (1.2 * crown.radius, 2 * WIDEST * crown.radius + 2 * LEAF_REACH)
-    return across, across, (0.85 * crown.top, 1.25 * crown.top + LEAF_REACH)
+    crown, (least, furthest) = plan.frame.crown, KINDS[plan.spec.kind].limb_reach
+    across = (SLIMMEST * least * crown.radius, 2 * WIDEST * furthest * crown.radius + 2 * LEAF_REACH)
+    return across, across, (0.85 * crown.top, 1.18 * crown.top + LEAF_REACH)

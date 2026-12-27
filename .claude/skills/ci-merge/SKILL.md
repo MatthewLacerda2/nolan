@@ -16,8 +16,11 @@ The steps and the traps. `CLAUDE.md` says why merging is serialized; this is how
 - **Draft** while the work is in progress, or whenever it is blocked or needs the user:
   a decision you can't make, another PR or issue that must land first, human help. Say
   why in the description. **Ready for review** once the work is done and nothing more
-  is needed from the user. CI's gating job skips drafts; readying, or a push to a ready
-  PR, starts a run.
+  is needed from the user. Readying, or a push to a ready PR, starts a run.
+- **A draft's `gates` check is red by design**: no test ran, its message is "a draft has no
+  verdict; ready it", and nothing needs fixing. It holds the merge until the run that
+  readying starts has ended and its own `gates` replaces it; until then read the parts.
+  Re-running the draft's run stays red: it still sees a draft.
 - **The description** says what changed, why it belongs in Nolan (the project-level
   value its label classifies, not how you got there) and the effect, and carries the
   PR↔issue link. Check the number in a closing keyword: a typo silently closes the
@@ -50,16 +53,25 @@ All but `make test` run on the Python version in `.python-version`, which CI rea
 `python:` line names the version that ran: a machine without that one runs its `python3`,
 so CI may still fail what passed there.
 
-Both test verbs write `.gates/<name>.log` per file and print one line per file and the
-failing tests' names; `T=tests/test_cars.py` runs one file.
+Both test verbs write `.gates/<name>.log` per file and print one line per file (its slowest
+test named) and the failing tests' names; `T=tests/test_cars.py` runs one file.
 
 `BLENDER=<path>` names a Blender other than the one on `PATH`. The gate passes
 `--python-exit-code 1`, so a script that dies on an import error fails the gate instead
 of looking green.
 
-- **The CI job runs the same verb** (`.github/workflows/ci.yml`, job `gates`), on a
-  machine that `tools/cloud/setup.sh` readied, as it does a cloud session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
+- **CI runs the same verb in parts** (`.github/workflows/ci.yml`): each `part` job runs `make
+  gates PART=2/8` on a machine that `tools/cloud/setup.sh` readied, as it does a cloud
+  session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
+  `tools/run_tests.py` deals each file's tests out over the parts, the seed sweeps
+  (`test_every_seed_*`) by themselves, so a new test file joins without a list.
+- **The job `gates` is the verdict**, and the check `main` requires: green only when every
+  part is. On a draft it is red (*Draft or ready*); any other red one is read in the red
+  part's own job, and rerun here with that part's `PART=` or the file's `T=`.
+- **When the parts grow long, add a number to the workflow's `part` list.** That does not
+  shorten a single test: each file's line names its slowest, and one that nears a part's length
+  is split in the test file.
 - **A bug fix's test must fail without the fix.** Check it by hand before readying:
   run the new test on the merge base with only the test file laid over it.
 - **Human-only checks** go under a heading that starts `For a human`, as `- [ ]` items.
