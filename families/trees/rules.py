@@ -7,9 +7,8 @@ from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.rules import Problem, Range
 
 from .growth import STEM, Branch, Stems
-from .kinds import KINDS
 from .leaf import SHAPES
-from .measured import SPANS, ratios
+from .measured import ratios, spans
 from .plan import Plan
 
 NAMES = ("stem", "limb", "branch", "branchlet", "twig")
@@ -71,7 +70,7 @@ def _crown_problem(plan: Plan) -> Problem | None:
 
 
 def _leaf_problem(plan: Plan) -> Problem | None:
-    species = KINDS[plan.spec.kind]
+    species = plan.spec.species
     longest, reach = species.petiole[1] + 1e-6, SHAPES[species.leaf].reach
     for index, leaf in enumerate(plan.leaves):
         twig = plan.branches[leaf.branch]
@@ -99,7 +98,7 @@ def _outside(p: Vec3, branch: Branch) -> float:
 
 def _ratio_problem(plan: Plan) -> Problem | None:
     found = ratios(plan)
-    for name, (lo, hi) in SPANS[plan.spec.kind].items():
+    for name, (lo, hi) in spans(plan.spec).items():
         if name in found and not lo <= found[name] <= hi:
             return Problem("tree", "unlike a measured one", f"its {name} is {found[name]:.2f}, not {lo} to {hi}")
     return None
@@ -107,6 +106,6 @@ def _ratio_problem(plan: Plan) -> Problem | None:
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     """The least and the most a tree of this trunk measures, leaves included."""
-    crown, (least, furthest) = plan.frame.crown, KINDS[plan.spec.kind].limb_reach
+    crown, (least, furthest) = plan.frame.crown, plan.spec.species.limb_reach
     across = (SLIMMEST * least * crown.radius, 2 * WIDEST * furthest * crown.radius + 2 * LEAF_REACH)
     return across, across, (0.85 * crown.top, 1.18 * crown.top + LEAF_REACH)

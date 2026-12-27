@@ -2,12 +2,13 @@
 colours. Pure Python. Where each number comes from is in REFERENCES.md.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 Range = tuple[float, float]
 
 FORMS: tuple[str, ...] = ("leader", "fork", "open_head", "vase")
-FOLIAGE: tuple[str, ...] = ("leafy", "bare")
+SITES: tuple[str, ...] = ("street", "park")
+SEASONS: tuple[str, ...] = ("summer", "autumn", "winter")
 
 
 @dataclass(frozen=True)
@@ -57,7 +58,8 @@ class Species:
     height: Allometry
     crown_width: Allometry
     crown_length: Allometry
-    clear: Range                        # the height under the crown of a pruned street tree, m
+    squattest: float                    # the least a crown is long, for its width
+    clear: Range                        # the height under the crown: what pruning or shade has cleared, m
     first_limb: Range                   # how far over that its trunk divides, or its lowest limb leaves, m
     forms: dict[str, float]             # form -> odds
     crowns: dict[str, CrownShape]
@@ -81,12 +83,13 @@ class Species:
     leaf_width: Range                   # of the blade, m
     leaf_spacing: float                 # the least metres of twig between two leaves, but in a crown with
     #                                     too few shoots (foliage.leaf_count)
-    cluster: int                        # the most leaves together at the end of a twig that is a spur; 0: none is
+    cluster: int                        # the most leaves at the end of a twig that is a spur, but in such a crown; 0: none is
     leaf_area: Range                    # over the ground under the crown
     petiole: Range                      # m
     flaking: bool                       # a bark that sheds in patches; else it is furrowed
     bark: dict[str, str]                # what of the bark -> colour
     greens: tuple[str, ...]
+    autumn: tuple[tuple[str, str], ...] # what a tree's leaves turn to, and what the furthest turned do
     triangle_suggestion: int
     triangle_ceiling: int
 
@@ -102,6 +105,7 @@ LONDON_PLANE = Species(
     height=Allometry(0.79063, 0.55053, 0.14),
     crown_width=Allometry(-0.29154, 0.7523, 0.19),
     crown_length=Allometry(-0.005759, 0.695841, 0.20),
+    squattest=0.75,
     clear=(2.9, 4.6),
     first_limb=(0.0, 0.9),
     forms={"leader": 4, "fork": 3, "open_head": 3},
@@ -132,6 +136,7 @@ LONDON_PLANE = Species(
     flaking=True,
     bark={"foot": "#6f6455", "old": "#857a66", "olive": "#8f8d6d", "pale": "#c9c3a5", "twig": "#6b5d49"},
     greens=("#5f7f35", "#557733", "#698a3c", "#4d6d30"),
+    autumn=(("#b39b3c", "#8a6836"), ("#a88a3a", "#7d5b31"), ("#9c9040", "#86693a")),
     triangle_suggestion=250_000,
     triangle_ceiling=1_000_000,
 )
@@ -142,6 +147,7 @@ HONEY_LOCUST = Species(
     height=Allometry(0.655, 0.55, 0.15),
     crown_width=Allometry(-0.176, 0.75, 0.2),
     crown_length=Allometry(-0.333, 0.741, 0.2),
+    squattest=0.58,
     clear=(2.6, 4.2),
     first_limb=(0.0, 0.7),
     forms={"open_head": 4, "fork": 4, "leader": 2},
@@ -172,6 +178,7 @@ HONEY_LOCUST = Species(
     flaking=False,
     bark={"foot": "#3d352e", "old": "#41382f", "pale": "#75685a", "twig": "#54412f"},
     greens=("#86a146", "#7c9a3f", "#90a94f", "#739139"),
+    autumn=(("#d9b431", "#c4962c"), ("#dfc044", "#caa035"), ("#cfa92f", "#b58a2c")),
     triangle_suggestion=475_000,
     triangle_ceiling=2_000_000,
 )
@@ -182,12 +189,13 @@ PIN_OAK = Species(
     height=Allometry(-0.496, 0.794, 0.15),
     crown_width=Allometry(-1.254, 0.9, 0.2),
     crown_length=Allometry(-1.756, 1.043, 0.2),
+    squattest=0.95,
     clear=(2.6, 3.3),
     first_limb=(0.2, 0.8),
     forms={"leader": 1},
     crowns={"pyramid": CrownShape((0.12, 0.2), (0.75, 0.9), (2.0, 2.3), 0.0, 0.0),
             "steeple": CrownShape((0.1, 0.18), (0.75, 0.9), (1.8, 2.0), -0.4, 0.4),
-            "broad": CrownShape((0.2, 0.3), (0.7, 0.85), (2.2, 2.6), 0.6, -0.5)},
+            "broad": CrownShape((0.2, 0.3), (0.7, 0.85), (1.9, 2.2), 0.6, -0.5)},
     lean=(0.0, 2.0),
     one_sided=0.15,
     limb_spacing=(0.24, 0.42),
@@ -212,6 +220,7 @@ PIN_OAK = Species(
     flaking=False,
     bark={"foot": "#3a3631", "old": "#3f3a35", "pale": "#706a61", "twig": "#4e4033"},
     greens=("#4a6b2c", "#42632a", "#547531", "#3c5a27"),
+    autumn=(("#94442a", "#6c3c26"), ("#a23523", "#74291f"), ("#9a5b2e", "#6f472c")),
     triangle_suggestion=275_000,
     triangle_ceiling=2_000_000,
 )
@@ -222,6 +231,7 @@ GINKGO = Species(
     height=Allometry(1.014, 0.45, 0.15),
     crown_width=Allometry(-1.201, 0.9, 0.2),
     crown_length=Allometry(0.364, 0.564, 0.2),
+    squattest=1.0,
     clear=(2.4, 3.3),
     first_limb=(0.0, 0.7),
     forms={"leader": 4, "fork": 1},
@@ -252,6 +262,7 @@ GINKGO = Species(
     flaking=False,
     bark={"foot": "#4d463c", "old": "#544c40", "pale": "#8d8272", "twig": "#6e604f"},
     greens=("#7a9a3e", "#6f9038", "#86a348", "#668634"),
+    autumn=(("#e6c32c", "#d4a926"), ("#ecce43", "#dcb431"), ("#dcb92e", "#c89d2a")),
     triangle_suggestion=250_000,
     triangle_ceiling=1_500_000,
 )
@@ -262,6 +273,7 @@ AMERICAN_ELM = Species(
     height=Allometry(1.21, 0.42, 0.15),
     crown_width=Allometry(0.87, 0.5, 0.2),
     crown_length=Allometry(0.576, 0.52, 0.2),
+    squattest=0.68,
     clear=(3.0, 4.6),
     first_limb=(0.0, 1.2),
     forms={"vase": 1},
@@ -292,9 +304,73 @@ AMERICAN_ELM = Species(
     flaking=False,
     bark={"foot": "#413b34", "old": "#474038", "pale": "#7f766a", "twig": "#4f4033"},
     greens=("#4f7030", "#47682c", "#5a7b36", "#406028"),
+    autumn=(("#cdab38", "#99742f"), ("#c09c3a", "#8c6830"), ("#d2b444", "#a98234")),
     triangle_suggestion=550_000,
     triangle_ceiling=2_500_000,
 )
 
 KINDS: dict[str, Species] = {"london_plane": LONDON_PLANE, "honey_locust": HONEY_LOCUST, "pin_oak": PIN_OAK,
                             "ginkgo": GINKGO, "american_elm": AMERICAN_ELM}
+
+# The same species grown in the open, where nothing shades or prunes them: lower, wider and a little shorter.
+PARK: dict[str, Species] = {
+    "london_plane": replace(
+        LONDON_PLANE,
+        height=Allometry(0.741, 0.55053, 0.14),
+        crown_width=Allometry(-0.178, 0.7523, 0.19),
+        crown_length=Allometry(0.2, 0.655, 0.20),
+        clear=(1.7, 2.9),
+        crowns={"rounded": CrownShape((0.36, 0.46), (0.6, 0.75), (2.1, 2.5), 0.0, 0.0),
+                "spreading": CrownShape((0.36, 0.5), (0.6, 0.75), (2.2, 2.7), 0.7, -0.7),
+                "dome": CrownShape((0.26, 0.36), (0.7, 0.85), (1.9, 2.2), -0.4, 0.4)},
+        limb_angle=(66.0, 30.0),
+        limb_goal=((0.04, 0.24), (0.12, 0.34))),
+    "honey_locust": replace(
+        HONEY_LOCUST,
+        height=Allometry(0.575, 0.55, 0.15),
+        crown_width=Allometry(0.077, 0.7, 0.2),
+        crown_length=Allometry(-0.15, 0.69, 0.2),
+        squattest=0.56,
+        clear=(1.6, 2.6),
+        crowns={"spreading": CrownShape((0.48, 0.6), (0.5, 0.65), (2.2, 2.8), 0.4, -0.4),
+                "rounded": CrownShape((0.4, 0.5), (0.55, 0.7), (2.0, 2.4), 0.0, 0.0),
+                "flat": CrownShape((0.6, 0.72), (0.45, 0.6), (2.6, 3.2), 0.6, -0.7)},
+        limb_angle=(68.0, 40.0),
+        limb_goal=((0.06, 0.3), (0.1, 0.3))),
+    "pin_oak": replace(
+        PIN_OAK,
+        crown_width=Allometry(-1.124, 0.9, 0.2),
+        crown_length=Allometry(-0.9, 0.88, 0.2),
+        clear=(0.4, 1.1),
+        first_limb=(0.8, 1.2),
+        crowns={"pyramid": CrownShape((0.08, 0.15), (0.85, 0.95), (2.0, 2.3), 0.0, 0.0),
+                "steeple": CrownShape((0.06, 0.13), (0.85, 0.95), (1.8, 2.0), -0.4, 0.4),
+                "broad": CrownShape((0.14, 0.24), (0.8, 0.95), (1.9, 2.2), 0.6, -0.5)},
+        limb_goal=((-0.3, -0.12), (0.15, 0.35))),
+    "ginkgo": replace(
+        GINKGO,
+        height=Allometry(0.974, 0.45, 0.15),
+        crown_width=Allometry(-0.026, 0.65, 0.2),
+        crown_length=Allometry(0.6, 0.52, 0.2),
+        squattest=0.85,
+        clear=(1.2, 2.2),
+        forms={"leader": 3, "fork": 2},
+        crowns={"broad": CrownShape((0.26, 0.38), (0.6, 0.8), (1.6, 2.0), 0.4, -0.3),
+                "column": CrownShape((0.34, 0.48), (0.7, 0.85), (1.8, 2.2), -0.7, 0.5),
+                "cone": CrownShape((0.14, 0.24), (0.7, 0.9), (1.2, 1.5), 0.2, 0.0)},
+        limb_angle=(60.0, 30.0),
+        limb_goal=((0.16, 0.38), (0.35, 0.7))),
+    "american_elm": replace(
+        AMERICAN_ELM,
+        height=Allometry(1.13, 0.42, 0.15),
+        crown_width=Allometry(0.95, 0.5, 0.2),
+        crown_length=Allometry(0.73, 0.48, 0.2),
+        squattest=0.64,
+        clear=(1.8, 3.0),
+        first_limb=(0.0, 0.9),
+        crowns={"vase": CrownShape((0.48, 0.58), (0.34, 0.48), (1.7, 2.0), 0.0, 0.0),
+                "fountain": CrownShape((0.42, 0.54), (0.38, 0.52), (1.6, 1.9), 0.6, -0.2),
+                "goblet": CrownShape((0.56, 0.68), (0.3, 0.42), (1.9, 2.3), -0.6, 0.6)},
+        limb_angle=(48.0, 30.0),
+        bare_stems=0.16),
+}

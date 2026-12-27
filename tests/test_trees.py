@@ -51,7 +51,7 @@ class BuildTests(unittest.TestCase):
                 self.assertIsNone(built_problem(objects, told, species.triangle_ceiling), (kind, form))
 
     def test_objects_and_materials(self):
-        leafy, bare = build_tree(TreeSpec(seed=1)), build_tree(TreeSpec(seed=2, foliage="bare"))
+        leafy, bare = build_tree(TreeSpec(seed=1)), build_tree(TreeSpec(seed=2, season="winter"))
         self.assertEqual([[m.name for m in o.data.materials] for o in leafy], [["Tree_bark"], ["Tree_leaves"]])
         self.assertEqual([m.name for m in bare[0].data.materials], ["Tree_bark"])
         self.assertEqual(len(bare), 1)
@@ -61,7 +61,7 @@ class BuildTests(unittest.TestCase):
 
     def test_a_blend_has_the_normals_of_its_surface(self):
         """They reach the mesh, and every other point keeps those of its faces."""
-        plan = plan_tree(TreeSpec(seed=1, foliage="bare"))
+        plan = plan_tree(TreeSpec(seed=1, season="winter"))
         _, _, normals = plan.wood()
         bark = build_tree(plan.spec, plan)[0]
         off = 0

@@ -11,6 +11,7 @@ from core.streams import Stream, Streams
 from .growth import BRANCH, TWIG, Branch
 from .kinds import Species
 from .leaf import SHAPES, Leaf
+from .paint import noise
 from .structure import Frame
 
 OUTWARD = 1.2           # how far a blade faces out from the crown, to its 1 up
@@ -55,9 +56,17 @@ def leaf_count(branches: tuple[Branch, ...], species: Species, seeded: Streams) 
     per_area = ground / (SHAPES[species.leaf].area * width ** 2)
     wanted = seeded("leaf area").draw(species.leaf_area) * per_area
     if species.cluster:
-        return min(wanted, (species.cluster - 0.5) * sum(branch.order == TWIG for branch in branches))
-    room = sum(run for _, _, run in _shoots(branches)) / species.leaf_spacing
+        room = (species.cluster - 0.5) * sum(branch.order == TWIG for branch in branches)
+    else:
+        room = sum(run for _, _, run in _shoots(branches)) / species.leaf_spacing
     return min(wanted, max(room, SPARSE * species.leaf_area[0] * per_area))
+
+
+def thinned(leaves: tuple[Leaf, ...], share: float, salt: int) -> tuple[Leaf, ...]:
+    """The leaves that are left once a share of them is down: whole patches go first, those at the crown's edge soonest."""
+    order = sorted(range(len(leaves)), key=lambda k: (noise(leaves[k].base, 1.4, salt) + 0.7 * noise(leaves[k].base, 0.02, salt + 1)
+                                                      + 0.3 * leaves[k].tone, k))
+    return tuple(leaves[k] for k in sorted(order[:len(leaves) - round(share * len(leaves))]))
 
 
 def _on_spurs(branches: tuple[Branch, ...], count: float, middle: Vec3, frame: Frame, species: Species,

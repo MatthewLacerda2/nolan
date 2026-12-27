@@ -6,9 +6,10 @@ of one over the other, in units of the regression's own error. Two of them hold 
 """
 import math
 
-from .kinds import KINDS
 from .leaf import SHAPES
 from .plan import Plan
+from .spec import TreeSpec
+from .structure import MOST_FALLEN
 
 COMMON = {"height for its trunk": (-2.0, 2.0), "crown width for its trunk": (-2.0, 2.0),
           "crown length for its trunk": (-2.0, 2.0), "clear height": (2.4, 6.0)}
@@ -17,13 +18,26 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     "london_plane": {**COMMON, AREA: (1.3, 2.6)},
     "honey_locust": {**COMMON, AREA: (0.7, 2.4)},
     "pin_oak": {**COMMON, AREA: (1.3, 2.6)},
-    "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.7, 2.3)},
+    "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.7, 2.7)},
     "american_elm": {**COMMON, "clear height": (2.4, 7.0), AREA: (1.3, 2.6)},
 }
+# under an open-grown crown, where no one has pruned for traffic
+PARK_CLEAR = {"london_plane": (1.2, 4.0), "honey_locust": (1.2, 3.8), "pin_oak": (0.2, 1.9), "ginkgo": (0.9, 3.4),
+              "american_elm": (1.3, 5.0)}
+
+
+def spans(spec: TreeSpec) -> dict[str, tuple[float, float]]:
+    """What a tree of this spec is held to."""
+    held = dict(SPANS[spec.kind])
+    if spec.site == "park":
+        held["clear height"] = PARK_CLEAR[spec.kind]
+    if spec.season == "autumn":
+        held[AREA] = ((1.0 - MOST_FALLEN) * held[AREA][0], held[AREA][1])
+    return held
 
 
 def ratios(plan: Plan) -> dict[str, float]:
-    d, species = plan.dims, KINDS[plan.spec.kind]
+    d, species = plan.dims, plan.spec.species
 
     def off(size, value: float) -> float:
         return (math.log(value) - math.log(size.at(d.trunk_diameter))) / size.spread

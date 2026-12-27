@@ -14,7 +14,7 @@ from core.mesh import Vec3, add, cross, dot, lerp, norm, scale, sub
 from core.streams import Stream, Streams
 
 from .crown import Crown
-from .kinds import KINDS, Species
+from .kinds import Species
 from .spec import TreeSpec
 from .structure import Frame, Variants, seeded_by
 
@@ -295,7 +295,7 @@ def _offshoots(line: _Line, index: int, order: int, frame: Frame, species: Speci
 
 def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
     """The whole skeleton, each branch after the one that carries it."""
-    species, seeded = KINDS[spec.kind], seeded_by(spec)
+    species, seeded = spec.species, seeded_by(spec)
     lines = _stems(v, frame, species, seeded)
     for index in range(len(lines)):
         lines += _limbs(lines[index], index, lines[:v.stems], v, frame, species, seeded)
