@@ -14,12 +14,12 @@ from core.furniture.styles import finish_colours
 from core.furniture.weight import weight
 from core.mesh import FULL, Detail, Mesh, Vec2, bounds
 from core.rules import depth_inside
-from core.streams import streams
+from core.streams import Stream
 
 from .bases import BASES, Kind
 from .extras import LOW, beside, holes, lower, pigeonholes
 from .kinds import KINDS
-from .made import Made
+from .made import Made, grip
 from .places import Place, clear_width, knee_room, legroom, one_seat, seats
 from .recipes import RECIPES
 from .spec import TableSpec
@@ -111,6 +111,8 @@ class Plan:
 def plan_table(spec: TableSpec) -> Plan:
     v, _ = pick_variants(spec)
     s, seeded = plan_sizes(spec, v), seeded_by(spec)
+    if v.handle != "none" or v.front != "none":
+        s = replace(s, grip=grip(seeded, v.handle_of))
     made, sitter = RECIPES[BASES[v.base].recipe](v, s, seeded, KINDS[spec.kind].sitter), KINDS[spec.kind].sitter
     parts, spots, low = [*made.parts, *make_top(v, s, seeded, made.on)], (), None
     if v.pigeonholes != "none":
@@ -123,8 +125,12 @@ def plan_table(spec: TableSpec) -> Plan:
     if v.nest != "none":
         less = lower(s, seeded)
         plain = replace(v, drawers="none")
-        under = RECIPES[BASES[v.base].recipe](plain, less, streams("tables", f"{spec.kind} low", spec.seed), sitter)
-        more, at = beside(parts, [*under.parts, *make_top(plain, less, streams("tables", f"{spec.kind} low", spec.seed), under.on)], seeded)
+
+        def its(name: str, *place: int | str) -> Stream:
+            """The streams of the lower one."""
+            return seeded(name, "low", *place)
+        under = RECIPES[BASES[v.base].recipe](plain, less, its, sitter)
+        more, at = beside(parts, [*under.parts, *make_top(plain, less, its, under.on)], seeded)
         parts, low = parts + more, (less, at)
     return Plan(spec, v, s, tuple(parts), finish(spec, v, parts), made, spots, low)
 

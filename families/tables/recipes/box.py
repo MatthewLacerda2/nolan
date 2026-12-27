@@ -5,7 +5,7 @@ from core.streams import Streams
 
 from ..bases import Sitter
 from ..cases import Box, Columns, in_row, make_case
-from ..made import Made, block, grip
+from ..made import Made, block
 from ..structure import Sizes, Variants
 from ..tops import under
 
@@ -33,5 +33,5 @@ def box(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     asm.add(block("foot", "body", ((-x + 0.04, -y + 0.04), (x - 0.04, -y + 0.04), (x - 0.04, y - 0.04), (-x + 0.04, y - 0.04)), 0.0, low, v.body))
     open_ = v.drawers == "niche"
     columns = in_row(seeded("bays").pick((1, 2, 3) if s.width > 0.95 else (1, 2)), "open") if open_ else BAYS[v.drawers]
-    case = make_case(asm, v, grip(seeded, v.handle_of), "box", Box(-x, x, -y, y, low, z), columns, t, back=not open_, joins=(rests("foot"),))
+    case = make_case(asm, v, s.grip, "box", Box(-x, x, -y, y, low, z), columns, t, back=not open_, joins=(rests("foot"),))
     return Made(asm.parts, case.on, case.fronts, case.shelves)

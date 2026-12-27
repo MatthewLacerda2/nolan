@@ -13,7 +13,7 @@ from core.streams import Streams
 
 from ..bases import LEANS, METALS, Sitter
 from ..cases import Box, make_case, of_drawers
-from ..made import Made, grip
+from ..made import Made
 from ..structure import SPARE, Sizes, Variants
 from ..tops import outline_of, under
 
@@ -32,7 +32,7 @@ def pegs(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
         room = z - (sitter.seat_height[1] + sitter.thigh + SPARE if sitter.half else 0.20)
         tall = min(seeded("tray").draw((0.085, 0.120)), room)
         x, y = s.width / 2 - over, s.depth / 2 - over
-        tray = make_case(asm, v, grip(seeded, v.handle_of), "tray", Box(-x, x, -y, y, z - tall, z), of_drawers(v.drawers), 0.014)
+        tray = make_case(asm, v, s.grip, "tray", Box(-x, x, -y, y, z - tall, z), of_drawers(v.drawers), 0.014)
         on, fronts, shelves, z = list(tray.on), tray.fronts, tray.shelves, z - tall
     hair, tall = v.form == "hairpin", max(0.45, z)
     out = 0.022 if hair else lean * z

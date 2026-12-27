@@ -62,6 +62,7 @@ class Sizes:
     inset: float        # how far in from the top's edge the feet of four legs stand
     splay: float
     wave: tuple[float, ...] = ()        # how a free shape swells: (by how much, from where) twice and three times round
+    grip: tuple = ()                    # what its handles measure (made.py, `grip`)
     turn: tuple[float, float, float] = ()       # of an L: the side its return is at, -1 or 1, how deep its long top is, how wide the return
 
 

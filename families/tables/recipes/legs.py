@@ -10,7 +10,7 @@ from core.streams import Streams
 
 from ..bases import METALS, Sitter
 from ..cases import FRONT, GAP, front_on
-from ..made import Made, grip
+from ..made import Made
 from ..structure import Sizes, Variants
 from ..tops import needs_cleats, under
 
@@ -52,7 +52,7 @@ def legs(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     asm, fronts, shelves = Assembly(), [], []
     if v.drawers != "none":             # a dark board stands back between the front legs, and the drawers before it
         tall = min(max(tall, 0.080), room, 0.27 * top)
-        front, fronts = _drawers(asm, v, seeded, holders, top - tall, top)
+        front, fronts = _drawers(asm, v, s.grip, holders, top - tall, top)
     else:
         front = across("apron front", 0, 1)
     sides = [front, across("apron rear", 2, 3)]
@@ -82,7 +82,7 @@ def legs(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     return Made(parts, on, fronts, shelves)
 
 
-def _drawers(asm: Assembly, v: Variants, seeded: Streams, holders: list[Bar], low: float, high: float) -> tuple[Slab, list[Front]]:
+def _drawers(asm: Assembly, v: Variants, held: tuple, holders: list[Bar], low: float, high: float) -> tuple[Slab, list[Front]]:
     """(the board behind them, the drawers side by side between the two front legs)."""
     a, b = (p.box for p in holders[:2])
     x0, x1, face = a[1][0], b[0][0], a[0][1] + 0.004
@@ -90,7 +90,7 @@ def _drawers(asm: Assembly, v: Variants, seeded: Streams, holders: list[Bar], lo
                     joins=tuple(rests(p.name) for p in holders[:2])))
     count = {"one": 1, "two": 2, "three": 3}[v.drawers]
     count = min(count, max(1, int((x1 - x0) / 0.26)))
-    held, wide = grip(seeded, v.handle_of), (x1 - x0 - GAP) / count
+    wide = (x1 - x0 - GAP) / count
     rects = [(x0 + GAP + n * wide, x0 + (n + 1) * wide, low + 0.0008, high - GAP) for n in range(count)]
     return asm.parts[0], [front_on(asm, v, held, f"apron {n}", rect, face, "apron front") for n, rect in enumerate(rects)]
 

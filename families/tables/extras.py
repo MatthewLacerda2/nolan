@@ -12,7 +12,6 @@ from core.mesh import Vec2
 from core.streams import Streams
 
 from .cases import Box, Case, Columns, make_case
-from .made import grip
 from .structure import Sizes, Variants
 
 LOW = "low "            # what the names of the lower table's parts begin with
@@ -34,7 +33,7 @@ def pigeonholes(v: Variants, s: Sizes, seeded: Streams) -> tuple[Sequence[Shape]
         low = range(count) if way == "row" else (0, count - 1)
         cells = [((1.0, "drawer"), (1.4, "open")) if k in low else c for k, c in enumerate(cells)]
     columns: Columns = tuple((1.0, c) for c in cells)
-    case = make_case(asm, v, grip(seeded, v.handle_of), "pigeonhole", Box(-x, x, y - deep, y, s.height, s.height + tall), columns, t, lid=True,
+    case = make_case(asm, v, s.grip, "pigeonhole", Box(-x, x, y - deep, y, s.height, s.height + tall), columns, t, lid=True,
                      joins=(rests("top"),))
     return asm.parts, case
 
@@ -42,7 +41,7 @@ def pigeonholes(v: Variants, s: Sizes, seeded: Streams) -> tuple[Sequence[Shape]
 def holes(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], tuple[Vec2, ...]]:
     """A rim round a dark plate that lies on the top: nothing is cut from it. Gives their middles too."""
     size = seeded("holes")
-    y, x = s.depth / 2 - size.draw((0.065, 0.10)), size.pick((0.0, 0.0, -0.36, 0.36)) * s.width
+    y, x = s.depth / 2 - size.draw((0.065, 0.10)), seeded("hole place").pick((0.0, 0.0, -0.36, 0.36)) * s.width
     out: list[Shape] = []
     places = ((x, y),) if v.hole == "one" else ((-0.34 * s.width, y), (0.34 * s.width, y))
     for n, (a, b) in enumerate(places):

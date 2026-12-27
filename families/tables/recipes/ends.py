@@ -7,7 +7,7 @@ from core.streams import Streams
 
 from ..bases import METALS, Sitter
 from ..cases import Box, make_case, of_drawers, stacked
-from ..made import Made, block, grip
+from ..made import Made, block
 from ..places import GAP
 from ..structure import SPARE, Sizes, Variants
 from ..tops import under
@@ -18,7 +18,7 @@ TRAY = 0.44             # how deep the drawers under the top are
 
 
 def ends(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
-    size, z, asm, held = seeded("ends"), under(v, s), Assembly(), grip(seeded, v.handle_of)
+    size, z, asm, held = seeded("ends"), under(v, s), Assembly(), s.grip
     t, over, front, behind = size.draw((0.022, 0.030)), size.draw((0.0, 0.025)), size.draw((0.008, 0.030)), size.draw((0.0, 0.020))
     wide, kick, post, back = size.draw((0.36, 0.45)), size.draw((0.03, 0.08)), size.draw((0.036, 0.050)), size.draw((0.02, 0.09))
     turned, drop, foot = seeded("stack side").pick((-1, 1)), size.draw((0.28, 0.40)), size.draw((0.07, 0.13))
