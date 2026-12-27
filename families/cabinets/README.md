@@ -125,10 +125,12 @@ Seeds 0 to 47, on a cloud machine:
 | `bedside` | 1,600 (4,144) | 85 KB (199) | 0.2 (0.4) | 3,000 | 40,000 |
 | `bookcase` | 1,040 (5,540) | 56 KB (243) | 0.2 (0.5) | 3,000 | 50,000 |
 | `dresser` | 3,800 (13,376) | 172 KB (546) | 0.3 (0.7) | 5,000 | 60,000 |
+| `filing` | 2,810 (6,584) | 130 KB (293) | 0.1 (0.2) | 3,000 | 50,000 |
+| `kitchen` | 5,990 (36,088) | 268 KB (1,445) | 0.2 (1.3) | 8,000 | 250,000 |
 | `sideboard` | 2,860 (7,028) | 137 KB (319) | 0.2 (0.4) | 5,000 | 60,000 |
 | `wardrobe` | 2,810 (8,852) | 142 KB (475) | 0.3 (0.6) | 5,000 | 60,000 |
 
-The heaviest are dressers with reeded fronts, 18,448 the most of 5,000 seeds of each kind.
+The heaviest are kitchens with reeded fronts, 41,676 the most of 3,500 seeds, and dressers with them, 18,448 of 5,000.
 
 ## The rules
 

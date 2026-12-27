@@ -301,7 +301,7 @@ KINDS: dict[str, Kind] = {
     "bookcase": Kind("Bookcase", BOOKCASE, 3_000, 50_000),
     "dresser": Kind("Chest of drawers", DRESSER, 5_000, 60_000),
     "filing": Kind("Filing cabinet", FILING, 3_000, 50_000, FILING_LOOKS, PAPER, True, True),
-    "kitchen": Kind("Kitchen", KITCHEN, 20_000, 250_000, KITCHEN_LOOKS),
+    "kitchen": Kind("Kitchen", KITCHEN, 8_000, 250_000, KITCHEN_LOOKS),
     "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, 60_000),
     "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, 60_000),
 }
