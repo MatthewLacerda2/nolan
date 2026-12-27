@@ -99,7 +99,7 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
         rnd = t_rim * (0.1 if v.rim == "cut" else 0.45)
         outer.append(Point(*outer_wall[-1], round=rnd))
         inner = [Point(*offs[-1], round=rnd)]
-        inner_top = offs[-1][1] - 1.5 * t_rim       # past the rim's round
+        inner_top = offs[-1][1] - t_rim     # past the rim's round, which needs 0.9 of it
         out_r = rim_r
     inside = [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
     inner += _thinned(inside) if len(inside) > 2 else inside
