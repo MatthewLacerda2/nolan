@@ -1,8 +1,9 @@
 """A plank on two ends: pairs of legs that lean together as a sawhorse's do, crossed legs, or upright boards; and a
 beam between the ends."""
-from core.furniture.lines import at_height, rounded
-from core.furniture.members import board, leg, stretchers
+from core.furniture.lines import rounded
+from core.furniture.members import board, stretchers
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
+from core.furniture.supports import crossed, crossing, sawhorse
 from core.streams import Streams
 
 from ..structure import Sizes, Variants
@@ -35,14 +36,12 @@ def _trestle(v: Variants, s: Sizes, seeded: Streams, at: float, under: float, in
     size, t = seeded("trestle"), s.leg
     head, foot = size.draw((0.20, 0.30)) * s.depth, stance(s.depth / 2, s.seat) + size.draw((0.01, 0.045))
     spread = max(at + 0.012, stance(s.width / 2, s.seat) if v.persons == 1 else 0.0)
-    legs = [leg(f"leg {end} {side}", (k * spread, ky * foot, 0.0), (k * at, ky * head, into), t, ((0, 1.0), (1, 1.0)),
-                (sunk("seat", LAST),), True) for ky, end in ((-1, "front"), (1, "rear")) for k, side in SIDES]
-    parts: list[Shape] = list(legs)
-    tall, thin = 1.25 * t, 0.55 * t
-    for n, (_, side) in enumerate(SIDES):           # what ties a pair, right under the seat
-        z = under - tall / 2
-        parts.append(Bar(f"tie {side}", "frame", tuple(at_height(p.path, z) for p in (legs[n], legs[n + 2])), thin, tall,
-                         (0.0, 0.0, 1.0), (sunk(legs[n].name, FIRST), sunk(legs[n + 2].name, LAST), rests("seat")), False))
+    tall, thin = 1.25 * t, 0.55 * t             # of what ties a pair, right under the seat
+    pairs = [sawhorse((f"leg front {side}", f"leg rear {side}", f"tie {side}"), (k * spread, k * at), foot, head, into, t, sunk("seat", LAST),
+                      under - tall / 2, (thin, tall), (rests("seat"),)) for k, side in SIDES]
+    front, rear, ties = zip(*pairs)
+    legs = [*front, *rear]
+    parts: list[Shape] = [*legs, *ties]
     thin, tall = 0.5 * t, 0.85 * t
     low = s.footrest - tall / 2 - 1.35 * tall - 0.022 if s.footrest else size.draw((0.24, 0.42)) * s.seat
     if v.stretchers == "beam":
@@ -61,15 +60,11 @@ def _crossed(v: Variants, s: Sizes, seeded: Streams, at: float, under: float, _:
     head, into = half - 0.85 * deep, under - 0.027
     parts: list[Shape] = [Bar(f"cleat {side}", "frame", ((k * at, -half, under - tall / 2), (k * at, half, under - tall / 2)), 2.3 * thin,
                               tall, (0.0, 0.0, 1.0), (rests("seat"),), False, eased=(FIRST, LAST)) for k, side in SIDES]
-    z = into * foot / (foot + head)
     for k, side in SIDES:
-        for n, (lean, off) in enumerate(((1, -0.5), (-1, 0.5))):
-            x = k * (at + off * thin)
-            joins = (sunk(f"cleat {side}", LAST), *((rests(f"cross {side} 0"),) if n else ()))
-            parts.append(Bar(f"cross {side} {n}", "frame", ((x, -lean * foot, 0.0), (x, lean * head, into)), deep, thin,
-                             (1.0, 0.0, 0.0), joins, False, level=(FIRST,), edge=0.004))
+        held, xs = sunk(f"cleat {side}", LAST), (k * (at - 0.5 * thin), k * (at + 0.5 * thin))
+        parts += crossed(f"cross {side}", xs, foot, head, into, (deep, thin), (held, held), 0.004)
     if v.stretchers == "beam":
-        inner = at - 0.5 * thin
+        inner, z = at - 0.5 * thin, crossing(foot, head, into)
         parts.append(Bar("stretcher beam", "frame", ((-inner, 0.0, z), (inner, 0.0, z)), 0.5 * deep, 0.8 * deep, (0.0, 0.0, 1.0),
                          (sunk("cross left 0", FIRST), sunk("cross right 0", LAST)), False))
     return parts

@@ -6,6 +6,7 @@ from dataclasses import replace
 from core.furniture.lines import curved, oval
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, sunk
 from core.furniture.stacking import shifted
+from core.furniture.supports import flared, glides, spun, star, ways
 from core.mesh import add, scale
 from core.streams import Streams
 
@@ -14,6 +15,7 @@ from ..structure import SPARE, Sizes, Variants
 from ..tops import cleat_reach, needs_cleats, twin_at, under
 
 Line = list[tuple[float, float]]        # (height, radius)
+CORNERS, REAR = math.pi / 4, math.pi / 2                # which way the first of four arms points, and of three
 
 
 def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
@@ -63,18 +65,16 @@ def _one(v: Variants, s: Sizes, seeded: Streams, foot: str, r: float) -> tuple[l
     made = {"disc": _disc, "cast": _cast, "tulip": _tulip, "cross": _cross, "claws": _claws}[foot]
     parts, line = made(v, s, seeded, r, rc, top)
     if foot == "tulip":
-        column = _spun(line, (sunk("plate", FIRST),))
+        column = _column(line, (sunk("plate", FIRST),))
         return [*parts, column], [column]
     joins = (sunk("plate", FIRST),) if foot in ("disc", "cast") else ()
-    column = _spun([*line, *_shaft(line[-1][0], top, rc, metal, seeded("shaft").pick(("plain", "ringed")))], joins)
+    column = _column([*line, *_shaft(line[-1][0], top, rc, metal, seeded("shaft").pick(("plain", "ringed")))], joins)
     arms = _head(v, s, top, rc, metal)
     return [*parts, column, *arms], [column, *arms]
 
 
-def _spun(line: Line, joins: tuple) -> Bar:
-    widest = max(r for _, r in line)
-    return Bar("column", "frame", tuple((0.0, 0.0, z) for z, _ in line), 2 * widest, 2 * widest, (0.0, 1.0, 0.0), joins,
-               sizes=tuple(r / widest for _, r in line), sides=36 if widest > 0.12 else 24)
+def _column(line: Line, joins: tuple) -> Bar:
+    return spun("column", line, joins, 36 if max(r for _, r in line) > 0.12 else 24)
 
 
 def _shaft(z: float, top: float, r: float, metal: bool, form: str) -> Line:
@@ -122,7 +122,7 @@ def _cast(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: floa
     size, thick = seeded("cast foot"), 0.005        # it is hollow: a shell this thick, laid flat
     rise, steep = size.draw((0.05, 0.12)), size.draw((1.8, 3.0))
     line = [(0.5 * thick, 0.90 * r), (thick + 0.004, 0.90 * r), (thick + 0.009, 0.86 * r)]
-    line += [(thick + 0.010 + rise * t ** 1.4, rc + 0.003 + (0.84 * r - rc) * (1 - t) ** steep) for t in (0.1, 0.22, 0.36, 0.5, 0.65, 0.8, 1.0)]
+    line += flared(thick + 0.010, rise, rc + 0.003, 0.84 * r - rc, (1.4, steep), (0.1, 0.22, 0.36, 0.5, 0.65, 0.8, 1.0))
     return [_plate(r, thick)], line
 
 
@@ -132,31 +132,20 @@ def _tulip(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: flo
     steep = size.draw((3.0, 4.2))
     low = thick + 0.004
     line = [(0.5 * thick, 0.965 * r), (low, 0.965 * r)]
-    line += [(low + (waist - low) * t ** 1.7, rc + (0.95 * r - rc) * (1 - t) ** steep)
-             for t in (0.06, 0.12, 0.19, 0.27, 0.36, 0.46, 0.57, 0.69, 0.84, 1.0)]
+    line += flared(low, waist - low, rc, 0.95 * r - rc, (1.7, steep), (0.06, 0.12, 0.19, 0.27, 0.36, 0.46, 0.57, 0.69, 0.84, 1.0))
     line += [(waist + (top - 0.004 - waist) * t, rc + (head - rc) * t ** steep) for t in (0.2, 0.4, 0.55, 0.68, 0.79, 0.88, 0.95, 1.0)]
     return [_plate(r, thick)], [*line, (top, head)]
-
-
-def _ways(count: int) -> list[tuple[float, float]]:
-    """Which way each arm points: four to the corners, three with one to the rear."""
-    start = math.pi / 4 if count == 4 else math.pi / 2
-    return [(math.cos(start + 2 * math.pi * k / count), math.sin(start + 2 * math.pi * k / count)) for k in range(count)]
 
 
 def _cross(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
     metal, size = v.frame in METALS, seeded("cross foot")
     wide, tall = (0.046, 0.036) if metal else (0.054, 0.058)
     hub, tip = size.draw((0.045, 0.080)) + tall / 2, 0.018 + 0.36 * tall
-    rh, parts = max(1.25 * rc, 0.050 if metal else 0.062), []
-    for k, (cx, cy) in enumerate(_ways(4)):
-        line = tuple((cx * d, cy * d, z) for d, z in ((0.5 * wide + 0.012, hub), (0.45 * r, tip + 0.62 * (hub - tip)), (r, tip)))
-        parts.append(Bar(f"foot {k}", "frame", line, wide, tall, (0.0, 0.0, 1.0), (sunk("column", FIRST),), False,
-                         (1.0, 0.92, 0.72), eased=(LAST,), edge=0.006, solid=True))
-        at = (cx * (r - 0.022), cy * (r - 0.022), 0.0)
-        parts.append(Bar(f"glide {k}", "feet", (at, add(at, (0.0, 0.0, tip))), 0.026, 0.026, (0.0, 1.0, 0.0),
-                         (sunk(f"foot {k}", LAST),), level=(FIRST,)))
+    rh, out = max(1.25 * rc, 0.050 if metal else 0.062), ways(4, CORNERS)
+    line = ((0.5 * wide + 0.012, hub), (0.45 * r, tip + 0.62 * (hub - tip)), (r, tip))
+    arms = star("foot", out, line, (wide, tall), (1.0, 0.92, 0.72), sunk("column", FIRST), 0.006, True)
     low, high = hub - tall / 2 - 0.012, hub + tall / 2 + 0.012
+    parts = [p for pair in zip(arms, glides(arms, out, r - 0.022, 0.026, tip)) for p in pair]
     return parts, [(low, 0.9 * rh), (low + 0.005, rh), (high, rh), (high + 0.008, rc)]
 
 
@@ -167,7 +156,7 @@ def _claws(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: flo
     if count == 3:
         r *= 1.12
     rh, parts = max(1.2 * rc, 0.055 if metal else 0.074), []
-    for k, (cx, cy) in enumerate(_ways(count)):
+    for k, (cx, cy) in enumerate(ways(count, CORNERS if count == 4 else REAR)):
         near = 0.5 * thin + 0.42 * deep
         toe = 0.62 * deep / 2           # the last of it lies on the floor
         shape = ((near, hub), (0.30 * r, hub - 0.004 + bow), (0.60 * r, 0.52 * hub + bow), (0.84 * r, 0.16 * hub + toe), (r - 0.030, toe))
