@@ -75,11 +75,11 @@ Seeds 0 to 47, on a cloud machine:
 
 | kind | triangles, median (largest) | GLB, median (largest) | seconds to plan and build | suggestion | ceiling |
 |------|------|------|------|------|------|
-| `cafe` | 2,950 (7,220) | 111 KB (254) | 0.06 (0.18) | 5,000 | 60,000 |
-| `dining` | 2,470 (7,250) | 95 KB (251) | 0.08 (0.25) | 6,000 | 80,000 |
-| `bar` | 2,310 (7,730) | 90 KB (268) | 0.06 (0.17) | 6,000 | 60,000 |
+| `cafe` | 3,030 (7,220) | 109 KB (254) | 0.06 (0.18) | 5,000 | 60,000 |
+| `dining` | 2,470 (7,640) | 95 KB (272) | 0.08 (0.23) | 6,000 | 80,000 |
+| `bar` | 2,310 (7,350) | 90 KB (249) | 0.06 (0.16) | 6,000 | 60,000 |
 
-The heaviest are slatted: each slat has its own rounded edge.
+The heaviest are slatted, as each slat has its own rounded edge: 10,240 triangles is the most of 20,000 seeds of each kind.
 
 ## The rules
 
