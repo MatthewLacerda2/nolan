@@ -186,7 +186,7 @@ class Foliage:
         self._faces(faces, flat, first)
 
     def fan(self, fan: Fan, tint: Tint) -> None:
-        """Ten triangles a finger. Neighbours share an edge as far as they are joined, the pleats' low side: a
+        """Ten triangles a finger, eight from half the detail down. Neighbours share an edge as far as they are joined, the pleats' low side: a
         little darker, and shaded hard, or the pleats would not show."""
         first, count, lines = len(self.verts), len(fan.rays), fan_lines(fan)
         flat = [(0.5, 0.0)]
@@ -215,6 +215,10 @@ class Foliage:
             self.sharp += [(first + i, first + j) for i, j in ((0, m0), (0, a0), (m0, m1), (a0, a1))]
             left, right = self.verts[first + a1], self.verts[first + b1]
             across = scale(sub(right, left), 0.3)
+            if self.detail.steps(2) == 1:       # a finger that does not droop
+                tip = lay(line[3], (k + 0.5) / count, 1.0)
+                faces += [(a1, m1, tip), (m1, b1, tip)]
+                continue
             v = (1.0 + fan.split) / 2
             a2, b2 = lay(sub(line[2], across), (k + 0.2) / count, v), lay(add(line[2], across), (k + 0.8) / count, v)
             tip = lay(line[3], (k + 0.5) / count, 1.0)

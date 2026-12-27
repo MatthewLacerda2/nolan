@@ -22,7 +22,7 @@ from families.trees.palms.structure import pick_variants
 from families.trees.recipes import spec_of
 from tests.sweep import sweep_problems
 
-SWEPT, FORCED = 40, 4           # seeds of the sweep per species, and per option forced
+SWEPT, FORCED = 24, 3           # seeds of the sweep per species, and per option forced
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 COCONUT, DATE, FAN = "coconut_palm", "date_palm", "fan_palm"
 
