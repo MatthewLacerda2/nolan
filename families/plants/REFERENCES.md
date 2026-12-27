@@ -28,7 +28,7 @@ search result quoted of the page named. What no extract gave is marked *by eye*.
 
 | What | A real one | Drawn |
 |---|---|---|
-| Height | up to 1.5 m [10]; 1.3 to 2 m [11]; 1.5 to 2.5 m, as wide as high [12]; 1.2 m, a garden cultivar [13] | about 0.6 to 2.4 m, 1.2 at the median |
+| Height | up to 1.5 m [10]; 1.3 to 2 m [11]; 1.5 to 2.5 m, as wide as high [12]; 1.2 m, a garden cultivar [13] | about 0.6 to 2 m, 1.1 at the median |
 | Leaf | 10 to 20 cm long [10]; 11 to 18 by 5 to 10 [11]; opposite | 8 to 17 cm by 5 to 11, the young ones the smaller |
 | Flower head | about 20 cm across [10]; up to 30 [13] | 12 to 22 cm |
 | One flower | no figure found | 3 to 4.5 cm, *by eye* |
