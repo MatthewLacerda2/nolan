@@ -79,7 +79,8 @@ class Species:
     share: float                        # the exponent of da Vinci's rule: r^share adds up at a fork
     leaf: str                           # its shape, of leaf.SHAPES
     leaf_width: Range                   # of the blade, m
-    leaf_spacing: float                 # the least metres of twig between two leaves
+    leaf_spacing: float                 # the least metres of twig between two leaves, but in a crown with
+    #                                     too few shoots (foliage.leaf_count)
     cluster: int                        # the most leaves together at the end of a twig that is a spur; 0: none is
     leaf_area: Range                    # over the ground under the crown
     petiole: Range                      # m
@@ -179,10 +180,10 @@ PIN_OAK = Species(
     label="pin oak",
     dbh=(0.3, 0.8),
     height=Allometry(-0.496, 0.794, 0.15),
-    crown_width=Allometry(-1.124, 0.9, 0.2),
-    crown_length=Allometry(-2.03, 1.108, 0.2),
-    clear=(2.6, 4.0),
-    first_limb=(0.5, 1.3),
+    crown_width=Allometry(-1.254, 0.9, 0.2),
+    crown_length=Allometry(-1.756, 1.043, 0.2),
+    clear=(2.6, 3.3),
+    first_limb=(0.2, 0.8),
     forms={"leader": 1},
     crowns={"pyramid": CrownShape((0.12, 0.2), (0.75, 0.9), (2.0, 2.3), 0.0, 0.0),
             "steeple": CrownShape((0.1, 0.18), (0.75, 0.9), (1.8, 2.0), -0.4, 0.4),

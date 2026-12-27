@@ -16,20 +16,17 @@ from .structure import Frame
 OUTWARD = 1.2           # how far a blade faces out from the crown, to its 1 up
 BARE_FOOT = 0.12        # of a twig's length without leaves
 SHOOT = 0.55            # metres at the end of a branch that is no twig which bear leaves too
+SPARSE = 0.7            # of the least leaf area drawn: a crown with few shoots has its leaves closer, to make this
 
 
 def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, seeded: Streams) -> tuple[Leaf, ...]:
-    """The leaves of a tree, as many as give the crown the leaf area drawn for the ground it covers, or as
-    many as its shoots have room for."""
-    width = sum(species.leaf_width) / 2
-    xs, ys, _ = zip(*(p for branch in branches[1:] for p in branch.points))
-    ground = math.pi * (max(xs) - min(xs) + max(ys) - min(ys)) ** 2 / 16
-    wanted = seeded("leaf area").draw(species.leaf_area) * ground / (SHAPES[species.leaf].area * width ** 2)
+    """The leaves of a tree, evenly along its shoots or on its spurs."""
+    count = leaf_count(branches, species, seeded)
     middle = (0.0, 0.0, frame.crown.height(0.3))
     if species.cluster:
-        return _on_spurs(branches, wanted, middle, frame, species, seeded)
-    shoots = [(index, *_shoot(branch)) for index, branch in enumerate(branches) if branch.order >= BRANCH]
-    apart = max(species.leaf_spacing, sum(run for _, _, run in shoots) / wanted)
+        return _on_spurs(branches, count, middle, frame, species, seeded)
+    shoots = _shoots(branches)
+    apart = sum(run for _, _, run in shoots) / count
     leaves = []
     for index, first, _ in shoots:
         branch = branches[index]
@@ -49,20 +46,34 @@ def plan_leaves(branches: tuple[Branch, ...], frame: Frame, species: Species, se
     return tuple(leaves)
 
 
-def _on_spurs(branches: tuple[Branch, ...], wanted: float, middle: Vec3, frame: Frame, species: Species,
+def leaf_count(branches: tuple[Branch, ...], species: Species, seeded: Streams) -> float:
+    """About how many leaves a tree bears: as many as give the crown the leaf area drawn for the ground it
+    covers, or as its shoots have room for, but never so few that it looks bare."""
+    width = sum(species.leaf_width) / 2
+    xs, ys, _ = zip(*(p for branch in branches[1:] for p in branch.points))
+    ground = math.pi * (max(xs) - min(xs) + max(ys) - min(ys)) ** 2 / 16
+    per_area = ground / (SHAPES[species.leaf].area * width ** 2)
+    wanted = seeded("leaf area").draw(species.leaf_area) * per_area
+    if species.cluster:
+        return min(wanted, (species.cluster - 0.5) * sum(branch.order == TWIG for branch in branches))
+    room = sum(run for _, _, run in _shoots(branches)) / species.leaf_spacing
+    return min(wanted, max(room, SPARSE * species.leaf_area[0] * per_area))
+
+
+def _on_spurs(branches: tuple[Branch, ...], count: float, middle: Vec3, frame: Frame, species: Species,
               seeded: Streams) -> tuple[Leaf, ...]:
     """Every twig is a spur, with a few leaves round its end."""
     spurs = [(index, branch) for index, branch in enumerate(branches) if branch.order == TWIG]
-    each = min(species.cluster - 0.5, wanted / len(spurs))
+    each = count / len(spurs)
     leaves = []
     for index, branch in spurs:
         spur, turning = seeded("spur", *branch.place), seeded("leaves", *branch.place)
-        count, turn = int(each + spur.share()), spur.draw((0.0, 2 * math.pi))
+        here, turn = int(each + spur.share()), spur.draw((0.0, 2 * math.pi))
         axis = norm(sub(branch.points[-1], branch.points[-2]))
         one = _beside(axis, 1.0)
         two = cross(axis, one)
-        for k in range(count):
-            way = turn + 2 * math.pi * k / count
+        for k in range(here):
+            way = turn + 2 * math.pi * k / here
             out = add(scale(one, math.cos(way)), scale(two, math.sin(way)))
             leaves.append(_leaf(index, branch.points[-1], axis, out, middle, frame, species, turning))
     return tuple(leaves)
@@ -72,6 +83,11 @@ def _beside(axis: Vec3, side: float) -> Vec3:
     """The way out of a shoot, level, to one of its sides."""
     across = cross(axis, (0.0, 0.0, 1.0))
     return scale(norm(across), side) if dot(across, across) > 1e-4 else (side, 0.0, 0.0)
+
+
+def _shoots(branches: tuple[Branch, ...]) -> list[tuple[int, float, float]]:
+    """The branches that bear leaves: the index of each, and its `_shoot`."""
+    return [(index, *_shoot(branch)) for index, branch in enumerate(branches) if branch.order >= BRANCH]
 
 
 def _shoot(branch: Branch) -> tuple[float, float]:

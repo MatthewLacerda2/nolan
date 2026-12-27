@@ -80,12 +80,12 @@ def _under(p: Vec3, d: Vec3, goal: Vec3, step: float, crown: Crown, arch: float)
 def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, crown: Crown,
             species: Species, dice: Stream) -> list[Vec3]:
     """A line from `start` that sets off along `d` and wanders to `goal`, under the crown's roof and at most
-    about the species' `arch` over its end."""
+    about the species' `arch` over its end. At least one step long, however near the goal is."""
     points, p = [start], start
     whole = math.dist(start, goal)
-    for k in range(int(3 * whole / step)):
+    for k in range(max(1, int(3 * whole / step))):
         left = math.dist(p, goal)
-        if left < 1.4 * step or (left < 3 * step and dot(d, sub(goal, p)) < 0.5 * left):
+        if k and (left < 1.4 * step or (left < 3 * step and dot(d, sub(goal, p)) < 0.5 * left)):
             break               # there, or past it
         # drawn the harder the longer it has run, not the nearer it is: so it cannot circle its goal
         pull = min(1.0, species.pull + 0.55 * (k * step / whole) ** 1.5)

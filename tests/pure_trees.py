@@ -15,15 +15,16 @@ from collections import Counter
 from dataclasses import replace
 
 from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, triangles
-from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG, Branch
+from families.trees.foliage import leaf_count
+from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG, Branch, _toward
 from families.trees.kinds import KINDS
 from families.trees.leaf import SHAPES, Leaf, leaf_mesh
-from families.trees.measured import SPANS, ratios
+from families.trees.measured import AREA, SPANS, ratios
 from families.trees.paint import bark_colors
 from families.trees.plan import Plan, plan_to_dict, plan_tree
 from families.trees.rules import COIL, _crown_problem, size_ranges, tree_problem
 from families.trees.spec import TreeSpec
-from families.trees.structure import STEMS, pick_variants
+from families.trees.structure import STEMS, pick_variants, seeded_by
 from families.trees.wood import Tube, Wood, _trunk, wood_mesh
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
@@ -31,10 +32,18 @@ from tests.sweep import sweep_problems
 SEEDS = range(6)
 PLANE = "london_plane"
 SWEPT, LEAFY = 100, 4           # seeds of the sweep, per species: bare, and with their leaves
+THIN = 200                      # per species, bare, of its thinnest trunk: the crowns with the fewest shoots
 FORCED = 15                     # per species and form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
 # good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (393)
-EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4})
+EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4},
+         # shallow crowns on few limbs, which had too few leaves
+         *({"kind": "pin_oak", "seed": s} for s in (417, 559, 569, 1257, 1284, 2067, 100027, 100440)),
+         *({"kind": "pin_oak", "seed": s, "dbh": 0.3} for s in (5053, 5083, 5095, 5117, 5177)),
+         {"kind": "honey_locust", "seed": 5084, "dbh": 0.2}, {"kind": "american_elm", "seed": 10160},
+         {"kind": "american_elm", "seed": 5206, "dbh": 0.4})
+LEAST_PLANTED = 0.92            # the leaves planned have at least this share of the area that `leaf_count` promises
+SHORT_LIMB = TreeSpec("honey_locust", 913972, dbh=0.2, foliage="bare")      # a limb whose goal is where it starts, nearly
 # a limb sets off steeply, or away from its end, and used to loop over the crown or to circle its end
 STEEP = {PLANE: (31625, 30908, 30469, 30226, 30457, 203), "honey_locust": (655, 852, 910), "pin_oak": (350, 351, 658),
          "ginkgo": (12, 14, 30, 32, 36), "american_elm": (282, 388, 843, 342)}
@@ -52,6 +61,13 @@ def planned(seed: int, foliage: str = "leafy", kind: str = PLANE) -> Plan:
     return plan_tree(TreeSpec(kind, seed, foliage=foliage))
 
 
+def _promised_area(plan: Plan) -> float:
+    """The leaf area over the crown's ground that a tree would have, from its bare wood: no leaf is planned."""
+    species = KINDS[plan.spec.kind]
+    each = SHAPES[species.leaf].area * (sum(species.leaf_width) / 2) ** 2
+    return leaf_count(plan.branches, species, seeded_by(plan.spec)) * each / (math.pi * plan.dims.crown_width ** 2 / 4)
+
+
 def _problem(kwargs: dict) -> str | None:
     """What is wrong with one plan of the sweep."""
     plan = plan_tree(TreeSpec(**kwargs))
@@ -66,6 +82,8 @@ def _problem(kwargs: dict) -> str | None:
             return f"{value:.2f} m along {axis}, outside {lo:.2f} to {hi:.2f}"
     if len([b for b in plan.branches if b.order == STEM]) != plan.variants.stems:
         return "a stem is missing"
+    if not plan.leaves and LEAST_PLANTED * _promised_area(plan) < SPANS[plan.spec.kind][AREA][0]:
+        return f"too few leaves: {_promised_area(plan):.2f} of its crown's ground at most"
     return span_problem({k: v for k, v in SPANS[plan.spec.kind].items() if plan.leaves or "leaf" not in k},
                         ratios(plan))
 
@@ -77,6 +95,7 @@ class PlanTests(unittest.TestCase):
             lo, hi = species.dbh
             some = [{"seed": s, "foliage": "bare"} for s in range(SWEPT)] + [{"seed": s} for s in range(LEAFY)]
             some += [{"seed": s, "foliage": "bare"} for s in HUGE]
+            some += [{"seed": s, "foliage": "bare", "dbh": lo} for s in range(6000, 6000 + THIN)]
             for form in species.forms:
                 some += [{"seed": s, "form": form, "foliage": "bare", "dbh": lo + (hi - lo) * (s % 5) / 4}
                          for s in range(5000, 5000 + FORCED)]
@@ -179,6 +198,25 @@ class PlanTests(unittest.TestCase):
                     self.assertLess(peak, plan.frame.crown.top + OVER + 0.4, plan.spec)
                     length = sum(math.dist(p, q) for p, q in zip(limb.points, limb.points[1:]))
                     self.assertLess(length, 1.6 * math.dist(limb.points[0], limb.points[-1]), plan.spec)
+
+    def test_a_line_to_a_goal_at_hand_has_two_points(self):
+        """However near its goal, a limb is a line that can be drawn."""
+        plan = plan_tree(SHORT_LIMB)
+        self.assertGreater(min(len(b.points) for b in plan.branches), 1)
+        self.assertIsNone(tree_problem(plan))
+        plan.wood()
+        species, start = KINDS["honey_locust"], (0.0, 0.0, 5.0)
+        for near in (0.01, 0.1, 0.5):
+            line = _toward(start, (1.0, 0.0, 0.0), (near, 0.0, 5.0), 0.4, 0.2, plan.frame.crown, species,
+                           seeded_by(plan.spec)("a test's line"))
+            self.assertGreater(len(line), 1, near)
+
+    def test_the_leaves_planned_have_the_area_promised(self):
+        """What the sweep judges a bare tree's leaves by is what its leafy twin has."""
+        for kind in KINDS:
+            for seed in range(3):
+                share = ratios(planned(seed, kind=kind))[AREA] / _promised_area(planned(seed, "bare", kind))
+                self.assertTrue(LEAST_PLANTED < share < 1.03, f"{kind} {seed}: {share:.3f}")
 
     def test_the_radii_follow_da_vinci(self):
         """Up a stem, what a fork takes off is what leaves there, about: the wood has no step."""
