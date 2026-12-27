@@ -82,7 +82,8 @@ seat's height, width and depth; `arm_height` over the floor, null without arms; 
 `persons` and `sit_at` (for each, from -X to +X, the x, y, z of the middle of their share of the seat between its arms; a hollow of up to 9 mm
 in a seat is not taken off the z, a saddle's is), `swivels`, `folds`,
 `stacks` with its `stack_step` (how far one is moved from the one below it: x, y, z, to within a millimetre of where they
-touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet) and `materials` (surface and colour per role).
+touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet, but for a park bench's cast and
+strap supports, which are solid) and `materials` (surface and colour per role).
 
 **A seat that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the back's metal posts) turn, `Frame`
 and `Feet` stand.
@@ -95,8 +96,8 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 
 | over seeds 0 to 47 | smallest | median | largest | GLB, median | suggestion | ceiling |
 |---|---|---|---|---|---|---|
-| `stool` | 1,100 | 2,700 | 23,400, woven | 96 KB | 6,000 | 100,000 |
-| `bench` | 1,600 | 3,250 | 6,650 | 116 KB | 8,000 | 100,000 |
+| `stool` | 1,100 | 3,100 | 23,400, woven | 108 KB | 6,000 | 100,000 |
+| `bench` | 1,600 | 3,300 | 6,650 | 117 KB | 8,000 | 100,000 |
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
 million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.
