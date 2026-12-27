@@ -49,6 +49,9 @@ class Roof:
     window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
     pillar: Range = (0.12, 0.24)        # behind the last side glass, with no quarter window, m
     broad: Range = (0.0, 0.0)           # how much sooner the last side glass of a two-door ends than it could, m
+    cab: Range = (0.0, 0.0)     # length of a pickup's roof, from the windscreen's head to the back of the cab, m
+    panes: int = 0              # a van's side windows behind its front doors: none, one in the sliding door, or more, to the tail
+    blind: bool = False         # no glass in its rear doors
     size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 
@@ -94,11 +97,12 @@ class Design:
     bonnet: Range               # bonnet height at the front, before the nose rounding / beltline
     screen: Range               # the windscreen, degrees from horizontal
     tumblehome: Range           # side-glass lean, degrees from vertical
+    raised: Range = (0.0, 0.0)  # what a high roof adds over `tall`, m; nothing is a share of it
 
     @property
     def height(self) -> Range:
         """The least and the most it comes to, m; as `length`."""
-        return self.width[0] * self.tall[0], self.width[1] * self.tall[1]
+        return self.width[0] * self.tall[0] + self.raised[0], self.width[1] * self.tall[1] + self.raised[1]
 
     @property
     def length(self) -> Range:
@@ -106,7 +110,7 @@ class Design:
 
     @property
     def wheel_diameter(self) -> Range:
-        return self.height[0] * self.wheel[0], self.height[1] * self.wheel[1]
+        return (self.width[0] * self.tall[0] * self.wheel[0], self.width[1] * self.tall[1] * self.wheel[1])
 
 
 @dataclass(frozen=True)
@@ -162,6 +166,7 @@ class Kind:
     roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
     roof_brow: Range = (0.012, 0.012)   # and to the windscreen
     roof_peak: Range = (0.5, 0.5)       # where its top is, from the one screen to the other
+    climbs: tuple[str, ...] = ("none",)     # how a high roof climbs behind the windscreen (shape.CLIMBS)
     roof_round: Range = (0.16, 0.16)    # how far each screen's head is rounded, m
     roof_crown: Range = (0.035, 0.06)   # its fall from the middle to the sides
     roof_edge: Range = (0.05, 0.05)     # width of the turn from the roof to the side, m
@@ -184,7 +189,12 @@ class Kind:
     # head lamps, as shares: the inner end's place of the body's half width, the height of the room for it
     lamp_inner: Range = (0.46, 0.56)
     lamp_tall: Range = (0.8, 1.0)
-    lamp_wrap: Range = (0.08, 0.2)      # how far it runs back along the wing, m
+    lamp_wrap: Range | None = None      # how far it runs back along the wing, m; None: as its shape has it (dress.LAMP_WRAP)
+    lamp_most: float = 0.105            # half its height, at most, m
+    # an upright tail lamp: how far it reaches in from the corner, m, and its share of the height over the bumper
+    upright_wide: Range = (0.15, 0.15)
+    upright_tall: Range = (1.0, 1.0)
+    bed_depth: Range = (0.0, 0.0)       # of an open bed, from its walls' upper edge to its floor, m
     # what the lamps, the grille and the doors are made of (lamps.py, fittings.py)
     headlight_units: tuple[str, ...] = ("bowls", "bowls", "projector", "fluted")
     taillight_cells: tuple[str, ...] = ("stacked", "columns", "band", "rounds", "hoop")
@@ -199,6 +209,7 @@ class Kind:
     handle_finishes: tuple[str, ...] = ("body", "chrome", "trim")
     repeaters: tuple[str, ...] = ("wing", "none")
     exhausts: tuple[str, ...] = ("round",)
+    pressings: tuple[str, ...] = ("none",)      # panels pressed into the large plain faces (dress.PRESSINGS)
 
     @property
     def rows(self) -> "dict[str, Kind]":
@@ -243,3 +254,5 @@ class Variants:
     sill: str                   # body | trim: the moulding below the doors
     repeater: str               # wing | none
     exhaust: str                # fittings.TIPS
+    pressing: str               # dress.PRESSINGS
+    roof_climb: str             # shape.CLIMBS

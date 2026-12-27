@@ -55,6 +55,7 @@ class Keys:
     z_bumper: tuple[float, float]   # the band of a bumper's strip
     tail_r: float               # plan-view corner radius of the tail
     chin: float; heel: float    # rise of the underside to the front and the rear bumper's lip
+    raised: float = 0.0         # what of the height is a high roof's
     # from `bonnet`
     bonnet: float = math.nan    # its height at the nose
     z_cowl: float = math.nan    # and at the windscreen
@@ -101,7 +102,7 @@ def stance(kind: Kind, share: Range, options: Sequence[str], seeded: Streams) ->
     wide = _along((d.width[0] + 2 * parts.LIP_OUT + 0.005 + proud, d.width[1] - 0.005),
                   min(1.0, max(0.0, size + seeded("width").draw((-0.25, 0.25)))))
     width = wide - proud - 2 * (parts.FLARE_OUT if "arch_flares" in options else parts.LIP_OUT)
-    tall = wide * seeded("height").draw(d.tall)
+    tall, raised = wide * seeded("height").draw(d.tall), seeded("raised roof").draw(d.raised)
     extra = max([parts.ROOF_EXTRA.get(o, 0.0) for o in options] + [0.0])
     over = wheelbase * seeded("overhangs").draw(d.overhangs)
     ahead = over * seeded("front overhang").draw(d.front_share)
@@ -112,7 +113,7 @@ def stance(kind: Kind, share: Range, options: Sequence[str], seeded: Streams) ->
     z_bt = clear + kind.bumper_top * (belt - clear)
     return Keys(y0=y0, y1=y1, yf=-wheelbase / 2, yr=wheelbase / 2,
                 r=r, ra=r + seeded("wheel arch").draw(kind.wheel_gap), form=kind.arch_form, clear=clear, belt=belt,
-                height=tall - extra, width=width, z_bumper=(z_bt - 0.1, z_bt),
+                raised=raised, height=tall + raised - extra, width=width, z_bumper=(z_bt - 0.1, z_bt),
                 tail_r=seeded("tail corners").draw(kind.tail),
                 chin=seeded("chin").draw(kind.chin), heel=seeded("heel").draw(kind.heel))
 
@@ -176,17 +177,34 @@ def tail_line(k: Keys, rise: float) -> Knots:
     return (k.y_rg1, k.deck, 0.14 if k.steep else 0.22), (k.y1, k.deck + rise, 0.0)
 
 
-def top_line(kind: Kind, k: Keys, seeded: Streams, tail: Knots | None = None) -> Curve:
+# how a high roof climbs: not at all, up a step behind the windscreen, in a long slope, or as a moulded cap on a low roof
+CLIMBS = ("none", "step", "slope", "cap")
+
+
+def climb_line(k: Keys, climb: str, seeded: Streams) -> Knots:
+    """From the windscreen's head up to a roof that is `raised` over it: at once and steeply, or in a long slope."""
+    made = seeded("roof's climb")
+    if climb == "step":
+        start = k.y_ws + made.draw((0.1, 0.2))
+        return (start, k.height - k.raised + 0.02, 0.1), (start + k.raised * made.draw((0.4, 0.55)), k.height - 0.03, 0.14)
+    if climb == "slope":
+        return (k.y_ws + k.raised * made.draw((1.7, 2.3)), k.height - 0.03, 0.5),
+    return ()
+
+
+def top_line(kind: Kind, k: Keys, seeded: Streams, tail: Knots | None = None,
+             brow: float | None = None, climb: Knots = ()) -> Curve:
     """The whole line, by the kind's `bonnet_dome`, `roof_*` and `boot_rise`: bonnet, roof, and the boot or
-    a `tail` of the recipe's own."""
+    a `tail` of the recipe's own. A recipe that has already drawn the roof's `brow` gives it, and the `climb` behind it."""
     front = bonnet_line(k, seeded("bonnet dome").draw(kind.bonnet_dome))
     tail = tail or tail_line(k, seeded("boot rise").draw(kind.boot_rise))
-    fall, brow = seeded("roof fall").draw(kind.roof_drop), seeded("roof brow").draw(kind.roof_brow)
-    mid = _along((k.y_ws, k.y_rw), seeded("roof top").draw(kind.roof_peak))
+    fall = seeded("roof fall").draw(kind.roof_drop)
+    brow = seeded("roof brow").draw(kind.roof_brow) if brow is None else brow
+    mid = _along((climb[-1][0] if climb else k.y_ws, k.y_rw), seeded("roof top").draw(kind.roof_peak))
     turn = seeded("roof rounding").draw(kind.roof_round)
 
     def line(top: float) -> Curve:
-        knots = [*front, (k.y_ws, k.height - brow, turn), (mid, top, 0.3), (k.y_rw, k.height - fall, turn),
+        knots = [*front, (k.y_ws, k.height - brow, turn), *climb, (mid, top, 0.3), (k.y_rw, k.height - fall, turn),
                  *tail]
         return Curve(tuple((y, z) for y, z, _ in knots), tuple(r for _, _, r in knots[1:-1]))
     curve = line(k.height)
@@ -321,11 +339,12 @@ def _apart(s: float, edges: Sequence[float], rake: Curve) -> float:
 
 def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
          top: Curve, front: End, rear: End, windows: Callable[[float], Windows],
-         cabin_end: float | None = None, rear_bow: float = 0.0) -> Layout:
+         cabin_end: float | None = None, rear_bow: float = 0.0, blind: bool = False, glass_under: float = math.inf) -> Layout:
     """The layout round the line over the car, its ends and its windows, which are asked for with
     the station where the front door's glass starts. The glasshouse runs to the tail, or
     fades out by `cabin_end`, where a boot or a bed stands behind it. The middle of the rear
-    glass stands back by `rear_bow` of the windscreen's bow."""
+    glass stands back by `rear_bow` of the windscreen's bow; a `blind` tail has no glass. Where the
+    roof climbs on over the height `glass_under`, the side glass stays below that."""
     half = k.width / 2
     wedge = seeded("belt rise").draw(kind.wedge)
     kick = seeded("belt kick").draw(kind.belt_kick)
@@ -340,9 +359,11 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     crown_roof, crown_bonnet = seeded("roof crown").draw(kind.roof_crown), seeded("bonnet crown").draw(kind.bonnet_crown)
     crown = Curve(((k.y0, crown_bonnet), (k.y_cowl, crown_bonnet + 0.005), (k.y_ws, crown_roof),
                    (k.y_rw, crown_roof), (k.y1, crown_bonnet)), (0.2, 0.2, 0.2))
-    rail = seeded("roof rail").draw((0.045, 0.07))
+    strip = seeded("roof rail").draw((0.045, 0.07))
+    rail = Curve(tuple((y, strip + max(0.0, top.at(y) - glass_under)) for i in range(121)
+                       for y in (k.y0 + (k.y1 - k.y0) * i / 120,)))
     start = k.y_cowl + 0.05
-    while top.at(start) - crown.at(start) - rail - belt.at(start) < WINDOW_MIN:
+    while top.at(start) - crown.at(start) - rail.at(start) - belt.at(start) < WINDOW_MIN:
         start += 0.01
     ahead, door_glass = front_glass(k, start)
     glass = windows(door_glass)
@@ -350,7 +371,7 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
 
     def tall(y: float) -> float:
         """Height of side glass that ends at `y`."""
-        return top.at(y - lean) - crown.at(y - lean) - rail - belt.at(y)
+        return top.at(y - lean) - crown.at(y - lean) - rail.at(y - lean) - belt.at(y)
     while last - first > QUARTER_MIN and tall(last) < GLASS_LEAST:
         last -= 0.01
     lean = min(lean, LEAN_MOST * tall(last))
@@ -372,7 +393,7 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     pillar = seeded("windscreen pillar").draw((0.08, 0.11))
     ledge = seeded("window ledge")
     zones = Zones(
-        windscreen=(k.y_cowl, s_ws), rear_glass=(s_rw, k.y_rg1), cowl=(k.y_cowl - 0.08, k.y_cowl),
+        windscreen=(k.y_cowl, s_ws), rear_glass=None if blind else (s_rw, k.y_rg1), cowl=(k.y_cowl - 0.08, k.y_cowl),
         side_windows=spans, fixed_ahead=len(ahead), doors=glass.doors,
         black_pillars=tuple((a[1], b[0]) for a, b in zip(spans, spans[1:]))
         if "pillar_black" in v.options else (),

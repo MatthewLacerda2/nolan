@@ -16,6 +16,10 @@ def ratios(plan: Plan) -> dict[str, float]:
     d, on = plan.dims, plan.surface
     foot, head = plan_to_dict(plan)["glass"]["windscreen"]
     z_foot, z_head = on.top(0.0, foot + 1e-3), on.top(0.0, head - 1e-3)
+    bed = {}
+    if "bed_front" in plan.points:
+        (_, front, top), (_, gate, _), (_, _, floor) = (plan.points[f"bed_{p}"] for p in ("front", "gate", "floor"))
+        bed = {"bed length": gate - front, "bed depth": top - floor}
     wheel, over = 2 * d.wheel_radius, d.front_overhang + d.rear_overhang
     return {
         "length": d.length, "width": d.width, "height": d.height, "wheelbase": d.wheelbase,
@@ -27,5 +31,5 @@ def ratios(plan: Plan) -> dict[str, float]:
         "beltline": plan.layout.belt.at(foot), "windscreen foot / height": z_foot / d.height,
         "windscreen foot behind the front axle": foot + d.wheelbase / 2,
         "windscreen angle": math.degrees(math.atan2(z_head - z_foot, head - foot)),
-        "side glass lean": math.degrees(math.atan(plan.layout.tumble)),
+        "side glass lean": math.degrees(math.atan(plan.layout.tumble)), **bed,
     }
