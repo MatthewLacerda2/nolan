@@ -1,5 +1,6 @@
-# The gates, on every ready pull request and on main. One job, `gates`, running the
-# same `make gates` a coder runs before readying (.claude/skills/ci-merge/SKILL.md).
+# The gates, on every ready pull request and on main: the same `make gates` a coder runs before
+# readying (.claude/skills/ci-merge/SKILL.md), its tests cut into parts that run at once. The
+# job `gates` is the verdict on all of them, and the one check the ruleset of `main` requires.
 name: ci
 
 on:
@@ -17,11 +18,17 @@ permissions:
   contents: read
 
 jobs:
-  gates:
+  part:
     # A draft makes no claim, so it gets no run; readying starts one.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15     # a guard: a part takes a third of it on a slow runner
+    strategy:
+      fail-fast: false      # one run names every failure
+      matrix:
+        # How many runners share the tests: one more number, one more part. GitHub runs 20 jobs at
+        # once, so nine a run with `gates` lets two pull requests be tested together.
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -44,12 +51,25 @@ jobs:
         run: tools/cloud/setup.sh
 
       - name: Gates
-        run: make gates
+        # counted by GitHub, not read from the list, so no part can be missing
+        run: make gates PART=$((${{ strategy.job-index }} + 1))/${{ strategy.job-total }}
 
       - name: Keep the logs of a red run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: gates-logs
+          name: gates-logs-${{ matrix.part }}
           path: .gates/
           if-no-files-found: ignore
+
+  gates:
+    needs: part
+    # Runs whatever became of the parts: a skipped check would count as passed.
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part is green
+        run: |
+          echo "parts: ${{ needs.part.result }}"
+          [ "${{ needs.part.result }}" = success ] || { echo "::error::a part failed, was cancelled or did not run; its own job says why"; exit 1; }
