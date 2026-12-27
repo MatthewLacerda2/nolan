@@ -13,9 +13,10 @@ SAT = 0.02              # and with a person's on it
 
 
 def seat_problem(plan: Plan) -> Problem | None:
-    parts = plan.parts          # its meshes are made after the first rule: a twisted bar may have none
-    return (twist_problem(parts) or fold_problem(parts, plan.solids) or joint_problem(parts, plan.spec.kind)
-            or crossing_problem(parts) or _standing_problem(plan) or _ratio_problem(plan))
+    parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
+    return (twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0])
+            or joint_problem(parts, plan.spec.kind) or crossing_problem(parts) or _standing_problem(plan)
+            or _ratio_problem(plan))
 
 
 def _standing_problem(plan: Plan) -> Problem | None:

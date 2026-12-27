@@ -5,7 +5,7 @@ Pure Python; the ones on the finished mesh are in core/built.py.
 
 `solids` is each part's meshes by its name, and `piece` what a problem of no one part is said of: a chair, a table.
 """
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from itertools import combinations
 
 from core.mesh import Mesh, Vec2, dot, extrude, face_normal, sub
@@ -32,9 +32,9 @@ def twist_problem(parts: Sequence[Shape]) -> Problem | None:
     return None
 
 
-def fold_problem(parts: Sequence[Shape], solids: Solids) -> Problem | None:
+def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Problem | None:
     """A board or a pad whose rounded rim is drawn in by more than its corners are round, or whose faces are laid
-    over each other: some of its top looks down, or of its underside up."""
+    over each other: some of its top looks down, or of its underside up. `mesh_of` gives a board's mesh."""
     for part in parts:
         if not isinstance(part, Slab) or isinstance(part, Weave):
             continue
@@ -42,7 +42,7 @@ def fold_problem(parts: Sequence[Shape], solids: Solids) -> Problem | None:
             extrude([(*p, 0.0) for p in rim_inset(part)], (0.0, 0.0, 1.0), part.role)
         except ValueError as why:
             return Problem(part.name, "folds over itself", str(why))
-        mesh = solids[part.name][0]
+        mesh = mesh_of(part)
         for face in mesh.faces:
             p = sub(tuple(sum(mesh.verts[i][k] for i in face) / len(face) for k in range(3)), part.origin)
             low, high = part.faces_at(dot(p, part.x), dot(p, part.y))
