@@ -22,6 +22,7 @@ PLAN_VERSION: int = 1
 RECIPES = {"padded": padded, "wicker": padded, "tub": tub, **dict.fromkeys(("joined", "tube", "lounge", "bars", "platform"), framed)}
 LARGEST = 0.60          # a throw pillow's side at most, m
 SMALLEST = 0.36         # and the smallest that is sold
+SHORTEST = 0.46         # the shortest bolster, m
 ROLL = 0.09             # the radius of a bolster, m
 SQUARE = 0.41           # the smallest square one, m
 PINCH = 0.020           # how far the shell of a tub may press into either end of one, m
@@ -177,7 +178,7 @@ def plan_to_dict(plan: SofaPlan) -> dict:
         "sit_facing_degrees": [place.facing for place in plan.places],
         "pillow_at": [{"position": [round(c, 3) + 0.0 for c in p["position"]], "facing_degrees": p["facing_degrees"],
                        "lean_degrees": round(p["lean_degrees"], 1), "largest": [round(c, 3) for c in p["largest"]],
-                       "bolster_position": [round(c, 3) + 0.0 for c in plan.roll_at(p)]} for p in plan.pillows],
+                       "bolster_position": [round(c, 3) + 0.0 for c in plan.roll_at(p)] if p["largest"][0] >= SHORTEST else None} for p in plan.pillows],
         "swivels": False,
         "weight_kg": round(plan.weight[0], 1),
         "materials": plan.materials,

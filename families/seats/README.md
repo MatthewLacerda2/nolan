@@ -89,7 +89,7 @@ the others are fabrics. For any other seed it is simply a pillow, for a chair or
 
 **To put a pillow on a sofa**, take a place of its `pillow_at`: make a pillow no larger than `largest` (its cloth, without a hem or
 a fringe) with `--pose leaning --lean <lean_degrees>`, turn it about Z by `facing_degrees` and move its origin to `position`, or that of a
-`bolster` to `bolster_position`: a roll is low, and a loose cushion is drawn in down there. **A pillow's size cannot be asked for**: its seed
+`bolster` to `bolster_position`: a roll is low, and a loose cushion is drawn in down there. It is null in a tub too narrow for any. **A pillow's size cannot be asked for**: its seed
 picks it among those that are sold; into a tub, whose shell comes round, only a small square one may fit. Make several and take one whose `dimensions.side` in its sidecar is within `largest`.
 
 ```sh
