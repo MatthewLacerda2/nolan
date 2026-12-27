@@ -306,8 +306,8 @@ class StandingTests(unittest.TestCase):
 
     def test_the_sums(self):
         """60 kg, its middle 20 cm behind its front feet: a pull of 44 N at 1 m does not tip it, and at 40 kg on 10 cm it does."""
-        self.assertIsNone(standing.tips(60.0, 0.0, -0.2, 1.0, [], [], 0.4))
-        self.assertIn("pull", standing.tips(40.0, 0.0, -0.1, 1.0, [], [], 0.4))
+        self.assertIsNone(standing.tips(60.0, 0.0, -0.2, 1.0, [], []))
+        self.assertIn("pull", standing.tips(40.0, 0.0, -0.1, 1.0, [], []))
 
     def test_full_drawers_tip_a_light_chest(self):
         """The loads of its drawers turn it by what their weight times how far they come out says."""
@@ -317,8 +317,8 @@ class StandingTests(unittest.TestCase):
         own = [standing.Drawer(f, 4.0, 9.0, 0.42) for f in plan.made.fronts if f.drawer]
         self.assertGreater(len(own), 2)
         turn = kg * (y - toe) - sum(4.0 * 0.28 - 9.0 * (d.front.y1 + 0.21 - 0.28 - toe) for d in own)
-        self.assertEqual(standing.tips(kg, y, toe, 0.70, own, [], 0.42) is None, turn >= 0)
-        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, clothes=60.0) for d in own], [], 0.42))
+        self.assertEqual(standing.tips(kg, y, toe, 0.70, own, []) is None, turn >= 0)
+        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, clothes=60.0) for d in own], []))
 
     def test_only_a_tall_piece_that_would_tip_is_fixed(self):
         found = {kind: [planned(s, kind=kind) for s in range(40)] for kind in KINDS}

@@ -69,7 +69,7 @@ def case(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> M
         cut = seeded("lower case")
         z1, back = cut.draw(form.lower), cut.draw((0.62, 0.76)) * s.depth
         plain = replace(v, top="over" if v.top != "flush" else "flush")
-        top = make_lower_top(v, s, over)
+        top = _lower_top(v, over)
         first = _one(asm, plain, s, seeded, form, foot, low, z1, top, lower, "", v.base == "floor")
         inset = 0.0 if v.top == "flush" else 0.012
         second = _one(asm, v, s, seeded, form, (-half + inset, half - inset, deep - back, deep), z1, s.height - crown, over, upper, "upper ", False)
@@ -78,11 +78,12 @@ def case(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> M
                     (*first.spans, *second.spans), first.inner)
     if v.base != "floor":
         front = foot[2] + s.bow + (s.front + OFF if v.fit == "overlay" and any(c.closed for c in made.cells) else 0.0)
-        make_base(asm, v, s, seeded, (foot[0], foot[1], front, foot[3]), form.low_shelf, True)
+        make_base(asm, v, s, seeded, (foot[0], foot[1], front, foot[3]), form.low_shelf)
     return made
 
 
-def make_lower_top(v: Variants, s: Sizes, over: float) -> float:
+def _lower_top(v: Variants, over: float) -> float:
+    """How thick the top of a lower case is, which carries the upper one."""
     return max(over, 0.020) if v.top_of != "stone" else over
 
 
@@ -131,7 +132,7 @@ def _one(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form, foot
     asm.house(board(f"{prefix}back", "body", (x0 + t - HOUSED, y1 - BACK_IN, kick + t - HOUSED), (x1 - t + HOUSED, y1 - BACK_IN + BACK, roof + HOUSED), "y",
                     0.0008, "z"))
     if framed:
-        _face_frame(asm, s, prefix, foot, 0.0 if on_floor else z0, kick, roof, area, members)
+        _face_frame(asm, prefix, foot, 0.0 if on_floor else z0, kick, roof, area, members)
     _members(asm, prefix, fit, yc, inner_back, t, side - t, area, cells, members)
 
     # what fills the cells
@@ -193,7 +194,7 @@ def _members(asm: Assembly, prefix: str, fit: str, yc: float, rear: float, t: fl
         asm.house(board(name, "body", (m.x0 - left, yc, top - t), (m.x1 + right, deep, top), "z"))
 
 
-def _face_frame(asm: Assembly, s: Sizes, prefix: str, foot: Rect, z0: float, kick: float, roof: float, area: Rect,
+def _face_frame(asm: Assembly, prefix: str, foot: Rect, z0: float, kick: float, roof: float, area: Rect,
                 members: list[Member]) -> None:
     """Stiles and rails before the case's edges, in one plane, that the doors and drawers are let into."""
     x0, x1, y0, _ = foot
@@ -221,7 +222,8 @@ def _close(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str, c
     x0, x1, kick, roof = outer
     g, overlay = s.gap, fit == "overlay"
     rect, dark = [], []
-    for value, sign, edge, end in ((cell.x0, -1, area[0], x0), (cell.x1, 1, area[1], x1), (cell.z0, -1, area[2], kick + (g if prefix else 0.0)), (cell.z1, 1, area[3], roof - (MOULD if v.top == "moulded" else 0.0))):
+    foot, head = kick + (g if prefix else 0.0), roof - (MOULD if v.top == "moulded" else 0.0)
+    for value, sign, edge, end in ((cell.x0, -1, area[0], x0), (cell.x1, 1, area[1], x1), (cell.z0, -1, area[2], foot), (cell.z1, 1, area[3], head)):
         upright = len(rect) < 2
         if not overlay:                         # let into its opening
             rect.append(value - sign * g)
@@ -255,7 +257,7 @@ def _close(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str, c
     pull = v.handle == "channel" and cell.what != "glazed"
     top = rect[3] - (CHANNEL - g if pull else 0.0)
     if slide:
-        return _sliding(asm, v, s, seeded, prefix, cell, (rect[0], rect[1], rect[2], top), slide, y0 + 0.004, tf, y, tag)
+        return _sliding(asm, v, seeded, prefix, cell, (rect[0], rect[1], rect[2], top), slide, y0 + 0.004, tf, y, tag)
     double = cell.what == "pair" or cell.what == "glazed" and rect[1] - rect[0] > 0.56
     middle = (rect[0] + rect[1]) / 2
     if double:
@@ -273,13 +275,13 @@ def _close(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str, c
             parts = (asm.parts[-1],)
         else:
             notch = () if v.handle != "cutout" else ("head",) if drawer else ("right",) if hinge == "left" else ("left",)
-            parts = make_front(asm, v, s, name, look, drawer, r, y0, y0 + tf, tag, notch if look == "flat" else ())
+            parts = make_front(asm, v, name, look, drawer, r, y0, y0 + tf, tag, notch if look == "flat" else ())
         front = Front(name, prefix + cell.name, drawer, r, y0 if not s.bow else at(max(abs(a), abs(b)) if a * b > 0 else 0.0), y0 + tf, parts, look, hinge)
         out.append(replace(front, pulls=make_handles(asm, v, seeded, front)))
     return out
 
 
-def _sliding(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str, cell: Cell, rect: Rect, count: int, y0: float, tf: float, y: float,
+def _sliding(asm: Assembly, v: Variants, seeded: Streams, prefix: str, cell: Cell, rect: Rect, count: int, y0: float, tf: float, y: float,
              dark: str) -> list[Front]:
     """Doors before each other in two tracks, each over the edge of the next."""
     x0, x1, z0, z1 = rect
@@ -295,7 +297,7 @@ def _sliding(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str,
         name = f"front {prefix}{cell.name} {n}"
         r = (a, a + wide, z0, z1)
         look = look_of(v, cell.what, r)
-        parts = make_front(asm, v, s, name, look, False, r, front_y, front_y + tf, guide if ahead else dark)
+        parts = make_front(asm, v, name, look, False, r, front_y, front_y + tf, guide if ahead else dark)
         front = Front(name, prefix + cell.name, False, r, front_y, front_y + tf, parts, look, "none", True, n == 0, n == count - 1)
         out.append(replace(front, pulls=make_handles(asm, v, seeded, front, lap)))
     return out

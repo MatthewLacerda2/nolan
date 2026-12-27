@@ -12,7 +12,7 @@ from core.mesh import Vec2
 
 from .boards import SAMPLED, Assembly, board, chamfered, shaped
 from .layout import DOORS, Rect, cells_in
-from .structure import Sizes, Variants
+from .structure import Variants
 
 LET_IN = 0.004          # how far a panel goes into the frame round it, m
 HELD = 0.006
@@ -52,8 +52,8 @@ def look_of(v: Variants, what: str, rect: Rect) -> str:
     return v.front if v.front in ("reeded", "slatted") else "flat"
 
 
-def make_front(asm: Assembly, v: Variants, s: Sizes, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float,
-               on: str, notch: tuple[str, ...] = (), upper: bool = False) -> tuple[Shape, ...]:
+def make_front(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float,
+               on: str, notch: tuple[str, ...] = ()) -> tuple[Shape, ...]:
     """The parts of one front, resting on the part `on` behind it. `notch` names the edges a hand's hole is cut from."""
     start = len(asm.parts)
     x0, x1, z0, z1 = rect
@@ -67,7 +67,7 @@ def make_front(asm: Assembly, v: Variants, s: Sizes, name: str, look: str, drawe
     elif look == "slatted":
         _slatted(asm, v, name, rect, y0, y1, back)
     else:
-        _framed(asm, v, name, look, drawer, rect, y0, y1, back, upper)
+        _framed(asm, v, name, look, drawer, rect, y0, y1, back)
     return tuple(asm.parts[start:])
 
 
@@ -132,7 +132,7 @@ def _slatted(asm: Assembly, v: Variants, name: str, rect: Rect, y0: float, y1: f
         asm.add(board(f"{name} slat {k}", "front", lo, hi, "y", 0.002, "x" if level else "z", joins=(rests(name),)))
 
 
-def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, back: tuple, upper: bool) -> None:
+def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, back: tuple) -> None:
     x0, x1, z0, z1 = rect
     wide, tall = x1 - x0, z1 - z0
     m = min(STILE[1], max(STILE[0], 0.13 * wide)) * (0.72 if drawer else 1.0)

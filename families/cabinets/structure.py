@@ -122,7 +122,9 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     base = low + (high - low) * base
     if form.recipe == "case" and not v.layout.isdigit():    # the lowest row is still tall enough for a drawer
         rows = [h for h, _ in parse(v.layout)]
-        base = min(base, height - LEAST_ROW * sum(rows) / min(rows) - (0.038 if v.fit == "framed" else 0.024) * (len(rows) + 1))
+        least = LEAST_ROW + (0.018 if v.handle == "channel" else 0.0)
+        between = 0.038 if v.fit == "framed" else 0.024
+        base = min(base, height - least * sum(rows) / min(rows) - between * (len(rows) + 1))
     if v.fit == "framed":
         front = 0.020
     if v.body == "metal":

@@ -2,7 +2,7 @@
 import math
 
 from core.furniture.lines import Profile, curved
-from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
+from core.furniture.parts import FIRST, LAST, Bar, Slab, rests, sunk
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
@@ -20,7 +20,7 @@ WIDE_DRAWER = 0.70      # a wider one has two handles, m
 REACH = 0.95            # how high the handles of a tall door are, m
 
 
-def places(front: Front, v: Variants, kind: str) -> tuple[tuple[float, float], ...]:
+def places(front: Front, kind: str) -> tuple[tuple[float, float], ...]:
     """Where its handles are: (x, z) of the middle of each."""
     x0, x1, z0, z1 = front.rect
     wide, tall = x1 - x0, z1 - z0
@@ -49,7 +49,7 @@ def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap:
     kind, size = kind_for(v, front), seeded("handle")
     draws = [size.share() for _ in range(3)]
     shape = seeded("knob").pick({"ball": 3, "disc": 2, "cone": 1} if v.handle_of != "steel" else {"ball": 1, "disc": 2, "cone": 1})
-    spots = places(front, v, kind)
+    spots = places(front, kind)
     room = 1.0                              # to the nearer edge of what it is let into
     if front.slides:
         x0, x1, _, _ = front.rect
@@ -68,7 +68,7 @@ def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap:
         elif kind == "bar":
             x0, x1, z0, z1 = front.rect
             span = 0.36 * (x1 - x0) if front.drawer else min(0.40 * (z1 - z0), 0.28)
-            _bar(asm, tag, front, holder, at, sink, min(max(0.096, span), 0.34 if front.drawer else 0.28), draws, proud)
+            _bar(asm, tag, front, at, min(max(0.096, span), 0.34 if front.drawer else 0.28), draws, proud)
         elif kind == "cup":
             _cup(asm, tag, holder, at, 0.076 + 0.024 * draws[0])
         elif kind == "ring":
@@ -116,7 +116,7 @@ def _knob(asm: Assembly, name: str, holder: str, at: Vec3, sink: float, wide: fl
     asm.add(_stud(name, at, out, 0.6 * sink, profile, wide, holder))
 
 
-def _bar(asm: Assembly, name: str, front: Front, holder: str, at: Vec3, sink: float, length: float, draws: list[float], proud: float) -> None:
+def _bar(asm: Assembly, name: str, front: Front, at: Vec3, length: float, draws: list[float], proud: float) -> None:
     """A rod on two posts: level on a drawer, upright on a door."""
     along: Vec3 = (1.0, 0.0, 0.0) if front.drawer else (0.0, 0.0, 1.0)
     round_, t, off, over = draws[1] < 0.55, 0.009 + 0.003 * draws[2], 0.026 + 0.006 * draws[0] + proud, (0.0 if draws[1] > 0.3 else 0.022)

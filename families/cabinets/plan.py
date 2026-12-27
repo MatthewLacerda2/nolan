@@ -88,7 +88,7 @@ class Plan:
         made = self.made
         toe = min(p[1] for p in feet(self.solids))
         doors = [(f, self._kg(f)) for f in made.fronts if f.hinge != "none"]
-        return tips(kg, y, toe, self.size[2], drawers(made.fronts, made.cells, made.inner, self._kg), doors, made.inner)
+        return tips(kg, y, toe, self.size[2], drawers(made.fronts, made.cells, made.inner, self._kg), doors)
 
     @property
     def fixed(self) -> bool:

@@ -54,7 +54,7 @@ def hidden(cells: Sequence[Cell], fronts: Sequence[Front], inner: float, middle:
     return out
 
 
-def tips(kg: float, y: float, toe: float, height: float, opened: Sequence[Drawer], doors: Sequence[tuple[Front, float]], inner: float) -> str | None:
+def tips(kg: float, y: float, toe: float, height: float, opened: Sequence[Drawer], doors: Sequence[tuple[Front, float]]) -> str | None:
     """What tips the piece over its front feet, at y = `toe`, or None: every door open and every drawer out and full, or a pull at
     its head with them closed."""
     turn = kg * (y - toe)                       # what holds it back, kg m

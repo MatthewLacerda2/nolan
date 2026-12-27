@@ -4,7 +4,7 @@ Each is made for a case whose underside is at `s.base`, over the rectangle `foot
 """
 import math
 
-from core.furniture.lines import Profile, along, bent
+from core.furniture.lines import Profile, bent
 from core.furniture.members import SHAPES, TURNINGS, leg
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec2
@@ -22,16 +22,16 @@ FAR = 1.50              # a longer case has a leg in the middle too, m
 UNDER = "bottom"
 
 
-def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool, apron: bool) -> None:
-    """`foot`: x from, x to, y from, y to. `apron`: rails between tall legs, under the case."""
+def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
+    """`foot`: x from, x to, y from, y to."""
     if v.base in ("plinth", "skirting"):
         _plinth(asm, v, s, seeded, foot)
     elif v.base == "bracket":
         _bracket(asm, s, seeded, foot)
     elif v.base in LEGS:
-        _legs(asm, v, s, seeded, foot, low_shelf, apron)
+        _legs(asm, v, s, seeded, foot, low_shelf)
     elif v.base in METAL_BASES:
-        {"metal": _metal, "hairpin": _hairpin, "sled": _sled}[v.base](asm, s, seeded, foot, low_shelf)
+        {"metal": lambda *a: _metal(*a, low_shelf), "hairpin": _hairpin, "sled": _sled}[v.base](asm, s, seeded, foot)
 
 
 def _round(asm: Assembly, foot: Rect, z1: float, thick: float, fronts, edge: float) -> None:
@@ -79,7 +79,7 @@ def _bracket(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
         asm.house(shaped(f"base {name}", "frame", "x", a, a + t, cut(y0 + t - 0.001, y1), 0.002, "y"))
 
 
-def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool, apron: bool) -> None:
+def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
     size = seeded("legs")
     inset, set_in = size.draw((0.0, 0.012)), size.draw((0.03, 0.07))
     x0, x1, y0, y1 = foot
@@ -114,11 +114,10 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low
     keep = y - t / 2 - 0.003
     asm.house(board("low shelf", "body", (-x - 0.004, middle - keep, rung + 0.013), (x + 0.004, middle + keep, rung + 0.013 + 0.016), "z", 0.003, rim=2,
                     joins=(rests("rail left"), rests("rail right"))), ())
-    if apron:
-        for name, ky in (("front", -1), ("rear", 1)):
-            at = middle + ky * y
-            asm.add(Bar(f"rail {name}", "frame", ((-x, at, z - 0.022), (x, at, z - 0.022)), 0.016, 0.030, UP,
-                        (sunk(legs[0 if ky < 0 else 2].name, FIRST), sunk(legs[1 if ky < 0 else 3].name, LAST)), False))
+    for name, ky in (("front", -1), ("rear", 1)):               # and rails under the case
+        at, first = middle + ky * y, 0 if ky < 0 else 2
+        asm.add(Bar(f"rail {name}", "frame", ((-x, at, z - 0.022), (x, at, z - 0.022)), 0.016, 0.030, UP,
+                    (sunk(legs[first].name, FIRST), sunk(legs[first + 1].name, LAST)), False))
 
 
 def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
@@ -135,26 +134,26 @@ def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool
     rails = [("front", (-x, middle - y), (x, middle - y), "front left", "front right"), ("rear", (-x, middle + y), (x, middle + y), "rear left", "rear right"),
              ("left", (-x, middle - y), (-x, middle + y), "front left", "rear left"), ("right", (x, middle - y), (x, middle + y), "front right", "rear right")]
     for name, a, b, one, two in rails:
-        asm.add(_between(f"rail {name}", (*a, z - 0.45 * t), (*b, z - 0.45 * t), 0.7 * t, 0.9 * t, f"leg {one}", f"leg {two}", t))
+        asm.add(_between(f"rail {name}", (*a, z - 0.45 * t), (*b, z - 0.45 * t), 0.7 * t, 0.9 * t, f"leg {one}", f"leg {two}"))
     if low or low_shelf:                # and low down at the two ends
         h = 0.30 * z if low_shelf else max(0.02, 0.18 * z)
         for name, a, b, one, two in rails[2:]:
-            asm.add(_between(f"runner {name}", (*a, h), (*b, h), 0.7 * t, 0.7 * t, f"leg {one}", f"leg {two}", t))
+            asm.add(_between(f"runner {name}", (*a, h), (*b, h), 0.7 * t, 0.7 * t, f"leg {one}", f"leg {two}"))
         if low_shelf:
             on = (rests("runner left"), rests("runner right"))
             asm.house(board("low shelf", "body", (-x - 0.3 * t, middle - y + 0.55 * t, h + 0.35 * t), (x + 0.3 * t, middle + y - 0.55 * t, h + 0.35 * t + 0.016),
                             "z", 0.002, joins=on), ())
 
 
-def _between(name: str, a, b, wide: float, tall: float, one: str, two: str, t: float) -> Bar:
-    """A tube between two uprights `t` thick, its ends a hair short of their middles."""
+def _between(name: str, a, b, wide: float, tall: float, one: str, two: str) -> Bar:
+    """A tube between two uprights, its ends a hair short of their middles."""
     length = math.dist(a, b)
     cut = (0.5 * wide + 0.002) / length
     path = tuple(tuple(p + (q - p) * k for p, q in zip(a, b)) for k in (cut, 1 - cut))
     return Bar(name, "frame", path, wide, tall, UP, (sunk(one, FIRST), sunk(two, LAST)), False, edge=0.002)
 
 
-def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
+def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
     """Legs of a rod bent like a hairpin, on a plate each."""
     size = seeded("hairpin")
     inset, wide, lean = size.draw((0.015, 0.05)), size.draw((0.075, 0.105)), size.draw((0.02, 0.05))
@@ -176,7 +175,7 @@ def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bo
                     True, sides=8, solid=True))
 
 
-def _sled(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
+def _sled(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
     """Two closed frames across the case, on the floor."""
     size = seeded("sled")
     over, bend = size.draw((0.03, 0.16)), size.draw((1.3, 2.6))
