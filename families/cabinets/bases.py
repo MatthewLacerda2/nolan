@@ -167,8 +167,8 @@ def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
     for name, kx, ky in places:
         x, y = kx * ((x1 - x0) / 2 - inset - wide), middle + ky * ((y1 - y0) / 2 - inset - 0.016)
         plate = 0.004
-        a = (x + (kx or 1) * wide, y, z - plate - 0.001)
-        b = (x, y, z - plate - 0.001)
+        a = (x + (kx or 1) * wide, y, z - plate - 0.0003)
+        b = (x, y, z - plate - 0.0003)
         tip, way = x + (kx * (wide + lean) if kx else wide / 2), 1.0 if a[0] > b[0] else -1.0
         line = bent((a, *((tip + k * way * 0.021, y, r) for k in (1, 0, -1)), b), 0.0145, 6)         # flat where it stands
         left, right = sorted((a[0], b[0]))
