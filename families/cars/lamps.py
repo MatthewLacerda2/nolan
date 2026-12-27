@@ -22,6 +22,8 @@ SHAPES: dict[str, tuple[tuple[Point2, ...], float]] = {
     "slim": (((-1, -0.8), (1, -1), (1, 1), (-1, 0.8)), 0.5),
     "swept": (((-1, -0.7), (0.6, -1), (1, -0.6), (1, 1), (-1, 0.3)), 0.45),   # taller outside
     "wing": (((-1, -1), (0.55, -0.85), (1, 0.45), (1, 1), (0.5, 0.95), (-1, 0.25)), 0.4),
+    "tower": (((-1, -1), (0.8, -1), (1, -0.85), (1, 1), (-1, 1)), 0.3),
+    "climb": (((-1, -1), (0.35, -1), (1, -0.1), (1, 1), (0.5, 1), (-1, 0.05)), 0.35),
     "drop": (((-1, -0.55), (-0.55, -1), (0.9, -1), (1, -0.8), (1, 0.75), (0.7, 1), (-0.3, 0.8),
               (-1, 0.05)), 0.6),
     # of tail lamps: rising outward, a blade up the corner, a block, an upright
@@ -151,7 +153,14 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
     inner = inset(inner, 0.0055)
     a0, a1, b0, b1 = spread(inner)
 
-    if a1 - a0 < 1.3 * (b1 - b0):           # one bowl fills a round lamp
+    if b1 - b0 > 1.3 * (a1 - a0):           # two units over an amber foot
+        foot, middle = b0 + 0.2 * (b1 - b0), b0 + 0.6 * (b1 - b0)
+        meshes += _cell(face, inset(clip(inner, 0.0, 1.0, foot), 0.001), "indicator", 0)
+        for low, high in ((foot, middle), (middle, b1)):
+            cell = inset(clip(clip(inner, 0.0, -1.0, -low), 0.0, 1.0, high), 0.003)
+            meshes += _reflector(face, cell, DEPTH, "projector" if units == "projector" else "bulb")
+        return cutter, meshes
+    if a1 - a0 < 1.3 * (b1 - b0):           # one bowl fills a round or a square lamp
         meshes += _reflector(face, inner, DEPTH, "projector" if units == "projector" else "bulb")
         return cutter, meshes
 

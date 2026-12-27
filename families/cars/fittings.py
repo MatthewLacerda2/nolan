@@ -7,7 +7,7 @@ from core.mesh import (Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, mov
                        turned)
 
 from .body import Surface
-from .laid import (Bridge, Face, Made, Outline, Path, across, bar, bead, lens, pocket, ribbon, rounded,
+from .laid import (Bridge, Face, Made, Outline, Path, across, bar, bead, groove, lens, pocket, ribbon, rounded,
                    shifted, slab, spread)
 from .parts import DOWN
 
@@ -157,6 +157,18 @@ def moulding(on: Surface, path: Path, height: float, out: float, role: str) -> M
     h = height / 2
     return None, [ribbon(path, ((-h, -0.012), (h, -0.012), (h, 0.4 * out), (0.7 * h, out),
                                 (-0.7 * h, out), (-h, 0.4 * out)), role)]
+
+
+def door_rail(on: Surface, path: Path) -> Made:
+    """The slot in which a sliding door runs back, and the bright rail in it."""
+    return groove(path, 0.03, 0.016), [ribbon(path, ((-0.005, -0.02), (0.005, -0.02), (0.005, -0.005), (-0.005, -0.005)), "chrome")]
+
+
+def hinge(face: Face, a: float, b: float, role: str) -> Made:
+    """A door hinge about (a, b): a leaf on the door and the barrel at its outer edge."""
+    leaf = [(a - 0.07, b - 0.018), (a, b - 0.026), (a, b + 0.026), (a - 0.07, b + 0.018)]
+    barrel = [(a - 0.004, b - 0.04), (a + 0.016, b - 0.04), (a + 0.016, b + 0.04), (a - 0.004, b + 0.04)]
+    return None, [slab(face, leaf, role, 0.009, 0.003), slab(face, barrel, role, 0.017, 0.005)]
 
 
 HANDLES = ("pull", "flap")

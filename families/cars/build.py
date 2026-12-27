@@ -179,7 +179,7 @@ def _needles(bm: bmesh.types.BMesh) -> list[bmesh.types.BMFace]:
 
 def _close_needles(body: bpy.types.Object) -> None:
     """Close the faces narrower than NEEDLE that `_dissolve_slivers` leaves, one at a time in their order: a
-    side as short as SHORT is drawn to a point, a long face sewn shut. A step is kept only where it leaves the
+    side as short as SHORT is drawn to a point, a long face sewn shut, or the one and then the other. A step is kept only where it leaves the
     body closed and fewer needles; one that no step closes stays, and the car is refused."""
     kept = 0
     while True:
@@ -189,10 +189,12 @@ def _close_needles(body: bpy.types.Object) -> None:
         bm.free()
         if kept >= found:
             return
-        for step in (_draw_to_a_point, _close_needle):
+        for steps in ((_draw_to_a_point,), (_close_needle,), (_draw_to_a_point, _close_needle)):
             bm = bmesh.new()
             bm.from_mesh(body.data)
-            step(bm, _needles(bm)[kept])
+            for step in steps:
+                if needles := _needles(bm)[kept:kept + 1]:
+                    step(bm, needles[0])
             tidy = body.data.copy()
             bm.to_mesh(tidy)
             left = len(_needles(bm))

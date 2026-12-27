@@ -9,10 +9,11 @@ import math
 from dataclasses import fields, replace
 
 from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale, sub
+from core.rays import RayMesh
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
-from .dress import ROUND
+from .dress import FACING, PRESSINGS
 from .laid import across
 from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach
 from .plan import plan_to_dict
@@ -33,20 +34,23 @@ MAX_SPARE_GAP = (0.04, 0.12)    # from it to the tailgate, where they are neares
 SPOILER_SPAN = (0.85, 1.0)  # of a boot's spoiler over its lid
 MAX_RAIL_DRIFT = 0.015      # between the least and the greatest height of a rail over the roof, m
 MAX_RAIL_FALL = 0.06        # from the highest of the roof to a rail's rear foot, m
+SKID_SHOWS = 0.004          # a skid plate stands this far off what is behind and over it, at least, m
+HIGH_ROOF = 0.2             # a roof that rises more than this behind the windscreen is a high one, m
 MIRRORS = 0.6               # what both mirrors add to a car's width, at most, m
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
 OPTION_PARTS = {"roof_rails": "rails", "roof_rack": "rack", "bull_bar": "bull_bar",
                 "spare_wheel": "spare_wheel", "running_boards": "running_board",
-                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "rear_wiper": "wiper_rear"}
+                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "bed_cap": "bed_cap", "rear_wiper": "wiper_rear",
+                "tool_box": "tool_box", "roll_bar": "roll_bar", "ladder_rack": "ladder_rack", "rail_caps": "rail_caps",
+                "skid_plate": "skid_plate"}
 STANDS_ON = {"rack": "rails"}       # a part that another holds, not the body
 # what may lie over what, on purpose
 LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate may stand before
 # (line, footprint): a line that runs under or round the part
 LINE_UNDER = {("rear", "taillight_main"),       # `_bridge_problem` holds the panes apart
               ("bumper_front", "grille")}       # a tall grille hangs over it
-ON_SIDE = {"repeater", "handle", "fuel_filler"}     # parts that a flare must not cover; a strip runs under it
-BOTH_SIDES = {"door_front", "door_rear", "tailgate"}        # lines drawn on the left only
+BY_FLARE = ("repeater", "handle", "fuel_filler", "headlight_main", "taillight_main")    # parts that a flare must not cover; a strip runs under it
 # objects whose mesh is open on purpose. `_winding_problem` closes the openings of each piece and
 # holds it outward
 _BY_ROLE = ("one role's share of the body, which build.py holds closed after every cut and before it "
@@ -65,7 +69,7 @@ def car_problem(plan):
         if problem := rule(plan):
             return problem
     for rule in (_light_problem, _part_problem, _footprint_problem, _bridge_problem, _winding_problem,
-                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _rail_problem, _sidecar_problem):
+                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _rail_problem, _skid_problem, _sidecar_problem):
         if problem := rule(plan, car):
             return problem
     return None
@@ -210,6 +214,7 @@ def _expected(v):
     names |= {"strip"} if v.bumper.startswith("strip") else set()
     names |= {"repeater"} if v.repeater == "wing" else set()
     names |= {part for option, part in OPTION_PARTS.items() if option in opts}
+    names |= {"roof_cap"} if v.roof_climb == "cap" else set()
     names |= {"spoiler"} if any(o.startswith("spoiler") for o in opts) else set()
     lines = {"door_front", "bonnet", "bumper_front", "bumper_rear", "fuel_filler"}
     return names, lines
@@ -293,7 +298,7 @@ def _footprint_problem(plan, car):
         path = [p for p, _ in line.path]
         closed = math.dist(path[0], path[-1]) < 0.06
         for p, q in zip(path, (*path[1:], path[0]) if closed else path[1:]):
-            for side in (1, -1) if line.name in BOTH_SIDES else (1,):
+            for side in (1, -1) if len(line.sides) == 2 else (1,):     # drawn on the left only
                 ends = [(side * x, y, z) for x, y, z in (p, lerp(p, q, 0.5), q)]
                 drawn.append((line.name, ends, box_of(ends)))
     flared = FLARE if "arch_flares" in plan.variants.options else 0.0     # the flare covers the body too
@@ -318,7 +323,7 @@ def _footprint_problem(plan, car):
             if abs(x) > 0.3 * plan.dims.width:
                 for hub, height, radius in arches:
                     if math.hypot(y - hub, z - height) < radius * arch_reach(
-                            plan.kind.arch_form, math.atan2(z - height, y - hub)) + (flared if f.name in ON_SIDE else 0.0):
+                            plan.kind.arch_form, math.atan2(z - height, y - hub)) + (flared if f.name in BY_FLARE else 0.0):
                         return Problem(f.name, "hangs in a wheel arch or under its flare", f"at {(x, y, z)}")
     return None
 
@@ -344,7 +349,7 @@ def _hull(points):
 
 def _bridge_problem(plan, car):
     """A piece of a tail lamp on both sides of the rear opening's line, or None."""
-    line = next((n for n in plan.lines if n.name in ("rear", "tailgate")))
+    line = next(n for n in plan.lines if n.name == "rear")
     drawn = [p for p, _ in line.path if p[0] > 0]
     drawn += [scale(add(p, q), 0.5) for p, q in zip(drawn, drawn[1:]) if math.dist(p, q) < 0.2]
     for mesh in _halves(car, "taillight"):
@@ -423,12 +428,14 @@ def _built(plan, car):
             shape = "round_pair" if role == "headlight" else "round"
         elif role == "taillight" and len(lights) == 2 and shapes == {"rect"}:
             shape = "split"
+        elif len(lights) == 2 and shapes == {"rect"}:
+            shape = "stack"
         seen[key] = shape
     cups = [n for _, _, n, _, _ in spread["headlight"]]
     seen["headlight_housing"] = "chrome" if "chrome" in floors["headlight"] else "trim"
     bowls, eyes = cups.count(7 * 28 + 1), sum(
         n == 7 * 20 + 1 and "headlight" in roles for _, roles, n, _, _ in spread["headlight"])
-    pair = seen["headlights"] in ROUND
+    pair = seen["headlights"] in FACING
     if pair:
         seen["headlight_units"] = "projector" if eyes else "bowls"
     elif bowls:
@@ -497,10 +504,13 @@ def _built(plan, car):
 
     # bumpers, wheels and the sides
     names = {p.name for p in car.parts}
-    low = {role for f, role in zip(car.shell.faces, car.shell.roles)
-           if max(car.shell.verts[i][1] for i in f) < plan.layout.front.y + 0.05
-           and max(car.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005
-           and (not plan.layout.zones.clad or max(car.shell.verts[i][2] for i in f) > plan.layout.z_bumper[0] + 0.01)}
+    foot, ledge = plan.layout.z_bumper
+    low = set()         # the roles of the front bumper's face; over cladding, of its uppermost band
+    for f, role in zip(car.shell.faces, car.shell.roles):
+        ys, zs = ([car.shell.verts[i][axis] for i in f] for axis in (1, 2))
+        if max(ys) < plan.layout.front.y + 0.05 and (
+                foot < sum(zs) / len(zs) < ledge if plan.layout.zones.clad else max(zs) < ledge - 0.005):
+            low.add(role)
     strips = [v[1] for m in _halves(car, "strip") for v in m.verts]
     along = any(plan.wheels[0].hub[1] + 0.5 < y < plan.wheels[2].hub[1] - 0.5 for y in strips)
     seen["bumper"] = ("strip_side" if along else "strip" if strips else "chrome" if "chrome" in low
@@ -517,7 +527,21 @@ def _built(plan, car):
     seen["exhaust"] = ("twin" if len(pipes) > 1 else
                        "oval" if box[1][0] - box[0][0] > 1.3 * (box[1][2] - box[0][2]) else "round")
     seen["exhaust_side"] = "left" if box[0][0] > 0 else "right"
+    pressed = sum(name == "pressing" for name, _ in car.cutters) or sum(name == "pressing_door" for name, _ in car.cutters)
+    seen["pressing"] = next((name for name, count in PRESSINGS.items() if count == pressed), str(pressed))
+    seen["roof_climb"] = "cap" if "roof_cap" in names else _climb(plan)
     return seen
+
+
+def _climb(plan):
+    """How the roof climbs behind the windscreen, by how far back most of a high one's rise is done."""
+    top, foot = plan.layout.top, plan.layout.zones.windscreen[1]
+    ys = [foot + 0.02 * i for i in range(150)]
+    high = max(map(top.at, ys))
+    rise = high - top.at(foot)
+    if rise < HIGH_ROOF:
+        return "none"
+    return "step" if next(y for y in ys if top.at(y) > high - 0.15 * rise) - foot < 1.35 * rise else "slope"
 
 
 def _fill(pieces):
@@ -684,6 +708,27 @@ def _rail_problem(plan, car):
             fall = max(plan.surface.top(x, y) for y in along) - plan.surface.top(x, y1 - 0.02)
             if fall > MAX_RAIL_FALL:
                 return Problem(part.name, "runs on down the tail", f"its rear foot is {fall:.3f} m under the roof")
+    return None
+
+
+def _skid_problem(plan, car):
+    """A skid plate that the body hides, seen from ahead or from below, or that hangs into the clearance."""
+    mesh = next((part.mesh for part in car.parts if part.name == "skid_plate"), None)
+    if not mesh:
+        return None
+    (x0, y0, z0), (x1, y1, z1) = bounds([mesh])
+    if z0 < plan.dims.clearance - 1e-3:
+        return Problem("skid_plate", "hangs into the clearance", f"at {z0:.3f} m, under {plan.dims.clearance}")
+    plate, skin, xs = RayMesh(mesh), plan.surface.skin, [x0 + (x1 - x0) * t for t in (0.15, 0.5, 0.85)]
+    for axis, places, seen in ((1, [z0 + (z1 - z0) * t for t in (0.75, 0.9)], "ahead"),
+                               (2, [y0 + (y1 - y0) * t for t in (0.3, 0.6, 0.9)], "below")):
+        across, way = [(1.0, 0.0, 0.0), (0.0, 0.0, 1.0) if axis == 1 else (0.0, 1.0, 0.0)], (0.0, float(axis == 1), float(axis == 2))
+        for x in xs:
+            for at in places:
+                start = (x, -9.0, at) if axis == 1 else (x, at, -9.0)
+                near, body = (rays.near(*across, (x, x, at, at)).cast(start, way) for rays in (plate, skin))
+                if near is None or body is None or near[0][axis] > body[0][axis] - SKID_SHOWS:
+                    return Problem("skid_plate", "buried in the body", f"seen from {seen} at x = {x:.2f}, {at:.2f}")
     return None
 
 
