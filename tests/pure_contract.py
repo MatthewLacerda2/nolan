@@ -70,6 +70,18 @@ class ContractTests(unittest.TestCase):
         fake.add_arguments = lambda p: None
         self.assertIn("args.kind", contract.check_validate("fake", fake)[0])
 
+    def test_every_family_lists_its_kinds(self):
+        for name, family in contract.families().items():
+            self.assertEqual(contract.check_kinds(name, family), [], name)
+
+    def test_a_family_that_does_not_list_its_kinds_is_flagged(self):
+        fake = _family(add_arguments=lambda p: p.add_argument("--species", dest="kind", choices=("oak", "elm")))
+        self.assertEqual((contract.kinds(fake), contract.check_kinds("fake", fake)), (["oak", "elm"], []))
+        for silent in (lambda p: p.add_argument("--kind"), lambda p: p.set_defaults(kind="oak")):
+            problems = contract.check_kinds("fake", _family(add_arguments=silent))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("has no choices", problems[0])
+
     def test_every_family_has_a_seed_sweep(self):
         for name in contract.families():
             self.assertEqual(contract.check_sweep(name), [], name)

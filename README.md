@@ -50,6 +50,7 @@ so that a new kind is written down in one place:
     the seasons, the rules on wood and leaves
 - `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
+- `tools/samples.py` the few pictures of each family that the operator judges it by (`make samples`)
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
 - `tools/cloud/` the cloud sessions: `setup.sh` puts Blender and its libraries on a bare machine (CI
@@ -145,6 +146,21 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
 
 A batch is one kind; the family's other options apply to every asset. `--out`,
 `--preview` and `--blend` are for one asset and are refused with `--count`.
+
+## Sample pictures
+
+```sh
+make samples                                # every family, into out/samples
+make samples FAMILY=cars TO=/some/folder    # one family, into another folder
+```
+
+At most 4 pictures of a family, `cars_1.png` to `cars_4.png`, each of at most 6 assets, 3 by 2, in colour, all in one
+folder. An asset is named by its kind and seed, and is the one its family's default options make. The kinds share the 24
+places evenly, at most 6 to a kind (so a family of one kind has one picture), and a family of more than 24
+kinds is an error. Seeds go up from 0, a refused one passed over for the next. Assets of
+close size share a picture and its scale; what hangs or is on a wall is drawn level with what stands. A family's old pictures go once
+its new ones are drawn, and nothing else in the folder is touched. All of them take a few minutes, with three Blenders at once; the same
+machine and generators give the same files. The limits are constants of `tools/samples.py`: no option changes them.
 
 ## Tests and gates
 
@@ -307,7 +323,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 - `DESCRIPTION` one line for the CLI help.
 - `add_arguments(parser)` adds the family's own options to its argparse subparser,
   never one the tool owns (`--seed`, `--out`, `--count`, ...: `add_common_arguments` in
-  `tools/contract.py`). The one that picks the kind stores it as `args.kind`.
+  `tools/contract.py`). The one that picks the kind stores it as `args.kind` and lists
+  every kind in its `choices`, from which `make samples` draws them.
 - `generate(args) -> (objects, sidecar)` builds into the current (empty) scene from the
   parsed args (`args.seed` included) and returns the list of Blender objects to export,
   each marked with `core.objects.stamp` (its family, kind and seed), and a plain dict that is written as the JSON sidecar. The sidecar carries top-level

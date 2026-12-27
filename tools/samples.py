@@ -83,7 +83,7 @@ def heaviest_first(found: dict) -> list[str]:
 def draw_family(name: str, folder: str) -> None:
     """Build and draw the pictures of one family into `folder`, in this Blender."""
     from core.preview import world_corners
-    from core.rules import box_of
+    from core.rules import FLOOR, box_of
     from core.sheet import load_asset, render_sheet, save_asset
     from core.views import DEFAULT_VIEW
     from tools.generate import Refused, build_asset, drawing, empty_scene
@@ -102,7 +102,12 @@ def draw_family(name: str, folder: str) -> None:
             while made < wanted:
                 try:
                     objs, _doc, side = build_asset(family, args)
-                    asset = Asset(math.dist(*box_of(world_corners(objs))), kind, args.seed)
+                    low, high = box_of(world_corners(objs))
+                    asset = Asset(math.dist(low, high), kind, args.seed)
+                    if (side.axis, side.way) != (FLOOR.axis, FLOOR.way):
+                        # what hangs shares its picture with what stands: foot by foot, at the scale of the tallest
+                        for obj in objs:
+                            obj.location.z -= low[2]
                     save_asset(kept(asset), objs)
                     sides[asset] = side
                     made += 1

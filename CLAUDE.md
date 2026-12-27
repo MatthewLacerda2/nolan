@@ -260,7 +260,8 @@ seed chose).
   branch that changes what a generator makes renders it, opens the images and fixes
   what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
   proves nothing: a sheet of 48, in grey and in colour, shows what is broken or repeats (a
-  cloud coder looks at 16, and the orchestrator draws the 48 before the review).
+  cloud coder looks at 16, and the orchestrator draws the 48 before the review). Those are an agent's, kept in
+  scratch: **the operator is shown what `make samples` draws and no other picture.**
   **No image goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;

@@ -179,8 +179,12 @@ checkout:
     git worktree add .claude/worktrees/<branch> <branch>    # only when it is missing
     git -C .claude/worktrees/<branch> merge --ff-only origin/<branch>
 
-What needs this machine and no coder is the orchestrator's: a full example set
-re-rendered on `main` after a merge, a comparison across families.
+**The operator's pictures are `make samples`'s**: after a merge that changes what a family makes, run `make
+samples FAMILY=<name>` on `main`, and make no other picture for the operator. A sheet of 48 is what an agent checks its work
+by: it stays in scratch and is never handed over.
+
+What needs this machine and no coder is the orchestrator's: those samples, a comparison
+across families.
 
 ## Starting, and re-reading the board
 
