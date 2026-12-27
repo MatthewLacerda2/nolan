@@ -280,6 +280,35 @@ def bed_cover(on: Surface, x: float, y0: float, y1: float, top: float) -> Made:
     return None, [box((-x - 0.03, y0 - 0.02, top - 0.03), (x + 0.03, y1 + 0.02, top + 0.025), "trim")]
 
 
+def cap(on: Surface, y0: float, y1: float, z0: float, z1: float) -> Made:
+    """A cap over the whole bed, up to the cab's height, in the body's colour: two dark panes a side and one in the
+    door at its rear."""
+    foot = on.side(0.5 * (y0 + y1), z0 - 0.04) - 0.012
+    lean, back = 0.16, 0.14             # how far its sides and its rear lean in, m per m of height
+
+    def half(z: float) -> float:
+        return foot - lean * (z - z0)
+
+    def ring(front: bool, short: float) -> list[Vec3]:
+        out = []
+        for z, turn in ((z0 - 0.02, 0.0), (z1 - 0.1, 0.0), (z1 - 0.035, 0.035), (z1 - 0.012, 0.12)):
+            y = y0 if front else y1 - back * (z - z0)
+            out.append((half(z) - turn - short, y, z))
+        ridge = (0.0, out[-1][1], z1)
+        return [*out, ridge, *((-x, y, z) for x, y, z in out[::-1])]
+    meshes = [loft([ring(True, 0.03), [(x, y + 0.03, z) for x, y, z in ring(True, 0.0)],
+                    [(x, y - 0.012, z) for x, y, z in ring(False, 0.0)], ring(False, 0.012)], "body", fan=True)]
+    low, high = z0 + 0.09, z1 - 0.13
+    middle = 0.5 * (y0 + y1)
+    for a, b in ((y0 + 0.12, middle - 0.03), (middle + 0.03, y1 - 0.14 - back * (high - z0))):
+        pane = [(half(z) - 0.01, y, z) for y, z in ((a, low), (b, low), (b, high), (a, high))]
+        meshes.append(with_mirror(extrude(pane, (0.015, 0.0, 0.0), "glass")))
+    w = half(high) - 0.12
+    meshes.append(extrude([(x, y1 - back * (z - z0) - 0.01, z) for x, z in ((-w, low), (w, low), (w, high), (-w, high))],
+                          (0.0, 0.015, 0.0), "glass"))
+    return None, meshes
+
+
 def tool_box(on: Surface, x: float, y0: float, top: float) -> Made:
     """A bright chest across the front of the bed, its lid a little over the walls."""
     lid = [(-x + 0.012, top + 0.02), (x - 0.012, top + 0.02), (x - 0.012, top + 0.055), (x - 0.04, top + 0.07),

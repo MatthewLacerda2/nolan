@@ -225,7 +225,7 @@ def bed_gate(car: Draft) -> Opening:
 
 PRESSINGS = {"none": 0, "panel": 1, "pair": 2, "ribs": 3}       # how many panels: one, two beside each other, three
                         # over one another
-PRESSED = 0.01          # how deep, m
+PRESSED = 0.015         # how deep, m
 STEP_OUT = 0.11         # what a step bumper adds to a car's length, m
 
 
@@ -577,7 +577,7 @@ def sides(car: Draft, filler_at: float | None = None, mirror: tuple[float, float
         _handle(car, at, d, end)
     # the sill between the wheels, under the doors
     z = (min(z for d in right for _, z in d.outline) + lay.floor.at(0.5 * (k.yf + k.yr))) / 2
-    a, b = k.yf + k.ra + 0.035, min(k.yr - k.ra - 0.035, *([car.cab_end - 0.015] if car.cab_end else []))
+    a, b = k.yf + k.ra + 0.035, min(k.yr - k.ra - 0.035, car.cab_end - 0.015)
     path = face.path([(a + (b - a) * i / 16, z - k.belt) for i in range(17)])
     height, out = fittings.SILL
     car.wear("sill", fittings.moulding, None, BOTH, path=path, height=height, out=out, role=v.sill)
@@ -646,7 +646,7 @@ def _filler(car: Draft, face: Face, door_end: float, wish: float) -> None:
         """The lowest and the highest place of its middle at y."""
         aside = max(0.0, abs(y - k.yr) - FILLER)
         over = k.r + _arch_side(k, aside, 0.02 + _arch_trim(car))
-        return max(over, lay.z_bumper[1] + 0.05) + FILLER, lay.belt.at(y) - 0.03 - FILLER
+        return max(over, lay.z_bumper[1] + 0.05) + FILLER, min(lay.belt.at(y) - 0.03, lay.top.at(y) - 0.05) - FILLER
     places = [first + (last - first) * i / 24 for i in range(25)] if last > first else [first]
     y = min(places, key=lambda y: (max(0.0, room(y)[0] - room(y)[1]), abs(y - wish)))
     low, high = room(y)
@@ -767,7 +767,7 @@ def options(car: Draft) -> None:
                  lean=lean, role=seeded("spare wheel cover").pick(("body", "trim")))
     if "running_boards" in fitted:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
-                 y1=min(k.yr - k.ra - 0.08, *([car.cab_end] if car.cab_end else [])), z=k.clear)
+                 y1=min(k.yr - k.ra - 0.08, car.cab_end), z=k.clear)
     if "skid_plate" in fitted:
         lip = car.lip(True)
         car.wear("skid_plate", parts.skid_plate, y=lay.front.y, z=lip, half=0.42 * k.width / 2, drop=min(0.09, lip - 0.12))
@@ -845,7 +845,7 @@ BED_WALL = 0.05         # how thick the bed's front wall is, m
 
 
 def bed(car: Draft, start: float) -> None:
-    """A pickup's bed from y = `start` to the gate, open unless it has a cover, and what the seed fitted to it."""
+    """A pickup's bed from y = `start` to the gate, open unless it has a cover or a cap, and what the seed fitted to it."""
     k, fitted = car.k, car.v.options
     y1, top = k.y1 - 0.07, k.deck
     floor = top - car.seeded("bed depth").draw(car.kind.bed_depth)
@@ -854,6 +854,9 @@ def bed(car: Draft, start: float) -> None:
         car.points[f"bed_{name}"] = rounded_off(at)
     if "bed_cover" in fitted:
         car.wear("bed_cover", parts.bed_cover, x=wall, y0=start, y1=y1, top=top)
+        return
+    if "bed_cap" in fitted:
+        car.wear("bed_cap", parts.cap, y0=start - 0.03, y1=k.y1 - 0.02, z0=top, z1=k.height - 0.04)
         return
     well = car.arches[1].size
     car.arches.append(Part("bed", parts.bed, size={

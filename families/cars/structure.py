@@ -5,6 +5,7 @@ A part says where it goes in one of two ways. Most name a `Place` on the body, f
 the shell when the part is made. The rest take points the plan measured: a line along the body
 (a shut line, a strip, a wiper's blade), or a foot on it.
 """
+import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -97,7 +98,7 @@ class Draft:
     wheels: list[Wheel] = field(default_factory=list)
     wheel: dict[str, Any] = field(default_factory=dict)     # parts.wheel_mesh's own measures
     points: dict[str, Vec3] = field(default_factory=dict)
-    cab_end: float | None = None            # the y at which a cab ends, where a bed is parted from it
+    cab_end: float = math.inf               # the y at which a cab ends, where a bed is parted from it
 
     def __post_init__(self) -> None:
         self.v = replace(self.v, quarter_window=self.lay.zones.quarter)

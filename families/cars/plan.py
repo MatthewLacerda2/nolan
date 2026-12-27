@@ -102,7 +102,9 @@ def pick_variants(spec: CarSpec) -> Variants:
             options += ("arch_flares",)     # it runs round the wheels too
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
-    if "bed_cover" in options:
+    if "bed_cap" in options:
+        options = tuple(o for o in options if o != "bed_cover")
+    if "bed_cover" in options or "bed_cap" in options:
         options = tuple(o for o in options if o not in ON_BED)      # they stand in the open bed
     if "ladder_rack" in options:
         options = tuple(o for o in options if o != "roll_bar")      # it stands where the rack does

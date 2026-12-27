@@ -38,7 +38,7 @@ ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle
           "exhaust"}        # parts every car wears
 OPTION_PARTS = {"roof_rails": "rails", "roof_rack": "rack", "bull_bar": "bull_bar",
                 "spare_wheel": "spare_wheel", "running_boards": "running_board",
-                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "rear_wiper": "wiper_rear",
+                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "bed_cap": "bed_cap", "rear_wiper": "wiper_rear",
                 "tool_box": "tool_box", "roll_bar": "roll_bar", "ladder_rack": "ladder_rack", "rail_caps": "rail_caps",
                 "skid_plate": "skid_plate"}
 STANDS_ON = {"rack": "rails"}       # a part that another holds, not the body
