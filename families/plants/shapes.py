@@ -104,8 +104,8 @@ def _floret() -> Shape:
 
 
 # an ivy's: three lobes, the middle one the longest, and the heart's two corners by the stalk
-IVY = (((0.0, 0.0, 0.0), (0.34, -0.14, -0.05), (0.52, 0.36, -0.1), (0.22, 0.46, 0.03), (0.0, 1.02, -0.12), (-0.22, 0.46, 0.03),
-        (-0.52, 0.36, -0.1), (-0.34, -0.14, -0.05)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5), (0, 5, 6), (0, 6, 7)))
+IVY = (((0.0, 0.0, 0.0), (0.27, -0.13, -0.04), (0.5, 0.27, -0.1), (0.24, 0.5, 0.03), (0.0, 1.08, -0.14), (-0.24, 0.5, 0.03),
+        (-0.5, 0.27, -0.1), (-0.27, -0.13, -0.04)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5), (0, 5, 6), (0, 6, 7)))
 
 
 def _ivy_spray(leaves: tuple[tuple[float, float, float, float], ...]) -> Shape:
@@ -125,14 +125,18 @@ def _creeper() -> Shape:
                  uvs=tuple((0.5 + 0.8 * x, (y + 0.16) / 1.16) for x, y, _ in points))
 
 
-def _oval_spray(pairs: int = 3) -> Shape:
-    """A bougainvillea's leaves: pointed ovals by turns along a twig; the unit is a leaf's length."""
+# a bougainvillea's: a broad oval with a point, folded along its rib
+OVAL = (((0.0, 0.0, 0.0), (0.31, 0.2, 0.06), (0.3, 0.55, 0.03), (0.0, 1.0, -0.12), (-0.3, 0.55, 0.03), (-0.31, 0.2, 0.06)),
+        ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)))
+
+
+def _oval_spray() -> Shape:
+    """A bougainvillea's leaves, one by one along a twig, no two turned alike; the unit is a leaf's length."""
     p = _Pieces()
-    p.twig(0.0, 0.3 * pairs + 0.3, 0.02)
-    for k in range(2 * pairs):
-        side = 1.0 if k % 2 else -1.0
-        p.blade((0.0, 0.17 * k, 0.03 * (k % 3)), (0.95 * side, 0.8, 0.22 - 0.2 * (k % 3)), (0.2 * side, 0.0, 1.0), 1.0 - 0.05 * k, 0.62, 0.12)
-    p.blade((0.0, 0.17 * 2 * pairs, 0.04), (0.08, 1.0, 0.1), (0.0, 0.0, 1.0), 0.8, 0.5, 0.12)
+    p.twig(0.0, 1.5, 0.02)
+    for y, turn, rise, roll, size in ((0.05, -0.9, 0.35, -0.5, 0.85), (0.35, 1.15, 0.1, 0.45, 1.0), (0.72, -1.3, 0.3, 0.2, 0.95),
+                                      (1.05, 0.75, -0.15, -0.35, 0.9), (1.35, -0.25, 0.2, 0.25, 0.72)):
+        p.leaf(*OVAL, (0.08 * math.sin(turn), y, 0.05), (math.sin(turn), math.cos(turn), rise), (roll, 0.0, 1.0), size)
     return p.shape()
 
 

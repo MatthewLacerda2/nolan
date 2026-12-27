@@ -16,6 +16,7 @@ COVERS = (0.05, 0.95)
 CLEAR = 0.05            # the middle of a stem stays this far from an opening and from the wall's edges, m
 OVERHANG = 0.04         # and a leaf hangs over either by so much at most, m
 FOOT = 0.16             # the least width of wall that a root needs between two openings that reach the ground, m
+LEAST = 0.1             # the width and the height of an opening, m
 GROUNDED = 0.3          # an opening that starts lower than this leaves no place for a root under it, m
 # what a building's window or door has round it that a climber stays off: beside, under and over it, m
 TRIM = (0.13, 0.1, 0.2)
@@ -35,8 +36,8 @@ class Wall:
         if len(self.openings) > MOST_OPENINGS:
             return f"a wall has {MOST_OPENINGS} openings at most, not {len(self.openings)}"
         for box in self.openings:
-            if len(box) != 4 or not (box[0] < box[2] and box[1] < box[3]):
-                return f"an opening is x0,z0,x1,z1 with x0 < x1 and z0 < z1, not {box}"
+            if len(box) != 4 or not (box[2] - box[0] >= LEAST and box[3] - box[1] >= LEAST):
+                return f"an opening is x0,z0,x1,z1, {LEAST} m wide and high or more, not {box}"
         return None if self.feet() else "its openings leave no wall at the ground for a climber to root by"
 
     def feet(self) -> list[tuple[float, float]]:

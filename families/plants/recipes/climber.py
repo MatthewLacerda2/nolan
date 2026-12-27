@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from core.vegetation.foliage import thinned
 from core.vegetation.seasons import pick_autumn
 
-from ..climbing.leaves import arching, shingled
+from ..climbing.leaves import arching, bareness, shingled
 from ..climbing.stems import ROOT, grow_vines
 from ..climbing.wall import Wall, draw_wall
 from ..growth import Climb, Foliage, Growth, seeded_by
@@ -18,7 +18,7 @@ from ..spec import PlantSpec
 COVERED = {"column": (0.12, 0.4), "fan": (0.3, 0.75), "leaning": (0.25, 0.65), "curtain": (0.5, 0.92)}       # of the wall, by form
 PATCH = 1.1             # the size of the parts whose leaves fall together, m
 LATE = 0.45             # of the bracts are left in autumn
-GAPS = 0.27             # a growth with gaps has none where the noise is under this
+GAPS = (0.1, 0.22)      # the share of a growth with gaps that has none
 
 
 @dataclass(frozen=True)
@@ -43,13 +43,13 @@ def grow(spec: PlantSpec) -> Growth:
     wall = Wall(*map(float, spec.wall), spec.openings or ()) if spec.wall else draw_wall(seeded, species.climbs)
     share = spec.cover if spec.cover is not None else seeded("cover").draw(COVERED[v.form])
     dice = seeded("age")
-    stout, bare = dice.draw((0.75, 1.3)), dice.draw((0.12, 0.3)) * min(wall.height, 5.0) if v.foot == "bare" else 0.0
+    stout, foot, gaps = dice.draw((0.75, 1.3)), dice.draw((0.12, 0.3)) * min(wall.height, 5.0), dice.draw(GAPS)
     vines = grow_vines(wall, species, v.form, v.toward == "left", v.runners, share, stout, seeded)
-    gaps = GAPS if v.growth == "gaps" else 0.0
-    foliage = shingled(vines, species, wall, bare, gaps, seeded)
+    bare = bareness(vines, foot if v.foot == "bare" else 0.0, gaps if v.growth == "gaps" else 0.0, seeded)
+    foliage = shingled(vines, species, wall, bare, seeded)
     branches, bracts = vines.branches, []
     if species.shoots:
-        shoots, more, bracts = arching(vines, species, wall, bare, gaps, seeded)
+        shoots, more, bracts = arching(vines, species, wall, bare, seeded)
         branches += tuple(shoots)
         foliage[species.leaves[0]] += more
     autumn = None
@@ -63,4 +63,4 @@ def grow(spec: PlantSpec) -> Growth:
         bracts = [leaf for leaf in bracts if fading.chance(LATE)] if spec.season == "autumn" else []
     parts = tuple(Foliage(name, tuple(leaves), "leaf") for name, leaves in foliage.items() if leaves)
     return Growth(v, ROOT, 0.0, branches, parts, autumn=autumn,
-                  climb=Climb(wall, share, vines.taken, vines.within, bare, gaps > 0.0, tuple(bracts)))
+                  climb=Climb(wall, share, vines.taken, vines.within, bare.foot, bare.gaps > 0.0, tuple(bracts)))

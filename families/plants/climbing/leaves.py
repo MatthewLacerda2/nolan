@@ -4,11 +4,12 @@ They hang as shingles: each faces out and a little up, its tip down and off the 
 growth is. The foliage of trees and shrubs (core/vegetation/foliage.py) stands to both sides of a shoot, half of it in the wall.
 """
 import math
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.streams import Stream, Streams
-from core.vegetation.branches import TWIG, Branch
+from core.vegetation.branches import TWIG, Branch, Stems
 from core.vegetation.leaf import Leaf, Shape
 from core.vegetation.paint import noise
 
@@ -22,7 +23,29 @@ WALL = 0.003            # and off the wall, m
 TRIES = 4               # a leaf that would hang over an opening is turned so often, then left out
 PATCH = 0.7             # the size of the parts of a growth that are thick or thin, m
 YOUNG = 0.22            # growth younger than this, of the whole, bears the smaller leaves
+GAP = 0.9               # the size of a gap in the leaves, m
+SMALL = 60              # a growth of fewer places has no gaps
+FOOT_MOST = 0.35
 OPEN_HANG = 0.02        # of what arches off the wall, how near an opening its line may come, m
+
+
+@dataclass(frozen=True)
+class Bareness:
+    """Where a growth has stems and no leaves: on a foot so high, m, its edge uneven, and in gaps."""
+    foot: float
+    gaps: float         # where the noise is under this
+    salt: int
+
+    def at(self, p: Vec3) -> bool:
+        return p[2] < self.foot * (0.7 + 0.6 * noise(p, 0.4, self.salt)) or noise(p, GAP, self.salt + 1) < self.gaps
+
+
+def bareness(vines: Vines, foot: float, gaps: float, seeded: Streams) -> Bareness:
+    """A bare foot of `foot` metres, or FOOT_MOST of a low growth's height, and gaps that take the share `gaps` of the places."""
+    salt = int(seeded("bare").draw((0, 1e6)))
+    top = max((z for _, z in vines.taken), default=0.0)
+    rough = sorted(noise((x, 0.0, z), GAP, salt + 1) for x, z in vines.taken)
+    return Bareness(min(foot, FOOT_MOST * top), rough[int(gaps * len(rough))] if gaps and len(rough) >= SMALL else 0.0, salt)
 
 
 class Extent(NamedTuple):
@@ -68,9 +91,8 @@ def _laid(index: int, foot: Vec3, out: float, species: Climbing, shape: Shape, w
     return None
 
 
-def shingled(vines: Vines, species: Climbing, wall: Wall, bare: float, gaps: float, seeded: Streams) -> dict[str, list[Leaf]]:
-    """The leaves by their shape: along every stem, the closer the older it is, none on a foot `bare` metres high nor in some
-    `gaps` of the growth, a share of it."""
+def shingled(vines: Vines, species: Climbing, wall: Wall, bare: Bareness, seeded: Streams) -> dict[str, list[Leaf]]:
+    """The leaves by their shape: along every stem, the closer the older it is, none where it is `bare`."""
     full, young = species.leaves[0], species.leaves[-1]
     out: dict[str, list[Leaf]] = {name: [] for name in species.leaves}
     salt = int(seeded("thick and thin").draw((0, 1e6)))
@@ -86,9 +108,8 @@ def shingled(vines: Vines, species: Climbing, wall: Wall, bare: float, gaps: flo
                 t = want / step
                 foot, age = add(a, scale(sub(b, a), t)), max(0.0, one + (two - one) * t)
                 thick = noise(foot, PATCH, salt)
-                want += apart * dice.draw((0.6, 1.4)) / (0.5 + 0.75 * math.sqrt(age)) / (0.75 + 0.5 * thick)
-                if foot[2] < bare * (0.7 + 0.6 * noise(foot, 0.4, salt + 2)) or noise(foot, 0.9, salt + 3) < gaps:
-                    dice.share()
+                want += apart * dice.draw((0.6, 1.4)) / (0.5 + 0.75 * math.sqrt(age)) / (0.85 + 0.3 * thick)
+                if bare.at(foot):
                     continue
                 small = age < YOUNG
                 name = young if small else full
@@ -98,31 +119,37 @@ def shingled(vines: Vines, species: Climbing, wall: Wall, bare: float, gaps: flo
                 if leaf:
                     out[name].append(leaf)
             want -= step
+        # and one on its end, or a bare tip would stand out
+        end = branch.points[-1]
+        if not bare.at(end):
+            leaf = _laid(index, end, 0.2 * species.layer, species, SHAPES[young], 0.7 * dice.draw(species.leaf_width), wall, dice)
+            if leaf:
+                out[young].append(leaf)
     return out
 
 
-def arching(vines: Vines, species: Climbing, wall: Wall, bare: float, gaps: float, seeded: Streams) -> tuple[list[Branch], list[Leaf], list[Leaf]]:
+def arching(vines: Vines, species: Climbing, wall: Wall, bare: Bareness, seeded: Streams) -> tuple[list[Branch], list[Leaf], list[Leaf]]:
     """Shoots that leave the wall, rise and hang over with their leaves, and the bracts at their ends."""
     shoots, leaves, bracts = [], [], []
-    salt, first = int(seeded("thick and thin").draw((0, 1e6))), len(vines.branches)
+    first, solid = len(vines.branches), Stems(vines.branches)
     share = species.shoots * species.apart ** 2 * 0.8       # of the places the stems reach
     for index, (branch, ages) in enumerate(zip(vines.branches, vines.ages)):
         for node in range(1, len(branch.points)):
             dice, start = seeded("shoot", *branch.place, node), branch.points[node]
-            if not dice.chance(share) or start[2] < 1.1 * bare or noise(start, 0.9, salt + 3) < gaps:
+            if not dice.chance(share) or bare.at(start):
                 continue
             r = min(0.0035, branch.radii[node])
             for _ in range(TRIES):
                 line = _arch(start, dice.draw(species.shoot) * (0.6 + 0.4 * ages[node]), dice)
                 box = (min(p[0] for p in line), min(p[2] for p in line), max(p[0] for p in line), max(p[2] for p in line))
-                if box[1] > 0.12 and wall.over(box) <= OPEN_HANG and min(p[1] for p in line) > 0.12 - species.depth:
+                shoot = Branch(TWIG, index, node, line, tuple(r * (1.0 - 0.09 * k) for k in range(len(line))), (*branch.place, node))
+                if (box[1] > 0.12 and wall.over(box) <= OPEN_HANG and min(p[1] for p in line) > 0.12 - species.depth
+                        and not solid.hit(shoot)):
                     break
             else:
                 continue
-            own = first + len(shoots)
-            shoot = Branch(TWIG, index, node, line, tuple(r * (1.0 - 0.09 * k) for k in range(len(line))), (*branch.place, node))
             shoots.append(shoot)
-            _dressed(own, shoot, species, wall, dice, leaves, bracts)
+            _dressed(first + len(shoots) - 1, shoot, species, wall, dice, leaves, bracts)
     return shoots, leaves, bracts
 
 

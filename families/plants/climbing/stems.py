@@ -7,11 +7,11 @@ crosses an opening, and stopping early leaves an uneven edge. The share of the p
 """
 import heapq
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.mesh import Vec3
 from core.streams import Streams
-from core.vegetation.branches import BRANCH, STEM, Branch, Root
+from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems
 from core.vegetation.paint import noise
 
 from .kinds import Climbing
@@ -21,6 +21,7 @@ RISE = (0.0, 0.07, 0.15)            # the first points of a stem: straight up ou
 ROOT = Root(0.25, 0.012, 0.03, 5, 0.2, 0.0)
 LOW = 0.18              # no place is lower, m
 REACH = 1.9             # a stem steps this far at the most, of the distance between places
+FEW = 12                # a growth of so few places has no stems that run ahead
 ROUGH = 0.75            # the size of the parts of a wall that are easy or hard to climb, m
 OFF = 0.0015            # from a stem's skin to the wall, m
 THIN = 0.0195           # a side stem is no thicker, m: over 2 cm core's wood would be blended into its parent, and through the wall
@@ -28,7 +29,7 @@ THICKEN = 0.37          # how fast a stem thickens with the places it feeds
 SHARP = math.cos(math.radians(70))      # a stem that would turn more at one place ends there, and another goes on
 COIL = 1.7              # and one that would come back on itself, by its length for its span
 # form -> what a metre to the left, to the right and down costs, one up being 1
-WAYS = {"column": (2.7, 2.7, 6.0), "fan": (0.95, 0.95, 3.5), "leaning": (2.6, 0.8, 4.0), "curtain": (1.7, 1.7, 5.0)}
+WAYS = {"column": (2.7, 2.7, 6.0), "fan": (1.15, 1.15, 3.5), "leaning": (2.6, 0.8, 4.0), "curtain": (1.7, 1.7, 5.0)}
 
 
 @dataclass(frozen=True)
@@ -127,12 +128,12 @@ def _taken(places, before, cost, share: float, runners: str, seeded: Streams) ->
     order = sorted((k for k, c in enumerate(cost) if c < math.inf), key=lambda k: (cost[k], k))
     count = max(3, round(share * len(order)))
     first, ahead = order[:count], order[count:]
-    if runners == "none" or not ahead:
+    if runners == "none" or not ahead or count <= FEW:
         return first, len(order)
     dice, inside, limit = seeded("runners"), set(first), 1.45 * cost[first[-1]]
     ahead = [k for k in ahead if cost[k] < limit]
     room = max(2, round((0.05 if runners == "many" else 0.02) * count))
-    first = first[:count - room] if count > 12 else first
+    first = first[:count - room]
     inside, more = set(first), []
     for _ in range(40):
         if len(more) >= room or not ahead:
@@ -167,7 +168,7 @@ def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners
 
     def radius(k: int) -> float:
         return min(species.stem, stout * species.tip * feeds[k] ** THICKEN)
-    branches, ages, taken = [], [], []
+    branches, ages, reached = [], [], []
     waiting = [(-2 - r, -1, 0) for r in range(len(roots)) if after[-2 - r]][::-1]      # (place it goes to, branch and node it leaves)
     while waiting:
         k, parent, node = waiting.pop()
@@ -180,7 +181,7 @@ def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners
             carrier = branches[parent]
             thick = min(THIN, carrier.radii[node], radius(k))
             points, radii, old, sides = [carrier.points[node]], [thick], [ages[parent][node]], [None]
-        way = after[k][:1] if grounded else [k]
+        way, own = after[k][:1] if grounded else [k], []
         while way:
             n = way[0]
             r = min(radii[-1], radius(n))
@@ -191,15 +192,23 @@ def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners
             radii.append(r)
             old.append(1.0 - cost[n] / ends)
             sides.append(n)
-            taken.append(spots[n])
+            own.append(spots[n])
             way = after[n][:1]
         branches.append(Branch(STEM if grounded else BRANCH, parent, node, tuple(points), tuple(radii), (index,)))
         ages.append(tuple(old))
+        reached.append(own)
         waiting += [(n, index, len(points) - 1) for n in way]
         for at, n in enumerate(sides):
             if n is not None:
                 waiting += [(m, index, at) for m in after[n][1:][::-1]]
-    return Vines(tuple(branches), tuple(ages), tuple(taken), within)
+    # a side stem that would run through one of the thick stems is left out, with what it carries
+    solid, place, out = Stems(tuple(branches)), {-1: -1}, []
+    for index, branch in enumerate(branches):
+        if branch.parent in place and (branch.order == STEM or not solid.hit(branch)):
+            place[index] = len(out)
+            out.append(index)
+    return Vines(tuple(replace(branches[k], parent=place[branches[k].parent]) for k in out), tuple(ages[k] for k in out),
+                 tuple(p for k in out for p in reached[k]), within)
 
 
 def _turns_back(points: list[Vec3], p: Vec3) -> bool:

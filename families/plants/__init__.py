@@ -1,16 +1,30 @@
-"""Plants family: bushes and hedges by species (kinds.py). See README.md here.
+"""Plants family: bushes, hedges and wall climbers by species (kinds.py). See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.plants.plan` works outside Blender.
 """
 import argparse
 import functools
+import re
 
-DESCRIPTION = "Bushes and hedges by species: boxwood and yew, clipped; hydrangea; juniper"
+DESCRIPTION = "Bushes, hedges and wall climbers by species: boxwood and yew, clipped; hydrangea; juniper; ivy, Boston ivy and bougainvillea"
 
 OPEN = {"Stems": "each branch is a tube that starts inside the wood that carries it, and a stem's foot is open on the ground",
         "Leaves": "a leaf is a single sheet",
         "Flowers": "a petal is a single sheet"}
+
+
+def _numbers(count: int, what: str):
+    """The type of an option that is `count` numbers with commas between them."""
+    def read(text: str) -> tuple[float, ...]:
+        try:
+            found = tuple(float(x) for x in text.split(","))
+        except ValueError:
+            found = ()
+        if len(found) != count:
+            raise argparse.ArgumentTypeError(f"{text!r} is not {what}")
+        return found
+    return read
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -30,8 +44,16 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--length", type=float, default=None, help="of a hedge, in metres (default: the seed's)")
     parser.add_argument("--ends", default=None, choices=ENDS,
                         help="of a hedge: both clipped (the default), both joined to the next piece, or the one that is joined")
-    parser.add_argument("--flower", default=None, choices=sorted({c for s in KINDS.values() for c in getattr(s, "flowers", ())}),
-                        help="a hydrangea's colour (default: the colour seed's)")
+    parser.add_argument("--flower", default=None, choices=sorted({c for s in KINDS.values() for c in getattr(s, "flowers", None) or ()}),
+                        help="a hydrangea's or a bougainvillea's colour (default: the colour seed's)")
+    parser.add_argument("--wall", type=float, nargs=2, default=None, metavar=("W", "H"),
+                        help="of a climber: the wall it grows over, in metres (default: the seed's, with its openings)")
+    # an opening left of the middle starts with a minus, which argparse would take for an option
+    parser._negative_number_matcher = re.compile(r"^-[\d.]")
+    parser.add_argument("--openings", type=_numbers(4, "x0,z0,x1,z1"), nargs="+", default=None, metavar="X0,Z0,X1,Z1",
+                        help="and the windows and doors it leaves free: x from the wall's middle and z from its foot, as u0,z0,u1,z1 "
+                             "in a building's sidecar (default: none)")
+    parser.add_argument("--cover", type=float, default=None, help="and the share of it that is grown over, 0.05 to 0.95 (default: the seed's)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -45,7 +67,8 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
-                     width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower)
+                     width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower, wall=args.wall and tuple(args.wall),
+                     openings=args.openings and tuple(args.openings), cover=args.cover)
 
 
 @functools.lru_cache(maxsize=1)
