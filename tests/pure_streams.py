@@ -22,6 +22,9 @@ from unittest import mock
 
 from core import streams as module
 from core.streams import Stream, streams
+from families.beds.kinds import KINDS as BEDS
+from families.beds.plan import plan_bed
+from families.beds.spec import BedSpec
 from families.buildings.plan import plan_building
 from families.buildings.spec import BuildingSpec
 from families.buildings.styles import STYLES
@@ -95,12 +98,17 @@ def _seat(kind, seed):
     plan_of(spec_of(kind, seed=seed))
 
 
+def _bed(kind, seed):
+    plan_bed(BedSpec(kind, seed))
+
+
 def _table(kind, seed):
     plan_table(TableSpec(kind, seed))
 
 
 # family: (what plans one seed of a kind, its kinds), one family a line; each has its test in FamilyTests
 FAMILIES = {
+    "beds": (_bed, BEDS),
     "buildings": (_building, STYLES),
     "cabinets": (_cabinet, CABINETS),
     "cars": (_car, CARS),
@@ -244,6 +252,9 @@ class FamilyTests(unittest.TestCase):
                 getattr(self, f"test_streams_of_{family}", lambda: None)()
             self.assertEqual(check.mock_calls, [mock.call(family)],
                              f"add test_streams_of_{family} to FamilyTests, which calls self.check({family!r})")
+
+    def test_streams_of_beds(self):
+        self.check("beds")
 
     def test_streams_of_buildings(self):
         self.check("buildings")

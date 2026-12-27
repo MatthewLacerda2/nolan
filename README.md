@@ -8,6 +8,7 @@ The same generator, parameters and seed always give the same files.
 The families, each documented in its own folder. Its README says which kinds it makes; this file does not,
 so that a new kind is written down in one place:
 
+- [`beds`](families/beds/README.md): beds for one and for two, with their bedding
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
 - [`cars`](families/cars/README.md): traffic cars
@@ -203,7 +204,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's or a bush's bark, or along the grain of a seat's, a table's or a cabinet's parts. A leaf's and a petal's run 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's or a bush's bark, or along the grain of a seat's, a table's, a cabinet's or a bed's parts, or along its cloth. A leaf's and a petal's run 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -279,6 +280,9 @@ a cushion's creases and cord, its strands and its slats are modelled, so `cane`,
 
 A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
 and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.
+
+A bed's are `Bed_<role>_<surface>`: `frame`, `panel` (`cane`: its strands are modelled), `slats`, `handle` and `body` as a seat's, and of `fabric` the `spring`, `mattress`,
+`sheet`, `pillow`, `cover` and `throw`. Folds, creases and stitching are modelled, so cloth wants a fine weave, or the pattern printed on it: the UVs of a cover are those of the cloth laid flat.
 
 A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
 modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Reeds, slats, grooves and panels are modelled.
