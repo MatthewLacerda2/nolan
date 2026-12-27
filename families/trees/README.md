@@ -1,6 +1,6 @@
 # Trees
 
-Street and park trees by species, in summer, autumn and winter, grown branch by branch from a few numbers and a seed. This is the `trees` family of
+Street and park trees by species, in summer, autumn and winter, grown branch by branch from a few numbers and a seed, and palms, grown frond by frond. This is the `trees` family of
 Nolan (see the top-level `README.md`); it follows the same rules as the others
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders. Commands
 below run from the repository root.
@@ -8,7 +8,8 @@ below run from the repository root.
 ## Kinds
 
 A **kind** is a species: a row of data in `kinds.py` (`KINDS`) with its measured sizes, how it branches,
-its leaf, its colours and its two triangle counts. Species share the recipe while their structure is the same.
+its leaf, its colours and its two triangle counts. Species share a recipe while their structure is the same: `RECIPES` in `kinds.py`
+says which each has, `branching` for those of this section, `palm` for the three further down (*Palms*).
 
 Sizes are a street tree's; a park tree's are further down.
 
@@ -70,6 +71,47 @@ same trunk; its crown starts lower, spreads wider for its height, and its low li
 
 The wood is the same in every season, and an autumn tree's leaves are its summer ones, less the fallen.
 
+## Palms
+
+One trunk without branches and a crown of fronds. They are data in `palms/kinds.py` (`PALMS`), made by the modules of `palms/`.
+
+| kind | What it is | Trunk's height | Over all | Crown |
+|---|---|---|---|---|
+| `coconut_palm` | a slender ringed trunk that leans from a swollen foot and comes up to the light; 22 to 35 long fronds, their leaflets hanging like a curtain; nuts under them | 5.5-15 m | about 9-20 m | about 7-11 m wide |
+| `date_palm` | the Canary Island date palm: a stout trunk in diamonds of cut leaf bases, a dense round crown of 50 to 125 stiff fronds with leaflets in several planes | 4-13 m | about 8-18 m | about 8-11 m wide |
+| `fan_palm` | the Mexican fan palm: a thin, very tall trunk and a small crown of 26 to 42 pleated fans, often over a skirt of dead ones | 8-24 m | about 9-26 m | about 3-4 m wide |
+
+**The trunk's height leads** (`--trunk-height`), as a palm's trunk does not thicken with age. What a seed picks first (`variants`):
+
+- **trunk**, how it stands: `upright`, `leaning`, `bowed` (leaning hard at the foot, then up) or `crooked` for a coconut; `upright` or
+  `leaning` for a date; those and `curved` for a fan;
+- **crown**: `full`, `open` or `blown` to one side by the wind; `globe`, `lifted` or `cut` to a feather duster; `globe`, `open` or `tuft`;
+- **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk, down to a metre from the ground at most;
+- **fruit** (`--fruit yes|no`): coconuts, green to brown by the bunch, or strands of dates; a fan palm has none.
+
+Fronds leave the top by the golden angle, the newest upright, and come down as they age; each bends by its own weight and has its
+own twist. One that would run into the trunk, or hang nearer the ground than the species' `clear`, is held higher. The wind has taken
+leaflets from some of a coconut's old ones.
+
+**A palm is evergreen and the same in a street and a park.** `--season summer` and `--site street`, the defaults, are taken and change
+nothing; any other season or site, `--form` and `--trunk-diameter` are refused, as a palm's own options are for the other trees.
+
+The fronds, their stalks and the fruit are the object `Leaves`, the trunk and the boots `Bark`: what hangs from the crown sways with it. A leaflet
+is a folded blade of 8 triangles on a coconut, which bends, and of 4 on a date palm, which is stiff; a fan has 10 to a finger.
+Its sidecar has, beside a tree's fields, the `trunk_height` and `crown_center` (where the newest frond leaves), and tells `leaves` (living
+fronds), `dead_leaves` and the `fruit`'s `bunches` and `nuts`; `autumn` is null.
+
+**Weight**, seeds 40 to 55, at full detail:
+
+| kind | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
+|---|---|---|---|---|---|---|
+| `coconut_palm` | 51,000 | 68,000 | 79,000 | 3.0 MB (3.5) | 70,000 | 350,000 |
+| `date_palm` | 58,000 | 90,000 | 109,000 | 5.6 MB (7.1) | 90,000 | 450,000 |
+| `fan_palm` | 26,000 | 36,000 | 44,000 | 1.6 MB (2.1) | 35,000 | 250,000 |
+
+The tallest with fruit or a skirt takes up to about 93,000, 131,000 and 59,000. A beach of forty coconut palms is under 3 million triangles, a fifth
+of as many street trees. Under `Detail(0.5)` a coconut's leaflets take 4 triangles for 8; fewer leaflets for the far levels are not made yet.
+
 ## Headless generation
 
 ```sh
@@ -78,13 +120,17 @@ blender -b --factory-startup -P tools/generate.py -- trees --seed 3 \
 blender -b --factory-startup -P tools/generate.py -- trees --count 12 --out-dir out/trees/planes
 blender -b --factory-startup -P tools/generate.py -- trees --kind american_elm --seed 3 --out out/trees/elm_3.glb
 blender -b --factory-startup -P tools/generate.py -- trees --site park --season autumn --count 12 --out-dir out/trees/park
+blender -b --factory-startup -P tools/generate.py -- trees --kind coconut_palm --count 12 --out-dir out/trees/palms
+blender -b --factory-startup -P tools/generate.py -- trees --kind fan_palm --dead-fronds skirt --trunk-height 12 --out out/trees/fan.glb
+blender -b --factory-startup -P families/trees/tools/street.py -- --species coconut_palm --trees 8 --out out/trees/palms.png
 blender -b --factory-startup -P families/trees/tools/street.py -- --species pin_oak ginkgo --season autumn --out out/trees/street.png
 blender -b --factory-startup -P families/trees/tools/species.py -- --site park --season winter --out out/trees/species.png
 ```
 
 Options after `trees`: `--kind`, `--form`, `--trunk-diameter` (metres at breast height), `--site street|park`,
-`--season summer|autumn|winter`, `--color-seed`, plus the options common to every family. In
-Python: `TreeSpec(kind, seed, color_seed=None, form=None, dbh=None, site="street", season="summer")`.
+`--season summer|autumn|winter`, `--color-seed`, and for palms `--trunk-height`, `--dead-fronds` and `--fruit`, plus the options common to
+every family. In Python: `TreeSpec(kind, seed, color_seed=None, form=None, dbh=None, site="street", season="summer")`,
+`PalmSpec(kind, seed, color_seed=None, height=None, dead=None, fruit=None)`, or `recipes.spec_of(kind, seed, **options)` for either.
 
 ## Output
 
@@ -105,7 +151,7 @@ carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties (text 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `species`, the `variants` the seed chose,
 `dimensions` (height, trunk diameter at breast height, crown width, `crown_base`: the clear height
 under the crown, leaves included), `lean_degrees`, the number of `leaves`, `autumn` (how far the leaves have `turned` and what share has `fallen`; null in
-another season) and the colours. The site and the season are in the `spec`.
+another season) and the colours. A branching tree's site and season are in its `spec`; a palm has neither.
 
 ## Weight
 
@@ -159,6 +205,9 @@ they are in `core/vegetation/`, whose `__init__.py` says how a plant is grown fr
 - `plan.py` all of it in order, the measures and the sidecar
 - `measured.py` a tree's sizes against measured ones, and the spans they are held to
 - `rules.py` what every plan is held to, in the sweep and on each one the command line makes
+- `recipes.py` what specifies, plans, checks and describes a kind, by its recipe
+- `palms/` the palms: `REFERENCES.md`, `kinds.py`, `spec.py`, `structure.py` (choices and the trunk's line), `crown.py` (fronds), `trunk.py`
+  (rings, diamonds and boots), `fruit.py`, `plan.py`, `measured.py`, `rules.py`
 - `build.py` the Blender objects and materials; the only module that needs Blender
 - `tools/street.py` trees of one or several species before a row of the family's buildings
 - `tools/species.py` one sheet of several species, to tell them by their outlines
