@@ -89,7 +89,7 @@ def cleat_places(v: Variants, s: Sizes) -> tuple[float, ...]:
 
 def twin_at(s: Sizes) -> float:
     """How far from the middle each of two pedestals stands."""
-    return 0.285 * s.width
+    return 0.295 * s.width
 
 
 def carries(part: Shape, outline: Sequence[Vec2], z: float) -> bool:
@@ -119,7 +119,7 @@ def _planks(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list
         if hoop and k in (0, count - 1):    # its two ends would be too sharp to round: they stop short of the hoop
             near = low + (w - BLUNT if k == 0 else BLUNT)
             far = max(p for p, q in banded(flat, near - 1e-3, near + 1e-3))
-            piece = _tidy([(p, q) for q, p in banded([(q, p) for p, q in piece], -far, far)], low, low + w)
+            piece = _tidy([(p, q) for q, p in banded([(q, p) for p, q in piece], -far, far)], low, low + w, far)
         if v.run == "across":
             piece = tuple((q, p) for p, q in piece)
         joins = tuple(rests(p.name) for p in on if carries(p, piece, z)) + ((rests("band", 0.003),) if hoop else ())
@@ -146,9 +146,9 @@ def _board(name: str, piece: Sequence[Vec2], z: float, t: float, joins: tuple, e
                 grain=grain, grid=0.03)
 
 
-def _tidy(piece: Sequence[Vec2], low: float, high: float, least: float = 0.010) -> tuple[Vec2, ...]:
+def _tidy(piece: Sequence[Vec2], low: float, high: float, end: float = 9.0, least: float = 0.010) -> tuple[Vec2, ...]:
     """An outline cut from a round one, without the points of its arc that stand too near a corner of the cut."""
     piece = [p for p, q in zip(piece, (*piece[1:], piece[0])) if math.dist(p, q) > 1e-4]
-    corner = [min(abs(q - low), abs(q - high)) < 1e-9 for _, q in piece]
+    corner = [min(abs(q - low), abs(q - high), abs(abs(p) - end)) < 1e-9 for p, q in piece]
     keep = [p for p, c in zip(piece, corner) if c or all(math.dist(p, o) > least for o, d in zip(piece, corner) if d)]
     return tuple(keep)

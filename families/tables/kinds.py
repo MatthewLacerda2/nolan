@@ -48,13 +48,17 @@ BASES: dict[str, Base] = {
 }
 
 
-def fits(base: str, shape: str, top: tuple[str, str]) -> bool:
-    """Whether a base holds such a top. The rails of four legs reach every board of a top with straight sides only."""
+def fits(base: str, shape: str, top: tuple[str, str], kind: "Kind") -> bool:
+    """Whether a base holds such a top of a kind. The rails of four legs reach every board of a top with straight sides only."""
     row, (make, surface) = BASES[base], top
     if shape not in row.shapes or make not in row.makes:
         return False
     if make != "slab" and (shape == "oval" or shape == "round" and row.recipe == "legs"):
         return False
+    if shape not in kind.sizes or row.least.get(shape, 0.0) >= kind.sizes[shape].width[1]:
+        return False
+    if base == "sled" and shape == "square" and kind.persons[0] > 2:
+        return False                        # its two frames keep the seats out at two of the sides
     return not (base == "folding" and surface in ("stone", "glass", "concrete"))
 
 
@@ -126,9 +130,9 @@ LEGS: dict[tuple[str, bool], Range] = {
 }
 SPLAY: Range = (4.5, 7.5)                   # degrees, of splayed legs
 THICK: dict[tuple[str, str], Range] = {     # of a top, m
-    ("slab", "wood"): (0.022, 0.036), ("slab", "paint"): (0.018, 0.028), ("slab", "stone"): (0.018, 0.026),
+    ("slab", "wood"): (0.022, 0.036), ("slab", "paint"): (0.018, 0.028), ("slab", "stone"): (0.018, 0.025),
     ("slab", "metal"): (0.016, 0.024), ("slab", "steel"): (0.018, 0.026), ("slab", "glass"): (0.010, 0.012),
-    ("slab", "concrete"): (0.026, 0.036), ("boards", "wood"): (0.026, 0.040), ("boards", "paint"): (0.024, 0.032),
+    ("slab", "concrete"): (0.024, 0.032), ("boards", "wood"): (0.026, 0.040), ("boards", "paint"): (0.024, 0.032),
     ("slats", "wood"): (0.018, 0.024), ("slats", "paint"): (0.018, 0.024), ("slats", "metal"): (0.010, 0.014),
 }
 PLATES = ("disc", "cast", "tulip")          # the feet that are one round plate
@@ -186,7 +190,7 @@ DINING = Kind(
     label="Dining table",
     sizes={"round": Size((1.05, 1.56)), "square": Size((0.90, 1.45)), "rectangular": Size((1.20, 2.90), 0.62, 0.15, 0.04),
            "oval": Size((1.50, 2.40), 0.58, 0.22, 0.05)},
-    shapes={"round": 2, "square": 1, "rectangular": 5, "oval": 1.5},
+    shapes={"round": 2, "square": 1, "rectangular": 4, "oval": 1.7},
     height=(0.735, 0.765), leg=1.0, sitter=CHAIR, persons=(4, 10), lean=25.0,
     designs=(
         Design("bistro", IN, 4, {"twin": 3, "cast": 1, "claws": 1}, {"rectangular": 1, "round": 1, "oval": 1},

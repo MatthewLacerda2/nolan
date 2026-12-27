@@ -7,7 +7,7 @@ from dataclasses import dataclass
 
 from core.furniture.lines import reach_at
 from core.furniture.parts import Shape
-from core.mesh import Vec2
+from core.mesh import Vec2, Vec3
 
 from .kinds import Sitter
 
@@ -16,6 +16,8 @@ GAP = 0.006             # between a seat and the base, and between two seats
 BESIDE = 0.20           # a seat goes under a top that is there this far to either side of its middle
 KNEES = 0.25            # how far in from the edge the knees under a top reach
 LAP = 0.20              # and to either side of a place's middle
+SHINS = 0.12            # and nothing stands between them so near the edge
+ANKLE = 0.13            # higher than their feet go over a plate or an arm on the floor
 WIDEST = 0.80           # between two who sit side by side
 
 
@@ -36,9 +38,6 @@ class Place:
         return round(math.degrees(math.atan2(self.out[1], self.out[0])) - 90.0, 3) % 360.0
 
 
-Points = Sequence[tuple[float, float, float]]
-
-
 class Room:
     """What is in the way of the seats: the base below their height, and the top's outline over it."""
 
@@ -47,20 +46,22 @@ class Room:
         self.low = [p for part in parts if part.role != "top" for p in part.samples if p[2] < sitter.seat_height[1]]
         self.seen: dict[Vec2, tuple] = {}
 
-    def _turned(self, out: Vec2) -> tuple[list[Vec2], list[Vec2]]:
-        """The base's points and the outline as seen from a side: (how far out, how far along)."""
+    def _turned(self, out: Vec2) -> tuple[list[Vec3], list[Vec2]]:
+        """The base's points and the outline as seen from a side: (how far out, how far along, and how high)."""
         if out not in self.seen:
             ox, oy = out
-            self.seen[out] = ([(x * ox + y * oy, y * ox - x * oy) for x, y, _ in self.low],
+            self.seen[out] = ([(x * ox + y * oy, y * ox - x * oy, z) for x, y, z in self.low],
                               [(x * ox + y * oy, y * ox - x * oy) for x, y in self.outline])
         return self.seen[out]
 
     def blocked(self, out: Vec2, along: float) -> float:
         """How far out the front of a seat stands at least, for what it has on the floor to clear the base."""
-        s = self.sitter
+        s, shins = self.sitter, self.edge(out, along) - SHINS
         least = -9.0
-        for w, u in self._turned(out)[0]:
+        for w, u, z in self._turned(out)[0]:
             u = abs(u - along)
+            if u < LAP and w > shins and z > ANKLE:
+                return math.inf
             if u < s.half + GAP:
                 least = max(least, w + (s.middle if u < s.core + GAP else s.sides) + GAP)
         return least
@@ -168,8 +169,9 @@ def knee_room(parts: Sequence[Shape], outline: Sequence[Vec2], places: Sequence[
     low = min(p.box[0][2] for p in parts if p.role == "top")
     room = Room((), outline, sitter)
     for part in parts:
-        z = part.box[0][2]
-        if part.role != "top" and sitter.seat_height[1] < z < low:
+        (lx, ly, z), (hx, hy, top) = part.box
+        lies = top - z < max(hx - lx, hy - ly)      # the block over a turned leg stands beside them
+        if lies and part.role != "top" and sitter.seat_height[1] < z < low:
             for p in places:
                 (ox, oy), edge = p.out, room.edge(p.out, p.along)
                 if any(x * ox + y * oy > edge - KNEES and abs(y * ox - x * oy - p.along) < LAP for x, y, _ in part.samples):
@@ -182,5 +184,5 @@ def clear_width(parts: Sequence[Shape], outline: Sequence[Vec2], out: Vec2, sitt
     """How wide the room is between what stands within the knees' reach of the edge at one side; None where nothing does."""
     room = Room(parts, outline, sitter)
     edge = room.edge(out, 0.0)
-    near = [abs(u) for w, u in room._turned(out)[0] if w > edge - KNEES]
+    near = [abs(u) for w, u, _ in room._turned(out)[0] if w > edge - KNEES]
     return 2 * min(near) if near else None

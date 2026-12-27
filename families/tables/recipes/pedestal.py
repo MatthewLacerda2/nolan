@@ -35,9 +35,14 @@ def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[li
 def _reach(v: Variants, foot: str, s: Sizes, seeded: Streams, sitter: Sitter) -> float:
     """How far a foot goes out: a share of the top's half, and short of the feet of the seats at its sides."""
     half, share = min(s.width, s.depth) / 2, seeded("foot reach").draw((0.66, 0.78))
+    if v.base == "twin" and v.shape == "oval":      # its edge has turned in where they stand
+        half *= 0.93
+    if foot == "tulip" and v.shape == "oval":       # its two ends reach far past it
+        share *= 1.12
     edge = half - sitter.under - SPARE
     if foot in PLATES:                  # it lies before the middle of the one seat, or beside that of two
-        return min(share * half, edge - (sitter.sides if v.base == "twin" else sitter.middle))
+        beside = edge - sitter.sides
+        return min(share * half, beside if v.base == "twin" else min(edge - sitter.middle, math.hypot(beside, sitter.core)))
     if v.shape == "square":             # the corners of the top reach far past it
         share *= 1.06
     # arms and claws point between the seats, to the corners of a square
@@ -103,12 +108,12 @@ def _plate(side: str, x: float, r: float, thick: float) -> Shape:
 
 
 def _disc(v: Variants, s: Sizes, seeded: Streams, side: str, x: float, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
-    thick = seeded("plate").draw((0.010, 0.014))
+    thick = seeded("plate").draw((0.009, 0.0125))
     return [_plate(side, x, r, thick)], [(0.5 * thick, 1.5 * rc), (thick + 0.008, 1.5 * rc), (thick + 0.012, 1.4 * rc), (thick + 0.013, rc)]
 
 
 def _cast(v: Variants, s: Sizes, seeded: Streams, side: str, x: float, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
-    size, thick = seeded("cast foot"), 0.010
+    size, thick = seeded("cast foot"), 0.005        # it is hollow: a shell this thick, laid flat
     rise, steep = size.draw((0.05, 0.12)), size.draw((1.8, 3.0))
     line = [(0.5 * thick, 0.90 * r), (thick + 0.004, 0.90 * r), (thick + 0.009, 0.86 * r)]
     line += [(thick + 0.010 + rise * t ** 1.4, rc + 0.003 + (0.84 * r - rc) * (1 - t) ** steep) for t in (0.1, 0.22, 0.36, 0.5, 0.65, 0.8, 1.0)]
@@ -151,13 +156,13 @@ def _cross(v: Variants, s: Sizes, seeded: Streams, side: str, x: float, r: float
 
 def _claws(v: Variants, s: Sizes, seeded: Streams, side: str, x: float, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
     metal, size, count = v.frame in METALS, seeded("claws"), 3 if v.form == "three" else 4
-    deep, thin = (0.050, 0.030) if metal else (0.066, 0.042)
+    deep, thin = (0.050, 0.030) if metal else (0.066, 0.038)
     hub, bow = size.draw((0.17, 0.24)), size.draw((-0.012, 0.030))
     if count == 3:
         r *= 1.12
-    rh, parts = max(1.2 * rc, 0.046 if metal else 0.060), []
+    rh, parts = max(1.2 * rc, 0.055 if metal else 0.074), []
     for k, (cx, cy) in enumerate(_ways(count)):
-        near = 0.5 * thin + 0.28 * deep
+        near = 0.5 * thin + 0.42 * deep
         toe = 0.62 * deep / 2           # the last of it lies on the floor
         shape = ((near, hub), (0.30 * r, hub - 0.004 + bow), (0.60 * r, 0.52 * hub + bow), (0.84 * r, 0.16 * hub + toe), (r - 0.030, toe))
         line = [(p[0], p[1], max(toe, p[2])) for p in curved([add((x, 0.0, z), scale((cx, cy, 0.0), d)) for d, z in shape], 5)]

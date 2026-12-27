@@ -24,7 +24,7 @@ def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
     at = s.width / 2 - max(0.15 * s.width, size.draw((0.24, 0.32)))
     # as far out as the feet of the seats at its sides leave free
     foot = min(size.draw((0.38, 0.44)) * s.depth, s.depth / 2 - sitter.under - sitter.sides - 0.014)
-    tall, half = _head(v), s.depth / 2 - size.draw((0.020, 0.045))
+    tall, half = _head(v), s.depth / 2 - size.draw((0.012, 0.026) if v.top == "slats" else (0.020, 0.045))
     parts: list[Shape] = [Bar(f"head {side}", "frame", ((k * at, -half, top - tall / 2), (k * at, half, top - tall / 2)), max(t, 0.045), tall,
                               ACROSS, (), False, eased=(FIRST, LAST), edge=0.004) for k, side in SIDES]
     on = list(parts)

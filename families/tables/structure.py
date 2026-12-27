@@ -96,8 +96,11 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     if v.base in PLATES and v.shape != "oval":      # a plate that holds it, and the seat's feet before that
         plate = 0.24 if v.shape == "square" else 0.19
         width = max(width, 2 * (plate + kind.sitter.middle + kind.sitter.under + 2 * SPARE))
+    if v.base in ("cross", "claws", "folding"):     # light ones are held by feet that reach further
+        width = max(width, (0.71 if metal or v.base != "folding" else 0.78) if v.shape == "square" else 0.60 if v.base == "folding" and metal else 0.64 if metal else 0.75)
     height, thick = size.draw(kind.height), size.draw(THICK[v.top, v.surface])
-    thick *= 1.0 + 0.08 * (width - 1.0) if v.top != "slats" and width > 1.0 else 1.0
+    if v.surface in ("wood", "paint") and v.top != "slats":      # a long one is thicker, or it would sag
+        thick *= 1.0 + 0.08 * max(0.0, width - 1.0)
     if base.recipe != "legs":
         depth = row.at + row.share * width + (more if v.shape in ("rectangular", "oval") else 0.0)
         return Sizes(width, depth, height, thick, 0.0, 0.0, 0.0)
