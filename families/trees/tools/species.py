@@ -3,7 +3,7 @@
     blender -b --factory-startup -P families/trees/tools/species.py -- --out species.png
 
 Every species in turn, `--each` trees of it from `--seed` on, eight to a row at one scale, in grey;
-`--colour` paints them, `--bare` takes the leaves off, `--species` picks some of them.
+`--colour` paints them, `--site park` and `--season autumn|winter` give those trees, `--species` picks some of them.
 """
 import argparse
 import os
@@ -19,7 +19,7 @@ import bpy  # noqa: E402
 from core.sheet import render_sheet  # noqa: E402
 from core.views import DIRECTIONS  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
-from families.trees.kinds import KINDS  # noqa: E402
+from families.trees.kinds import KINDS, SEASONS, SITES  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 
 
@@ -29,7 +29,8 @@ def main():
     p.add_argument("--species", nargs="+", default=list(KINDS), choices=list(KINDS))
     p.add_argument("--each", type=int, default=4)
     p.add_argument("--seed", type=int, default=0)
-    p.add_argument("--bare", action="store_true")
+    p.add_argument("--site", default="street", choices=SITES)
+    p.add_argument("--season", default="summer", choices=SEASONS)
     p.add_argument("--colour", action="store_true")
     p.add_argument("--view", default="side", choices=list(DIRECTIONS))
     p.add_argument("--samples", type=int, default=16)
@@ -40,7 +41,7 @@ def main():
     trees, labels = [], []
     for kind in args.species:
         for seed in range(args.seed, args.seed + args.each):
-            trees.append(build_tree(TreeSpec(kind, seed, foliage="bare" if args.bare else "leafy")))
+            trees.append(build_tree(TreeSpec(kind, seed, site=args.site, season=args.season)))
             labels.append(f"{kind} {seed}")
     render_sheet(args.out, trees, labels, view=args.view, samples=args.samples, plain=not args.colour)
     print(f"[nolan] wrote {args.out}")

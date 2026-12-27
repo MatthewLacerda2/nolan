@@ -11,16 +11,15 @@ from dataclasses import asdict, dataclass
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, scale
 
-from .foliage import plan_leaves
+from .foliage import plan_leaves, thinned
 from .growth import Branch, grow
-from .kinds import KINDS
 from .leaf import SHAPES, Leaf, leaf_mesh
-from .paint import bark_colors, leaf_colors
+from .paint import bark_colors, leaf_colors, turned_colors
 from .spec import TreeSpec
-from .structure import Frame, Variants, paint_of, pick_variants, plan_frame, seeded_by
+from .structure import Autumn, Frame, Variants, paint_of, pick_autumn, pick_variants, plan_frame, seeded_by
 from .wood import wood_mesh
 
-PLAN_VERSION: int = 1
+PLAN_VERSION: int = 2
 
 
 @dataclass(frozen=True)
@@ -34,6 +33,7 @@ class Dims:
 @dataclass(frozen=True)
 class Colors:
     green: str
+    autumn: tuple[str, str]     # what the leaves turn to, and the furthest turned
     peel: float                 # how much of the old bark is off, 0 to 1
     salt: int                   # where its flakes lie
 
@@ -47,30 +47,37 @@ class Plan:
     branches: tuple[Branch, ...]
     leaves: tuple[Leaf, ...]
     colors: Colors
+    autumn: Autumn | None       # in that season
 
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The wood's mesh, the colour of each of its vertices, and the normals of those where one
         branch blends into another; made on demand."""
         mesh, thick, grain, normals = wood_mesh(self.branches, self.frame.root, detail)
         c = self.colors
-        return mesh, bark_colors(mesh.verts, thick, grain, KINDS[self.spec.kind], c.peel, c.salt), normals
+        return mesh, bark_colors(mesh.verts, thick, grain, self.spec.species, c.peel, c.salt), normals
 
     def foliage(self) -> tuple[Mesh, list[Vec3]]:
         """The leaves' mesh and the colour of each leaf."""
-        return leaf_mesh(self.leaves, SHAPES[KINDS[self.spec.kind].leaf]), leaf_colors(self.leaves, self.colors.green)
+        colors = (turned_colors(self.leaves, self.colors.green, self.colors.autumn, self.autumn.turned, self.colors.salt)
+                  if self.autumn else leaf_colors(self.leaves, self.colors.green))
+        return leaf_mesh(self.leaves, SHAPES[self.spec.species.leaf]), colors
 
 
 def plan_tree(spec: TreeSpec) -> Plan:
     variants = pick_variants(spec)
     frame = plan_frame(spec, variants)
-    species = KINDS[spec.kind]
+    species = spec.species
     branches = grow(spec, variants, frame)
-    leaves = (plan_leaves(branches, frame, species, seeded_by(spec)) if spec.foliage == "leafy" else ())
+    leaves = () if spec.season == "winter" else plan_leaves(branches, frame, species, seeded_by(spec))
+    autumn = pick_autumn(spec) if spec.season == "autumn" else None
+    if autumn:
+        leaves = thinned(leaves, autumn.fallen, autumn.salt)
     paint = paint_of(spec)
     bark = paint("bark")
-    colors = Colors(paint("green").pick(species.greens), bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
+    colors = Colors(paint("green").pick(species.greens), paint("autumn colours").pick(species.autumn),
+                    bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
     return Plan(spec, variants, frame, measure(branches, leaves, frame, SHAPES[species.leaf].reach),
-                branches, leaves, colors)
+                branches, leaves, colors, autumn)
 
 
 def measure(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...], frame: Frame, reach: float) -> Dims:
@@ -88,11 +95,12 @@ def plan_to_dict(plan: Plan) -> dict:
         "family": "trees",
         "spec": asdict(plan.spec),
         "kind": plan.spec.kind,
-        "species": KINDS[plan.spec.kind].label,
+        "species": plan.spec.species.label,
         "variants": asdict(plan.variants),
         "dimensions": {k: round(x, 3) for k, x in asdict(plan.dims).items()},
         "lean_degrees": round(plan.frame.lean, 2),
-        "foliage": plan.spec.foliage,
         "leaves": len(plan.leaves),
-        "colors": {"leaves": plan.colors.green, "bark": dict(KINDS[plan.spec.kind].bark)},
+        "autumn": plan.autumn and {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)},
+        "colors": {"leaves": plan.colors.green, "autumn": list(plan.colors.autumn),
+                   "bark": dict(plan.spec.species.bark)},
     }
