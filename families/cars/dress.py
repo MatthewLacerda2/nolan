@@ -45,7 +45,7 @@ def front(car: Draft) -> None:
     inner, level = head_lamps(car, ledge, top)
     middle = Place((0.0, k.y0, 0.0), FRONT)
     plate = lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
-    lip, ceiling = car.lip(True) + 0.018, lay.z_bumper[1] - 0.065    # room for intakes
+    lip, ceiling = (car.lip(True) + 0.018 if "skid_plate" not in car.v.options else _skid_top(car) + 0.012), lay.z_bumper[1] - 0.065    # room for intakes
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
     if car.v.grille != "none":
@@ -62,6 +62,9 @@ def front(car: Draft) -> None:
 FACING = {"round": 1, "round_pair": 2, "stack": 2, "tower": 1}     # head lamps that look straight ahead, each a bowl
                         # or two in a pocket of its own and no outer corner: how many of them a side
 LAMP_LONG = 1.5         # a head lamp that is not round, its length over its height at least
+LAMP_BACK = 0.2         # the most a head lamp gives up to stay clear of the wheel arch, m
+LAMP_WRAP = {"oval": (0.03, 0.06), "slim": (0.12, 0.2)}     # how far one runs back along the wing where its design does
+LAMP_WRAP_ELSE = (0.08, 0.2)                                # not say, by its shape, m
 
 
 def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
@@ -75,23 +78,30 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
         shape, room * lamp.draw(kind.lamp_tall)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
     inner = w * lamp.draw(kind.lamp_inner)
-    wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, kind.lamp_wrap))
-    if shape in ("stack", "tower"):     # upright beside a tall grille
-        one = (hh - 0.006) / 2          # half of each of two
-        hw = 0.62 * hh if shape == "tower" else 1.24 * one
-        at = Place((w - 0.05 - hw, y0, hz), (-0.2, 1.0, 0.0))
-        shapes = [Shape("tower", hw, hh)] if shape == "tower" else [
-            Shape("rect", hw, one, 0.0, b) for b in (one + 0.006, -one - 0.006)]
-    elif shape in FACING:
-        at = Place((w - 0.045 - hh, y0, hz), (-0.2, 1.0, 0.0))
-        shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:FACING[shape]]
-    else:                               # from beside the grille round into the wing
+    wrap = lamp.draw(kind.lamp_wrap or LAMP_WRAP.get(shape, LAMP_WRAP_ELSE))
+
+    def placed(back: float) -> tuple[Place, list[Shape]]:
+        """Where they stand and their outlines, their outer end `back` m sooner than it could be."""
+        if shape in ("stack", "tower"):     # upright beside a tall grille
+            one = (hh - 0.006) / 2          # half of each of two
+            hw = 0.62 * hh if shape == "tower" else 1.24 * one
+            return Place((w - 0.05 - hw - back, y0, hz), (-0.2, 1.0, 0.0)), [Shape("tower", hw, hh)] if shape == "tower" else [
+                Shape("rect", hw, one, 0.0, b) for b in (one + 0.006, -one - 0.006)]
+        if shape in FACING:
+            return Place((w - 0.045 - hh - back, y0, hz), (-0.2, 1.0, 0.0)), [
+                Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:FACING[shape]]
+        # from beside the grille round into the wing
         p = (inner, on.nose(inner, hz), hz)
-        y = p[1] + 0.06 + wrap
+        y = p[1] + 0.06 + wrap - back
         q = (on.side(y, hz), y, hz)
         at = Place(tuple((a + b) / 2 for a, b in zip(p, q)), (-0.5, 1.0, 0.0))
         half = dot(sub(q, p), on.face(at).ua) / 2
-        shapes = [Shape(shape, half, min(hh, half / LAMP_LONG))]
+        return at, [Shape(shape, half, min(hh, half / LAMP_LONG))]
+    back = 0.0
+    at, shapes = placed(back)
+    while _by_arch(car, at, shapes) and back < LAMP_BACK:
+        back += 0.01
+        at, shapes = placed(back)
     for one in shapes:
         car.lamp("headlight", "main", one.name, lamps.head_lamp, at, one.fitted(on.face(at)), shape=one,
                  units=v.headlight_units, housing=v.headlight_housing, corner=v.headlight_corner)
@@ -677,6 +687,13 @@ def _arch_side(k, d: float, clear: float = 0.0) -> float:
     return max(0.0, (k.ra + clear) ** k.form - abs(d) ** k.form) ** (1.0 / k.form)
 
 
+def _by_arch(car: Draft, at: Place, shapes: Sequence[Shape]) -> bool:
+    """Whether a head lamp reaches the front arch or what covers the body round it."""
+    k, face = car.k, car.on.face(at)
+    return any(math.hypot(y - k.yf, z - k.r) < k.ra * parts.arch_reach(k.form, math.atan2(z - k.r, y - k.yf)) + _arch_trim(car)
+               for shape in shapes for _, y, z in (face.at(a, b) for a, b in shape.fitted(face)))
+
+
 def _filler(car: Draft, face: Face, door_end: float, wish: float) -> None:
     """The fuel filler's flap, behind the last door: as near y = `wish` as there is room between
     the wheel arch and the beltline."""
@@ -813,13 +830,19 @@ def options(car: Draft) -> None:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
                  y1=min(k.yr - k.ra - 0.08, car.cab_end), z=k.clear)
     if "skid_plate" in fitted:
-        lip = car.lip(True)
-        car.wear("skid_plate", parts.skid_plate, y=lay.front.y, z=lip, half=0.42 * k.width / 2, drop=min(0.09, lip - 0.12))
+        ys = [lay.front.y + (k.yf - k.ra - 0.02 - lay.front.y) * t for t in (0.0, 0.15, 0.4, 0.7, 1.0)]
+        car.wear("skid_plate", parts.skid_plate, top=_skid_top(car), floor=[p[1:] for p in row_line(lay, 0, ys)],
+                 low=k.clear, half=0.42 * k.width / 2)
     name, make = ("arch_flare", parts.arch_flare) if "arch_flares" in fitted else ("arch_lip", parts.arch_lip)
     for y in (k.yf, k.yr):
         car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, form=k.form, z_low=lay.floor.at(y) + 0.03)
     if "rear_wiper" in fitted:
         _rear_wiper(car)
+
+
+def _skid_top(car: Draft) -> float:
+    """How far a skid plate comes up the face of the front bumper, under its intakes."""
+    return car.lip(True) + 0.075
 
 
 def _rear_wiper(car: Draft) -> None:

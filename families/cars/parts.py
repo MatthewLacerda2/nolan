@@ -280,33 +280,72 @@ def bed_cover(on: Surface, x: float, y0: float, y1: float, top: float) -> Made:
     return None, [box((-x - 0.03, y0 - 0.02, top - 0.03), (x + 0.03, y1 + 0.02, top + 0.025), "trim")]
 
 
+def _vault(foot: float, z0: float, z1: float, lean: float, soft: float, crown: float, ledge: float = 0.0) -> list[tuple[float, float]]:
+    """The (x, z) section of a cap from its foot on the +X side over its ridge to the other: sides that lean in by
+    `lean` m per m, a round eave that starts `soft` under it, a roof that rises by `crown` to the middle. A `ledge` stands out round its foot."""
+    eave = z1 - crown
+    edge = foot - lean * (eave - z0)
+
+    def roof(x: float) -> tuple[float, float]:
+        return x, z1 - crown * (x / edge) ** 2
+    side, top = (foot - lean * (eave - soft - z0), eave - soft), roof(edge - 1.5 * soft)
+    half = [(foot + ledge, z0), (foot + ledge, z0 + 0.7 * soft), (foot, z0 + 0.7 * soft + ledge)] if ledge else [(foot, z0)]
+    for k in range(6):
+        u = k / 5
+        half.append(tuple((1 - u) ** 2 * a + 2 * u * (1 - u) * b + u * u * c for a, b, c in zip(side, (edge, eave), top)))
+    half.append(roof(0.5 * top[0]))
+    return [*half, (0.0, z1), *((-x, z) for x, z in half[::-1])]
+
+
+def _turn(radius: float) -> list[tuple[float, float]]:
+    """A quarter round at the end of a cap: (how far ahead of the end, how far drawn in), from the end on."""
+    return [(radius * (1 - math.cos(a)), radius * (1 - math.sin(a))) for a in (math.pi * k / 8 for k in range(5))]
+
+
 def cap(on: Surface, y0: float, y1: float, z0: float, z1: float) -> Made:
     """A cap over the whole bed, up to the cab's height, in the body's colour: two dark panes a side and one in the
-    door at its rear."""
-    foot = on.side(0.5 * (y0 + y1), z0 - 0.04) - 0.012
+    door at its rear. Its foot follows the bed's walls, round the corners of the tail too."""
     lean, back = 0.16, 0.14             # how far its sides and its rear lean in, m per m of height
 
-    def half(z: float) -> float:
-        return foot - lean * (z - z0)
+    def foot(y: float) -> float:
+        return on.side(y, z0 - 0.05) - 0.012
 
-    def ring(front: bool, short: float) -> list[Vec3]:
-        out = []
-        for z, turn in ((z0 - 0.02, 0.0), (z1 - 0.1, 0.0), (z1 - 0.035, 0.035), (z1 - 0.012, 0.12)):
-            y = y0 if front else y1 - back * (z - z0)
-            out.append((half(z) - turn - short, y, z - short * (turn > 0.0)))
-        ridge = (0.0, out[-1][1], z1 - short)
-        return [*out, ridge, *((-x, y, z) for x, y, z in out[::-1])]
-    meshes = [loft([ring(True, 0.03), [(x, y + 0.03, z) for x, y, z in ring(True, 0.0)],
-                    [(x, y - 0.012, z) for x, y, z in ring(False, 0.0)], ring(False, 0.012)], "body", fan=True)]
+    def ring(ahead: float, short: float, share: float = 1.0, inside: float = 0.0) -> list[Vec3]:
+        """The section `ahead` of the rear end, drawn in by `short`; it has `share` of the rear's lean. One further
+        `inside` its end keeps that flat up to the edge: smooth shading would carry the round into a wide face."""
+        y = y1 - ahead
+        return [(x, y - share * back * (z - z0), z)
+                for x, z in _vault(foot(y) - inside, z0 - 0.05 + inside, z1 - short - inside, lean, 0.07, 0.035)]
+    rings = [ring(0.0, 0.045, inside=0.025), *(ring(ahead, short) for ahead, short in _turn(0.045))]
+    rings += [ring((y1 - y0) * (1 - t), 0.0, t) for t in (0.85, 0.65, 0.35)]
+    rings += [ring(y1 - y0 - ahead, short, 0.0) for ahead, short in _turn(0.03)[::-1]]
+    rings.append(ring(y1 - y0, 0.03, 0.0, inside=0.025))
+    meshes = [loft(rings[::-1], "body", fan=True)]
     low, high = z0 + 0.09, z1 - 0.13
     middle = 0.5 * (y0 + y1)
+
+    def side(y: float, z: float) -> Vec3:
+        return foot(y) - lean * (z - z0 + 0.05) - 0.01, y, z
     for a, b in ((y0 + 0.12, middle - 0.03), (middle + 0.03, y1 - 0.14 - back * (high - z0))):
-        pane = [(half(z) - 0.01, y, z) for y, z in ((a, low), (b, low), (b, high), (a, high))]
-        meshes.append(with_mirror(extrude(pane, (0.015, 0.0, 0.0), "glass")))
-    w = half(high) - 0.12
+        meshes.append(with_mirror(extrude([side(a, low), side(b, low), side(b, high), side(a, high)], (0.015, 0.0, 0.0), "glass")))
+    w = side(y1 - 0.045, high)[0] - 0.1
     meshes.append(extrude([(x, y1 - back * (z - z0) - 0.01, z) for x, z in ((-w, low), (w, low), (w, high), (-w, high))],
                           (0.0, 0.015, 0.0), "glass"))
     return None, meshes
+
+
+def roof_cap(on: Surface, y0: float, y1: float, rise: float, slope: float) -> Made:
+    """A moulded cap that stands `rise` over a van's own roof, inside its edges on a ledge, its front sloping back
+    over `slope` m."""
+    def ring(y: float, share: float, short: float = 0.0) -> list[Vec3]:
+        """The section at y, where the cap has `share` of its height."""
+        foot = on.side(y, on.top(0.0, y) - 0.12) - 0.075 - short
+        z0 = on.top(foot, y) - 0.025
+        return [(x, y, z) for x, z in _vault(foot, z0, max(z0 + 0.05, on.top(0.0, y) + share * rise - short), 0.1, 0.13 * share, 0.05 * share, 0.014)]
+    rings = [ring(y0 + t * slope, h) for t, h in ((0.0, 0.1), (0.12, 0.32), (0.27, 0.56), (0.44, 0.76), (0.62, 0.9), (0.8, 0.975), (1.0, 1.0))]
+    rings += [ring(y0 + slope + (y1 - 0.1 - y0 - slope) * t, 1.0) for t in (0.33, 0.67)]
+    rings += [ring(y1 - ahead, 1.0, short) for ahead, short in _turn(0.09)[::-1]]
+    return None, [loft(rings, "body", fan=True)]
 
 
 def tool_box(on: Surface, x: float, y0: float, top: float) -> Made:
@@ -347,6 +386,9 @@ def ladder_rack(on: Surface, x: float, y0: float, posts: tuple[float, float], fo
     return None, [*map(with_mirror, side), *(rod([(-x - 0.02, y, z), (x + 0.02, y, z)], 0.8 * r, "trim", on.detail) for y in bars)]
 
 
+SKID_OUT = 0.02             # how far the ribs of a skid plate stand off the bumper and the underside, m
+
+
 def step_bumper(on: Surface, z0: float, z1: float, gap: float, half: float, out: float, role: str) -> Made:
     """A rear bumper to stand on: a black tread all across, over a block a side that leaves `gap` each way from the
     middle for the plate. Its ends are cut back at the corner."""
@@ -363,10 +405,21 @@ def step_bumper(on: Surface, z0: float, z1: float, gap: float, half: float, out:
     return None, [loft(whole, "trim", fan=True), with_mirror(loft(block, role, fan=True))]
 
 
-def skid_plate(on: Surface, y: float, z: float, half: float, drop: float) -> Made:
-    """A bright plate that slopes back from the front bumper's lip to under the engine."""
-    line = [(y + 0.03, z + 0.05), (y + 0.06, z - 0.02), (y + 0.38, z - drop), (y + 0.38, z - drop + 0.02), (y + 0.09, z + 0.05)]
-    return None, [loft([[(x, a, b) for a, b in line] for x in (-half, half)], "chrome", fan=True)]
+def skid_plate(on: Surface, top: float, floor: Sequence[tuple[float, float]], low: float, half: float) -> Made:
+    """A bright plate that comes down the front bumper's face from height `top` and runs back under the engine, along
+    the underside's (y, z) points `floor`: SKID_OUT clear of both at its ribs, and no lower than `low`."""
+    (_, lip), *back = floor
+
+    def ring(x: float, out: float) -> list[Vec3]:
+        face = [(on.nose(x, z), z) for z in (top, top - 0.5 * (top - lip - 0.02), lip + 0.02)]
+        ahead = [(y - out, z) for y, z in face]
+        under = [(y, max(low, z - out)) for y, z in back]
+        inner = [(back[-1][0], back[-1][1] + 0.03), (back[0][0], lip + 0.03), (face[-1][0] + 0.03, lip + 0.04), (face[0][0] + 0.03, top)]
+        return [(x, y, z) for y, z in (*ahead, *under, *inner)]
+    ribs = [(x + d, out) for x in (-0.55 * half, 0.0, 0.55 * half)        # pressed along it
+            for d, out in ((-0.045, 0.65), (-0.025, 1.0), (0.025, 1.0), (0.045, 0.65))]
+    rings = [ring(x, out * SKID_OUT) for x, out in ((-half, 0.3), (0.02 - half, 0.65), *ribs, (half - 0.02, 0.65), (half, 0.3))]
+    return None, [loft(rings, "chrome", fan=True)]
 
 
 # ---------- extras ---------------------------------------------------------

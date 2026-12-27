@@ -187,7 +187,7 @@ class Kind:
     # head lamps, as shares: the inner end's place of the body's half width, the height of the room for it
     lamp_inner: Range = (0.46, 0.56)
     lamp_tall: Range = (0.8, 1.0)
-    lamp_wrap: Range = (0.08, 0.2)      # how far it runs back along the wing, m
+    lamp_wrap: Range | None = None      # how far it runs back along the wing, m; None: as its shape has it (dress.LAMP_WRAP)
     lamp_most: float = 0.105            # half its height, at most, m
     # an upright tail lamp: how far it reaches in from the corner, m, and its share of the height over the bumper
     upright_wide: Range = (0.15, 0.15)

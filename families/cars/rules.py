@@ -9,6 +9,7 @@ import math
 from dataclasses import fields, replace
 
 from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, norm, scale, sub
+from core.rays import RayMesh
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
@@ -33,6 +34,7 @@ MAX_SPARE_GAP = (0.04, 0.12)    # from it to the tailgate, where they are neares
 SPOILER_SPAN = (0.85, 1.0)  # of a boot's spoiler over its lid
 MAX_RAIL_DRIFT = 0.015      # between the least and the greatest height of a rail over the roof, m
 MAX_RAIL_FALL = 0.06        # from the highest of the roof to a rail's rear foot, m
+SKID_SHOWS = 0.004          # a skid plate stands this far off what is behind and over it, at least, m
 MIRRORS = 0.6               # what both mirrors add to a car's width, at most, m
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
@@ -47,7 +49,7 @@ LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate ma
 # (line, footprint): a line that runs under or round the part
 LINE_UNDER = {("rear", "taillight_main"),       # `_bridge_problem` holds the panes apart
               ("bumper_front", "grille")}       # a tall grille hangs over it
-ON_SIDE = {"repeater", "handle", "fuel_filler"}     # parts that a flare must not cover; a strip runs under it
+BY_FLARE = ("repeater", "handle", "fuel_filler", "headlight_main", "taillight_main")    # parts that a flare must not cover; a strip runs under it
 # objects whose mesh is open on purpose. `_winding_problem` closes the openings of each piece and
 # holds it outward
 _BY_ROLE = ("one role's share of the body, which build.py holds closed after every cut and before it "
@@ -66,7 +68,7 @@ def car_problem(plan):
         if problem := rule(plan):
             return problem
     for rule in (_light_problem, _part_problem, _footprint_problem, _bridge_problem, _winding_problem,
-                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _rail_problem, _sidecar_problem):
+                 _tail_problem, _variant_problem, _spoiler_problem, _spare_problem, _rail_problem, _skid_problem, _sidecar_problem):
         if problem := rule(plan, car):
             return problem
     return None
@@ -319,7 +321,7 @@ def _footprint_problem(plan, car):
             if abs(x) > 0.3 * plan.dims.width:
                 for hub, height, radius in arches:
                     if math.hypot(y - hub, z - height) < radius * arch_reach(
-                            plan.kind.arch_form, math.atan2(z - height, y - hub)) + (flared if f.name in ON_SIDE else 0.0):
+                            plan.kind.arch_form, math.atan2(z - height, y - hub)) + (flared if f.name in BY_FLARE else 0.0):
                         return Problem(f.name, "hangs in a wheel arch or under its flare", f"at {(x, y, z)}")
     return None
 
@@ -692,6 +694,27 @@ def _rail_problem(plan, car):
             fall = max(plan.surface.top(x, y) for y in along) - plan.surface.top(x, y1 - 0.02)
             if fall > MAX_RAIL_FALL:
                 return Problem(part.name, "runs on down the tail", f"its rear foot is {fall:.3f} m under the roof")
+    return None
+
+
+def _skid_problem(plan, car):
+    """A skid plate that the body hides, seen from ahead or from below, or that hangs into the clearance."""
+    mesh = next((part.mesh for part in car.parts if part.name == "skid_plate"), None)
+    if not mesh:
+        return None
+    (x0, y0, z0), (x1, y1, z1) = bounds([mesh])
+    if z0 < plan.dims.clearance - 1e-3:
+        return Problem("skid_plate", "hangs into the clearance", f"at {z0:.3f} m, under {plan.dims.clearance}")
+    plate, skin, xs = RayMesh(mesh), plan.surface.skin, [x0 + (x1 - x0) * t for t in (0.15, 0.5, 0.85)]
+    for axis, places, seen in ((1, [z0 + (z1 - z0) * t for t in (0.75, 0.9)], "ahead"),
+                               (2, [y0 + (y1 - y0) * t for t in (0.3, 0.6, 0.9)], "below")):
+        across, way = [(1.0, 0.0, 0.0), (0.0, 0.0, 1.0) if axis == 1 else (0.0, 1.0, 0.0)], (0.0, float(axis == 1), float(axis == 2))
+        for x in xs:
+            for at in places:
+                start = (x, -9.0, at) if axis == 1 else (x, at, -9.0)
+                near, body = (rays.near(*across, (x, x, at, at)).cast(start, way) for rays in (plate, skin))
+                if near is None or body is None or near[0][axis] > body[0][axis] - SKID_SHOWS:
+                    return Problem("skid_plate", "buried in the body", f"seen from {seen} at x = {x:.2f}, {at:.2f}")
     return None
 
 
