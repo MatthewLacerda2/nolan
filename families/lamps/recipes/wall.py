@@ -99,7 +99,7 @@ def _swing(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shap
         return spun(name, "frame", Way((p[0], p[1], low), (0.0, 0.0, 1.0)), [(0.0, 0.7 * r), (0.003, r), (high - low - 0.003, r), (high - low, 0.7 * r)], joins, sides=16)
     drop = 0.016            # the second part goes under the first
     parts += [post("pivot", a, -half, half, (rests("boss", 0.02),)), post("elbow", b, -half - drop, half)]
-    long = 0.045
+    long = 0.074 if v.holder == "carrier back" else 0.045        # a cloth shade comes down round it, over the elbow
     ends = (-drop - 0.012, -drop + long) if up else (-drop - long, -drop + 0.014)
     parts.append(post("end", c, *ends))
     for name, p, q, z, joints in (("arm one", a, b, 0.006, ("pivot", "elbow")), ("arm two", b, c, -drop, ("elbow", "end"))):

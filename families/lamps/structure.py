@@ -5,13 +5,13 @@ from core.furniture.styles import STYLES
 from core.streams import Streams, streams
 
 from .kinds import BASES, CLOTH, KINDS, SHADES, Design, Odds, made_of
-from .light import BULBS, GLASS, HOLDER, NONE, Shade, over
+from .light import BULBS, FINIALS, GLASS, HOLDER, NONE, Shade, over
 from .spec import LampSpec
 
 # how wide a shade is where a lamp has several, or a small one at the end of an arm, m
 SMALLER = {"tree": (0.15, 0.21), "cluster": (0.13, 0.19), "bar": (0.15, 0.25), "chandelier": (0.115, 0.15), "hoop": (0.12, 0.15), "spokes": (0.11, 0.15),
            "pharmacy": (0.16, 0.24), "sconce": (0.115, 0.15)}
-HEIGHTS = {"arc": (1.80, 2.12), "pharmacy": (1.15, 1.45), "tree": (1.50, 1.75), "banker": (0.34, 0.42), "gooseneck": (0.36, 0.50)}
+HEIGHTS = {"arc": (1.80, 2.12), "pharmacy": (1.15, 1.45), "tree": (1.50, 1.75), "banker": (0.34, 0.42), "gooseneck": (0.36, 0.50), "boom": (0.38, 0.52)}
 
 
 @dataclass(frozen=True)
@@ -111,7 +111,8 @@ def pick_variants(spec: LampSpec) -> tuple[Variants, Design]:
 def plan_shade(spec: LampSpec, v: Variants, height: float) -> tuple[Shade, str]:
     """The shade and the bulb that goes in it."""
     kind, form, size = KINDS[spec.kind], SHADES[v.shade], seeded_by(spec)("shade size")
-    span = SMALLER.get(v.base) or kind.wide.get(v.shade, (0.3, 0.3))
+    span = None if spec.kind == "desk" else SMALLER.get(v.base)
+    span = span or kind.wide.get(v.shade, (0.3, 0.3))
     if spec.kind == "wall" and v.lights > 1:
         span = (span[0], 0.5 * (span[0] + span[1]))
     wide, top, tall = size.draw(span), size.draw(form.top), size.draw(form.tall)
@@ -121,13 +122,15 @@ def plan_shade(spec: LampSpec, v: Variants, height: float) -> tuple[Shade, str]:
         wide = min(max(0.38 * height / tall, 0.24), 0.46)
     if v.shade == "dome" and v.holder == "carrier back":
         tall = max(tall, 0.152 / wide)
+    if v.holder.startswith("carrier") and v.cover == "linen":
+        tall = max(tall, 0.135 / wide)
     if v.shade == "tube":               # a bulb at each end of it, neither showing
         tall = max(tall, 0.225 / wide)
     if v.holder == "cap":
         tall = max(tall, 0.092 / wide)
     if v.shade == "cage":              # its last ring is clear of the bulb
         tall = max(tall, (0.080 + BULBS[v.bulb].tall) / wide)
-    shade = Shade(v.shade, v.cover, v.outline, wide, top * wide, tall * wide, v.cut, v.shade == "pleated")
+    shade = Shade(v.shade, v.cover, v.outline, wide, top * wide, tall * wide, v.cut, v.shade == "pleated", seeded_by(spec)("finial").pick(tuple(FINIALS)))
     bulb = v.bulb
     if v.shade in ("globe", "bell", "dome") and v.holder == "gallery" and (HOLDER + BULBS[bulb].tall + 0.012 > shade.tall or wide < 0.13):
         bulb = "mini"
@@ -138,16 +141,16 @@ def plan_shade(spec: LampSpec, v: Variants, height: float) -> tuple[Shade, str]:
 
 def plan_sizes(spec: LampSpec, v: Variants) -> tuple[Sizes, str]:
     size, table = seeded_by(spec)("size"), spec.kind == "table"
-    height = seeded_by(spec)("height").draw(HEIGHTS.get(v.base, KINDS[spec.kind].height))
+    height = seeded_by(spec)("height").draw((0.38, 0.52) if spec.kind == "desk" and v.base == "pharmacy" else HEIGHTS.get(v.base, KINDS[spec.kind].height))
     shade, bulb = plan_shade(spec, v, height)
     body, foot, stem, reach = (size.draw((0.0, 1.0)) for _ in range(4))
 
     def between(share: float, lo: float, hi: float) -> float:
         return lo + (hi - lo) * share
     if table and v.shade not in CLOTH:                  # a glass or a metal shade is on a lower lamp
-        height = max(0.36, min(height, 1.9 * shade.wide + 0.10, 0.62))
+        height = max(0.36, over(shade, bulb, v.holder) + 0.17, min(height, 1.9 * shade.wide + 0.10, 0.62))
     mount = height - over(shade, bulb, v.holder)
-    drop = seeded_by(spec)("drop").draw(KINDS[spec.kind].drop)
+    drop = max(seeded_by(spec)("drop").draw(KINDS[spec.kind].drop), BASES[v.base].least_drop)
     drop = drop if spec.drop is None else spec.drop
     wide = shade.wide or 0.22
     return Sizes(height, mount, shade, between(body, 0.20, 0.27) * max(wide, 0.24), (between(foot, 0.070, 0.095) if table else between(foot, 0.130, 0.155)),

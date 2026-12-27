@@ -43,6 +43,14 @@ BULBS: dict[str, Bulb] = {
 }
 
 
+# what a shade is screwed down by: (over the harp, radius)
+FINIALS: dict[str, Line] = {
+    "ball": ((0.012, 0.004), (0.016, 0.0085), (0.023, 0.0105), (0.030, 0.0085), (0.035, 0.003), (0.036, 0.001)),
+    "acorn": ((0.012, 0.004), (0.014, 0.009), (0.017, 0.009), (0.024, 0.0055), (0.036, 0.001)),
+    "button": ((0.024, 0.0045), (0.026, 0.010), (0.034, 0.010), (0.036, 0.007)),
+}
+
+
 @dataclass(frozen=True)
 class Shade:
     """A shade's form, what it is of and its size; the same for every light of a lamp."""
@@ -55,6 +63,7 @@ class Shade:
     tall: float
     cut: str = "plain"      # which of the lines of its form it has
     pleats: bool = False
+    finial: str = "ball"
 
 
 NONE = Shade("bare", "none", "round", 0.0, 0.0, 0.0)
@@ -168,6 +177,8 @@ def over(s: Shade, bulb: str, holder: str) -> float:
         return s.tall - 0.022 - min(0.016, 0.10 * s.tall) + 0.0374
     if holder == "carrier back":
         return max(s.tall - min(0.030, 0.2 * s.tall), HOLDER + BULBS[bulb].tall)
+    if holder == "carrier":
+        return s.tall + 0.002 + min(0.02, 0.06 * s.tall)
     return s.tall + (0.005 if holder == "gallery" else CAPS[s.cut] + 0.0016 if holder == "cap" else 0.0)
 
 
@@ -215,9 +226,7 @@ def _harp(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     line = curved([*side, way.point(hh, 0.0, 0.0), *other], 3)
     harp = wire("harp" + tag, line, 0.0032, (sunk(saddle.name, FIRST), sunk(saddle.name, LAST)), up=way.side)
     shell = make_shell("shade" + tag, s, way.on(top), 0.0, True)
-    knob = {0: ((0.012, 0.004), (0.016, 0.0085), (0.023, 0.0105), (0.030, 0.0085), (0.034, 0.002)),
-            1: ((0.012, 0.004), (0.014, 0.009), (0.017, 0.009), (0.024, 0.0055), (0.036, 0.001)),
-            2: ((0.012, 0.004), (0.013, 0.011), (0.019, 0.011), (0.020, 0.002))}[len(s.cut) % 3]
+    knob = FINIALS[s.finial]
     finial = spun("finial" + tag, "frame", way.on(hh + 0.0014), [(0.0, 0.012), (0.004, 0.012), (0.0045, 0.004), *knob],
                   (rests(harp.name, 0.003),), sides=14, solid=True)
     spokes = _spokes(tag, shell, drop - 0.0034, finial.name, way, hh + 0.0034, 0.010, 0.0)
@@ -280,7 +289,7 @@ def _cap(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     r = 0.024 if s.wide < 0.22 else 0.029
     long = CAPS[s.cut]
     cap = spun("cap" + tag, "frame", way, [(0.0, 0.62 * r), (0.004, 0.80 * r), (0.010, r + 0.003), (long, r + 0.003), (long + 0.002, r), (long + 0.016, r)],
-               (rests(on),), sides=20)
+               (rests(on, 0.004),), sides=20)
     shell = make_shell("shade" + tag, s, way.on(long + 0.0016), r + WALL[s.cover] - 0.0003, False, (rests(cap.name),))
     inner = spun("socket" + tag, "frame", way.on(long + 0.015), [(0.0, SOCKET), (0.022, SOCKET)], (rests(cap.name),), sides=16)
     start = long + 0.037

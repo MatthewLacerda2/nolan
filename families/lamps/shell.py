@@ -123,6 +123,12 @@ class Shell(Part):
     def _widest(self) -> float:
         return max(r for r, _ in self.loop)
 
+    @cached_property
+    def narrowest(self) -> float:
+        """How near its outline's sides come to its axis, 1 for a round one."""
+        sides = zip(self.outline, (*self.outline[1:], self.outline[0]))
+        return min(abs(p[0] * q[1] - p[1] * q[0]) / math.dist(p, q) for p, q in sides)
+
     def inside(self, h: float) -> float:
         """The radius of its inner face at a height."""
         for (a, r), (b, s) in zip(self.inner, self.inner[1:]):
@@ -150,7 +156,7 @@ class Shell(Part):
 
     def hoop(self, name: str, h: float, wire: float) -> Bar:
         """A ring of wire inside it, at a height."""
-        r = self.inside(h) - (wire / 2 - 0.0004) - self.pleat
+        r = self.inside(h) - (wire / 2 - 0.0004) / self.narrowest - self.pleat
         middle = add(self.origin, scale(self.axis, h))
         path = tuple(add(middle, add(scale(self.side, u * r), scale(self.across, v * r))) for u, v in self.outline)
         return Bar(name, "frame", path, wire, wire, self.axis, (rests(self.name, 0.0032),), closed=True, sides=6)

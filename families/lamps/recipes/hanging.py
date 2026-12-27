@@ -98,6 +98,7 @@ def _bar(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
     """A row under a beam of wood or metal, which hangs at two places from a long canopy."""
     size, count, wide = seeded("bar"), v.lights, max(s.shade.wide, 0.12)
     gap = wide + size.draw((0.05, 0.16))
+    gap = min(gap, max(wide + 0.02, 1.35 / (count - 1)))
     long = gap * (count - 1) + size.draw((0.08, 0.20))
     apart, thick = 0.30 * long, 0.028
     canopy = Bar("canopy", "frame", ((-apart - 0.05, 0.0, -thick / 2), (apart + 0.05, 0.0, -thick / 2)), 0.115, thick, (0.0, 0.0, 1.0), (), False, edge=0.003)
@@ -136,7 +137,7 @@ def _chandelier(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list
     tall, r = out * size.draw((0.95, 1.30)), size.draw((0.016, 0.023))
     role = "body" if v.body == "wood" else "frame"
     r *= 1.35 if role == "body" else 1.0
-    shaft = [(z + 0.02 + (tall - 0.07) * t, 1.25 * r * q) for t, q in TURNINGS[seeded("chandelier column").pick(("baluster", "ringed"))]]
+    shaft = [(z + 0.02 + (tall - 0.078) * t, 1.25 * r * q) for t, q in TURNINGS[seeded("chandelier column").pick(("baluster", "ringed"))]]
     hub = z + tall - 0.032
     line = [(z, 0.010), (z + 0.004, 0.75 * r), (z + 0.014, 0.75 * r), *shaft, (hub - 0.022, 0.8 * r), (hub - 0.016, 1.9 * r), (hub + 0.016, 1.9 * r), (hub + 0.022, 1.2 * r),
             (hub + 0.036, 0.7 * r), (hub + 0.044, 0.95 * r), (hub + 0.056, 0.8 * r), (hub + 0.064, 0.2 * r)]
@@ -160,25 +161,24 @@ def _chandelier(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list
 
 
 def _hoop(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
-    """A ring that hangs by three rods from one point, with its lights round it."""
+    """A ring that hangs by three to five rods from one point, with its lights round it."""
     size, n = seeded("hoop"), v.lights
     canopy, top = _canopy("canopy", 0.0, 0.0, 0.066, seeded)
     hung, on, z = _hung("", v.hangs, 0.0, 0.0, top, s.drop, "canopy")
-    out = max(size.draw((0.27, 0.42)), (max(s.shade.wide, 0.066) + 0.03) / (2 * math.sin(math.pi / n)))
+    out = max(size.draw((0.27, 0.42)), (max(s.shade.wide, 0.066) + 0.07) / (2 * math.sin(math.pi / n)))
     wood = v.body == "wood"
     wide, tall = (size.draw((0.030, 0.042)), size.draw((0.040, 0.060))) if wood else (size.draw((0.018, 0.026)), size.draw((0.012, 0.040)))
     high = out * size.draw((0.65, 1.05))
     knob = spun("knob", "frame", DOWN, [(z, 0.009), (z + 0.006, 0.020), (z + 0.022, 0.024), (z + 0.036, 0.016), (z + 0.044, 0.004)], (rests(on, 0.003),), sides=20)
-    sides = 6 * n if n % 3 else 8 * n
+    sides, stays = 8 * n, {5: 5, 6: 3, 8: 4}[n]
     level = -(z + high)
     ring = Bar("hoop", "body" if wood else "frame", tuple((out * math.cos(2 * math.pi * k / sides), out * math.sin(2 * math.pi * k / sides), level) for k in range(sides)), wide, tall,
                (0.0, 0.0, 1.0), (), False, closed=True, edge=0.003)
     parts, lights = [canopy, *hung, knob, ring], []
-    for k in range(3):                      # between two lights
-        a = 2 * math.pi * (k * sides // 3 + sides / n / 2) / sides
+    for k in range(stays):                  # each between two lights
+        a = 2 * math.pi * (k / stays + 0.5 / n)
         dx, dy = math.cos(a), math.sin(a)
-        r = out * math.cos(math.pi / sides) if (k * sides // 3 + sides / n / 2) % 1 else out
-        parts.append(wire(f"stay {k}", ((0.008 * dx, 0.008 * dy, -z - 0.022), (r * dx, r * dy, level + 0.3 * tall)), 0.0062, (sunk("knob", FIRST), sunk("hoop", LAST)), sides=8,
+        parts.append(wire(f"stay {k}", ((0.008 * dx, 0.008 * dy, -z - 0.022), (out * dx, out * dy, level + 0.3 * tall)), 0.0062, (sunk("knob", FIRST), sunk("hoop", LAST)), sides=8,
                           up=(-dy, dx, 0.0)))
     for k in range(n):
         a = 2 * math.pi * k / n

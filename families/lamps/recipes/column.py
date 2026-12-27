@@ -6,6 +6,7 @@ from dataclasses import replace
 from core.furniture.lines import bent
 from core.furniture.members import TURNINGS
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
+from core.furniture.weight import DENSITY
 from core.streams import Streams
 
 from ..balance import plate
@@ -13,6 +14,7 @@ from ..light import SOCKET, Light, head
 from ..structure import Sizes, Variants
 from ..way import UP, soft, spun, wire
 
+HEAVIEST = 9.0                  # kg, of a body of stone: a bigger one is a door stop
 NECK = SOCKET - 0.002           # the radius of what a socket stands on, m
 Made = tuple[list[Shape], str]          # a base's parts, and the name of the last
 
@@ -97,8 +99,8 @@ def _stick(v: Variants, s: Sizes, seeded: Streams) -> Made:
         return [foot, *rods, bridge], "bridge"
     line = [(0.5 * thick, 1.9 * r), (thick + 0.010, 1.9 * r), (thick + 0.016, 1.3 * r), (thick + 0.020, r)]
     if v.form == "ringed":
-        for at in ((0.12, 0.5, 0.9) if tall else (0.16, 0.86)):
-            z = thick + at * (top - thick)
+        low, high = thick + 0.034, top - 0.030
+        for z in ((low + 0.04, (low + high) / 2, high - 0.06) if tall else (low, high) if high - low > 0.03 else ()):
             line += [(z - 0.012, r), (z - 0.006, 1.5 * r), (z - 0.003, 1.95 * r), (z + 0.003, 1.95 * r), (z + 0.006, 1.5 * r), (z + 0.012, r)]
     line += [(top - 0.016, r), (top - 0.010, NECK), (top, NECK)]
     return [foot, spun("stem", "frame", UP, line, (sunk("foot", FIRST),), sides=20)], "stem"
@@ -131,12 +133,13 @@ def _block(v: Variants, s: Sizes, seeded: Streams) -> Made:
     share = size.draw((0.50, 0.80))
     room = s.mount - 0.030
     if v.form == "round":
-        r *= 0.82
+        r *= 0.82 * min(1.0, math.sqrt(HEAVIEST / (DENSITY[v.body] * math.pi * (0.82 * r) ** 2 * share * room)))
         body = spun("body", "body", UP, [(0.0, r), (share * room, r)], sides=48, eased=0.004)
         return [body, _neck("neck", share * room, s, "body", 0.024)], "neck"
     if v.form == "slabs":                       # three of them, each turned a little on the one below
         parts, z, turn, count = [], 0.0, math.radians(size.draw((8.0, 24.0))), 4
         each = max(0.032, 0.72 * room * share / count + 0.012)
+        r *= min(1.0, math.sqrt(HEAVIEST / (DENSITY[v.body] * (1.55 * r) ** 2 * each * count)))
         for k in range(count):
             a = turn * k
             parts.append(Bar(f"body {k}", "body", ((0.0, 0.0, z), (0.0, 0.0, z + each)), 1.55 * r, 1.55 * r, (-math.sin(a), math.cos(a), 0.0),
@@ -144,14 +147,16 @@ def _block(v: Variants, s: Sizes, seeded: Streams) -> Made:
             z += each
         return [*parts, _neck("neck", z, s, f"body {count - 1}", 0.024)], "neck"
     if v.form == "obelisk":
-        path, wide, deep, sizes = (0.0, 0.12, 0.88, 1.0), 1.5 * r, 1.5 * r, (1.0, 0.99, 0.44, 0.38)
+        path, wide, deep, sizes = (0.0, 0.12, 0.88, 1.0), max(1.5 * r, 0.105), max(1.5 * r, 0.105), (1.0, 0.99, 0.44, 0.38)
         tall = 0.94 * room
     elif v.form == "pillar":
-        path, wide, deep, sizes = (0.0, 1.0), 1.65 * r, size.draw((0.95, 1.25)) * r, (1.0, 1.0)
+        path, wide, deep, sizes = (0.0, 1.0), 1.65 * r, max(size.draw((1.10, 1.35)) * r, 0.092), (1.0, 1.0)
         tall = min(0.9 * room, max(share * room, 2.2 * r))
     else:
         tall = min(0.8 * room, 1.6 * r)
         path, wide, deep, sizes = (0.0, 1.0), 1.6 * r, 1.6 * r, (1.0, 1.0)
+    thin = min(1.0, math.sqrt(HEAVIEST / (DENSITY[v.body] * wide * deep * tall * (0.5 if v.form == "obelisk" else 1.0))))
+    wide, deep = thin * wide, thin * deep
     body = Bar("body", "body", tuple((0.0, 0.0, t * tall) for t in path), wide, deep, up, (), False, sizes, eased=(FIRST, LAST), edge=0.004)
     return [body, _neck("neck", tall, s, "body", min(0.024, 0.18 * min(wide, deep)) if v.form != "obelisk" else 0.018)], "neck"
 
@@ -161,7 +166,9 @@ def _stack(v: Variants, s: Sizes, seeded: Streams) -> Made:
     room, count = 0.94 * (s.mount - 0.05), seeded("stack count").pick((2, 3, 3, 4) if v.form != "discs" else (4, 5, 6))
     shares = {"balls": [1.0] * count, "graded": [1.0 - 0.19 * k for k in range(count)], "discs": [1.0 - 0.10 * (k % 2) for k in range(count)]}[v.form]
     flat = size.draw((0.80, 0.98)) if v.form != "discs" else size.draw((0.34, 0.46))
-    r = min(1.0 * s.body, (room - 0.005 * count) / (2 * flat * 0.95 * sum(shares)))
+    r = min(s.body, (room - 0.005 * count) / (2 * flat * 0.95 * sum(shares)))
+    if v.body == "stone":
+        r *= min(1.0, (HEAVIEST / (DENSITY["stone"] * 4.0 * flat * sum((share * r) ** 3 for share in shares))) ** (1 / 3))
     on = "foot"
     for k, share in enumerate(shares):
         q = share * r
@@ -179,16 +186,17 @@ def _stack(v: Variants, s: Sizes, seeded: Streams) -> Made:
 
 def _tripod(v: Variants, s: Sizes, seeded: Streams) -> Made:
     size, tall, wooden = seeded("tripod"), s.mount > 0.9, v.body == "wood"
-    out = size.draw((0.27, 0.32)) if tall else size.draw((0.100, 0.130))
+    out = size.draw((0.29, 0.335)) if tall else size.draw((0.112, 0.135))
+    out *= 1.05 if tall and v.form == "crossed" else 1.0        # its legs come together lower, and leave more weight above
     thick = (size.draw((0.029, 0.036)) if tall else size.draw((0.013, 0.017))) * (1.0 if wooden else 0.62)
     role, ways = "body" if wooden else "frame", [math.pi / 2 + 2 * math.pi * k / 3 for k in range(3)]
     if v.form == "crossed":             # each leg leans past the axis, and they meet the head's plate on the far side
         z, head_out = s.mount - 0.045, 0.42 * out
-        hub = spun("hub", "frame", UP.on(z), [(0.0, head_out + 1.1 * thick), (0.010, head_out + 1.1 * thick), (0.014, 0.024), (0.045, NECK)], sides=32, solid=True)
+        hub = spun("hub", "frame", UP.on(z), [(0.0, head_out + 1.3 * thick), (0.010, head_out + 1.3 * thick), (0.014, 0.024), (0.045, NECK)], sides=32, solid=True)
         turn = math.radians(132.0)
         ends = [((out * math.cos(a), out * math.sin(a), 0.0), (head_out * math.cos(a + turn), head_out * math.sin(a + turn), z + 0.005)) for a in ways]
     else:
-        r = max(1.9 * thick, 0.026)
+        r = max(2.1 * thick, 0.026)
         z = s.mount - (0.12 if tall else 0.055)
         hub = spun("hub", "frame", UP.on(z - 0.5 * r), [(0.0, 0.8 * r), (0.004, r), (r, r), (1.25 * r, 0.55 * r), (1.4 * r, 0.009), (s.mount - z + 0.5 * r - 0.012, 0.009),
                                                        (s.mount - z + 0.5 * r - 0.008, NECK), (s.mount - z + 0.5 * r, NECK)], sides=24, solid=True)

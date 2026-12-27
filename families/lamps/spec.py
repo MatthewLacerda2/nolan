@@ -40,7 +40,7 @@ class LampSpec:
             if not DROP[0] <= self.drop <= DROP[1]:
                 raise ValueError(f"drop must be {DROP[0]} to {DROP[1]} m, not {self.drop}")
         if not self.designs():
-            asked = {n: getattr(self, n) for n in ("style", "base", "shade", "lights") if getattr(self, n) is not None}
+            asked = {n: getattr(self, n) for n in ("style", "base", "shade", "lights", "drop") if getattr(self, n) is not None}
             raise ValueError(f"no {self.kind} lamp is made with {asked}")
 
     def designs(self) -> tuple[Design, ...]:
@@ -51,4 +51,4 @@ class LampSpec:
         """The (base, shade) that a design has and the overrides fit."""
         return tuple((base, shade) for base in design.bases for shade in design.shades
                      if self.base in (None, base) and self.shade in (None, shade) and fits(self.kind, base, shade) and made_of(base, design)
-                     and (self.lights is None or self.lights in BASES[base].lights))
+                     and (self.lights is None or self.lights in BASES[base].lights) and (self.drop is None or self.drop >= BASES[base].least_drop))

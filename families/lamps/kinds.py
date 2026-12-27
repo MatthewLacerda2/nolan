@@ -38,8 +38,8 @@ SHADES: dict[str, Form] = {
     "bowl": Form({"metal": 1, "milk": 2, "tinted": 1}, tall=(0.32, 0.46), cuts={"plain": 1, "shallow": 1}),
     "cage": Form({"metal": 1}, tall=(0.95, 1.35), cuts={"plain": 2, "lantern": 2, "diamond": 2}, bulbs={"vintage": 2, "pear": 1}),
     "bare": Form({"none": 1}, bulbs={"globe": 2, "vintage": 2}),
-    "tube": Form({"metal": 1}, tall=(2.2, 3.2)),
-    "trough": Form({"tinted": 3, "metal": 1, "milk": 1}, tall=(0.32, 0.40)),
+    "tube": Form({"metal": 1}, tall=(2.0, 3.2), outlines={"round": 3, "square": 2}),
+    "trough": Form({"tinted": 3, "metal": 1, "milk": 1}, tall=(0.32, 0.40), cuts={"plain": 2, "deep": 1}),
     "strip": Form({"metal": 1}),
 }
 CLOSED = ("globe",)             # a glass all round its bulb
@@ -55,6 +55,7 @@ class Base:
     forms: Odds = field(default_factory=lambda: {"plain": 1})
     lights: dict[int, float] = field(default_factory=lambda: {1: 1})
     hangs: Odds = field(default_factory=lambda: {"none": 1})
+    least_drop: float = 0.0             # the shortest that keeps it under the ceiling, m
 
 
 CLOTH, OPEN = ("drum", "empire", "pleated"), ("cone", "dome", "bell")
@@ -76,7 +77,8 @@ BASES: dict[str, Base] = {
     "arc": Base("reach", ("drum", "dome", "globe", "cone", "bell"), ("stone", "none")),
     "pharmacy": Base("reach", ("dome", "cone", "bell"), ("none",)),
     "tree": Base("reach", ("cone", "globe", "bell", "dome"), ("none",), lights={3: 2, 2: 1}),
-    "gooseneck": Base("reach", ("bell", "cone", "dome"), ("none",), {"disc": 3, "block": 1}),
+    "gooseneck": Base("reach", ("bell", "cone", "dome"), ("none",), {"disc": 3, "block": 1, "clamp": 1}),
+    "boom": Base("reach", ("cone", "dome", "bell"), ("none",), {"disc": 2, "block": 1}),
     "jointed": Base("reach", ("cone", "dome", "bell", "strip"), ("none",), {"disc": 3, "clamp": 2, "block": 1}),
     "banker": Base("reach", ("trough",), ("none", "wood", "stone"), {"disc": 2, "block": 2}),
     # that hang
@@ -85,7 +87,7 @@ BASES: dict[str, Base] = {
     "bar": Base("hanging", (*SMALL, "drum", "empire"), ("wood", "none"), lights={3: 3, 4: 1, 5: 1}, hangs={"rod": 2, "cord": 1, "chain": 1}),
     "chandelier": Base("hanging", ("bare", "empire", "bell"), ("wood", "none"), {"scroll": 2, "swan": 1, "straight": 1}, {5: 2, 6: 3, 8: 2}, {"chain": 3, "rod": 1}),
     "hoop": Base("hanging", ("bare", "globe", "empire"), ("wood", "none"), lights={6: 2, 8: 1, 5: 1}, hangs={"chain": 1, "rod": 1}),
-    "spokes": Base("hanging", ("bare", "globe"), lights={6: 2, 8: 2}, hangs={"rod": 1}),
+    "spokes": Base("hanging", ("bare", "globe"), lights={6: 2, 8: 2}, hangs={"rod": 1}, least_drop=0.36),
     # on a wall
     "arm": Base("wall", ("empire", "drum", "pleated", *SMALL), forms={"elbow": 2, "swan": 2, "straight": 1}, lights={1: 3, 2: 1}),
     "swing": Base("wall", ("empire", "drum", "cone", "dome", "bell")),
@@ -175,7 +177,7 @@ WALL_LAMP = Kind(
         Design("farmhouse", 4, {"arm": 4, "sconce": 1, "swing": 1}, {"dome": 2, "bell": 2, "cone": 1, "bare": 1, "cage": 1}, {"metal": 3, "brass": 1}),
         Design("mid_century", 5, {"arm": 2, "swing": 2, "plate": 1, "spot": 1}, {"globe": 2, "cone": 2, "dome": 1, "tube": 1}, BRASS),
         Design("industrial", 5, {"arm": 3, "swing": 2, "plate": 1}, {"cage": 2, "bare": 1, "dome": 2, "cone": 1}, DARK),
-        Design("modern", 5, {"spot": 2, "plate": 2, "arm": 2, "swing": 1}, {"tube": 1, "globe": 2, "bowl": 1, "drum": 2}, ANY),
+        Design("modern", 5, {"spot": 2, "plate": 3, "arm": 3, "swing": 2}, {"tube": 1, "globe": 2, "bowl": 1, "drum": 2}, ANY),
         Design("bistro", 4, {"arm": 3, "plate": 1, "sconce": 1}, {"globe": 2, "bell": 2, "pleated": 1, "bowl": 1, "empire": 1}, {"brass": 1}),
     ), 6_000, 60_000)
 
@@ -183,12 +185,12 @@ DESK = Kind(
     "Desk lamp", FLOOR, (0.36, 0.70),
     {"cone": (0.14, 0.19), "dome": (0.14, 0.19), "bell": (0.13, 0.17), "trough": (0.24, 0.29), "strip": (0.30, 0.42)},
     (
-        Design("traditional", 4, {"banker": 3, "gooseneck": 1}, {"trough": 3, "bell": 1, "dome": 1}, {"brass": 1}, {"none": 2, "wood": 1, "stone": 1}),
-        Design("bistro", 2, {"banker": 1, "gooseneck": 1}, {"trough": 1, "bell": 1}, {"brass": 1}, {"none": 1, "stone": 1}),
-        Design("industrial", 5, {"jointed": 4, "gooseneck": 2}, {"cone": 2, "dome": 2, "bell": 1}, DARK, {"none": 1}),
-        Design("mid_century", 5, {"jointed": 3, "gooseneck": 2}, {"cone": 3, "dome": 2, "bell": 1}, {"metal": 3, "brass": 1}, {"none": 1}),
-        Design("modern", 6, {"jointed": 5, "gooseneck": 1}, {"strip": 3, "cone": 2, "dome": 1}, {"metal": 3, "steel": 1}, {"none": 1}),
-        Design("farmhouse", 2, {"gooseneck": 2, "jointed": 1}, {"dome": 1, "bell": 2, "cone": 1}, {"metal": 1}, {"none": 1}),
+        Design("traditional", 4, {"banker": 3, "gooseneck": 1, "pharmacy": 2}, {"trough": 3, "bell": 1, "dome": 1, "cone": 1}, {"brass": 1}, {"none": 2, "wood": 1, "stone": 1}),
+        Design("bistro", 2, {"banker": 1, "gooseneck": 1, "pharmacy": 1}, {"trough": 1, "bell": 1, "dome": 1}, {"brass": 1}, {"none": 1, "stone": 1}),
+        Design("industrial", 5, {"jointed": 4, "gooseneck": 2, "boom": 2}, {"cone": 2, "dome": 2, "bell": 1}, DARK, {"none": 1}),
+        Design("mid_century", 5, {"jointed": 2, "gooseneck": 2, "boom": 3}, {"cone": 3, "dome": 2, "bell": 1}, {"metal": 3, "brass": 1}, {"none": 1}),
+        Design("modern", 6, {"jointed": 5, "gooseneck": 1, "boom": 1}, {"strip": 3, "cone": 2, "dome": 1}, {"metal": 3, "steel": 1}, {"none": 1}),
+        Design("farmhouse", 2, {"gooseneck": 2, "jointed": 1, "pharmacy": 1, "boom": 1}, {"dome": 1, "bell": 2, "cone": 1}, {"metal": 1}, {"none": 1}),
     ), 6_000, 60_000)
 
 KINDS: dict[str, Kind] = {"table": TABLE, "floor": FLOORLAMP, "pendant": PENDANT, "wall": WALL_LAMP, "desk": DESK}

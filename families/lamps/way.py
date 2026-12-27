@@ -8,6 +8,7 @@ from core.furniture.parts import Bar, Joint
 from core.mesh import Vec3, add, cross, norm, scale, sub
 
 Line = Sequence[tuple[float, float]]        # (how far along, radius)
+BACK = 2e-3             # and a line that turns back by more than this has no room for what is on it
 LEAST = 2e-4            # between two points of a line, m: a step in a turned part is this steep
 
 
@@ -51,6 +52,8 @@ def spun(name: str, role: str, way: Way, line: Line, joins: tuple[Joint, ...] = 
         points[-1:] = [(h1 - eased, r1), (h1 - 0.3 * eased, r1 - 0.3 * eased), (h1, r1 - eased)]
     out = [points[0]]
     for h, r in points[1:]:
+        if h < out[-1][0] - BACK:
+            raise ValueError(f"{name}: its line turns back at {h:.4f} m, from {out[-1][0]:.4f}")
         if h < out[-1][0] + LEAST and abs(r - out[-1][1]) < 1e-6:
             continue
         out.append((max(h, out[-1][0] + LEAST), r))

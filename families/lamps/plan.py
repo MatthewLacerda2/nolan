@@ -26,7 +26,7 @@ PLAN_VERSION: int = 1
 ROLES = ("frame", "body", "shade", "sleeve", "cord", "bulb")
 GLOWS = ("linen", "milk", "tinted")         # the shades that light comes through
 JAW_ROOM = 0.09                             # how far under the table top a clamp goes, m
-MOVES = ("jointed", "gooseneck")            # the bases that can be stretched out
+MOVES = ("jointed", "gooseneck", "boom")            # the bases that can be stretched out
 
 
 @dataclass(frozen=True)
@@ -115,7 +115,7 @@ def plan_to_dict(plan: Plan) -> dict:
     elif side == "wall":
         placed |= {"out": round(-lo[1], 3)}
     elif v.form == "clamp":
-        placed |= {"table_edge_x": -0.032, "table_top_at_most": 0.044}
+        placed |= {"table_edge_x": -0.032, "table_top_at_most": 0.040}
     return {
         "version": PLAN_VERSION,
         "family": "lamps",

@@ -29,6 +29,9 @@ from families.buildings.tower_top import UNIT_PITCH, _plant
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.lamps.kinds import KINDS as LAMPS
+from families.lamps.plan import plan_lamp
+from families.lamps.spec import LampSpec
 from families.seats.makers import MAKERS as SEATS
 from families.seats.makers import plan_of, spec_of
 from families.tables.kinds import KINDS as TABLES
@@ -48,9 +51,9 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw; and the seats, whose
+# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw; and the seats and the lamps, whose
 # plans are quick and whose many builds have streams that few seeds open
-OWN = {"trees": 6, "seats": 96}
+OWN = {"trees": 6, "seats": 96, "lamps": 96}
 SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
 
 
@@ -85,10 +88,14 @@ def _table(kind, seed):
     plan_table(TableSpec(kind, seed))
 
 
+def _lamp(kind, seed):
+    plan_lamp(LampSpec(kind, seed))
+
+
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "seats": (_seat, SEATS), "tables": (_table, TABLES),
+            "seats": (_seat, SEATS), "tables": (_table, TABLES), "lamps": (_lamp, LAMPS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 
@@ -98,6 +105,7 @@ REPLANNED = {
     "plan_section": "vessels: the same section again, with rows of points where a handle meets it",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
     "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
+    "_stretched": "lamps: the same lamp with its arm out, to make its foot heavy enough",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }
 
