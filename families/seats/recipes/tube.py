@@ -10,7 +10,9 @@ from ..base import board, slats_across, woven_seat
 from ..lines import at_height, bent, rounded
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
+from .stance import stance
 
+LOW = 0.32              # the back of a chair is higher over its rails, m
 SEAT = {"solid": 0.013, "slatted": 0.015, "pad": 0.040, "woven": 0.0}
 
 
@@ -26,7 +28,13 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts: list[Shape] = []
     out = math.tan(s.splay) * z
     flare = 0.0 if v.legs == "cantilever" else flare
+    fore, aft = yf - 0.3 * out, yb + (0.25 if v.legs == "sled" else 0.15) * out
+    if v.back == "none" or s.footrest:      # who leans on its edge is not to tip it: a sled bears where its bends end
+        least = stance(s.depth / 2, s.seat) + (bend if v.legs == "sled" else 0.0)
+        fore, aft = min(fore, -least), max(aft, least)
     behind = yb - (0.5 if v.legs == "cantilever" else 1.0) * bend
+    short = (s.height - z) / math.cos(s.lean) < LOW         # a low back, as a stool's: it spreads less
+    flare *= 0.4 if short else 1.0
     f = Field(behind, z, s.lean, x, x + flare, (s.height - z) / math.cos(s.lean), s.curve)
 
     if v.legs == "cantilever":                              # one line: back, seat, down and along the floor
@@ -36,11 +44,11 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     else:
         for side, k in (("left", -1), ("right", 1)):
             if v.legs == "sled":
-                line = _loop([(k * x, yf - 0.3 * out, r), (k * x, yf, z), (k * x, yb, z), (k * x, yb + 0.25 * out, r)], bend)
+                line = _loop([(k * x, fore, r), (k * x, yf, z), (k * x, yb, z), (k * x, aft, r)], bend)
                 parts.append(Bar(f"side {side}", "frame", line, t, t, (1.0, 0.0, 0.0), closed=True))
             else:
-                line = bent(((k * (x + out), yf - 0.3 * out, 0.0), (k * x, yf, z), (k * x, yb, z),
-                             (k * (x + out), yb + 0.15 * out, 0.0)), bend)
+                line = bent(((k * (x + out), fore, 0.0), (k * x, yf, z), (k * x, yb, z),
+                             (k * (x + out), aft, 0.0)), bend)
                 parts.append(Bar(f"side {side}", "frame", line, t, t, level=(FIRST, LAST)))
         sides, back = ("side left", "side right"), "back frame"
         if v.back != "none":
@@ -52,7 +60,7 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts += _rests(v, s, parts, t)
     if v.seat == "slatted" and s.width > 0.8:       # what holds long slats between the sides
         for k, u in enumerate((-1 / 3, 1 / 3) if s.width > 1.3 else (0.0,)):
-            ends = tuple((u * x, y, z + 0.08 * t) for y in (yf + bend + 0.004, free - r - 0.004))
+            ends = tuple((u * x, y, z + 0.09 * t) for y in (yf + bend + 0.004, free - r - 0.004))
             parts.append(Bar(f"bearer {k}", "frame", ends, 0.8 * t, 0.8 * t, (0.0, 0.0, 1.0),
                              (sunk("cross front", FIRST), sunk("cross rear", LAST))))
     parts += _seat(v, s, parts, x, yf + max(0.45 * bend, r + 0.004), free, z, r, sides)
@@ -60,9 +68,11 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         return parts
     pad = 0.03 if v.seat in ("pad", "slatted") else 0.02
     start = {"ladder": 0.17, "open": 0.12}.get(v.back, 0.13) + pad
+    corner = min(bend, 0.12 * f.high)
+    if short:
+        start, corner = 0.36 * f.top, min(bend, 0.25 * f.high)
     arm = (s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None
-    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=arm, high=back, corner=min(bend, 0.12 * f.high)),
-                  seeded)
+    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=arm, high=back, corner=corner), seeded)
     if v.arms:
         lines = {p.name: p.path for p in parts if isinstance(p, Bar)}
         parts += looped(s, seeded, (back, lines[back]), z - bend - 0.006, yf, _from_front(v, lines), 0.86 * t, 0.05)

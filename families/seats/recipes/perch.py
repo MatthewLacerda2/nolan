@@ -1,7 +1,9 @@
 """A small seat on three or four legs that spread to where they have to stand, or on a column: a stool."""
 import math
+from dataclasses import replace
 
 from core.mesh import Vec3
+from core.rules import depth_inside
 from core.streams import Streams
 
 from ..base import SHAPES, TURNINGS, board, leg, stretchers
@@ -27,6 +29,7 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     seat = board(outline, top, thick, (), min(0.45 * thick, 0.012), 0.0 if rise else hollow, curve=(-rise, 0.0))
     parts: list[Shape] = [seat]
     f, post = field_of(v, s, seeded, outline, top)
+    f = replace(f, high=f.low + 0.4 * (f.high - f.low))         # so low a back spreads less than a chair's
     behind = f.y - 0.55 * post if v.back != "none" else math.inf
     if v.legs in ("pedestal", "star"):
         parts += _column(v, s, seeded, top - hollow - 0.45 * (thick - hollow))
@@ -34,9 +37,9 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         parts += _legs(v, s, seeded, seat, top - thick, behind)
     if soft:
         share = 1.0 if v.back == "none" else (f.y - 0.7 * post) / (s.depth / 2)     # clear of the back's posts
-        cover = oval(0.98 * s.width, 0.98 * s.depth * (1.0 + share) / 2, OUTLINES[v.outline], 0.0)
-        parts.append(board(cover, s.seat, soft, (rests("seat", 0.004),), min(0.016, 0.4 * soft), -0.008, "pad", "pad",
-                           y=-0.98 * s.depth * (1.0 - share) / 4))
+        y = -0.98 * s.depth * (1.0 - share) / 4
+        cover = tuple((u, w + y) for u, w in oval(0.98 * s.width, 0.98 * s.depth * (1.0 + share) / 2, OUTLINES[v.outline]))
+        parts.append(board(cover, s.seat, soft, (rests("seat", 0.004),), min(0.016, 0.4 * soft), -0.008, "pad", "pad", y=y))
     if v.back != "none":
         parts += back_of(v, s, seeded, f, post, outline, 0.0 if rise else hollow, thick)
     return parts
@@ -45,14 +48,16 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
 def _legs(v: Variants, s: Sizes, seeded: Streams, seat: Slab, under: float, behind: float) -> list[Shape]:
     """Three legs round the middle or four at the corners, let into the seat, or into a plate it turns on."""
     place, parts = seeded("stool legs"), []
+    flat, inset = v.legs in ("square", "tapered"), s.leg / 2 + 0.008
     share, more = place.draw((0.68, 0.82)), place.draw((0.0, 0.028))
     shape = (TURNINGS[seeded("leg turning").pick(tuple(TURNINGS))] if v.legs == "turned" else ROD if v.legs == "rod"
              else SHAPES["round" if v.legs == "tripod" else v.legs])
-    flat, inset = v.legs in ("square", "tapered"), s.leg / 2 + 0.012
-    hx, hy = (min(share * half, half - inset) for half in (s.width / 2, s.depth / 2))
+    hx, hy = (share * half for half in (s.width / 2, s.depth / 2))
+    while depth_inside((hx, hy), seat.outline) < inset:         # its corners are round
+        hx, hy = 0.97 * hx, 0.97 * hy
     wide, deep = (stance(half, s.seat) + more for half in (s.width / 2, s.depth / 2))
     if v.legs == "tripod":          # one behind, or one before; the sides between them are half as far out as the feet
-        turn, reach = seeded("tripod").pick((1, -1)), max(2 * deep, 1.16 * wide, 1.1 * hy)
+        turn, reach = seeded("tripod").pick((1, -1)), max(2 * stance(s.depth / 2, s.seat) + 0.4 * more, 1.1 * hy)
         names = ("leg single", "leg left", "leg right")
         ways = [(math.sin(a), turn * math.cos(a)) for a in (0.0, -2 * math.pi / 3, 2 * math.pi / 3)]
         spots = [((x * hy, y * hy), (x * reach, y * reach)) for x, y in ways]
@@ -107,9 +112,9 @@ def _hoop(radius: float, z: float, thin: float, joins: tuple) -> Bar:
 def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
     """A column on a disc or a star, and a ring round it for the feet."""
     size = seeded("foot")
-    reach, r = stance(max(s.width, s.depth) / 2, s.seat) + size.draw((0.035, 0.06)), size.draw((0.021, 0.031))
-    if v.legs == "star":            # its outline goes in between the arms
-        reach *= 1.3
+    least, more, r = stance(max(s.width, s.depth) / 2, s.seat), size.draw((0.0, 1.0)), size.draw((0.021, 0.031))
+    # the outline of a star goes in between its arms
+    reach = 1.42 * least + 0.012 * more if v.legs == "star" else least + 0.035 + 0.025 * more
     parts = column(v.legs, size, reach, r, seeded, top)
     if v.stretchers == "ring":
         ring, thin = seeded("column ring"), 0.018

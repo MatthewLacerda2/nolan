@@ -111,7 +111,7 @@ def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     seat, leg, splay = size.draw(level.seat if level else b.seat_height), width * size.draw(b.leg[v.frame]), math.radians(size.draw(b.splay))
     height = back.draw(b.height)
     # a high back leans less, or it would reach far behind the seat
-    upright = 1.0 - 0.35 * (height - b.height[0]) / (b.height[1] - b.height[0])
+    upright = 1.0 - 0.35 * (height - b.height[0]) / max(1e-9, b.height[1] - b.height[0])
     if level:
         height = seat if v.back == "none" else seat + height
     if kind.persons[v.persons][1][1]:           # the rest follows from one person's share

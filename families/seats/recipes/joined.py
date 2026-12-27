@@ -6,12 +6,13 @@ from core.streams import Streams
 
 from ..back import Field, Holders, fill
 from ..base import SHAPES, TURNINGS, board, leg, notched, rail, rush_seat, slats_across, stretchers
-from ..lines import along, at_height, bent, toward
+from ..lines import along, at_height, bent, rounded, toward
 from ..parts import FIRST, LAST, Bar, Shape, named, rests, sunk
 from ..structure import Sizes, Variants
 
 SEAT = {"solid": 0.020, "slatted": 0.016, "pad": 0.042, "rush": 0.032}      # how thick each is
 BEARERS = 0.55          # how far apart what holds a wide seat is at most, m
+LOW = 0.32              # the back of a chair is higher over its seat, m
 CLEAR = 0.002           # between a seat and the posts it is cut round, m
 METALS = ("metal", "steel")
 
@@ -24,6 +25,7 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     thick = SEAT[v.seat] * (0.7 if metal and v.seat == "solid" else 1.0) * (1.0 + 0.6 * max(0.0, min(1.0, s.width - 0.6)))
     under = s.seat - thick                      # the top of the rails
     share, flare, finial = size.draw((1.1, 1.75)), size.draw((0.0, 0.03)), size.draw((0.004, 0.022))
+    flare *= 0.4 if s.height - s.seat < LOW else 1.0        # a low back, as a stool's, spreads less
     tall = t * share if not rush else min(0.021, 0.56 * t)
     round_ = v.legs in ("round", "turned")
     f = Field(yb, s.seat, s.lean, xb, xb + flare, (s.height - s.seat) / math.cos(s.lean), s.curve)
@@ -75,6 +77,8 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     low, high = seeded("stretcher place").draw((0.32, 0.5)) * s.seat, (0.5 if round_ else 0.8) * t
     if s.footrest:                      # the ones in front and behind are the higher, and are stood on
         low = s.footrest - high * (0.56 if round_ else 0.5) - 1.35 * high - 0.022
+    if v.back == "none":                # under the rails, and the blocks a turned leg has for them
+        low = min(low, under - tall - 2.85 * high - 0.062)
     parts += stretchers(v.stretchers, legs, low, 0.5 * t, high, round_)
     if v.seat != "rush":
         count = math.ceil(s.width / BEARERS) - 1 if s.width > 0.8 else 0
@@ -119,16 +123,20 @@ def _seat(v: Variants, s: Sizes, rails: list[Bar], thick: float, xf: float, xb: 
     y0, y1 = yf - t / 2 - over, yb + t / 2 - 0.004
     front, back = xf + t / 2 + over, xb + t / 2 + over
     rear = (xb - t / 2 - CLEAR, yb - t / 2 - 2 * CLEAR)
+    plain = v.back == "none"                    # nothing stands up through it
+    if plain:
+        y1 = -y0
     fore = (xf - t / 2 - CLEAR, yf + t / 2 + CLEAR) if v.arms else None
     if v.seat == "slatted":
         def half(y: float) -> float:
             return front + (back - front) * (y - y0) / (y1 - y0)
-        posts = [(rear[1], 9.0, rear[0])] + ([(-9.0, fore[1], fore[0])] if fore else [])
+        posts = [] if plain else [(rear[1], 9.0, rear[0])] + ([(-9.0, fore[1], fore[0])] if fore else [])
         count = max(4, round(s.depth / 0.066))
         return slats_across({r.name: r for r in rails}, y0, y1, half, under, thick, count, 0.011, posts)
     y = (y0 + y1) / 2
     edge = min(0.013, 0.38 * t) if v.seat == "pad" else min(0.45 * thick, 0.006)
-    outline = notched(front, back, y0, y1, rear, fore, 0.022, edge + 0.002)
+    outline = (rounded(((-front, y0), (front, y0), (back, y1), (-back, y1)), (0.022,) * 4) if plain
+               else notched(front, back, y0, y1, rear, fore, 0.022, edge + 0.002))
     if v.seat == "pad":
         return [board(outline, s.seat - 0.008, thick - 0.008, on, edge, -0.012, "pad", "pad", y=y)]
     metal = v.top in METALS
