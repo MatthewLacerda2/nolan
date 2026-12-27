@@ -83,7 +83,7 @@ for what the bed has not), and
   theirs are propped up to sit against (`leans`), on the rear one **as it would lie**: a game that puts someone to sleep there lays that pillow down, or hides it;
 - `get_in_from`: `side` (`left` is -X, `right` is +X; `foot` too where nothing stands there), where someone stands there and the turn about Z from facing -Y that has them face the bed;
 - `pillow_at`: as a sofa's (`families/seats/README.md`), without a place for a bolster; empty where there is nothing to lean on. The place is halfway between those of the smallest and the largest pillow that
-  go there, so each is within 3.5 cm of what it leans on and stands on, or into it;
+  go there, so each is within about 3.5 cm of what it leans on and stands on, or into it;
 - `weight_kg`, the mattress and the bedding with it, and `materials` (surface and colour per role).
 
 ## Weight
