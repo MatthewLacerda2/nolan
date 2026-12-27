@@ -50,7 +50,7 @@ class _Held(NamedTuple):
     twist: float
 
 
-def plan_crown(spec: PalmSpec, v: Variants, stem: Stem) -> tuple[Frond, ...]:
+def plan_crown(spec: PalmSpec, v: Variants, stem: Stem, skirt: float) -> tuple[Frond, ...]:
     species, seeded = spec.species, seeded_by(spec)
     how, size = species.crowns[v.crown], seeded("crown")
     count = round(size.draw((how.count[0] - 0.49, how.count[1] + 0.49)))
@@ -67,16 +67,16 @@ def plan_crown(spec: PalmSpec, v: Variants, stem: Stem) -> tuple[Frond, ...]:
                           UPRIGHT + (lowest - UPRIGHT) * age ** early + dice.draw((-8.0, 8.0)) * min(1.0, 4 * age),
                           length * grown * dice.draw((0.92, 1.05)), sag * (0.5 + 0.5 * min(1.0, 1.4 * age)) * dice.draw((0.72, 1.28)),
                           0.8 * blown + dice.draw((-0.3, 0.3)), dice.draw((-0.8, 0.8)) * min(1.0, 3 * age)))
-    dead = _dead(v, species, stem, seeded)
+    dead = _dead(v, species, stem, skirt, seeded)
     for k, foot in enumerate(dead):
         dice = seeded("dead frond", k)
         held.append(_Held(count + k, 1.0, True, foot, turned + (count + k) * GOLDEN + dice.draw((-0.3, 0.3)),
-                          dice.draw((-80.0, -66.0)), length * dice.draw((0.75, 0.98)), dice.draw((0.3, 0.8)),
+                          min(dice.draw((-80.0, -66.0)) + 35.0 * max(0.0, 1.0 - k / 14), -48.0), length * dice.draw((0.75, 0.98)), dice.draw((0.3, 0.8)),
                           dice.draw((-0.25, 0.25)), dice.draw((-0.9, 0.9))))
     return tuple(_frond(one, species, stem, stalk, whole, seeded) for one in held)
 
 
-def skirt_of(v: Variants, stem: Stem, species: Palm, seeded: Streams) -> float:
+def skirt_of(v: Variants, stem: Stem, seeded: Streams) -> float:
     """The metres of trunk under the crown that a skirt of dead leaves covers: a tall palm has dropped most of it."""
     if v.dead != "skirt":
         return 0.0
@@ -84,13 +84,14 @@ def skirt_of(v: Variants, stem: Stem, species: Palm, seeded: Streams) -> float:
     return stem.length * (0.12 + 0.3 * share) if stem.length < 11.0 else 1.0 + 2.6 * share
 
 
-def _dead(v: Variants, species: Palm, stem: Stem, seeded: Streams) -> list[float]:
+def _dead(v: Variants, species: Palm, stem: Stem, skirt: float, seeded: Streams) -> list[float]:
     """Where along the trunk each dead frond leaves it."""
     under = stem.length - species.clasp
     if v.dead == "few":
         few = round(seeded("dead count").draw((species.hanging[0] - 0.49, species.hanging[1] + 0.49)))
         return [under - 0.02 * k for k in range(few)]
-    return [under - (k + 0.5) / DEAD_PER_METRE for k in range(round(DEAD_PER_METRE * skirt_of(v, stem, species, seeded)))]
+    top = under + 0.6 * species.clasp if skirt else under           # its first leaves are still among the living
+    return [top - (k + 0.5) / DEAD_PER_METRE for k in range(round(DEAD_PER_METRE * (skirt + top - under)))]
 
 
 def _frond(held: _Held, species: Palm, stem: Stem, stalk: float, whole: float, seeded: Streams) -> Frond:
@@ -121,8 +122,8 @@ def _frond(held: _Held, species: Palm, stem: Stem, stalk: float, whole: float, s
         rise += HIGHER
     halves = tuple(_half(k / steps, stalk, species.rib) for k in range(steps + 1))
     rib = Rib(points, ups, halves)
-    return Frond(held.place, held.age, held.dead, rib, stalk, () if fan else _leaflets(rib, held, stalk, whole, leaf, species, dice),
-                 _fan(rib, held, stalk, blade, leaf, dice) if fan else None, tone, held.foot)
+    return Frond(held.place, held.age, held.dead, rib, stalk, () if fan else _leaflets(rib, held, stalk, whole, leaf, species, seeded("leaflets", held.place)),
+                 _fan(rib, held, stalk, blade, leaf, seeded("fingers", held.place)) if fan else None, tone, held.foot)
 
 
 def _half(share: float, stalk: float, rib: tuple[float, float]) -> float:
@@ -179,7 +180,7 @@ def _fan(rib: Rib, held: _Held, stalk: float, blade: float, leaf: Palmate, dice:
     fingers = round(dice.draw(leaf.fingers))
     if held.dead:
         fingers = round(0.55 * fingers)         # shrivelled: one is drawn for two
-    spread = math.radians(dice.draw(leaf.spread)) * (0.45 if held.dead else min(1.0, 0.12 + held.age / 0.1))
+    spread = math.radians(dice.draw(leaf.spread)) * (0.32 if held.dead else min(1.0, 0.12 + held.age / 0.1))
     split, cup = dice.draw(leaf.split), dice.draw((-0.1, 0.35)) * (1.0 - held.age)
     sag = leaf.sag[0] + (leaf.sag[1] - leaf.sag[0]) * held.age ** 0.8
     rays = []
@@ -189,9 +190,5 @@ def _fan(rib: Rib, held: _Held, stalk: float, blade: float, leaf: Palmate, dice:
         out = add(scale(way, math.cos(turn)), scale(across, math.sin(turn)))
         out = norm(add(out, scale(up, cup * abs(math.sin(turn / 2)))))
         rays.append(Ray(out, blade * size * (0.72 + 0.28 * math.cos(turn / 2)), sag * droop))
-    return Fan(middle, up, tuple(rays), split, leaf.pleat)
+    return Fan(middle, up, tuple(rays), split, leaf.pleat * (1.8 if held.dead else 1.0))
 
-
-def tip_of(blade: Blade) -> Vec3:
-    """Where a leaflet would end if it did not bend."""
-    return add(blade.foot, scale(blade.along, blade.length))

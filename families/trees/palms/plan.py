@@ -11,7 +11,7 @@ from core.mesh import FULL, Detail, Mesh, Vec3, lerp
 from core.vegetation.frond import Foliage, Tint
 from core.vegetation.paint import linear
 
-from .crown import Frond, plan_crown
+from .crown import Frond, plan_crown, skirt_of
 from .fruit import Bunch, dates_of, nut_mesh, plan_fruit
 from .kinds import Feather
 from .spec import PalmSpec
@@ -115,11 +115,12 @@ class Plan:
 def plan_palm(spec: PalmSpec) -> Plan:
     variants, species, seeded = pick_variants(spec), spec.species, seeded_by(spec)
     stem = plan_stem(spec, variants)
-    fronds = plan_crown(spec, variants, stem)
+    skirt = skirt_of(variants, stem, seeded)
+    fronds = plan_crown(spec, variants, stem, skirt)
     paint = paint_of(spec)
     colors = Colors(paint("green").pick(species.greens), paint("rib colour").pick(species.ribs),
                     paint("fruit colour").pick(species.fruit.colours) if species.fruit else None, paint("yellowing").draw((0.15, 1.0)))
-    return Plan(spec, variants, stem, fronds, plan_bark(variants, stem, species, seeded, int(paint("bark").draw((0, 1e6)))),
+    return Plan(spec, variants, stem, fronds, plan_bark(variants, stem, species, skirt, seeded),
                 plan_fruit(variants, stem, fronds, species, seeded), colors)
 
 

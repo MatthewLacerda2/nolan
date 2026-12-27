@@ -15,6 +15,7 @@ from .leaf import ROLE
 Tint = tuple[Vec3, Vec3]                # the colours of a part's foot and of its tip, linear
 # (how far along a blade, its width there), by how many cuts it has between its foot and its tip
 OUTLINES: dict[int, tuple[tuple[float, float], ...]] = {1: ((0.38, 1.0),), 2: ((0.24, 1.0), (0.66, 0.78))}
+VALLEY = 0.72           # the colour of a fan's folds on their low side, of the rest's
 KEEL = 1.1              # how deep a rib is under its flat top, of its half width
 
 
@@ -115,6 +116,7 @@ class Foliage:
         self.faces: list[tuple[int, ...]] = []
         self.uvs: list[tuple] = []
         self.colors: list[Vec3] = []
+        self.sharp: list[tuple[int, int]] = []
 
     def _faces(self, faces, flat: list[tuple[float, float]], first: int) -> None:
         """Faces that count from the vertex `first`, `flat` the UV of each of those."""
@@ -184,15 +186,16 @@ class Foliage:
         self._faces(faces, flat, first)
 
     def fan(self, fan: Fan, tint: Tint) -> None:
-        """Ten triangles a finger. Neighbours share an edge as far as they are joined, the pleats' low side."""
+        """Ten triangles a finger. Neighbours share an edge as far as they are joined, the pleats' low side: a
+        little darker, and shaded hard, or the pleats would not show."""
         first, count, lines = len(self.verts), len(fan.rays), fan_lines(fan)
         flat = [(0.5, 0.0)]
         self.verts.append(fan.middle)
         self.colors.append(tint[0])
 
-        def lay(p: Vec3, u: float, v: float) -> int:
+        def lay(p: Vec3, u: float, v: float, shade: float = 1.0) -> int:
             self.verts.append(p)
-            self.colors.append(lerp(*tint, v))
+            self.colors.append(scale(lerp(*tint, v), shade))
             flat.append((u, v))
             return len(flat) - 1
         rows = []
@@ -203,12 +206,13 @@ class Foliage:
             edges = [add(p, low) for p in (add(middles[0], scale(gaps[0], -0.5)), *(lerp(a, b, 0.5) for a, b in zip(middles, middles[1:])),
                                           add(middles[-1], scale(gaps[-1], 0.5)))]
             rows.append(([lay(p, (k + 0.5) / count, v) for k, p in enumerate(middles)],
-                         [lay(p, k / count, v) for k, p in enumerate(edges)]))
+                         [lay(p, k / count, v, VALLEY) for k, p in enumerate(edges)]))
         faces = []
         (near, near_edges), (far, far_edges) = rows
         for k, line in enumerate(lines):
             m0, a0, b0, m1, a1, b1 = near[k], near_edges[k], near_edges[k + 1], far[k], far_edges[k], far_edges[k + 1]
             faces += [(0, m0, a0), (0, b0, m0), (a0, m0, m1, a1), (m0, b0, b1, m1)]
+            self.sharp += [(first + i, first + j) for i, j in ((0, m0), (0, a0), (m0, m1), (a0, a1))]
             left, right = self.verts[first + a1], self.verts[first + b1]
             across = scale(sub(right, left), 0.3)
             v = (1.0 + fan.split) / 2
@@ -219,4 +223,4 @@ class Foliage:
 
     def mesh(self) -> tuple[Mesh, list[Vec3]]:
         """All of it, and the colour of each vertex."""
-        return Mesh(tuple(self.verts), tuple(self.faces), (ROLE,) * len(self.faces), tuple(self.uvs)), self.colors
+        return Mesh(tuple(self.verts), tuple(self.faces), (ROLE,) * len(self.faces), tuple(self.uvs), tuple(self.sharp)), self.colors

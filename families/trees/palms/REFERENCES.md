@@ -17,7 +17,7 @@ quote or sum up of a source, not from the source read in full. Two of them disag
 | Leaflets | 200 to 250 [3, 4]; 80 to 100 pairs [6]; in one plane [3] | 90 to 112 a side |
 | A leaflet | 1.5 to 5 cm wide, 50 to 150 long [3]; 60 to 90 long [4] | 70 to 95 cm at the longest, 4 to 5.2 wide |
 | New fronds a year, and so leaf scars | 12 to 16 [4, 7] | |
-| Growth of the trunk | 30 to 50 cm a year when young [3], slowing to 10 to 15 [4] | scars 9 cm apart low down to 3.5 at the top: 30 to 50 cm at 12 a year is 2.5 to 4, and the wider ones are the fast years, up to 1.5 m a year [4] |
+| Growth of the trunk | 30 to 50 cm a year when young [3], slowing to 10 to 15 [4] | scars 7.5 cm apart low down to 3.5 at the top: 30 to 50 cm at 12 a year is 2.5 to 4, and the wider ones are the fast years, up to 1.5 m a year [4] |
 | Bunches | about 12 a year [5], 8 to 10 nuts in one [5], 20 to 25 on some [5] | 3 to 8 seen at once, of 4 to 11 nuts |
 
 The trunk is straight or slightly curved [4]; the leaning ones of a beach are drawn from the look of photographs. A nut in
@@ -47,9 +47,9 @@ orange dates.
 | Height | 18 to 27 m [13]; 25, rarely 30 [14] | trunk 8 to 24 m |
 | Trunk | from nearly 60 cm at the foot to 20 near the top of an old one [15]; up to 30 [6] | 28 to 42 cm at breast height, 1.4 to 1.8 times that at the foot |
 | Stalk | 0.6 to 1.2 m [15]; up to 1 [14] | 0.75 to 1.1 m |
-| Blade | 1.2 to 1.8 m across [15]; 0.9 to 1.5 [16]; up to 1 m long [14] | 0.75 to 0.98 m from its middle to its longest tip |
+| Blade | 1.2 to 1.8 m across [15]; 0.9 to 1.5 [16]; up to 1 m long [14] | 0.75 to 0.96 m from its middle to its longest tip |
 | Its fingers | 40 to 60, cut about to the middle [17] | 40 to 56 |
-| Spread | 3 to 4.5 m [13]; 2.5 to 4 [18] | 3 to 4.8 m |
+| Spread | 3 to 4.5 m [13]; 2.5 to 4 [18] | 2.7 to 3.8 m |
 | Dead leaves | stay for years as a skirt; past about 9 m they mostly drop within a year or two [15] | a skirt on one in three, short on a tall one |
 
 No source counts the leaves of a crown: 26 to 42 are drawn, judged by eye.

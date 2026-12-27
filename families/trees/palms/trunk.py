@@ -12,7 +12,7 @@ from core.streams import Streams
 from core.vegetation.paint import linear, noise
 from core.vegetation.wood import ROLE
 
-from .crown import GOLDEN, skirt_of
+from .crown import GOLDEN
 from .kinds import Palm
 from .structure import Stem, Variants, around, beside
 
@@ -38,10 +38,11 @@ class Bark:
     scars: tuple[float, ...]    # how far along the trunk each ring, or row of diamonds, is, m
     around: int                 # diamonds in a row
     boots: tuple[Boot, ...]
-    salt: int
+    salt: int                   # where it is uneven, and where its patches lie
 
 
-def plan_bark(v: Variants, stem: Stem, species: Palm, seeded: Streams, salt: int) -> Bark:
+def plan_bark(v: Variants, stem: Stem, species: Palm, skirt: float, seeded: Streams) -> Bark:
+    """`skirt` is the metres under the crown that dead leaves hide: the boots are under it."""
     trunk, dice = species.trunk, seeded("scars")
     low, high = trunk.scars
     diamonds = trunk.surface == "diamonds"
@@ -52,13 +53,13 @@ def plan_bark(v: Variants, stem: Stem, species: Palm, seeded: Streams, salt: int
         gone += step / 2 if diamonds else step * dice.draw((0.75, 1.25))
     if diamonds:
         scars = [s * stem.length / scars[-1] for s in scars]
-    size, under = seeded("boot length"), stem.length - species.clasp - skirt_of(v, stem, species, seeded)
+    size, under = seeded("boot length"), stem.length - species.clasp - skirt
     metres = min(size.draw(BOOTS[v.boots]), 0.6 * stem.length)
     boots = []
     for k in range(round(metres * PER_METRE)):
         one = seeded("boot", k)
         boots.append(Boot(under - k / PER_METRE, k * GOLDEN + one.draw((-0.12, 0.12)), one.draw((0.16, 0.3)), one.draw((16.0, 34.0))))
-    return Bark(tuple(scars), max(8, round(math.pi * stem.breast / DIAMOND)), tuple(boots), salt)
+    return Bark(tuple(scars), max(8, round(math.pi * stem.breast / DIAMOND)), tuple(boots), int(seeded("bark").draw((0, 1e6))))
 
 
 class _Trunk:

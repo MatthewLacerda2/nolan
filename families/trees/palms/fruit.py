@@ -7,7 +7,7 @@ import math
 from typing import NamedTuple
 
 from core.mesh import Mesh, Vec3, add, cross, lerp, norm, scale
-from core.streams import Streams
+from core.streams import Stream, Streams
 from core.vegetation.frond import Blade, Rib, bent, blade_line
 
 from .crown import GOLDEN, Frond
@@ -54,9 +54,9 @@ def _bunch(k: int, ripe: float, frond: Frond, size: float, stem: Stem, species: 
     length, each = dice.draw(fruit.stalk), round(dice.draw((fruit.each[0] - 0.49, fruit.each[1] + 0.49)))
     points, ups = bent(add(middle, scale(out, 0.8 * radius)), add(scale(out, math.cos(rise)), scale(way, math.sin(rise))),
                        (0.0, 0.0, 1.0), length, 6, 1.0 + 0.5 * ripe if nuts else 1.3)
-    stalk = Rib(points, ups, tuple((0.02 if nuts else 0.022) * (1.0 - 0.09 * k) for k in range(7)))
+    stalk = Rib(points, ups, tuple((0.02 if nuts else 0.022) * (1.0 - 0.09 * n) for n in range(7)))
     if nuts:
-        return Bunch(stalk, _nuts(stalk, each, size * (0.72 + 0.28 * min(1.0, 2.5 * ripe)), stem, out, dice), (), ripe)
+        return Bunch(stalk, _nuts(stalk, each, size * (0.72 + 0.28 * min(1.0, 2.5 * ripe)), stem, out, seeded("nuts", k)), (), ripe)
     strands = []
     for j in range(each):
         here, on, up = stalk.at(0.62 + 0.38 * (j + 0.5) / each)
@@ -67,7 +67,7 @@ def _bunch(k: int, ripe: float, frond: Frond, size: float, stem: Stem, species: 
     return Bunch(stalk, (), tuple(strands), ripe)
 
 
-def _nuts(stalk: Rib, count: int, size: float, stem: Stem, out: Vec3, dice) -> tuple[Nut, ...]:
+def _nuts(stalk: Rib, count: int, size: float, stem: Stem, out: Vec3, dice: Stream) -> tuple[Nut, ...]:
     """Round the end of the stalk in a spiral, side by side, each out from it and down."""
     end, half = stalk.points[-1], PLUMP * size / 2
     one = norm(cross(out, (0.0, 0.0, 1.0)))
