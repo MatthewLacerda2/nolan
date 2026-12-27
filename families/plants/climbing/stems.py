@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from core.mesh import Vec3
 from core.streams import Streams
-from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems
+from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems, crossing
 from core.vegetation.paint import noise
 
 from .kinds import Climbing
@@ -84,11 +84,10 @@ def _roots(wall: Wall, form: str, seeded: Streams) -> list[float]:
     return out
 
 
-def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: float, seeded: Streams):
-    """The places (the roots first), the place each is reached from, and the cost to it."""
+def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: float, roots: list[float], seeded: Streams):
+    """The places, the place each is reached from, and the cost to it."""
     salt = int(seeded("rough").draw((0, 1e6)))
     places, cells = _scattered(wall, top, species.apart, seeded)
-    roots = _roots(wall, form, seeded)
     left, right, down = WAYS[form]
     if mirrored:
         left, right = right, left
@@ -120,7 +119,7 @@ def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: floa
         if not done[k]:
             done[k] = True
             spread(places[k], whole, k, reach, near)
-    return places, roots, before, cost
+    return places, before, cost
 
 
 def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[list[int], int]:
@@ -150,9 +149,22 @@ def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[l
 
 def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners: str, share: float, stout: float,
                seeded: Streams) -> Vines:
-    """The stems over `share` of what the species can reach of a wall."""
+    """The stems over `share` of what the species can reach of a wall. Where the thick stems of two roots would touch, one of the
+    roots is left out and the other has the wall."""
+    roots = _roots(wall, form, seeded)
+    while True:
+        vines = _from_roots(roots, wall, species, form, mirrored, runners, share, stout, seeded)
+        stems = [branch for branch in vines.branches if branch.order == STEM]
+        touching = next((two for k, two in enumerate(stems) if any(crossing(one, two, 0.0) > 0.0 for one in stems[:k])), None)
+        if touching is None:
+            return vines
+        roots = [x for x in roots if x != touching.points[0][0]]
+
+
+def _from_roots(roots: list[float], wall: Wall, species: Climbing, form: str, mirrored: bool, runners: str, share: float, stout: float,
+                seeded: Streams) -> Vines:
     top = min(wall.height - CLEAR, species.climbs)
-    places, roots, before, cost = _reached(wall, species, form, mirrored, top, seeded)
+    places, before, cost = _reached(wall, species, form, mirrored, top, roots, seeded)
     kept, within = _taken(before, cost, share, runners, seeded)
     ends = max((cost[k] for k in kept), default=1.0)
     feeds, after = {k: 1 for k in kept}, {k: [] for k in kept}

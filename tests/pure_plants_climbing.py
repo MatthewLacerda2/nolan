@@ -29,6 +29,7 @@ from tests.sweep import sweep_problems
 
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = 60
+TOUCHED = {"kind": "boston_ivy", "seed": 299}          # the thick stems of two of its roots ran into each other
 # a yard's wall with a window and a door
 YARD = {"wall": (5.0, 4.0), "openings": ((-1.8, 0.9, -0.7, 2.4), (0.6, 0.0, 1.7, 2.1))}
 
@@ -72,7 +73,7 @@ class SweepTests(unittest.TestCase):
         """In every form and season."""
         self._sweep([{"kind": kind, **run} for kind in CLIMBERS for run in
                      [{"seed": s} for s in (*range(SWEPT), *HUGE)]
-                     + [{"seed": 5000 + s, "form": form, "season": season} for form in FORMS for season in SEASONS for s in range(3)]])
+                     + [{"seed": 5000 + s, "form": form, "season": season} for form in FORMS for season in SEASONS for s in range(3)]] + [TOUCHED])
 
     def test_every_seed_on_the_smallest_walls_keeps_the_rules(self):
         self._sweep([{"kind": kind, "seed": s, "wall": wall, "openings": grid_of(*wall, count), "cover": cover} for kind in CLIMBERS
