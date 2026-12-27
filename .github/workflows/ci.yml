@@ -1,6 +1,7 @@
 # The gates, on every ready pull request and on main: the same `make gates` a coder runs before
 # readying (.claude/skills/ci-merge/SKILL.md), its tests cut into parts that run at once. The
 # job `gates` is the verdict on all of them, and the one check the ruleset of `main` requires.
+# On a draft no part runs and `gates` is red at once: that says "not ready", not "broken".
 name: ci
 
 on:
@@ -19,10 +20,10 @@ permissions:
 
 jobs:
   part:
-    # A draft makes no claim, so it gets no run; readying starts one.
+    # A draft makes no claim, so its tests do not run; readying it runs them.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15     # a guard, never the fix: the longest part measured took under half of it
+    timeout-minutes: 15     # a guard, never the fix: the longest part measured took 8
     strategy:
       fail-fast: false      # one run names every failure
       matrix:
@@ -64,12 +65,20 @@ jobs:
 
   gates:
     needs: part
-    # Runs whatever became of the parts: a skipped check would count as passed.
-    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.draft == false)
+    # Always, on a draft too. A skipped check counts as passed, and after readying the new `gates`
+    # exists only once every part has ended: until then the draft's red one holds the merge.
+    if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Every part is green
+        env:
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+          PARTS: ${{ needs.part.result }}
         run: |
-          echo "parts: ${{ needs.part.result }}"
-          [ "${{ needs.part.result }}" = success ] || { echo "::error::a part failed, was cancelled or did not run; its own job says why"; exit 1; }
+          echo "draft: $DRAFT, parts: $PARTS"
+          if [ "$DRAFT" = true ]; then
+              echo "::error::a draft has no verdict; ready it"
+              exit 1
+          fi
+          [ "$PARTS" = success ] || { echo "::error::a part failed, was cancelled or did not run; its own job says why"; exit 1; }

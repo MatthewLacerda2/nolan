@@ -16,8 +16,11 @@ The steps and the traps. `CLAUDE.md` says why merging is serialized; this is how
 - **Draft** while the work is in progress, or whenever it is blocked or needs the user:
   a decision you can't make, another PR or issue that must land first, human help. Say
   why in the description. **Ready for review** once the work is done and nothing more
-  is needed from the user. CI skips drafts; readying, or a push to a ready
-  PR, starts a run.
+  is needed from the user. Readying, or a push to a ready PR, starts a run.
+- **A draft's `gates` check is red by design**: no test ran, its message is "a draft has no
+  verdict; ready it", and nothing needs fixing. It holds the merge until the run that
+  readying starts has ended and its own `gates` replaces it; until then read the parts.
+  Re-running the draft's run stays red: it still sees a draft.
 - **The description** says what changed, why it belongs in Nolan (the project-level
   value its label classifies, not how you got there) and the effect, and carries the
   PR↔issue link. Check the number in a closing keyword: a typo silently closes the
@@ -62,8 +65,9 @@ of looking green.
   session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
   `tools/run_tests.py` deals each file's tests out over the parts, the seed sweeps
-  (`test_every_seed_*`) by themselves, so a new test file joins without a list. **The job `gates` is the verdict**, and the check `main` requires: green only when
-  every part is. A red one is read in the red part's own job, and rerun here with that part's
+  (`test_every_seed_*`) by themselves, so a new test file joins without a list.
+- **The job `gates` is the verdict**, and the check `main` requires: green only when every
+  part is. On a draft it is red (*Draft or ready*); any other red one is read in the red part's own job, and rerun here with that part's
   `PART=` or the file's `T=`.
 - **When the parts grow long, add a number to the workflow's `part` list.** That does not
   shorten a single test: each file's line names its slowest, and one that nears a part's length
