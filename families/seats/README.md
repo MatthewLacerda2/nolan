@@ -153,11 +153,11 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 |---|---|---|---|---|---|---|
 | `stool` | 1,100 | 3,100 | 23,400, woven | 108 KB | 6,000 | 100,000 |
 | `bench` | 1,600 | 3,300 | 6,650 | 117 KB | 8,000 | 100,000 |
-| `sofa` | 12,400 | 18,800 | 37,900, round a corner | 600 KB | 22,000 | 150,000 |
-| `armchair` | 3,800 | 10,500 | 20,100 | 340 KB | 12,000 | 100,000 |
+| `sofa` | 11,200 | 18,800 | 45,800, woven, round a corner | 590 KB | 22,000 | 150,000 |
+| `armchair` | 3,800 | 10,900 | 20,100 | 350 KB | 12,000 | 100,000 |
 | `pillow` | 1,500 | 3,100 | 8,100, fringed | 97 KB | 5,000 | 40,000 |
 
-The heaviest sofa of 120 tried for it, one for four with a woven back outdoors, takes 53,300.
+The heaviest of 5,000 sofas, a woven one round a corner, takes 66,600.
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
 million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.

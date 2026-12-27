@@ -8,6 +8,7 @@ family's plan and rules:
 - `soft.py` is what is soft: a `Soft` is a cushion, a pillow or a padded arm, from an outline of `bowed` and `Folds` drawn from a
   stream; a `Quilt` a tufted or channelled panel, a `Wrap` padding that stands on a line. They are parts like the others, with
   joints whose `limit` says how far they may press in; `beside` is the joint of two that press and do not hold each other.
+- A `Basket` (`members.basket`) is a box of coarse weave, as a wicker sofa is made of; a `Weave` with strands one way only is cords.
 - `styles.finish_colours(style, place, surface, color_seed)` colours a surface, the same as in every other family.
 - `weight.weight(parts, solids, surfaces)` gives the kilograms and where they fall. Metal is tube or sheet unless a part
   says it is `solid`, as a cast foot is.
