@@ -18,7 +18,7 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     "london_plane": {**COMMON, AREA: (1.3, 2.6)},
     "honey_locust": {**COMMON, AREA: (0.7, 2.4)},
     "pin_oak": {**COMMON, AREA: (1.3, 2.6)},
-    "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.7, 2.7)},
+    "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.9, 2.8)},
     "american_elm": {**COMMON, "clear height": (2.4, 7.0), AREA: (1.3, 2.6)},
 }
 # under an open-grown crown, where no one has pruned for traffic
