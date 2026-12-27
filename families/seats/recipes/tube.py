@@ -1,4 +1,4 @@
-"""Bent metal tube: legs and seat rails in one bend on each side, a hoop for the back."""
+"""Bent metal tube: legs and seat rails in one bend on each side, a hoop for the back, where there is one."""
 import math
 
 from core.mesh import Vec3, cross, norm, scale, sub
@@ -7,7 +7,7 @@ from core.streams import Streams
 from ..arms import looped
 from ..back import WEAVES, Field, Holders, fill
 from ..base import board, slats_across, woven_seat
-from ..lines import bent, rounded
+from ..lines import at_height, bent, rounded
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
 
@@ -43,12 +43,21 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
                              (k * (x + out), yb + 0.15 * out, 0.0)), bend)
                 parts.append(Bar(f"side {side}", "frame", line, t, t, level=(FIRST, LAST)))
         sides, back = ("side left", "side right"), "back frame"
-        parts.append(_hoop(f, t, bend))
+        if v.back != "none":
+            parts.append(_hoop(f, t, bend))
     free = f.y - (bend + 0.004 if v.legs == "cantilever" else r + 0.006)     # as far back as the seat goes
     for name, y in (("cross front", yf + bend + 0.004), ("cross rear", free - r - 0.004)):
         parts.append(Bar(name, "frame", ((-x, y, z), (x, y, z)), t * 0.9, t * 0.9, (0.0, 0.0, 1.0),
                          (sunk(sides[0], FIRST), sunk(sides[1], LAST))))
+    parts += _rests(v, s, parts, t)
+    if v.seat == "slatted" and s.width > 0.8:       # what holds long slats between the sides
+        for k, u in enumerate((-1 / 3, 1 / 3) if s.width > 1.3 else (0.0,)):
+            ends = tuple((u * x, y, z + 0.08 * t) for y in (yf + bend + 0.004, free - r - 0.004))
+            parts.append(Bar(f"bearer {k}", "frame", ends, 0.8 * t, 0.8 * t, (0.0, 0.0, 1.0),
+                             (sunk("cross front", FIRST), sunk("cross rear", LAST))))
     parts += _seat(v, s, parts, x, yf + max(0.45 * bend, r + 0.004), free, z, r, sides)
+    if v.back == "none":
+        return parts
     pad = 0.03 if v.seat in ("pad", "slatted") else 0.02
     start = {"ladder": 0.17, "open": 0.12}.get(v.back, 0.13) + pad
     arm = (s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None
@@ -58,6 +67,21 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         lines = {p.name: p.path for p in parts if isinstance(p, Bar)}
         parts += looped(s, seeded, (back, lines[back]), z - bend - 0.006, yf, _from_front(v, lines), 0.86 * t, 0.05)
     return parts
+
+
+def _rests(v: Variants, s: Sizes, parts: list[Shape], t: float) -> list[Bar]:
+    """What the feet rest on under a high seat: a bar from side to side in front, and maybe one behind."""
+    z, sides = (s.footrest or 0.36 * s.seat) - 0.45 * t, {p.name: p.path for p in parts if p.name in ("side left", "side right")}
+    out = []
+    for name in {"front": ("front",), "pair": ("front", "rear")}.get(v.stretchers, ()):
+        ends = []
+        for path in sides.values():
+            middle = len(path) // 2             # a side starts at its front foot, and a sled's under its middle
+            line = path[:middle] if name == "front" else path[middle:]
+            ends.append(at_height([p for p in line if (p[1] < 0) == (name == "front")], z))
+        out.append(Bar(f"stretcher {name}", "frame", tuple(ends), 0.9 * t, 0.9 * t, (0.0, 0.0, 1.0),
+                       (sunk("side left", FIRST), sunk("side right", LAST))))
+    return out
 
 
 def _from_front(v: Variants, lines: dict[str, tuple[Vec3, ...]]) -> tuple[tuple[str, tuple[Vec3, ...]], ...]:
@@ -109,7 +133,7 @@ def _seat(v: Variants, s: Sizes, parts: list[Shape], x: float, y0: float, y1: fl
         return [woven_seat(outline, z + 0.4 * r, on, WEAVES[v.weave], (y0 + y1) / 2)]
     half = x + 0.3 * r                      # inside the legs, which stand outside the next seat down in a stack
     if v.seat == "slatted":
-        rails = {p.name: p for p in parts if p.name in sides}
+        rails = {p.name: p for p in parts if p.name in sides or p.name.startswith("bearer")}
         return slats_across(rails, y0, y1, lambda y: half, z + r, SEAT["slatted"], max(4, round((y1 - y0) / 0.062)), 0.011)
     y, on = (y0 + y1) / 2, tuple(rests(n) for n in dict.fromkeys(sides))
     outline = rounded(((-half, y0), (half, y0), (half, y1), (-half, y1)), (0.045, 0.045, 0.03, 0.03), 0.04)

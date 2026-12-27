@@ -34,14 +34,16 @@ SURFACES: dict[str, Surface] = {
     "fabric": Surface(0.9, 0.0),
     "leather": Surface(0.5, 0.0),
     "rubber": Surface(0.8, 0.0),
+    "concrete": Surface(0.85, 0.0),
 }
-WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber"})
+WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete"})
 
 Colours = dict[str, tuple[str, ...]]        # surface -> what it comes in; of wicker, the pale one first
 CORD: tuple[str, ...] = ("#b89a62", "#c9ae7a", "#a88850")
 CANE: tuple[str, ...] = ("#d2b47e", "#c8a566")
 RATTAN: tuple[str, ...] = ("#c08a4c", "#a9713a", "#8a5630")
 RUBBER: tuple[str, ...] = ("#1d1d1d",)
+CONCRETE: tuple[str, ...] = ("#a8a49a", "#969389", "#b8b2a4")
 
 
 @dataclass(frozen=True)
@@ -100,8 +102,9 @@ STYLES: dict[str, Style] = {
 
 def colours(style: str, place: str, surface: str) -> tuple[str, ...]:
     """What a surface comes in, in a style, at a place."""
-    if surface in ("rubber", "rattan"):
-        return RUBBER if surface == "rubber" else RATTAN
+    anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE}
+    if surface in anywhere:
+        return anywhere[surface]
     row = STYLES[style]
     return (row.outdoor if place == "outdoor" else {}).get(surface) or row.colours[surface]
 

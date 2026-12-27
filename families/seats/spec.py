@@ -10,7 +10,7 @@ class SeatSpec:
     """Everything needed to build one seat. Frozen; invalid values raise ValueError.
 
     `seed` picks the design, its structure and its sizes; `color_seed` the colours only (None = same as
-    `seed`). `style`, `place`, `legs`, `back`, `seat` and `arms` override the seed's choice, among the
+    `seed`). `style`, `place`, `legs`, `back`, `seat`, `arms` and `height` override the seed's choice, among the
     designs that take them."""
 
     kind: str = "chair"
@@ -22,6 +22,7 @@ class SeatSpec:
     back: str | None = None
     seat: str | None = None
     arms: bool | None = None
+    height: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -34,8 +35,10 @@ class SeatSpec:
             value = getattr(self, name)
             if value is not None and value not in known:
                 raise ValueError(f"{name} must be one of {sorted(known)}, not {value!r}")
+        if self.height is not None and self.height not in KINDS[self.kind].heights:
+            raise ValueError(f"a {self.kind} comes in {sorted(KINDS[self.kind].heights) or 'one height'}, not {self.height!r}")
         if not self.designs():
-            asked = {n: getattr(self, n) for n in ("style", "place", "legs", "back", "seat", "arms")}
+            asked = {n: getattr(self, n) for n in ("style", "place", "legs", "back", "seat", "arms", "height")}
             raise ValueError(f"no {self.kind} is made with {({n: v for n, v in asked.items() if v is not None})}")
 
     def designs(self) -> tuple[Design, ...]:
@@ -43,4 +46,5 @@ class SeatSpec:
         return tuple(d for d in KINDS[self.kind].designs
                      if self.style in (None, d.style) and (self.place is None or self.place in d.places)
                      and (self.legs is None or self.legs in d.legs) and (self.back is None or self.back in d.backs)
-                     and (self.seat is None or self.seat in d.seats) and not (self.arms and not d.arms))
+                     and (self.seat is None or self.seat in d.seats) and not (self.arms and not d.arms)
+                     and (self.height is None or not d.heights or self.height in d.heights))

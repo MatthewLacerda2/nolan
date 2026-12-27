@@ -8,7 +8,7 @@ from core.rules import Problem, Range, depth_inside
 
 from .measured import ratios, spans
 from .parts import REST, Bar, Joint, Shape, Slab, Weave, meet, named, surface_problem
-from .plan import PERSON, Plan, is_leg
+from .plan import Plan, is_leg
 from .solids import rim_inset
 
 GAP = 5e-4              # parts that are to touch are at most this far apart, m
@@ -16,7 +16,6 @@ CROSS = 8e-4            # and those that are not to are at most this far into ea
 LEVEL = 1e-6            # how near z = 0 a foot is, m
 TWIST = 0.8              # the least two neighbouring sections' ups agree, 1 for wholly
 MARGIN = 0.03           # how far inside its feet a chair's weight falls, m
-SAT = 0.02              # and with a person's on it
 
 
 def seat_problem(plan: Plan) -> Problem | None:
@@ -144,10 +143,10 @@ def _standing_problem(plan: Plan) -> Problem | None:
     weight, x, y = plan.weight
     if depth_inside((x, y), feet) < MARGIN:
         return Problem("chair", "tips over", f"its weight falls {depth_inside((x, y), feet) * 1000:.0f} mm inside its feet")
-    for sx, sy in plan.sat_on:
-        both = ((x * weight + sx * PERSON) / (weight + PERSON), (y * weight + sy * PERSON) / (weight + PERSON))
+    for sx, sy, load in plan.loads:
+        both = tuple((a * weight + b * load.kg) / (weight + load.kg) for a, b in ((x, sx), (y, sy)))
         inside = depth_inside(both, feet)
-        if inside < SAT:
+        if inside < load.margin:
             return Problem("chair", "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {inside * 1000:.0f} mm inside its feet")
     return None
 

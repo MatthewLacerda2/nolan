@@ -1,0 +1,161 @@
+"""A park bench: long slats on supports, two or three of them, of cast iron, of concrete or of bent steel strap."""
+import math
+
+from core.mesh import Vec3, add, cross, norm, scale, sub
+from core.streams import Stream, Streams
+
+from ..lines import at_height, bent, curved, rounded
+from ..parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
+from ..structure import Sizes, Variants
+
+BITE = 0.0015           # how far a slat is let into what it lies on, m
+FAR = 0.45              # how long a post may go down into a block, m
+ACROSS: Vec3 = (1.0, 0.0, 0.0)
+
+
+def park(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
+    size = seeded("park")
+    thick, dip = size.draw((0.024, 0.034)), size.draw((0.008, 0.024))       # of a slat; and how much the seat falls to the rear
+    y0, y1 = -s.depth / 2, s.depth / 2
+    front, corner = (0.0, y0, s.seat - thick), (0.0, y1, s.seat - thick - dip)
+    lean = (0.0, math.sin(s.lean), math.cos(s.lean))
+    long = (s.height - corner[2]) / math.cos(s.lean)
+    top = add(corner, scale(lean, long))
+    backed = v.back != "none"
+    make = {"cast": _cast, "strap": _strap, "concrete": _concrete}[v.legs]
+    in_from_end = size.draw((0.10, 0.17)) if v.persons > 2 else size.draw((0.05, 0.12))
+    if v.legs == "strap":
+        in_from_end = 0.04
+    at = s.width / 2 - in_from_end
+    three = s.width > 1.45
+    places = (("left", -at), *((("middle", 0.0),) if three else ()), ("right", at))
+    divided = seeded("middle arm").chance(0.5)
+    parts: list[Shape] = []
+    shape = seeded("support")
+    form = tuple(shape.share() for _ in range(6))
+    for side, x in places:
+        parts += make(v, s, form, side, x, (front, corner, top), v.arms and (side != "middle" or divided))
+    count, broad = _rows(seeded("seat slats"), s.depth - 0.012, v.legs == "concrete")
+    parts += _slats("seat slat", "seat", v, s, front, corner, (0.006, s.depth - 0.030), count, broad, thick, [f"side {n}" for n, _ in places])
+    if backed:
+        # from over the seat to a little under the top
+        start = 0.13 if v.legs != "concrete" else 0.17
+        room = long - start - 0.012
+        rows, broad = _rows(seeded("back slats"), room, v.legs == "concrete")
+        on = "post" if v.legs == "concrete" else "side"
+        parts += _slats("slat", "back", v, s, corner, top, (start, long - 0.012), rows, broad, 0.9 * thick,
+                        [f"{on} {n}" for n, _ in places])
+    return parts
+
+
+def _rows(some: Stream, room: float, broad: bool) -> tuple[int, float]:
+    """How many slats go into some room, and how broad each is."""
+    gap = some.draw((0.010, 0.022))
+    wide = some.draw((0.085, 0.125) if broad else (0.045, 0.085))
+    count = max(2, round((room + gap) / (wide + gap)))
+    return count, (room - gap * (count - 1)) / count
+
+
+def _slats(name: str, role: str, v: Variants, s: Sizes, a: Vec3, b: Vec3, span: tuple[float, float], count: int, wide: float,
+           thick: float, on: list[str]) -> list[Shape]:
+    """Boards from end to end whose undersides lie on the line from a to b, between two distances along it."""
+    way = norm(sub(b, a))
+    face = norm(cross(ACROSS, way))                 # to who sits on it
+    gap = 0.0 if count == 1 else (span[1] - span[0] - count * wide) / (count - 1)
+    out = []
+    for k in range(count):
+        spot = add(a, add(scale(way, span[0] + wide / 2 + k * (wide + gap)), scale(face, thick / 2 - BITE)))
+        path = tuple((x, spot[1], spot[2]) for x in (-s.width / 2, s.width / 2))
+        out.append(Bar(f"{name} {k}", role, path, wide, thick, face, tuple(rests(n, 0.004) for n in on), False,
+                       eased=(FIRST, LAST), edge=0.005))
+    return out
+
+
+def _inner(line: tuple[Vec3, Vec3, Vec3], deep: float) -> tuple[Vec3, Vec3, Vec3]:
+    """The middle line of a bar whose face runs along front, corner and top."""
+    front, corner, top = line
+    seat, back = (norm(cross(ACROSS, norm(sub(q, p)))) for p, q in ((front, corner), (corner, top)))
+    # where the two sides meet, once each is moved in
+    a, b = add(front, scale(seat, -deep / 2)), add(top, scale(back, -deep / 2))
+    u, w = norm(sub(corner, front)), norm(sub(corner, top))
+    d = sub(b, a)
+    turn = u[1] * w[2] - u[2] * w[1]
+    t = (d[1] * w[2] - d[2] * w[1]) / turn
+    return a, add(a, scale(u, t)), b
+
+
+def _moved(points, x: float) -> tuple[Vec3, ...]:
+    return tuple((x, y, z) for _, y, z in points)
+
+
+def _cast(v: Variants, s: Sizes, form: tuple, side: str, x: float, line: tuple, arm: bool) -> list[Shape]:
+    """One bar for the back, the seat and the front leg, a rear leg that curves out of it, and an arm that rolls over."""
+    deep, thin = s.leg, 0.80 * s.leg
+    a, corner, top = _inner(line, deep)
+    front = (0.0, a[1] + 0.35 * deep, a[2])
+    knee = (0.0, front[1] - 0.02 + 0.05 * form[0], 0.45 * s.seat)
+    foot = (0.0, front[1] - 0.05 * form[1], 0.0)
+    path = bent(_moved((foot, knee, front, corner, top), x), 0.055, 7)
+    parts: list[Shape] = [Bar(f"side {side}", "frame", path, deep, thin, ACROSS, (), False, level=(FIRST,), eased=(LAST,), edge=0.006)]
+    start = add(front, scale(sub(corner, front), 0.66 + 0.1 * form[2]))
+    rear = corner[1] + 0.03 + 0.05 * form[3]
+    bow = curved(_moved((start, (0.0, start[1] + 0.05, 0.62 * s.seat), (0.0, rear - 0.035, 0.24 * s.seat), (0.0, rear, 0.0)), x), 5)
+    parts.append(Bar(f"rear leg {side}", "frame", bow, 0.86 * deep, 0.9 * thin, ACROSS, (sunk(f"side {side}", FIRST, 0.12),), False,
+                     level=(LAST,), edge=0.006))
+    low = 0.16 * s.seat + 0.05 * form[4]
+    ties = tuple(at_height(p, low) for p in (path, bow))
+    parts.append(Bar(f"tie {side}", "frame", ties, 0.5 * deep, 0.5 * thin, ACROSS,
+                     (sunk(f"side {side}", FIRST), sunk(f"rear leg {side}", LAST)), False))
+    if arm:
+        z = s.seat + s.arm - 0.0125
+        root = at_height([p for p in path if p[2] > corner[2]], z + 0.02)
+        nose = front[1] - 0.012
+        roll = 0.05 + 0.035 * form[5]
+        path = bent((root, (x, nose, z), (x, nose, s.seat + 0.06), (x, front[1] + 0.08, front[2])), roll, 7)
+        parts.append(Bar(f"arm {side}", "frame", path, 0.025, 0.85 * thin, ACROSS,
+                         (sunk(f"side {side}", FIRST), sunk(f"side {side}", LAST, 0.12)), False, edge=0.006))
+    return parts
+
+
+def _strap(v: Variants, s: Sizes, form: tuple, side: str, x: float, line: tuple, arm: bool) -> list[Shape]:
+    """A flat bar bent for the seat and the back, on a hoop of the same that stands on the floor and is the arm too."""
+    deep, broad = 0.012, 1.1 * s.leg
+    a, corner, top = _inner(line, deep)
+    path = bent(_moved((a, corner, top), x), 0.05 + 0.04 * form[0], 8)
+    parts: list[Shape] = [Bar(f"side {side}", "frame", path, deep, broad, ACROSS, (), False, eased=(), edge=0.002)]
+    ys = a[1] + 0.028 + 0.02 * form[1], corner[1] + 0.02 + 0.03 * form[2]
+    z = s.seat + s.arm - deep / 2 if arm else None
+    rim = deep / 2
+    if arm:
+        root = at_height([p for p in path if p[2] > corner[2]], z)
+        corners = (root, (x, ys[0], z), (x, ys[0], rim), (x, ys[1], rim), (x, ys[1] - 0.05, corner[2]))
+    else:
+        corners = ((x, ys[0], a[2]), (x, ys[0], rim), (x, ys[1], rim), (x, ys[1] - 0.05, corner[2]))
+    joins = (sunk(f"side {side}", FIRST, 0.6), sunk(f"side {side}", LAST, 0.6))
+    parts.append(Bar(f"leg {side}", "frame", bent(corners, 0.035 + 0.03 * form[3], 6), deep, broad, ACROSS, joins, False, edge=0.002))
+    return parts
+
+
+def _concrete(v: Variants, s: Sizes, form: tuple, side: str, x: float, line: tuple, arm: bool) -> list[Shape]:
+    """A block, wider at its foot or its head, and a post out of its rear for the back."""
+    front, corner, top = line
+    thick = 1.9 * s.leg
+    fore, aft = front[1] + 0.03 + 0.03 * form[0], corner[1] + (0.05 if v.back != "none" else -0.02)
+    foot = (fore - 0.02 + 0.09 * form[1], aft + (0.02 if v.back != "none" else -0.02 - 0.05 * form[1]))
+    slope = (corner[2] - front[2]) / (corner[1] - front[1])
+
+    def head(y: float) -> float:
+        return front[2] + slope * (y - front[1])
+    middle, h = (min(fore, foot[0]) + max(aft, foot[1])) / 2, head(0.0) / 2
+    points = [(foot[0], 0.0), (foot[1], 0.0), (aft, head(aft)), (fore, head(fore))]
+    outline = rounded([(y - middle, z - h) for y, z in points], (0.014,) * 4)
+    parts: list[Shape] = [Slab(f"side {side}", "frame", (x - thick / 2, middle, h), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), outline, thick,
+                               (), 0.010)]
+    if v.back != "none":
+        deep = 0.062
+        _, inner, end = _inner(line, deep)
+        low = add(inner, scale(sub(inner, end), 0.10 / math.dist(inner, end)))
+        path = tuple((x, *p[1:]) for p in (low, end))
+        parts.append(Bar(f"post {side}", "frame", path, deep, 0.62 * thick, ACROSS, (sunk(f"side {side}", FIRST, FAR),), False,
+                         (1.0, 0.86), eased=(LAST,), edge=0.008))
+    return parts

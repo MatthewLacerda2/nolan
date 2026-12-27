@@ -2,7 +2,7 @@
 import math
 
 from core.mesh import Vec3, add, scale
-from core.streams import Streams
+from core.streams import Stream, Streams
 
 from ..arms import short_arms
 from ..back import Field, Holders, fill
@@ -21,18 +21,20 @@ def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     outline = oval(s.width, s.depth, squareness, narrower)
     top = s.seat - (0.028 if pad else 0.0)
     dish = 0.0 if pad else dish
-    f, post = _field(v, s, seeded, outline, top)
+    f, post = field_of(v, s, seeded, outline, top)
     parts: list[Shape] = [board(outline, top, thick, (), min(0.45 * thick, 0.012), dish)]
     sunk_to = top - dish - 0.45 * (thick - dish)           # where a leg ends, well inside
     if v.legs in ("star", "pedestal"):
-        parts += _column(v, s, seeded, sunk_to)
+        size = seeded("foot")
+        reach, r = s.width * size.draw((0.52, 0.58)), size.draw((0.019, 0.025))
+        parts += column(v.legs, size, reach, r, seeded, sunk_to)
     else:
         parts += _legs(v, s, seeded, sunk_to, f.y - 0.55 * post)
     if pad:
         inner = tuple(((0.82 if v.arms else 0.97) * x, 0.97 * y) for x, y in outline)     # clear of the arms' posts
         inner = tuple((x, min(p, f.y - 0.7 * post)) for x, p in inner)
         parts.append(board(_spaced(inner), s.seat, 0.030, (rests("seat", 0.004),), 0.009, -0.007, "pad", "pad"))
-    return parts + _back(v, s, seeded, f, post, outline, dish, thick)
+    return parts + back_of(v, s, seeded, f, post, outline, dish, thick)
 
 
 def _spaced(outline: tuple, least: float = 0.012) -> tuple:
@@ -64,22 +66,21 @@ def _legs(v: Variants, s: Sizes, seeded: Streams, top: float, behind: float) -> 
     return legs + stretchers(v.stretchers, legs, low, 0.58 * s.leg, 0.58 * s.leg, True)
 
 
-def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
-    """One foot in the middle: a round plate that runs up into its column, or a column on a star of four or five."""
-    size = seeded("foot")
-    reach, r = s.width * size.draw((0.52, 0.58)), size.draw((0.019, 0.025))
+def column(legs: str, size: Stream, reach: float, r: float, seeded: Streams, top: float) -> list[Shape]:
+    """One foot in the middle, `reach` wide to each side: a round plate that runs up into its column, `r` thick to each
+    side, or a column on a star of four or five."""
     head = ((top - 0.035, r), (top - 0.024, 0.09), (top, 0.09))
-    if v.legs == "pedestal":
+    if legs == "pedestal":
         flare = size.draw((0.05, 0.16))
         foot = [(0.0, 0.985 * reach), (0.003, reach), (0.008, reach), (0.013, 0.97 * reach)]
         foot += [(0.014 + flare * t ** 1.7, r + (0.93 * reach - r) * (1 - t) ** 2.2)
                  for t in (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
         line = (*foot, *head)
-        return [_spun("column", line, reach, ("first",))]
+        return [spun("column", line, reach, ("first",))]
     hub = 0.055 + size.draw((0.0, 0.03))
     line = ((hub - 0.03, 0.9 * r), (hub - 0.026, 1.6 * r), (hub + 0.026, 1.6 * r), (hub + 0.032, r), *head)
     count = seeded("star arms").pick((4, 4, 5))
-    parts: list[Shape] = [_spun("column", line, 0.09, ())]
+    parts: list[Shape] = [spun("column", line, 0.09, ())]
     for k in range(count):
         a = 2 * math.pi * k / count + (math.pi / 4 if count == 4 else -math.pi / 2)
         way: Vec3 = (math.cos(a), math.sin(a), 0.0)
@@ -93,13 +94,13 @@ def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
     return parts
 
 
-def _spun(name: str, line: tuple, widest: float, level: tuple[str, ...]) -> Bar:
+def spun(name: str, line: tuple, widest: float, level: tuple[str, ...]) -> Bar:
     """A round part standing on the axis, from (height, radius) points."""
     return Bar(name, "frame", tuple((0.0, 0.0, z) for z, _ in line), 2 * widest, 2 * widest, (0.0, 1.0, 0.0),
                (sunk("seat", LAST),), sizes=tuple(r / widest for _, r in line), sides=32, level=level)
 
 
-def _field(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -> tuple[Field, float]:
+def field_of(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -> tuple[Field, float]:
     """Where the back stands, and how thick its posts are."""
     size = seeded("stick back")
     post, flare = s.leg * size.draw((0.52, 0.64)), size.draw((1.0, 1.14))
@@ -112,7 +113,7 @@ def _field(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -
     return Field(y, top, s.lean, low, low * flare, (s.height - top) / math.cos(s.lean), curve), post
 
 
-def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline: tuple, dish: float, thick: float
+def back_of(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline: tuple, dish: float, thick: float
           ) -> list[Shape]:
     sink = dish + 0.45 * (thick - dish)
     parts: list[Shape] = []

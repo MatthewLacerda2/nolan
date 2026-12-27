@@ -9,7 +9,8 @@ from functools import cached_property
 
 from core.mesh import FULL, Detail, Mesh, bounds, cross, dot, face_area
 
-from .parts import Bar, Shape
+from .kinds import KINDS, Load
+from .parts import Bar, Shape, Slab
 from .recipes import RECIPES
 from .solids import part_mesh
 from .spec import SeatSpec
@@ -19,9 +20,10 @@ from .styles import finish_colours
 
 PLAN_VERSION: int = 1
 RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
-PERSON = 80.0           # who sits on it, kg
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
-           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}        # kg/m3
+           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "concrete": 2300.0}        # kg/m3
+GRAVITY = 9.81
+FOOTRESTS = ("stretcher front", "lower ring")
 WALL = 0.0012           # of a metal tube, m
 SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
 
@@ -36,6 +38,7 @@ class Dims:
     seat_depth: float
     arm_height: float | None    # of the arms' top over the floor
     leg_thickness: float
+    footrest_height: float | None       # of its top, on a seat too high for the feet to reach the floor
 
 
 @dataclass(frozen=True)
@@ -74,13 +77,19 @@ class Plan:
         a, b = wide[0], (*wide[1][:2], bounds([m for p in top for m in self.solids[p.name]])[1][2])
         arms = [m for p in self.parts if p.name in ("arm left", "arm right") for m in self.solids[p.name]]
         return Dims(hi[0] - lo[0], hi[1] - lo[1], hi[2], b[2], b[0] - a[0], b[1] - a[1],
-                    bounds(arms)[1][2] if arms else None, self.leg_thickness)
+                    bounds(arms)[1][2] if arms else None, self.leg_thickness, self.footrest)
+
+    @property
+    def footrest(self) -> float | None:
+        rests = [m for p in self.parts if p.name in FOOTRESTS for m in self.solids[p.name]]
+        return bounds(rests)[1][2] if rests and self.sizes.footrest else None
 
     @property
     def leg_thickness(self) -> float:
         legs = [p.width for p in self.parts if isinstance(p, Bar) and is_leg(p)]
         column = [p.width * min(p.sizes) for p in self.parts if p.name == "column"]
-        return max(legs or column)
+        ends = [p.thick for p in self.parts if isinstance(p, Slab) and p.box[0][2] < 1e-6]      # boards, or blocks
+        return max(legs or column or ends)
 
     @cached_property
     def weight(self) -> tuple[float, float, float]:
@@ -98,14 +107,24 @@ class Plan:
         return total, mx / total, my / total
 
     @property
-    def sat_on(self) -> tuple[tuple[float, float], ...]:
-        """Where a person's weight falls: upright, leaning back, and to either side."""
-        d, w = self.sizes.depth, self.sizes.width
-        return (0.0, 0.0), (0.0, 0.26 * d), (0.0, -0.18 * d), (0.2 * w, 0.0), (-0.2 * w, 0.0)
+    def loads(self) -> tuple[tuple[float, float, Load], ...]:
+        """(x, y) of where each of its kind's loads bears on the floor, an outward push at the seat's height with it."""
+        s, out = self.sizes, []
+        for load in KINDS[self.spec.kind].loads:
+            shift = load.push * s.seat / (load.kg * GRAVITY)
+            x, y = (a * (half - load.inset) + a * shift for a, half in zip(load.at, (s.width / 2, s.depth / 2)))
+            out.append((x, y, load))
+        return tuple(out)
+
+    @property
+    def sitting(self) -> tuple[tuple[float, float, float], ...]:
+        """The middle of each person's share of the seat, from the left, on its top."""
+        n, w, z = self.variants.persons, self.dims.seat_width, self.dims.seat_height
+        return tuple((w * ((k + 0.5) / n - 0.5), 0.0, z) for k in range(n))
 
     @cached_property
     def stack(self) -> tuple[float, float] | None:
-        return stack_step(self.parts) if self.variants.build == "tube" else None
+        return stack_step(self.parts) if KINDS[self.spec.kind].builds[self.variants.build].stacks else None
 
 
 def stands(p: Bar) -> bool:
@@ -175,7 +194,10 @@ def plan_to_dict(plan: Plan) -> dict:
         "place": v.place,
         "variants": asdict(v),
         "dimensions": {k: None if x is None else round(x, 3) for k, x in asdict(d).items()},
-        "back_angle_degrees": round(plan.sizes.lean * 57.29578, 1),
+        "back_angle_degrees": None if v.back == "none" else round(plan.sizes.lean * 57.29578, 1),
+        "persons": v.persons,
+        "sit_at": [[round(c, 3) for c in p] for p in plan.sitting],
+        "swivels": v.swivels,
         "folds": v.build == "folding",
         "stacks": plan.stack is not None,
         "stack_step": None if plan.stack is None else [0.0, *(round(x, 3) for x in plan.stack[::-1])],

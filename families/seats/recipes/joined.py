@@ -1,4 +1,5 @@
-"""Four legs and the rails between them, the rear legs running on up as the posts of the back."""
+"""Four legs and the rails between them, the rear legs running on up as the posts of the back, where there is one. Wide
+ones have bearers under the seat, from the front rail to the rear one."""
 import math
 
 from core.streams import Streams
@@ -10,6 +11,7 @@ from ..parts import FIRST, LAST, Bar, Shape, named, rests, sunk
 from ..structure import Sizes, Variants
 
 SEAT = {"solid": 0.020, "slatted": 0.016, "pad": 0.042, "rush": 0.032}      # how thick each is
+BEARERS = 0.55          # how far apart what holds a wide seat is at most, m
 CLEAR = 0.002           # between a seat and the posts it is cut round, m
 METALS = ("metal", "steel")
 
@@ -18,7 +20,8 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     size = seeded("joinery")
     t, metal, rush = s.leg, v.frame in METALS, v.seat == "rush"
     xf, xb, yf, yb = s.width / 2 - t / 2, s.back_width / 2 - t / 2, -s.depth / 2 + t / 2, s.depth / 2 - t / 2
-    thick = SEAT[v.seat] * (0.7 if metal and v.seat == "solid" else 1.0)
+    # a board that reaches further is thicker
+    thick = SEAT[v.seat] * (0.7 if metal and v.seat == "solid" else 1.0) * (1.0 + 0.6 * max(0.0, min(1.0, s.width - 0.6)))
     under = s.seat - thick                      # the top of the rails
     share, flare, finial = size.draw((1.1, 1.75)), size.draw((0.0, 0.03)), size.draw((0.004, 0.022))
     tall = t * share if not rush else min(0.021, 0.56 * t)
@@ -31,7 +34,7 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     slim = 0.56 if on_top else 0.78
     parts: list[Shape] = []
     under_crest = (sunk("crest", LAST, 0.16),) if on_top else ()
-    for x, side in ((-1, "left"), (1, "right")):
+    for x, side in ((-1, "left"), (1, "right")) if v.back != "none" else ():
         foot = (x * (xb + 0.35 * math.tan(s.splay) * s.seat), yb + 1.2 * math.tan(s.splay) * s.seat, 0.0)
         line = bent((foot, f.at(x * xb, 0.0), f.at(x * f.high, end)), 0.3, 8)
         sizes = tuple(0.74 + 0.26 * min(1.0, p[2] / (0.8 * s.seat)) if p[2] < s.seat
@@ -40,23 +43,26 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
                          () if on_top else (LAST,), edge=0.004))
     posts = [p.name for p in parts]
 
-    # front legs, which run on up to carry the arms
+    # front legs, which run on up to carry the arms, and rear ones like them under a seat without a back
     head = s.seat + s.arm - 0.012 if v.arms else s.seat + 0.004 if rush else under
     turned = seeded("front leg turning").pick(tuple(TURNINGS))
-    fronts = []
-    for x, side in ((-1, "left"), (1, "right")):
+    short = []
+    rows = [("front", "", -1, xf, yf), *([("rear", " rear", 1, xb, yb)] if not posts else [])]
+    for (end, tag, ky, x_, y), x, side in [(row, x, side) for row in rows for x, side in ((-1, "left"), (1, "right"))]:
         out = math.tan(s.splay) * s.seat
-        foot, top = (x * (xf + 0.5 * out), yf - 0.5 * out, 0.0), (x * xf, yf, head)
-        name, eased = f"leg front {side}", (LAST,) if rush and not v.arms else ()
+        foot, top = (x * (x_ + 0.5 * out), y + ky * 0.5 * out, 0.0), (x * x_, y, head)
+        name, eased = f"leg {end} {side}", (LAST,) if rush and not v.arms else ()
         if v.legs == "turned":
             low = under - tall - 0.03               # a square block, for the rails, over the turned part
-            fronts.append(leg(name, foot, (x * xf, yf, low + 0.02), t, TURNINGS[turned], (sunk(f"block {side}", LAST),), False))
-            parts.append(Bar(f"block {side}", "frame", ((x * xf, yf, low), top), t, t, (0.0, 1.0, 0.0), (), False,
+            short.append(leg(name, foot, (x * x_, y, low + 0.02), t, TURNINGS[turned], (sunk(f"block{tag} {side}", LAST),), False))
+            parts.append(Bar(f"block{tag} {side}", "frame", ((x * x_, y, low), top), t, t, (0.0, 1.0, 0.0), (), False,
                              (1.0, 0.8 if v.arms else 1.0), eased=(FIRST, *eased), edge=0.004))
         else:
-            fronts.append(_front(name, foot, top, under, t, v.legs, eased))
-    parts += fronts
-    fore = ("block left", "block right") if v.legs == "turned" else ("leg front left", "leg front right")
+            short.append(_front(name, foot, top, under, t, v.legs, eased))
+    parts += short
+    held = [f"block{tag} {side}" if v.legs == "turned" else f"leg {end} {side}"
+            for end, tag, *_ in rows for side in ("left", "right")]
+    fore, posts, legs = held[:2], posts or held[2:], short if len(rows) > 1 else [*short, *parts[:2]]
 
     # rails
     zr, wide = (s.seat - 0.016 if rush else under - tall / 2), (tall if rush else 0.5 * t)
@@ -66,10 +72,21 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     rails = [rail(name, corners[a], corners[b], (ends[a], ends[b]), t, wide, tall, rush)
              for name, a, b in (("rail front", 0, 1), ("rail right", 1, 2), ("rail rear", 3, 2), ("rail left", 0, 3))]
     parts += rails
-    low = seeded("stretcher place").draw((0.32, 0.5)) * s.seat
-    parts += stretchers(v.stretchers, [*fronts, *parts[:2]], low, 0.5 * t, (0.5 if round_ else 0.8) * t, round_)
+    low, high = seeded("stretcher place").draw((0.32, 0.5)) * s.seat, (0.5 if round_ else 0.8) * t
+    if s.footrest:                      # the ones in front and behind are the higher, and are stood on
+        low = s.footrest - high * (0.56 if round_ else 0.5) - 1.35 * high - 0.022
+    parts += stretchers(v.stretchers, legs, low, 0.5 * t, high, round_)
+    if v.seat != "rush":
+        count = math.ceil(s.width / BEARERS) - 1 if s.width > 0.8 else 0
+        bearers = [Bar(f"bearer {k}", "frame", ((x, yf, zr), (x, yb, zr)), wide, tall, (0.0, 0.0, 1.0),
+                       (sunk("rail front", FIRST), sunk("rail rear", LAST)), False)
+                   for k, x in enumerate(2 * xf * ((k + 1) / (count + 1) - 0.5) for k in range(count))]
+        parts += bearers
+        rails = [*rails, *bearers]
     parts += _seat(v, s, rails, thick, xf, xb, yf, yb, under)
 
+    if v.back == "none":
+        return parts
     # the back, from post to post
     stands = v.back in ("slats", "spindles", "splat")
     thin = max(0.013, 0.42 * t)
@@ -118,7 +135,7 @@ def _seat(v: Variants, s: Sizes, rails: list[Bar], thick: float, xf: float, xb: 
     return [board(outline, s.seat, thick, on, edge, 0.003 if metal else 0.005, y=y)]
 
 
-def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: tuple[str, str], head: float) -> list[Shape]:
+def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: list[str], head: float) -> list[Shape]:
     """An arm on top of each front leg, back to the post."""
     size = seeded("joined arm")
     wide, over, rise = size.draw((0.040, 0.058)), size.draw((0.012, 0.035)), size.draw((0.0, 0.015))
