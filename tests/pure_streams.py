@@ -80,6 +80,7 @@ FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "bui
 # functions that plan the same parts again by design, so each run may open its streams once more
 REPLANNED = {
     "plan_body": "vessels: the same body at another scale, to bring its capacity into range",
+    "plan_section": "vessels: the same section again, with rows of points where a handle meets it",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }

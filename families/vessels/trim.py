@@ -189,7 +189,7 @@ def _finial(shape: str, at: tuple[float, float], z: float, post: float) -> list[
 
 def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
     """Three round feet or four square ones, and how far they lift the pot. Heights are over the ground."""
-    tall, wide = (0.035 + 0.03 * foot.share()) * s.across, (0.06 + 0.02 * foot.share()) * s.across
+    tall, wide = (0.035 + 0.03 * foot.share()) * s.gauge, (0.06 + 0.02 * foot.share()) * s.gauge
     if footprint.shape == "round":
         at, out = 0.98 * s.base_radius - 1.3 * wide, []
         for k in range(3):
@@ -197,7 +197,7 @@ def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
             x, y = at * math.cos(a), at * math.sin(a)
             out.append(_round_leg((x, y, tall + SUNK), (x, y, 0.0), 1.05 * wide, 0.85 * wide, "foot"))
         return out, tall
-    x, y = (c - 0.012 * s.across - wide for c in (s.base_radius + s.longer, s.base_radius))
+    x, y = (c - 0.012 * s.gauge - wide for c in (s.base_radius + s.longer, s.base_radius))
     return [block((sx * x - wide, sy * y - wide, 0.0), (sx * x + wide, sy * y + wide, tall + SUNK), 0.06 * wide, "foot")
             for sx in (-1, 1) for sy in (-1, 1)], tall
 

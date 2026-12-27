@@ -23,7 +23,9 @@ from families.vessels.pot_rules import DEEP, pot_problem, pot_size_ranges, ratio
 from families.vessels.pot_structure import pick_pot
 from families.vessels.pots import CLADDING, PLANTERS, POT_MATERIALS, SHAPES, UNDER, PotForm
 from families.vessels.profile import Line, from_segment
+from families.vessels.section import _kept_in, _Turned, board_of
 from families.vessels.spec import VesselSpec
+from families.vessels.vases import VASES
 from tests.sweep import sweep_problems
 
 OPTION_SEEDS = 150      # per form and forced option, in the sweep
@@ -35,7 +37,7 @@ def _spec(**kwargs) -> VesselSpec:
     return VesselSpec(kind="planter", **kwargs)
 
 
-def _plan_extreme(spec: VesselSpec) -> PotPlan:
+def plan_extreme(spec: VesselSpec) -> PotPlan:
     """The plan of `spec` with every size at the least or the most it can be; its choices stay."""
     share, pick, chance = Stream.share, Stream.pick, Stream.chance
 
@@ -51,7 +53,7 @@ def _plan_extreme(spec: VesselSpec) -> PotPlan:
 
 def _made(run: dict) -> PotPlan:
     run = dict(run)
-    return (_plan_extreme if run.pop("extreme", False) else plan_pot)(_spec(**run))
+    return (plan_extreme if run.pop("extreme", False) else plan_pot)(_spec(**run))
 
 
 def _problem(run: dict) -> str | None:
@@ -77,7 +79,7 @@ def _problem(run: dict) -> str | None:
     return None
 
 
-def _open_edges(mesh) -> int:
+def open_edges(mesh) -> int:
     runs = [e for f in mesh.faces for e in zip(f, (*f[1:], f[0]))]
     once = set(runs)
     return len(runs) - len(once) + sum((b, a) not in once for a, b in once)
@@ -90,8 +92,8 @@ def _mesh_problem(run: dict) -> str | None:
     points = [(x, y, z + part.z) for part in parts for x, y, z in part.mesh.verts]
     for part in parts:
         mesh = part.mesh
-        if _open_edges(mesh):
-            return f"{part.name}: {_open_edges(mesh)} open edges"
+        if open_edges(mesh):
+            return f"{part.name}: {open_edges(mesh)} open edges"
         if signed_volume(mesh) <= 0:
             return f"{part.name}: inside out"
         small = min(dot(n, n) for n in (face_normal(mesh, f) for f in mesh.faces)) ** 0.5 / 2
@@ -189,10 +191,24 @@ class PlanterTests(unittest.TestCase):
 
     def test_every_choice_is_reached(self):
         seen = [pick_pot(_spec(form=f, seed=s)) for f in PLANTERS for s in range(400)]
-        for field, choices in (("wall", SHAPES), ("foot", UNDER), ("material", POT_MATERIALS)):
+        for field, choices in (("wall", {x for form in PLANTERS.values() for x in form.shapes}), ("foot", UNDER),
+                               ("material", POT_MATERIALS)):
             self.assertEqual({getattr(v, field) for v in seen}, set(choices))
+        self.assertEqual({x for table in (PLANTERS, VASES) for form in table.values() for x in form.shapes}, set(SHAPES))
         self.assertEqual({v.footprint for v in seen}, {"round", "hexagon", "octagon", "square", "long"})
         self.assertEqual({v.posts for v in seen}, {None, "ball", "pyramid", "flat"})
+
+    def test_a_band_on_a_belly_keeps_the_jar_as_wide_as_real_ones(self):
+        """Seed 51521, whose hoop stood 0.04 mm out too far; and every hoop is flattened alike."""
+        plan = plan_pot(_spec(seed=51521))
+        self.assertEqual((plan.variants.wall, plan.variants.feature), ("necked", "bands"))
+        self.assertIsNone(pot_problem(plan))
+        self.assertAlmostEqual(ratios(plan)["widest / rim"], 1.60, delta=1e-4)
+        turned = _Turned(rows=((0.1, 0.004), (0.2, 0.004)))
+        line = ((0.10, 0.0), (0.10, 0.15), (0.05, 0.2))
+        self.assertEqual(_kept_in(turned, line, 0.11), turned)
+        flat = _kept_in(turned, line, 0.102)
+        self.assertTrue(all(0.0019 < out < 0.002 for _, out in flat.rows))
 
     def test_the_rules_catch_what_they_are_for(self):
         """Each rule fails on a plan broken in its own way, and names the part."""
@@ -287,8 +303,8 @@ class PlanterTests(unittest.TestCase):
 
     def test_the_mesh_check_flags_an_open_one(self):
         mesh = plan_pot(_spec(form="tub", seed=3)).mesh()
-        self.assertEqual(_open_edges(mesh), 0)
-        self.assertGreater(_open_edges(replace(mesh, faces=mesh.faces[1:])), 0)
+        self.assertEqual(open_edges(mesh), 0)
+        self.assertGreater(open_edges(replace(mesh, faces=mesh.faces[1:])), 0)
 
     def test_the_opening_is_the_inside_at_the_soil(self):
         """Measured on the made mesh: between the soil's height and the floor stands the inner wall."""
@@ -367,13 +383,18 @@ class PlanterTests(unittest.TestCase):
             _spec(form="trough", feature="boards", saucer=True)
 
     def test_a_tubs_posts_reach_little_into_its_opening(self):
-        """The README gives the most."""
+        """The README gives the most: that of the widest post, in the narrowest tub that has one, whose
+        wall is at its thinnest."""
+        least, share = POT_MATERIALS["wood"].wall
+        across = 0.075 / 0.17
+        most = 0.075 - (least + 0.9 * share * across) - (1.22 * board_of(across) + 0.003)
+        self.assertAlmostEqual(most, 0.028, delta=0.0005)
         deep = []
-        for run in ({"form": f, "feature": c, "seed": s} for f in ("tub", "trough") for c in CLADDING for s in range(60)):
-            for plan in (plan_pot(_spec(**run)), _plan_extreme(_spec(**run))):
+        for run in ({"form": f, "feature": c, "seed": s} for f in ("tub", "trough") for c in CLADDING for s in [*range(60), 25767]):
+            for plan in (plan_pot(_spec(**run)), plan_extreme(_spec(**run))):
                 j = plan.joinery
                 deep.append(plan.opening.depth / 2 - (plan.section.wall_radius + j.thick + j.proud - j.post) if j.post else 0.0)
-        self.assertTrue(0.020 < max(deep) < 0.027, max(deep))
+        self.assertTrue(0.026 < max(deep) <= most + 1e-9, (max(deep), most))
 
     def test_forcing_what_the_seed_picked_changes_nothing(self):
         self.assertFalse(sweep_problems(_forced_differs, [{"form": f, "seed": s} for f in PLANTERS for s in range(40)]))
@@ -392,7 +413,7 @@ class PlanterTests(unittest.TestCase):
             plan = plan_pot(_spec(form=form, seed=2, feature=feature))
             full, half = plan.mesh(), plan.mesh(Detail(0.5))
             self.assertLess(triangles(half), triangles(full))
-            self.assertEqual(_open_edges(half), 0, form)
+            self.assertEqual(open_edges(half), 0, form)
             self.assertAlmostEqual(signed_volume(half) / signed_volume(full), 1.0, delta=0.05)
 
     def test_variety_is_structural(self):

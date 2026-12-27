@@ -1,4 +1,4 @@
-"""A cup and its handle as one closed mesh. Pure Python, no bpy.
+"""A vessel and its handle as one closed mesh. Pure Python, no bpy.
 
 The turned body is a grid of rows and columns. Where the handle meets it, a patch of that grid
 is left out and the gap is stitched to the handle's end, which lies on the wall and leaves it
@@ -9,7 +9,6 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, Vec3
 
-from .body import radius_at
 from .handle import Handle
 from .profile import Profile, solid
 from .relief import Cut, smooth
@@ -22,10 +21,11 @@ RUN_BY: float = 0.0006      # and one this far over or under it is whole, m
 def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, detail: Detail = FULL) -> Mesh:
     """The body, with its handle joined to it."""
     body = solid(profile, zones, detail, cut)
-    return body if handle is None else _joined(body, profile, handle, detail)
+    return body if handle is None else joined_to(body, profile, handle, detail)
 
 
-def _joined(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mesh:
+def joined_to(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mesh:
+    """`body`, the round solid of `profile`, with `handle` joined to it."""
     outline = profile.outline
     n = (len(body.verts) - 2) // (len(outline) - 2)
     rings = handle.rings(detail)
@@ -93,7 +93,7 @@ def _patch(ring: list[Vec3], heights: list[float], n: int) -> tuple[int, int, in
 def _first_row(heights: list[float], handle: Handle) -> int:
     """The row where the wall starts, over the foot and the round of its corner. The underside may be
     recessed higher than that, so the row is looked for from the rim down."""
-    return next(k for k in range(len(heights) - 1, 0, -1) if heights[k - 1] < handle.wall[1][1] - 1e-9)
+    return next(k for k in range(len(heights) - 1, 0, -1) if heights[k - 1] < handle.wall.points[1][1] - 1e-9)
 
 
 def _run_out(verts: list[Vec3], heights: list[float], first: int, n: int, patches, handle: Handle) -> None:
@@ -101,9 +101,9 @@ def _run_out(verts: list[Vec3], heights: list[float], first: int, n: int, patche
     those that pass over, under or between the patches go round unbroken."""
     front, wall = round(0.75 * n), handle.wall
     for k, z in enumerate(heights):
-        if k < first or z > wall[-2][1]:
+        if k < first or z > wall.points[-2][1]:
             continue            # the foot, and the rim's round
-        plain = radius_at(wall, z)
+        plain = wall.at(z)
         for s in range(n):
             i = 1 + (k - 1) * n + s
             x, y, _ = verts[i]

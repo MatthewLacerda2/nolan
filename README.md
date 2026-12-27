@@ -5,13 +5,14 @@ assets in headless Blender 5.2 at development time; the game ships the baked res
 Output is a GLB file plus a JSON sidecar that the engine's texture program reads.
 The same generator, parameters and seed always give the same files.
 
-Five families so far, each documented in its own folder:
+The families, each documented in its own folder. Its README says which kinds it makes; this file does not,
+so that a new kind is written down in one place:
 
-- `buildings`: NYC-style buildings (`families/buildings/README.md`)
-- `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
-- `seats`: chairs, stools and benches in six styles, indoor and outdoor (`families/seats/README.md`)
-- `trees`: street trees of five species (`families/trees/README.md`)
-- `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
+- [`buildings`](families/buildings/README.md): NYC-style buildings
+- [`cars`](families/cars/README.md): traffic cars
+- [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
+- [`trees`](families/trees/README.md): trees by species
+- [`vessels`](families/vessels/README.md): cups, pots and vases
 
 ## Layout
 
@@ -38,13 +39,7 @@ Five families so far, each documented in its own folder:
   - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
     hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
     rules on joints, crossings and standing, weight and stacking
-- `families/` one subpackage per family
-  - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
-  - `cars/` traffic cars: generator, contact-sheet tool and docs
-  - `seats/` chairs, stools from low to bar height, dining, garden and park benches, put together from `core/furniture/`
-  - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
-  - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
-    (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
+- `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
@@ -270,8 +265,8 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`, and `swivel`, what of a frame turns) says what the part is and the
-surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`, `rattan`, `concrete`) which texture it takes;
+A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`) says what the part is and the
+surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
 its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0`, and `Tree_leaves`, single
@@ -350,6 +345,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- The rest of the furniture: tables, cabinets, sofas, beds.
-- More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
+- More families and kinds: the open issues say which.
 - An MCP wrapper around the CLI.
