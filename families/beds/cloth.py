@@ -1,0 +1,456 @@
+"""Bedclothes, as data and as meshes: a sheet of cloth that lies on a mattress, rounds over its edge and hangs. Pure Python.
+
+A `Cloth` is known by two numbers across it, `p` along X and `q` along Y, as if it lay flat: over the mattress they are x and
+y, and past its edge they run on down the side. Past a corner of the foot the two together say how far from that corner a
+place is and which way, so the square of cloth there hangs as the cone that it is on a real bed. Everything soft is a
+number at a place: how high it is lifted by what lies under it, how far a fold of its hanging part stands out, how thick its
+filling is there. The folds are drawn from a stream; nothing is simulated.
+
+One cloth may lie `on` another: then it follows that one's upper face.
+"""
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass, replace
+from functools import cached_property
+
+from core.furniture.parts import Part
+from core.furniture.soft import smooth
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, norm, outward, scale, sub
+from core.rules import Box, box_of
+from core.streams import Stream
+
+CORNER = 0.62           # how long a corner of the foot counts among the folds along the edge, m
+QUARTER = math.pi / 2
+CELL = 0.07             # of the grid in which the nearest place of a cloth is looked for, m
+PRESS = 0.002           # how far a cloth sinks into what it lies on, m
+FAR = 0.11              # what is further than this from a cloth is not near it, m
+
+
+@dataclass(frozen=True)
+class Folds:
+    """The long folds of what hangs: `knots` are the valleys between them, along the edge from the head's left round the
+    foot to the head's right, and `ridges` how far each stands out, a share of `deep`."""
+
+    knots: tuple[float, ...]
+    ridges: tuple[float, ...]
+    deep: float
+    slant: float = 0.0
+
+    def at(self, walk: float, down: float) -> float:
+        walk += self.slant * down * math.sin(3.1 * walk)
+        for k, end in enumerate(self.knots[1:]):
+            if walk <= end:
+                start = self.knots[k]
+                t = min(1.0, max(0.0, (walk - start) / (end - start)))
+                return self.deep * self.ridges[k] * math.sin(math.pi * t) ** 1.6
+        return 0.0
+
+
+def folds(stream: Stream, side: float, foot: float, deep: float, wide: float = 0.34) -> Folds:
+    """Folds about `wide` apart down two sides of the length `side`, and along a foot of the length `foot`, with a large one, or
+    two, out of each corner."""
+    knots, ridges, at = [0.0], [], 0.0
+    pair = stream.share() < 0.5
+    for k, length in enumerate((side, CORNER, foot, CORNER, side)):
+        if k % 2:
+            cuts = [0.0, 0.5 + 0.12 * (stream.share() - 0.5), 1.0] if pair else [0.0, 1.0]
+            ridges += [stream.draw((0.9, 1.3) if pair else (1.3, 1.8)) for _ in cuts[1:]]
+        else:
+            count = max(1, round(length / wide))
+            cuts = [0.0, *((i + 0.55 * (stream.share() - 0.5)) / count for i in range(1, count)), 1.0]
+            ridges += [stream.draw((0.25, 1.0)) for _ in cuts[1:]]
+        knots += [at + length * c for c in cuts[1:]]
+        at += length
+    return Folds(tuple(knots), tuple(ridges), deep, stream.draw((0.05, 0.22)))
+
+
+@dataclass(frozen=True)
+class Creases:
+    """How the cloth over the mattress is rumpled: `lines` are (x, y, angle, length, width, height), `lumps` (across x, across y,
+    phase, height)."""
+
+    lines: tuple[tuple[float, float, float, float, float, float], ...] = ()
+    lumps: tuple[tuple[float, float, float, float], ...] = ()
+
+    def at(self, x: float, y: float) -> float:
+        out = 0.0
+        for a, b, phase, high in self.lumps:
+            out += high * math.sin(a * x + b * y + phase)
+        for u, v, c, s, long, wide, high in self._turned:
+            dx, dy = x - u, y - v
+            along = (dx * c + dy * s) / long
+            if -1.0 < along < 1.0:
+                off = ((dy * c - dx * s) - 0.22 * long * along * along) / wide
+                if -2.6 < off < 2.6:
+                    out += high * math.exp(-off * off) * (1.0 - along * along)
+        return out
+
+    @cached_property
+    def _turned(self) -> tuple[tuple[float, ...], ...]:
+        return tuple((u, v, math.cos(a), math.sin(a), long, wide, high) for u, v, a, long, wide, high in self.lines)
+
+
+def creases(stream: Stream, half: float, y0: float, y1: float, amount: float) -> Creases:
+    """Over x within `half` and y from `y0` to `y1`; `amount` 1 for a duvet that was shaken out and laid."""
+    count = max(6, round(11.0 * 2 * half * (y1 - y0)))
+    lines = tuple((stream.draw((-half, half)), stream.draw((y0, y1)), stream.draw((0.0, math.pi)), stream.draw((0.16, 0.50)),
+                   stream.draw((0.018, 0.045)), amount * stream.draw((-0.014, 0.010))) for _ in range(count))
+    lumps = tuple((stream.draw((2.0, 8.0)), stream.draw((-8.0, 8.0)), stream.draw((0.0, 2 * math.pi)), amount * stream.draw((0.002, 0.005)))
+                  for _ in range(4))
+    return Creases(lines, lumps)
+
+
+@dataclass(frozen=True)
+class Bump:
+    """What lies under a cloth and lifts it: a ridge along X from x0 to x1, from y0 (its front) to y1, `high`."""
+
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    high: float
+    ease: float = 0.10          # over which it rises at its front, m
+    ends: float = 0.09          # and at its ends
+
+    def at(self, x: float, y: float) -> float:
+        return self.high * smooth((y - self.y0) / self.ease) * smooth((x - self.x0) / self.ends) * smooth((self.x1 - x) / self.ends)
+
+
+@dataclass(frozen=True)
+class Bed:
+    """What a cloth hangs on: the mattress, and the frame round it."""
+
+    half: Vec2                  # of the mattress, along x and y
+    top: float                  # its height over the floor
+    rail: float = 0.0           # how high the frame round it goes
+    out: Vec2 = (0.0, 0.0)      # and how far past the mattress, at the sides and at the foot
+    tucked: bool = False        # a footboard or a post stands at the foot: the cloth goes down between that and the mattress
+    room: float = 0.03          # and so wide is that gap
+
+
+@dataclass(frozen=True)
+class Cloth(Part):
+    bed: Bed
+    ends: tuple[float, float, float, float]     # from p, to p, from q, to q
+    thick: float
+    round: float = 0.075                        # over the mattress's edge, of its underside
+    folds: Folds | None = None                  # None: it is drawn tight
+    creases: Creases = Creases()
+    bumps: tuple[Bump, ...] = ()
+    quilting: str = "none"                      # none | boxes | channels | diamonds
+    pitch: float = 0.30                         # of that
+    band: float = 0.0                           # how much of its head's end is turned back over itself, m
+    band_thick: float = 0.0                     # and how much that adds
+    on: "Cloth | None" = None
+    filled: float = 30.0                        # kg/m3
+    tight: bool = False                         # its sides go down between the mattress and the frame
+    step: float = 0.032                         # between two lines of its mesh, m
+
+    # ---------- where a place of it is --------------------------------------------------
+
+    def under(self, p: float, q: float) -> Vec3:
+        """Of its underside."""
+        if self.on is not None:
+            return self.on.upper(p, q)
+        (hx, hy), r = self.bed.half, self.round
+        a, foot = hx - r, r - hy
+        x, y = min(a, max(-a, p)), max(q, foot)
+        e1, e2 = abs(p) - a, foot - q
+        lift = max((b.at(x, y) for b in self.bumps), default=0.0) - PRESS
+        if e1 <= 0 and e2 <= 0:
+            return x, y, self.bed.top + lift
+        e1, e2 = max(0.0, e1), max(0.0, e2)
+        if self.bed.tucked and not self.tight:
+            return self._tucked(p, x, y, e1, e2, lift)
+        turn = math.atan2(e2, e1)
+        both = math.sin(2 * turn)
+        far = math.hypot(e1, e2) / (1.0 + 0.40 * both * both)      # the corner of the cloth is round, and drawn up by its folds
+        cx, cy = math.copysign(math.cos(turn), p), -math.sin(turn)
+        if far < r * QUARTER:
+            out, down, hangs = r * math.sin(far / r), r * (1.0 - math.cos(far / r)), 0.0
+        else:
+            hangs = far - r * QUARTER
+            out, down = r, r + hangs
+        lift *= 1.0 - smooth(far / (r * QUARTER))
+        more = 0.0
+        if self.folds is not None and hangs > 0:
+            swing = hangs / (hangs + 0.10)
+            more = swing * self.folds.at(self._walk(p, turn, x, y, a, foot), hangs) * min(1.0, hangs / 0.24)
+            more += 0.20 * hangs * abs(both) ** 1.5
+        down -= 0.5 * more * more / max(0.08, hangs + 0.04) + 0.22 * more
+        if self.tight:
+            return x + cx * out, y + cy * out, self.bed.top + lift - down
+        wall = self._wall(turn, down, r)
+        out = wall + more
+        return x + cx * out, y + cy * out, self.bed.top + lift - down
+
+    def _tucked(self, p: float, x: float, y: float, e1: float, e2: float, lift: float) -> Vec3:
+        """Where a footboard stands: the foot's end goes down behind the mattress, and the two sides hang on their own and end by it."""
+        r = self.round
+        (out, side), (on, end) = (_over(e, r) for e in (e1, e2))
+        hangs = max(0.0, side - r)
+        if hangs > 0:
+            more = min(1.0, hangs / 0.24) * hangs / (hangs + 0.10) * self.folds.at(self._walk(p, 0.0, x, y - on, 0.0, 0.0), hangs) if self.folds else 0.0
+            side -= 0.5 * more * more / max(0.08, hangs + 0.04) + 0.22 * more
+            out = self._wall(0.0, side, r) + more
+        whole = smooth(side / 0.12)
+        on += whole * (r * e2 / max(1e-6, self.bed.half[1] * -1.0 + r - self.ends[2]) - on)
+        far = max(0.0, 1.0 - max(e1, e2) / (r * QUARTER))
+        return x + math.copysign(out, p), y - on, self.bed.top + lift * smooth(far) - side - (1.0 - whole) * end
+
+    def _wall(self, turn: float, down: float, r: float) -> float:
+        """How far out the frame holds it at a depth: it comes to the rail in a slope."""
+        s, c = math.sin(turn), math.cos(turn)
+        past, square = self.bed.out[0] * c * c + self.bed.out[1] * s * s, 1.0 / max(s, c)
+        near = smooth((down - (self.bed.top - self.bed.rail) + 0.11) / 0.10)
+        return r + near * ((r + past + 0.004) * square - r) if past > 0 else r
+
+    def _walk(self, p: float, turn: float, x: float, y: float, a: float, foot: float) -> float:
+        """How far along the edge a place hangs, from the head's left round the foot."""
+        side, wide = self.bed.half[1] - foot, 2 * a
+        if self.bed.tucked:
+            return self.bed.half[1] - y if p < 0 else self.folds.knots[-1] - self.bed.half[1] + y
+        if turn <= 0:
+            at = self.bed.half[1] - y
+        elif turn >= QUARTER - 1e-9:
+            at = side + CORNER + (x + a if p < 0 or abs(p) < a else 2 * a)
+            return at
+        else:
+            at = side + CORNER * turn / QUARTER
+        return at if p < 0 else 2 * side + 2 * CORNER + wide - at
+
+    def filling(self, p: float, q: float) -> float:
+        """How thick it is at a place."""
+        p0, p1, q0, q1 = self.ends
+        t = self.thick
+        hem = min(p - p0, p1 - p, q - q0, q1 - q)
+        soft = min(0.08, 2.2 * t)
+        full = 0.42 + 0.58 * smooth(hem / soft)
+        if self.quilting != "none":
+            full *= 0.38 + 0.62 * self._stands(p, q)
+        out = t * full
+        relief = self.creases.at(p, q) - self._pinch(p, q)
+        out += max(-0.55 * out, relief * min(1.0, 3 * max(0.0, hem) / soft))
+        if self.band:
+            out += self.band_thick * smooth((q - (q1 - self.band)) / 0.016) * (0.45 + 0.55 * smooth((q1 - q) / 0.05))
+        if self.bed.tucked:             # pressed thin between the mattress and the footboard
+            gone = smooth((self.round - self.bed.half[1] + 0.05 - q) / 0.07) * smooth((self.bed.half[0] + 0.04 - abs(p)) / 0.06)
+            out += gone * (min(out, 0.5 * self.bed.room) - out)
+        return out
+
+    def _pinch(self, p: float, q: float) -> float:
+        """How deep a crease runs up over the mattress's edge from the valley between two folds."""
+        if self.folds is None:
+            return 0.0
+        (hx, hy), r, knots = self.bed.half, self.round, self.folds.knots
+        a, foot = hx - r, r - hy
+        at_side, at_foot = abs(p) - hx, -hy - q
+        if q > foot and at_side > -0.22:
+            walk, edge = hy - q if p < 0 else knots[-1] - hy + q, at_side
+        elif abs(p) < a and at_foot > -0.22 and not self.bed.tucked:
+            walk, edge = hy - foot + CORNER + p + a, at_foot
+        else:
+            return 0.0
+        near = min(range(len(knots)), key=lambda k: abs(knots[k] - walk))
+        if near in (0, len(knots) - 1):
+            return 0.0
+        off = (walk - knots[near] - 0.12 * edge * math.sin(5.0 * near)) / (0.020 + 0.05 * abs(edge))
+        return 0.42 * self.thick * math.exp(-off * off) * smooth((edge + 0.22) / 0.16) if abs(off) < 2.6 else 0.0
+
+    def _stands(self, p: float, q: float) -> float:
+        u, v = p / self.pitch, (q - self.ends[3]) / self.pitch
+        if self.quilting == "channels":
+            return abs(math.sin(math.pi * v)) ** 0.5
+        if self.quilting == "diamonds":
+            u, v = u + v, u - v
+        return (abs(math.sin(math.pi * u)) * abs(math.sin(math.pi * v))) ** 0.4
+
+    # ---------- its two faces -----------------------------------------------------------
+
+    @cached_property
+    def lines(self) -> tuple[tuple[float, ...], tuple[float, ...]]:
+        """The places across and along that its mesh has points at: closer where it bends, and on every seam."""
+        p0, p1, q0, q1 = self.ends
+        (hx, hy), r = self.bed.half, self.round
+        a, foot, arc = hx - r, r - hy, r * QUARTER
+        seam = self.pitch if self.quilting in ("boxes", "diamonds") else 0.0
+        ps = _cuts(p0, p1, (-a - arc, -a, a, a + arc), self.step, arc, seam, 0.0)
+        extra = (q1 - self.band - 0.004, q1 - self.band + 0.018) if self.band else ()
+        qs = _cuts(q0, q1, (foot - arc, foot, *extra), self.step, arc, self.pitch if self.quilting != "none" else 0.0, q1)
+        return ps, qs
+
+    @cached_property
+    def _faces(self) -> tuple[list[list[Vec3]], list[list[Vec3]], list[list[Vec3]]]:
+        """(its underside, its upper face, the way out of it), by line along and line across."""
+        ps, qs = self.lines
+        low = [[self.under(p, q) for p in ps] for q in qs]
+        n, m = len(qs), len(ps)
+        ways = []
+        for j in range(n):
+            row = []
+            for i in range(m):
+                across = sub(low[j][min(m - 1, i + 1)], low[j][max(0, i - 1)])
+                along = sub(low[min(n - 1, j + 1)][i], low[max(0, j - 1)][i])
+                row.append(norm(cross(across, along)))
+            ways.append(row)
+        high = [[add(low[j][i], scale(ways[j][i], self.filling(ps[i], qs[j]))) for i in range(m)] for j in range(n)]
+        return low, high, ways
+
+    def upper(self, p: float, q: float) -> Vec3:
+        """A place of its upper face, as its mesh has it."""
+        ps, qs = self.lines
+        i, s = _between(ps, p)
+        j, t = _between(qs, q)
+        high = self._faces[1]
+        return tuple((high[j][i][k] * (1 - s) + high[j][i + 1][k] * s) * (1 - t) + (high[j + 1][i][k] * (1 - s) + high[j + 1][i + 1][k] * s) * t
+                     for k in range(3))
+
+    # ---------- what the rules ask --------------------------------------------------------
+
+    @cached_property
+    def _cells(self) -> dict[tuple[int, int, int], list[tuple[int, int]]]:
+        cells: dict = {}
+        for j, row in enumerate(self._faces[1]):
+            for i, (x, y, z) in enumerate(row):
+                cells.setdefault((math.floor(x / CELL), math.floor(y / CELL), math.floor(z / CELL)), []).append((j, i))
+        return cells
+
+    def beyond(self, p: Vec3) -> float | None:
+        """How far out of its upper face a point is, below 0 for what is in it or under it; None where it is not near, or past its hem."""
+        x, y, z = (math.floor(c / CELL) for c in p)
+        high, best, found = self._faces[1], FAR * FAR, None
+        for a in (x - 1, x, x + 1):
+            for b in (y - 1, y, y + 1):
+                for c in (z - 1, z, z + 1):
+                    for j, i in self._cells.get((a, b, c), ()):
+                        d = sub(p, high[j][i])
+                        far = dot(d, d)
+                        if far < best:
+                            best, found = far, (j, i, d)
+        if found is None:
+            return None
+        j, i, d = found
+        out = dot(d, self._faces[2][j][i])
+        if j in (0, len(high) - 1) or i in (0, len(high[0]) - 1):
+            if best - out * out > 1e-5:         # past the hem
+                return None
+        return out
+
+    @cached_property
+    def samples(self) -> tuple[Vec3, ...]:
+        return tuple(p for face in self._faces[:2] for j, row in enumerate(face) for i, p in enumerate(row) if (i + j) % 2 == 0)
+
+    @cached_property
+    def box(self) -> Box:
+        return box_of(self.samples)
+
+    # ---------- its mesh -----------------------------------------------------------------
+
+    def meshes(self, detail: Detail = FULL) -> list[Mesh]:
+        """One closed mesh: the upper face, the hem rounded over, and an underside with fewer lines where nobody sees it."""
+        me = self if detail == FULL else replace(self, step=self.step / detail.share)
+        return [me._mesh()]
+
+    def _mesh(self) -> Mesh:
+        ps, qs = self.lines
+        low, high, _ = self._faces
+        n, m = len(qs), len(ps)
+        mb, uvs = MeshBuilder(), []
+        top = [mb.ring(row) for row in high]
+        turned = [q > self.ends[3] - self.band - 1e-9 + 0.008 for q in qs]
+        two = f"{self.role} 2"
+
+        def face(ids: Sequence[int], at: Sequence[Vec2], role: str) -> None:
+            mb.face(ids, role)
+            uvs.append(tuple(at))
+        for j in range(n - 1):
+            role = two if self.band and turned[j + 1] and turned[j] else self.role
+            for i in range(m - 1):
+                face((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]),
+                     ((ps[i], qs[j]), (ps[i + 1], qs[j]), (ps[i + 1], qs[j + 1]), (ps[i], qs[j + 1])), role)
+        border = ([(0, i) for i in range(m - 1)] + [(j, m - 1) for j in range(n - 1)]
+                  + [(n - 1, i) for i in range(m - 1, 0, -1)] + [(j, 0) for j in range(n - 1, 0, -1)])
+        turns = (45, 90, 135) if self.thick > 0.012 or self.band_thick > 0.012 else (90,)
+        loops = [[top[j][i] for j, i in border]]
+        for degrees in turns:
+            c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+            ring = []
+            for j, i in border:
+                over, below = high[j][i], low[j][i]
+                half = scale(sub(over, below), 0.5)
+                inner = low[min(n - 2, max(1, j))][min(m - 2, max(1, i))]
+                way = sub(below, inner)
+                way = norm(sub(way, scale(norm(half), dot(way, norm(half)))))
+                ring.append(mb.vert(add(add(below, half), add(scale(half, c), scale(way, s * math.sqrt(dot(half, half)))))))
+            loops.append(ring)
+        places = [(ps[i], qs[j]) for j, i in border]
+        walk, count = 0.0, len(border)
+        roles = [two if self.band and turned[a[0]] and turned[b[0]] else self.role for a, b in zip(border, (*border[1:], border[0]))]
+        for one, other in zip(loops, loops[1:]):
+            for k in range(count):
+                e = (k + 1) % count
+                face((one[e], one[k], other[k], other[e]), (places[e], places[k], (places[k][0], places[k][1] - walk), (places[e][0], places[e][1] - walk)), roles[k])
+        # the underside: every line where it hangs, and every third where it lies
+        keep_p = _thinned(ps, *((self.bed.half[0] - self.round,) * 2)) if self.thick > 0.004 else list(range(m))
+        keep_q = _thinned(qs, self.bed.half[1] - self.round, self.bed.half[1] + 1.0)
+        under = {(j, i): mb.vert(low[j][i]) for j in keep_q for i in keep_p}
+        for j, l in zip(keep_q, keep_q[1:]):
+            for i, k in zip(keep_p, keep_p[1:]):
+                face((under[j, i], under[l, i], under[l, k], under[j, k]), ((ps[i], qs[j]), (ps[i], qs[l]), (ps[k], qs[l]), (ps[k], qs[j])), self.role)
+        kept = [k for k, place in enumerate(border) if place in under]
+        last = loops[-1]
+        for a, b in zip(kept, (*kept[1:], kept[0])):
+            some = [k % count for k in range(a, (b if b > a else b + count) + 1)]
+            one, other = under[border[a]], under[border[b]]
+            face((*(last[k] for k in some[::-1]), one, other), (*(places[k] for k in some[::-1]), places[a], places[b]), roles[a])
+        return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+def _over(along: float, r: float) -> Vec2:
+    """(how far out, how far down) a cloth is that has gone so far over a round edge."""
+    if along < r * QUARTER:
+        return r * math.sin(along / r), r * (1.0 - math.cos(along / r))
+    return r, r + along - r * QUARTER
+
+
+def _between(lines: tuple[float, ...], at: float) -> tuple[int, float]:
+    """(which line is before a place, how far on to the next one it is)."""
+    at = min(lines[-1], max(lines[0], at))
+    low, high = 0, len(lines) - 1
+    while high - low > 1:
+        mid = (low + high) // 2
+        low, high = (mid, high) if lines[mid] <= at else (low, mid)
+    return low, (at - lines[low]) / (lines[low + 1] - lines[low])
+
+
+def _thinned(lines: tuple[float, ...], low: float, high: float) -> list[int]:
+    """Every third line of those that lie within -low and high, and every other one of the rest."""
+    out, since = [0], 0
+    for k in range(1, len(lines) - 1):
+        since += 1
+        if since >= (3 if -low < lines[k] < high else 2):
+            out.append(k)
+            since = 0
+    return [*out, len(lines) - 1]
+
+
+def _cuts(start: float, end: float, keys: Sequence[float], step: float, arc: float, seam: float, origin: float) -> tuple[float, ...]:
+    """The lines from `start` to `end`: on every key and every seam between, `step` apart at most, and closer over a bend."""
+    marks = {round(k, 6) for k in keys if start + 0.012 < k < end - 0.012} | {round(start, 6), round(end, 6)}
+    bends = sorted(k for k in keys)
+    if seam:
+        k = math.ceil((start - origin) / seam)
+        while origin + k * seam < end - 0.012:
+            at = round(origin + k * seam, 6)
+            if at > start + 0.012 and all(abs(at - other) > 0.012 for other in marks):
+                marks.add(at)
+            k += 1
+    fine = sorted(marks)
+    out: list[float] = []
+    for a, b in zip(fine, fine[1:]):
+        middle = (a + b) / 2
+        bent = any(abs((lo + hi) / 2 - middle) < arc / 2 and hi - lo < arc * 1.01 for lo, hi in zip(bends, bends[1:]))
+        count = max(1, math.ceil((b - a) / (min(step, arc / 4) if bent else step) - 1e-6))
+        out += [a + (b - a) * k / count for k in range(count)]
+    return (*out, fine[-1])
+
