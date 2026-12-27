@@ -92,7 +92,7 @@ def cut(spec: PlantSpec, v: Variants, size: Size) -> Outline:
     dents = []
     for k in range(2 if size.length > 1.4 or lean < 0.4 else 1):
         where = seeded("hollow", k)
-        spot = outline.spot(outline.rise * where.draw((0.3, 0.75)), where.share(), where.share() < 0.4)
+        spot = outline.spot(outline.rise * where.draw((0.2, 0.48) if v.form == "cone" else (0.3, 0.75)), where.share(), where.share() < 0.4)
         wide = where.draw((0.28, 0.42)) * min(size.width, h)
         dents.append(Dent(spot.point, wide, where.draw((0.25, 0.4)) * wide))
     return Outline(outline.half, corner, profile, plain, joins, outline.salt, wave, sway, tuple(dents))
