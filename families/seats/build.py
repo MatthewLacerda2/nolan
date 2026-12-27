@@ -8,13 +8,13 @@ import math
 
 import bpy
 
+from core.furniture.styles import SURFACES
 from core.materials import COLOR_ATTR, hex_to_linear, role_material
 from core.mesh import Mesh
 from core.objects import mesh_object, stamp
 
 from .plan import Finish, Plan, plan_seat
 from .spec import SeatSpec
-from .styles import SURFACES
 
 PREFIX: str = "Seat_"
 TAG: str = "seat_gen"           # custom property set on every generated object

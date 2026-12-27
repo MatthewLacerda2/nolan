@@ -35,10 +35,13 @@ Five families so far, each documented in its own folder:
   - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
     random numbers
+  - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
+    hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
+    rules on joints, crossings and standing, weight and stacking
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
-  - `seats/` chairs: solid, joined, bentwood, tubular and folding; the styles tables will share
+  - `seats/` chairs: solid, joined, bentwood, tubular and folding, put together from `core/furniture/`
   - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
     (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to

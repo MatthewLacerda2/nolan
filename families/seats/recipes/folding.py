@@ -2,12 +2,12 @@
 shorter one that rises from the rear foot to the front of the seat."""
 import math
 
+from core.furniture.lines import at_height, bent
+from core.furniture.members import slats_across
+from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.streams import Streams
 
 from ..back import Field, Holders, fill
-from ..base import slats_across
-from ..lines import at_height, bent
-from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
 
 

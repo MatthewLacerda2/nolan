@@ -2,11 +2,11 @@
 import math
 from dataclasses import dataclass, replace
 
+from core.furniture.styles import STYLES
 from core.streams import Streams, streams
 
 from .kinds import KINDS, Design
 from .spec import SeatSpec
-from .styles import STYLES
 
 
 @dataclass(frozen=True)
