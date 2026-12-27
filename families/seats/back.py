@@ -204,7 +204,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
             parts.append(Bar("low rail", "frame", f.across(at), h.rail, h.rail, f.up,
                              (sunk(h.left, FIRST), sunk(h.right, LAST))))
         else:
-            parts.append(crest(f, at, size, h.rail * slim, h.left, h.right, "low rail", short=0.22 * h.post, role=rails))
+            thick = max(h.rail * slim, 0.0125 if v.back == "spindles" else 0.0)     # a spindle's foot goes in whole
+            parts.append(crest(f, at, size, thick, h.left, h.right, "low rail", short=0.22 * h.post, role=rails))
         return "low rail", at
     if v.back == "open":
         if f.top - tall - h.low > 0.2 or h.high:
@@ -227,7 +228,7 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
         return parts
     if v.back == "cross":
         _, at = low_rail(h.low, 0.04)
-        wide = 0.026 + 0.010 * share
+        wide = min(0.026 + 0.010 * share, 1.8 * h.taper * h.post)       # its ends go into a slim post whole
         gap = 0.62 * wide + 0.004
         parts += crossed(f, at + 0.02 + gap, top - edge - gap, wide, 0.28 * h.rail, h.left, h.right)
         return parts

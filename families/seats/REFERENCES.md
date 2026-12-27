@@ -43,7 +43,10 @@ What the generator draws: seats 44 to 47.5 cm high and 40 to 50 wide, backs up t
 ## Single sizes
 
 - **Arms**, over the floor: 63.5, 64.8 and 66.7 cm on the three oak chairs [19], 64 on the upholstered one [20]; a guide says 18
-  to 23 cm over the seat [21]. The generator draws 17 to 20 over the seat, as an arm has to go under a table's top.
+  to 23 cm over the seat [21]. The generator draws 17 to 20 over the seat, as an arm has to go under a table's top;
+  a rattan armchair's are at 67 to 70 over the floor, as on the two measured [35][36].
+- **Rattan chairs** are held to spans of their own (`OWN` in `measured.py`): 52 to 62 cm deep, 54 to 58.5 wide with arms and 41 to
+  50 without. Their depth comes from rear legs that reach behind the seat, by eye, and a seat 43 to 47 deep, a little over the one measured.
 - **Seats**, in guides: 40.6 to 50.8 cm wide and 38 to 45.7 deep [21]; 45.7 wide at the front, 39.4 at the back and 40.6 to 42
   deep [22]. So the back of a wooden seat is about 14 % narrower than its front: 6 to 22 % here, by the build.
 - **Back angle**, off upright: 0 to 5 degrees formal, 10 to 15 casual [21]; 101 to 103 degrees between seat and back [23], and
@@ -55,7 +58,7 @@ What the generator draws: seats 44 to 47.5 cm high and 40 to 50 wide, backs up t
   of a folding bistro chair is of 0.7 cm bar [7].
 - **Weight**: the outdoor rattan side chair 4.5 kg [39], a rattan armchair of the 1970s 8.6 [40]; a galvanised sheet-metal café
   chair 4.5 [41], where another shop says 21.6 of a like one, which is not believed. The generator's cane chairs come out at 2.1 to
-  3.2 kg, lighter than those; its sheet-metal ones at 4.3 to 7.9.
+  3.6 kg, lighter than those; its sheet-metal ones at 4.3 to 7.9.
 - **A pedestal's foot** is 45 cm across [34]. The generator's is 44 to 56, as its lighter column holds a
   person who leans back.
 

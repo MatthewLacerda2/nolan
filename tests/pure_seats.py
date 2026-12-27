@@ -17,8 +17,8 @@ from core.mesh import Detail, bounds, dot, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats import styles
 from families.seats.kinds import BACKS, KINDS, LEGS, SEATS, STRETCHERS
-from families.seats.measured import SPANS, ratios
-from families.seats.back import WEAVES
+from families.seats.measured import ratios, spans
+from families.seats.back import SPLATS, WEAVES
 from families.seats.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
 from families.seats.plan import Plan, plan_seat, plan_to_dict
 from families.seats.rules import seat_problem, size_ranges
@@ -30,6 +30,8 @@ from tests.sweep import sweep_problems
 
 SEEDS = range(24)
 SWEPT, FORCED, EDGES = 1500, 25, 200    # seeds as they come, of each option forced, and with every size at an end
+SHAPED = 200                            # seeds of each back, and of each shape of a splat: a fault there takes one in ten
+SHORT_SPLATS = (*({"seed": s} for s in (4805, 5703, 9546, 9574)), *({"seed": s, "back": "splat"} for s in (65, 349, 444)))
 STRETCHER_PARTS = {"none": "", "ring": "lower ring", "box": "stretcher front, stretcher left, stretcher rear, stretcher right",
                    "h": "stretcher left, stretcher middle, stretcher right", "rear": "stretcher rear",
                    "pair": "stretcher front, stretcher rear"}
@@ -61,10 +63,10 @@ def _variant_problem(plan: Plan) -> str | None:
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
 
 
-def _problem(run: tuple[dict, str | None]) -> str | None:
-    """What is wrong with one plan of the sweep."""
-    options, end = run
-    with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
+def _problem(run: tuple[dict, str | None, tuple[str, ...]]) -> str | None:
+    """What is wrong with one plan of the sweep: its options, the end its sizes are at, the splats it may have."""
+    options, end, splats = run
+    with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw), mock.patch("families.seats.back.SPLATS", splats):
         plan = plan_seat(SeatSpec(**options))
     problem = seat_problem(plan)
     if problem or _variant_problem(plan):
@@ -83,7 +85,7 @@ def _problem(run: tuple[dict, str | None]) -> str | None:
         soft = [r for r, f in plan.finishes.items() if f.surface not in styles.WEATHERPROOF]
         if soft:
             return f"its {soft} do not stand rain"
-    return span_problem({k: v for k, v in SPANS[plan.spec.kind].items() if plan.variants.arms or k != "arm height"},
+    return span_problem({k: v for k, v in spans(plan).items() if plan.variants.arms or k != "arm height"},
                         ratios(plan))
 
 
@@ -93,8 +95,15 @@ class PlanTests(unittest.TestCase):
         runs += [({"seed": s}, end) for end in ENDS for s in range(EDGES)]
         for name, values in (("legs", LEGS), ("back", BACKS), ("seat", SEATS), ("arms", (True, False)),
                              ("style", styles.STYLES), ("place", styles.PLACES)):
+            count = SHAPED if name == "back" else FORCED
             runs += [({"seed": s, name: value}, "either" if s % 2 else None)
-                     for value in values for s in range(5000, 5000 + FORCED)]
+                     for value in values for s in range(5000, 5000 + count)]
+        runs = [(*run, SPLATS) for run in runs] + [(options, None, SPLATS) for options in SHORT_SPLATS]
+        runs += [({"seed": s, "back": "splat", "style": "traditional"}, "either" if s % 2 else None, (shape,))
+                 for shape in SPLATS for s in range(SHAPED)]
+        rattan = {"style": "bistro", "place": "outdoor", "legs": "bentwood"}
+        runs += [({"seed": s, "arms": arms, **rattan}, end, SPLATS)
+                 for arms in (True, False) for end in (None, *ENDS) for s in range(FORCED)]
         found = sweep_problems(_problem, runs)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
@@ -305,6 +314,14 @@ class RuleTests(unittest.TestCase):
 
     def test_a_chair_unlike_a_measured_one(self):
         self.assertEqual(seat_problem(replace(self.plan, sizes=replace(self.plan.sizes, lean=0.6))).rule, "unlike a measured one")
+
+    def test_a_rattan_chair_smaller_than_the_measured_ones(self):
+        """It is held to sizes of its own, which the kind's spans are too wide to see."""
+        sizes = next(d for d in KINDS["chair"].designs if "rattan" in d.frames).sizes
+        for name, small in (("rake", (0.0, 0.0)), ("arms_wide", (0.46, 0.5)), ("arm_height", (0.17, 0.18))):
+            with mock.patch.dict(sizes, {name: small}):
+                plan = plan_seat(SeatSpec(seed=0, style="bistro", place="outdoor", legs="bentwood", arms=True))
+            self.assertEqual(seat_problem(plan).rule, "unlike a measured one", name)
 
 
 class PartTests(unittest.TestCase):

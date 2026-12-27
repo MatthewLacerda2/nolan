@@ -73,8 +73,10 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     # the back, from post to post
     stands = v.back in ("slats", "spindles", "splat")
     thin = max(0.013, 0.42 * t)
+    # a crest on the posts takes their ends whole, where the curve of the back turns it to them the most
+    crest = max(0.74 * t, 0.93 * slim * t * (1.0 + 2 * s.curve / f.high) + 0.0022) if on_top else 1.08 * thin
     start = (0.05 if v.back == "cross" else 0.075 if stands else 0.13 if v.back == "ladder" else 0.17)
-    parts += fill(v, f, Holders(posts[0], posts[1], t, thin, 0.74 * t if on_top else 1.08 * thin,
+    parts += fill(v, f, Holders(posts[0], posts[1], t, thin, crest,
                                 start + 0.02 * (v.seat == "pad"), taper=slim, over=0.5 * slim * t + 0.014 if on_top else None), seeded)
     if v.arms:
         parts += _arms(v, s, seeded, parts, fore, head)
@@ -108,7 +110,7 @@ def _seat(v: Variants, s: Sizes, rails: list[Bar], thick: float, xf: float, xb: 
         count = max(4, round(s.depth / 0.066))
         return slats_across({r.name: r for r in rails}, y0, y1, half, under, thick, count, 0.011, posts)
     y = (y0 + y1) / 2
-    edge = 0.013 if v.seat == "pad" else min(0.45 * thick, 0.006)
+    edge = min(0.013, 0.38 * t) if v.seat == "pad" else min(0.45 * thick, 0.006)
     outline = notched(front, back, y0, y1, rear, fore, 0.022, edge + 0.002)
     if v.seat == "pad":
         return [board(outline, s.seat - 0.008, thick - 0.008, on, edge, -0.012, "pad", "pad", y=y)]

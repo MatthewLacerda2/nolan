@@ -106,7 +106,8 @@ def _field(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -
     if v.frame in ("metal", "steel"):
         post = 0.018
     curve = s.curve * (1.0 if v.back == "bow" else 0.62)
-    y = s.depth / 2 - 0.034 - (curve if v.outline != "square" else 0.5 * curve)
+    # its middle, `curve` further back, stands on the seat too
+    y = s.depth / 2 - (0.034 + curve if v.outline != "square" else max(0.034 + 0.5 * curve, 0.008 + curve))
     low = min(0.44 * s.width, inside(outline, y, 0.028))
     return Field(y, top, s.lean, low, low * flare, (s.height - top) / math.cos(s.lean), curve), post
 

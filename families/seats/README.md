@@ -33,7 +33,8 @@ pieces that share those four match in every surface they both have. Which surfac
 weave, `--legs folding` the slatted metal one. Outdoors no build is more than about a third of the seeds.
 
 **The seat's width leads**: depth, leg thickness and the back's curve are ratios of it, drawn from the ranges of measured
-chairs (`REFERENCES.md`). A high back leans less than a low one.
+chairs (`REFERENCES.md`). A high back leans less than a low one. A design whose real chairs differ from its build gives ranges
+of its own (`Design.sizes`): a rattan chair is deeper than a bentwood, and its armchair 5 cm or more wider than its side chair.
 
 ## Headless generation
 
@@ -83,7 +84,7 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
   top looks up.
 - **Standing.** Every foot is on z = 0, and the weight falls 3 cm inside the feet: the empty chair's, and 2 cm inside with a person
   of 80 kg upright, leaning back, forward or to either side.
-- **Twists**, and the measured spans of `measured.py`.
+- **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair.
 
 They read the parts, not the meshes: `Bar.depth` and `Slab.depth` say how far inside a part a point is.
 `tests/pure_seats.py` holds the meshes to the parts.
