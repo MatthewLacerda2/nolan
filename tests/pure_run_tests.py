@@ -72,17 +72,28 @@ class DealTests(unittest.TestCase):
 class SecondsTests(unittest.TestCase):
     """tools/test_seconds.py, from what a run prints to the file that is read back."""
 
-    def test_the_file_holds_the_middle_of_the_runs(self):
-        def log(*lines):
-            return "".join(f"2026-01-01T00:00:00.0000000Z {line}\n" for line in lines)
-        runs = [[log("test: tests/pure_a.py ok", f"took {a} tests/pure_a.py T.test_a"), log(f"took {b} tests/test_b.py T.test_b")]
-                for a, b in ((1.0, 5.0), (9.0, 6.0), (2.0, 70.0))]
+    def test_the_file_is_read_back_from_what_a_run_prints(self):
+        lines = ("test: tests/pure_a.py ok", "took 1.5 tests/pure_a.py T.test_a", "took 0.0 tests/test_b.py T.test_b")
         folder = temp_dir(self)
         with open(os.path.join(folder, run_tests.SECONDS), "w") as f:
-            f.write(test_seconds.text_of(runs))
-        self.assertEqual(run_tests.seconds_in(folder), {("pure_a.py", "T.test_a"): 2.0, ("test_b.py", "T.test_b"): 6.0})
+            f.write(test_seconds.text_of(["".join(f"2026-01-01T00:00:00.0000000Z {line}\n" for line in lines)]))
+        self.assertEqual(run_tests.seconds_in(folder), {("pure_a.py", "T.test_a"): 1.5, ("test_b.py", "T.test_b"): 0.0})
         with self.assertRaises(SystemExit):
-            test_seconds.text_of([[log("nothing here")]])
+            test_seconds.text_of(["nothing here"])
+
+    def test_a_slow_machine_does_not_make_its_tests_long(self):
+        real = {("pure_a.py", f"T.test_{i}"): 10.0 + i for i in range(12)}
+        parts = []
+        for run, speeds in enumerate(((1, 2, 1), (1, 1, 1.5), (0.8, 1, 1))):     # three runs, each of another deal
+            for part, slow in enumerate(speeds):
+                parts.append({test: s * slow for i, (test, s) in enumerate(real.items()) if (i // 3 ** run) % 3 == part})
+        found = test_seconds.levelled(parts)
+        for test, seconds in real.items():
+            self.assertAlmostEqual(found[test], seconds, delta=0.01)
+
+    def test_a_part_that_took_no_time_is_no_trouble(self):
+        test = ("pure_a.py", "T.test_a")
+        self.assertEqual(test_seconds.levelled([{test: 0.0}, {}]), {test: 0.0})
 
     def test_a_folder_without_the_file_has_no_seconds(self):
         self.assertEqual(run_tests.seconds_in(temp_dir(self)), {})

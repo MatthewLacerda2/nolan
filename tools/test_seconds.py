@@ -4,8 +4,9 @@ tools/run_tests.py), from the logs of CI runs. Plain Python, by hand, never by C
     make seconds                                  # from the newest green runs on main
     make seconds RUN="52143391774 52149401244"    # from these
 
-Worth it when the parts of a run end far apart. GitHub's machines differ, some half as fast again
-as others, so a test gets the middle one of its seconds in several runs.
+Worth it when the parts of a run end far apart. GitHub's machines differ, the slowest near twice as
+slow as the fastest, and each part gets the one it gets: `levelled` takes that out of the seconds, for
+which it needs several runs, best of different deals.
 """
 import os
 import re
@@ -18,7 +19,10 @@ sys.path.insert(0, ROOT)
 
 from tools import run_tests  # noqa: E402
 
+Test = tuple[str, str]      # its file, and "Class.test"
+
 NEWEST = 5
+ROUNDS = 30     # of `levelled`; it settles in fewer
 RUNS = "repos/{owner}/{repo}/actions"       # gh fills in the repository of the checkout
 TOOK = re.compile(r"^\S+Z took (\d+\.\d) (tests/\w+\.py) (\w+\.\w+)$", re.MULTILINE)   # after the log's own time
 
@@ -31,16 +35,30 @@ def gh(path: str, query: str | None = None) -> str:
     return done.stdout
 
 
-def text_of(runs: list[list[str]]) -> str:
-    """The file, from the logs of every part of each run."""
-    took: dict[tuple[str, str], list[float]] = {}
-    for logs in runs:
-        for seconds, file, test in TOOK.findall("\n".join(logs)):
-            took.setdefault((file, test), []).append(float(seconds))
-    if not took:
+def levelled(parts: list[dict[Test, float]]) -> dict[Test, float]:
+    """The seconds of each test on a machine of middling speed, from what each part of some runs took.
+    A test's seconds are its middle ones, each divided by how slow its machine was; and a machine is
+    as slow as its tests took longer than that. Each is worked out from the other, in turn."""
+    slow = [1.0] * len(parts)
+    for _ in range(ROUNDS):
+        took: dict[Test, list[float]] = {}
+        for part, by in zip(parts, slow):
+            for test, seconds in part.items():
+                took.setdefault(test, []).append(seconds / by)
+        level = {test: statistics.median(seconds) for test, seconds in took.items()}
+        slow = [(sum(part.values()) / (sum(level[test] for test in part) or 1.0)) or 1.0 for part in parts]
+        middle = statistics.median(slow)
+        slow = [by / middle for by in slow]
+    return level
+
+
+def text_of(logs: list[str]) -> str:
+    """The file, from the logs of every part of some runs."""
+    parts = [{(file, test): float(seconds) for seconds, file, test in TOOK.findall(log)} for log in logs]
+    if not any(parts):
         raise SystemExit("seconds: no `took` line in the logs of these runs; name others with RUN=")
-    return run_tests.HEAD + "".join(f"{file} {test} {statistics.median(seconds):.1f}\n"
-                                    for (file, test), seconds in sorted(took.items()))
+    return run_tests.HEAD + "".join(f"{file} {test} {seconds:.1f}\n"
+                                    for (file, test), seconds in sorted(levelled(parts).items()))
 
 
 def logs_of(run: str) -> list[str]:
@@ -54,7 +72,7 @@ def logs_of(run: str) -> list[str]:
 
 def main(*runs: str) -> None:
     runs = runs or gh(f"workflows/ci.yml/runs?branch=main&status=success&per_page={NEWEST}", ".workflow_runs[].id").split()
-    text = text_of([logs_of(run) for run in runs])
+    text = text_of([log for run in runs for log in logs_of(run)])
     with open(os.path.join(ROOT, "tests", run_tests.SECONDS), "w", encoding="utf-8") as f:
         f.write(text)
     print(f"seconds: tests/{run_tests.SECONDS} is from {', '.join(runs)}")
