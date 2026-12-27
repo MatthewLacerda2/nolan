@@ -249,11 +249,13 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     off = math.radians(lowest + (highest - lowest) * share + dice.draw((-8.0, 8.0)))
     # near its end a stem carries no limb that crosses the crown, and one that outgrows it goes on along it
     left = sum(math.dist(a, b) for a, b in zip(stem.points[node:], stem.points[node + 1:]))
-    far = math.dist(p, goal)
+    far, axis = math.dist(p, goal), stem.direction(node)
     if far > HEIR * left:
-        off = min(off, HEIR_ANGLE)
-        goal = lerp(p, goal, min(1.0, (2.0 * left + 3.0) / far))
-    axis = stem.direction(node)
+        off, way = min(off, HEIR_ANGLE), norm(sub(goal, p))
+        while dot(way, axis) < math.cos(1.2 * HEIR_ANGLE):
+            way = norm(add(way, scale(axis, 0.1)))
+        goal = add(p, scale(way, min(far, 2.0 * left + 3.0)))
+        goal = (goal[0], goal[1], min(goal[2], crown.top))
     out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
     side = norm(sub(out, scale(axis, dot(out, axis))))
     d = norm(add(scale(axis, math.cos(off)), scale(side, math.sin(off))))
