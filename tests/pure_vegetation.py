@@ -10,11 +10,12 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import FULL, Detail, Vec3, add, dot, face_area, face_normal, norm, scale
+from core.mesh import FULL, Detail, Vec3, add, cross, dot, face_area, face_normal, norm, scale, triangles
 from core.rules import Problem
 from core.streams import Streams, streams
 from core.vegetation.branches import STEM, TWIG, Branch, Root, crossing
 from core.vegetation.foliage import Habit, along_shoots, on_spurs, shoot, thinned
+from core.vegetation.frond import OUTLINES, Blade, Fan, Foliage, Ray, Rib, bent, blade_line
 from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, turned_colors
 from core.vegetation.rules import leaf_problem, through_problem, wood_problem
@@ -225,6 +226,66 @@ class LeafTests(unittest.TestCase):
                 self.assertGreater(face_area(mesh, face), 1e-3, name)
                 self.assertGreater(face_normal(mesh, face)[2], 0.0, name)
             self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), name)
+
+
+class FrondTests(unittest.TestCase):
+    """A large leaf: a level rib along +Y, blades to its sides and a fan at its end."""
+    GREEN = ((0.1, 0.2, 0.05), (0.2, 0.3, 0.1))
+
+    def _rib(self, **how) -> Rib:
+        points, ups = bent((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 2.0, 10, **{"sag": 0.0, **how})
+        return Rib(points, ups, (0.02,) * 11)
+
+    def test_a_rib_bends_by_its_weight_and_keeps_its_length(self):
+        ends = []
+        for sag in (0.0, 0.5, 1.5, 6.0):
+            rib = self._rib(sag=sag, twist=0.7)
+            self.assertAlmostEqual(sum(map(math.dist, rib.points, rib.points[1:])), 2.0)
+            for k in range(1, 11):
+                self.assertAlmostEqual(dot(rib.ups[k], rib.ups[k]), 1.0)
+                self.assertAlmostEqual(dot(rib.ups[k], tuple(b - a for a, b in zip(rib.points[k - 1], rib.points[k]))), 0.0)
+            ends.append(rib.points[-1][2])
+        self.assertEqual(ends, sorted(ends, reverse=True))
+        self.assertEqual(ends[0], 1.0)
+        # one that hangs already does not swing past straight down, nor does a stem that stands upright fall
+        for way in ((0.0, 0.0, -1.0), (0.0, 0.0, 1.0)):
+            points, _ = bent((0.0, 0.0, 9.0), way, (0.0, 1.0, 0.0), 2.0, 10, 3.0)
+            self.assertAlmostEqual(math.dist(points[0], points[-1]), 2.0)
+
+    def test_it_turns_to_its_left(self):
+        self.assertLess(self._rib(turn=0.5).points[-1][0], -0.1)
+
+    def test_a_blade_is_folded_the_way_asked_and_seen_from_above(self):
+        for cuts in OUTLINES:
+            for fold in (-0.5, 0.5):
+                leaf = Foliage()
+                leaf.blade(Blade((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.5, 0.05, 0.0), cuts, fold, self.GREEN)
+                mesh, colors = leaf.mesh()
+                self.assertEqual(triangles(mesh), 4 * cuts)
+                self.assertEqual((colors[0], colors[-1]), self.GREEN)
+                self.assertTrue(all(face_normal(mesh, face)[2] > 0.0 for face in mesh.faces))
+                self.assertEqual(mesh.verts[1][2] > 1.0, fold > 0)
+        self.assertLess(blade_line(Blade((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.5, 0.05, 1.5), 2)[-1][0][2], 0.8)
+
+    def test_a_whole_leaf_is_one_sheet_wound_one_way(self):
+        rib = self._rib(sag=0.8)
+        middle, way, up = rib.at(0.7)
+        across = cross(way, up)
+        rays = tuple(Ray(add(scale(way, math.cos(a)), scale(across, math.sin(a))), 0.5, 1.0) for a in (0.2 * k - 1.4 for k in range(15)))
+        for detail in (FULL, Detail(0.3)):
+            leaf = Foliage(detail)
+            leaf.rib(rib, self.GREEN)
+            leaf.fan(Fan(middle, up, rays, 0.5, 0.3), self.GREEN)
+            for share in (0.2, 0.4):
+                p, on, over = rib.at(share)
+                leaf.blade(Blade(p, cross(on, over), over, 0.4, 0.04, 0.5), 2, -0.4, self.GREEN)
+            mesh, colors = leaf.mesh()
+            self.assertEqual((len(colors), len(mesh.uvs)), (len(mesh.verts), len(mesh.faces)))
+            self.assertGreater(min(face_area(mesh, face) for face in mesh.faces), 1e-8)
+            edges = Counter(pair for face in mesh.faces for pair in zip(face, (*face[1:], face[0])))
+            self.assertEqual(max(edges.values()), 1)
+            self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv))
+            self.assertLessEqual({frozenset(edge) for edge in mesh.sharp}, {frozenset(edge) for edge in edges})
 
 
 if __name__ == "__main__":

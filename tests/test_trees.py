@@ -22,6 +22,8 @@ from core.rules import Validation  # noqa: E402
 from families.trees import OPEN  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
 from families.trees.kinds import KINDS  # noqa: E402
+from families.trees.palms.kinds import PALMS  # noqa: E402
+from families.trees.recipes import recipe_of, spec_of  # noqa: E402
 from families.trees.plan import plan_tree  # noqa: E402
 from families.trees.rules import size_ranges  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
@@ -49,6 +51,26 @@ class BuildTests(unittest.TestCase):
                 objects = build_tree(plan.spec, plan)
                 told = Validation(kind, None, size_ranges(plan), OPEN)
                 self.assertIsNone(built_problem(objects, told, species.triangle_ceiling), (kind, form))
+
+    def test_the_heaviest_palms_keep_them_too(self):
+        """The tallest trunk with the most fronds, a skirt where it has one and fruit: seeds of the fullest crown."""
+        for kind, palm in PALMS.items():
+            fullest = max(palm.crowns, key=lambda name: palm.crowns[name].count)
+            options = {"height": palm.trunk.height[1], "dead": tuple(palm.dead)[-1], "fruit": True if palm.fruit else None}
+            recipe = recipe_of(kind)
+            plans = [recipe.plan(spec_of(kind, seed, **options)) for seed in range(8)]
+            for plan in [plan for plan in plans if plan.variants.crown == fullest][:2]:
+                _fresh_scene()
+                told = Validation(kind, None, recipe.size_ranges(plan), OPEN)
+                self.assertIsNone(built_problem(build_tree(plan.spec, plan), told, palm.triangle_ceiling), plan.spec)
+
+    def test_a_palm_has_the_objects_and_materials_of_a_tree(self):
+        for kind in PALMS:
+            _fresh_scene()
+            objects = build_tree(spec_of(kind, 1))
+            self.assertEqual([(o.name, [m.name for m in o.data.materials]) for o in objects],
+                             [("Bark", ["Tree_bark"]), ("Leaves", ["Tree_leaves"])])
+            self.assertEqual({(tuple(o.location), o["tree_gen_kind"]) for o in objects}, {((0.0, 0.0, 0.0), kind)})
 
     def test_objects_and_materials(self):
         leafy, bare = build_tree(TreeSpec(seed=1, season="autumn")), build_tree(TreeSpec(seed=2, season="winter"))

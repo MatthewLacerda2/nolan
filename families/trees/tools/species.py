@@ -3,7 +3,8 @@
     blender -b --factory-startup -P families/trees/tools/species.py -- --out species.png
 
 Every species in turn, `--each` trees of it from `--seed` on, eight to a row at one scale, in grey;
-`--colour` paints them, `--site park` and `--season autumn|winter` give those trees, `--species` picks some of them.
+`--colour` paints them, `--site park` and `--season autumn|winter` give those trees, `--species` picks some of them: the branching
+ones by default, as a palm has no other season or site.
 """
 import argparse
 import os
@@ -20,14 +21,14 @@ from core.sheet import render_sheet  # noqa: E402
 from core.vegetation.seasons import SEASONS  # noqa: E402
 from core.views import DIRECTIONS  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
-from families.trees.kinds import KINDS, SITES  # noqa: E402
-from families.trees.spec import TreeSpec  # noqa: E402
+from families.trees.kinds import KINDS, RECIPES, SITES  # noqa: E402
+from families.trees.recipes import spec_of  # noqa: E402
 
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description="A sheet of several species of tree")
-    p.add_argument("--species", nargs="+", default=list(KINDS), choices=list(KINDS))
+    p.add_argument("--species", nargs="+", default=list(KINDS), choices=list(RECIPES))
     p.add_argument("--each", type=int, default=4)
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--site", default="street", choices=SITES)
@@ -42,7 +43,7 @@ def main():
     trees, labels = [], []
     for kind in args.species:
         for seed in range(args.seed, args.seed + args.each):
-            trees.append(build_tree(TreeSpec(kind, seed, site=args.site, season=args.season)))
+            trees.append(build_tree(spec_of(kind, seed, site=args.site, season=args.season)))
             labels.append(f"{kind} {seed}")
     render_sheet(args.out, trees, labels, view=args.view, samples=args.samples, plain=not args.colour)
     print(f"[nolan] wrote {args.out}")
