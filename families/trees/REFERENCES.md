@@ -85,7 +85,7 @@ Commons (`Category:Platanus × hispanica in winter` and the like). No picture is
 
 Written in a session that could reach search results but none of the papers, so no published regression by species was
 read. Each species' lines go through the single trees below, on the logarithms as the plane's do. **Their
-slopes and errors are assumed**: a height's 0.42 to 0.55 and a width's 0.5 to 0.9 (the plane's are 0.55 and 0.75), an
+slopes and errors are assumed**, but for the slope of the pin oak's height: a height's 0.42 to 0.55 and a width's 0.5 to 0.9 (the plane's are 0.55 and 0.75), an
 error of 0.15 and 0.2. A crown's length has no source: it is the height less 2.9 to 3.7 m, the clear height of a pruned
 street tree. The first thing to replace them with is the Forest Service's urban tree database (below), and New York's
 census for the trunks.
@@ -110,6 +110,13 @@ census for the trunks.
 | American elm, Virginia [18] | 203 | 33.5 | 35.4 |
 | American elm, Maryland [18] | 210 | 34.1 | 25.7 |
 | American elm, Louisiana [18] | 261 | 34 | 24 |
+
+**The pin oak's height** is the least-squares line, on the logarithms, through its four trees that have both a trunk and a height: 36 cm and
+9.9 m, 97 and 26.7, 141 and 31.7, 170 and 32. That gives a slope of 0.794, steeper than assumed for the others, and every one of
+the four is within 1.0 of the error of 0.15. It makes a trunk of 43 cm 12 m high and one of 80 cm 20 m. Its crown's width has no measured
+tree under 97 cm: the line goes through the middle of the three champions with a slope of 0.9, chosen so that a street tree is a little
+higher than wide, as the nurseries' figures below are. A trunk under 30 cm is not drawn, as so short a tree has little crown over
+its clear height.
 
 Most are champions, thicker than any trunk the generator draws, so the lines are carried down to street trees. What
 nurseries and extension services give for a grown tree agrees: a pin oak 15 to 23 m high and 11 to 12 wide [19], an elm

@@ -15,15 +15,16 @@ from collections import Counter
 from dataclasses import replace
 
 from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, triangles
-from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG
+from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG, Branch
 from families.trees.kinds import KINDS
 from families.trees.leaf import SHAPES, Leaf, leaf_mesh
 from families.trees.measured import SPANS, ratios
+from families.trees.paint import bark_colors
 from families.trees.plan import Plan, plan_to_dict, plan_tree
-from families.trees.rules import _crown_problem, size_ranges, tree_problem
+from families.trees.rules import COIL, _crown_problem, size_ranges, tree_problem
 from families.trees.spec import TreeSpec
 from families.trees.structure import STEMS, pick_variants
-from families.trees.wood import Tube, Wood, _trunk
+from families.trees.wood import Tube, Wood, _trunk, wood_mesh
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
@@ -34,7 +35,15 @@ FORCED = 15                     # per species and form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
 # good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (393)
 EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4})
-STEEP = (31625, 30908, 30469, 30226, 30457, 203)    # a limb sets off steeply, and used to loop over the crown
+# a limb sets off steeply, or away from its end, and used to loop over the crown or to circle its end
+STEEP = {PLANE: (31625, 30908, 30469, 30226, 30457, 203), "honey_locust": (655, 852, 910), "pin_oak": (350, 351, 658),
+         "ginkgo": (12, 14, 30, 32, 36), "american_elm": (282, 388, 843, 342)}
+# the trees that REFERENCES.md draws a species' lines through: trunk, height and crown width, m
+MEASURED = {"honey_locust": ((0.88, 22.6, 24.1), (1.41, 27.4, 23.8)),
+            "pin_oak": ((0.36, 9.9, None), (0.97, 26.7, 21.0), (1.41, 31.7, 29.9), (1.7, 32.0, 29.3)),
+            "ginkgo": ((1.09, 21.6, None), (1.5, 27.4, 26.2), (1.54, 26.2, 29.0), (1.65, 26.0, None), (2.07, 29.6, 32.0)),
+            "american_elm": ((0.27, None, 11.9), (0.34, None, 16.6), (1.84, 24.4, 26.5), (2.03, 33.5, 35.4),
+                             (2.1, 34.1, 25.7))}      # but for one 2.61 m thick, far past any that is drawn
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
@@ -78,6 +87,16 @@ class PlanTests(unittest.TestCase):
 
     def test_every_species_has_measured_spans(self):
         self.assertEqual(set(SPANS), set(KINDS))
+
+    def test_the_reference_trees_would_pass(self):
+        """A species' lines pass within the span of every tree they are drawn through."""
+        for kind, trees in MEASURED.items():
+            for dbh, *sizes in trees:
+                for size, name, value in zip((KINDS[kind].height, KINDS[kind].crown_width),
+                                             ("height for its trunk", "crown width for its trunk"), sizes):
+                    if value:
+                        low, high = (size.at(dbh, share) for share in SPANS[kind][name])
+                        self.assertTrue(low < value < high, f"{kind} {dbh}: {name} {value}, not {low:.1f} to {high:.1f}")
 
     def test_same_spec_same_plan(self):
         for kind in KINDS:
@@ -150,13 +169,16 @@ class PlanTests(unittest.TestCase):
         self.assertGreater(large.crown_width, 1.4 * small.crown_width)
 
     def test_no_limb_loops_over_the_crown(self):
-        """A limb rises little over the end it heads for, and over the crown's top."""
-        for seed in STEEP:
-            plan = planned(seed, "bare")
-            for limb in (b for b in plan.branches if b.order == LIMB):
-                peak = max(p[2] for p in limb.points)
-                self.assertLess(peak, limb.points[-1][2] + KINDS[PLANE].arch + 0.4, seed)
-                self.assertLess(peak, plan.frame.crown.top + OVER + 0.4, seed)
+        """A limb rises little over the end it heads for and over the crown's top, and goes there without a coil."""
+        self.assertEqual(set(STEEP), set(KINDS))
+        for kind, seeds in STEEP.items():
+            for plan in (planned(seed, "bare", kind) for seed in seeds):
+                for limb in (b for b in plan.branches if b.order == LIMB):
+                    peak = max(p[2] for p in limb.points)
+                    self.assertLess(peak, max(limb.points[0][2], limb.points[-1][2] + KINDS[kind].arch) + 0.4, plan.spec)
+                    self.assertLess(peak, plan.frame.crown.top + OVER + 0.4, plan.spec)
+                    length = sum(math.dist(p, q) for p, q in zip(limb.points, limb.points[1:]))
+                    self.assertLess(length, 1.6 * math.dist(limb.points[0], limb.points[-1]), plan.spec)
 
     def test_the_radii_follow_da_vinci(self):
         """Up a stem, what a fork takes off is what leaves there, about: the wood has no step."""
@@ -210,6 +232,15 @@ class RuleTests(unittest.TestCase):
                          "thicker than what carries it")
         self.assertEqual(self._rule(branches=self._branches(-1, radii=(0.003,) * (len(twig.radii) - 1) + (0.2,))),
                          "thicker further out")
+
+    def test_a_branch_that_coils(self):
+        twig = self.plan.branches[-1]
+        x, y, z = twig.points[0]
+        for turn, wanted in ((1.5 * math.pi, "coils"), (0.5 * math.pi, None)):      # three quarters of a circle, and one
+            ring = tuple((x + 0.1 * math.sin(turn * k / 12), y, z + 0.1 - 0.1 * math.cos(turn * k / 12)) for k in range(13))
+            self.assertEqual(turn / (2 * math.sin(turn / 2)) > COIL, bool(wanted))
+            branches = self._branches(-1, points=ring, radii=(0.003,) * 13)
+            self.assertEqual(self._rule(branches=branches, leaves=()), wanted)
 
     def test_a_branch_below_the_ground(self):
         twig = self.plan.branches[-1]
@@ -321,6 +352,26 @@ class MeshTests(unittest.TestCase):
 
     def test_the_wood_is_whole(self):
         self._all_pass(_broken_wood, [(PLANE, seed) for seed in SEEDS] + [(kind, 1) for kind in KINDS if kind != PLANE])
+
+    def test_furrows_run_along_the_branch(self):
+        """On a level limb and on the trunk, the colour changes far less along the wood than round it."""
+        up = Branch(STEM, -1, 0, tuple((0.0, 0.0, 0.5 * k) for k in range(13)), (0.2,) * 13, (0,))
+        for tilt in (0.0, 0.7):
+            out = tuple((0.5 * k * math.cos(tilt), 0.0, 3.0 + 0.5 * k * math.sin(tilt)) for k in range(8))
+            limb = Branch(LIMB, 0, 6, out, (0.12,) * 8, (0, 6))
+            mesh, thick, grain, _ = wood_mesh((up, limb), planned(1, "bare").frame.root)
+            for name, species in KINDS.items():
+                if species.flaking:
+                    continue
+                colors = bark_colors(mesh.verts, thick, grain, species, 0.5, 7)
+                for radius in (0.2, 0.12):
+                    along, around = [], []
+                    for a, b, c, d in (f for f in mesh.faces if len(f) == 4 and all(thick[i] == radius for i in f)):
+                        if min(mesh.verts[a][2], mesh.verts[d][2]) > 1.3:       # over the foot's own colour
+                            around.append(math.dist(colors[a], colors[b]) / math.dist(mesh.verts[a], mesh.verts[b]))
+                            along.append(math.dist(colors[a], colors[d]) / math.dist(mesh.verts[a], mesh.verts[d]))
+                    self.assertGreater(len(along), 100)
+                    self.assertLess(sum(along), 0.5 * sum(around), (name, radius, tilt))
 
     def test_the_foot_has_no_step(self):
         """From ring to ring up the trunk's foot, its slope changes little: thin trunk or thick."""
