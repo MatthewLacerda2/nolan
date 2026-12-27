@@ -22,7 +22,7 @@ from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
 from families.tables.kinds import BASES, EDGES, FRAMES, KINDS, MAKES, METALS, SHAPES, STRETCHERS, TOPS, forms_for
 from families.tables.measured import SPANS, ratios
-from families.tables.places import ANKLE, LAP, SHINS, apart
+from families.tables.places import ANKLE, LAP, SHINS, apart, lies
 from families.tables.plan import Plan, plan_table, plan_to_dict
 from families.tables.rules import size_ranges, table_problem
 from families.tables.spec import TableSpec
@@ -35,6 +35,7 @@ HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 OPTIONS = {"base": BASES, "shape": SHAPES, "top": MAKES, "surface": TOPS, "style": styles.STYLES, "place": styles.PLACES}
+LEAST = 0.20            # the least room between two things that stand at one side of a table, m
 SETS = 50               # seeds of each kind whose chairs are drawn up
 
 
@@ -80,12 +81,12 @@ def _within(points: list[Vec3], axis: int, least: float) -> list[Vec3]:
     return out
 
 
-def _left(plan: Plan, out: tuple[float, float], slack: float) -> float:
-    """How far from the middle of a side the nearest face is that stands where shins go, between the ankle and the seat and
-    near the edge; `slack` metres more of the room are looked at."""
-    (ox, oy), sitter, nearest = out, plan.kind.sitter, math.inf
+def _between(plan: Plan, out: tuple[float, float], slack: float) -> float:
+    """The widest gap between the faces that stand where shins go, between the ankle and the seat and near the edge of a side;
+    `slack` metres more of the room are looked at."""
+    (ox, oy), sitter, there = out, plan.kind.sitter, []
     edge = reach_at([(x * ox + y * oy, y * ox - x * oy) for x, y in plan.outline], 0.0)
-    for mesh in (m for p in plan.parts if p.role in ("frame", "feet") for m in plan.solids[p.name]):
+    for mesh in (m for p in plan.parts if p.role in ("frame", "feet") and not lies(p) for m in plan.solids[p.name]):
         seen = [(x * ox + y * oy, y * ox - x * oy, -z) for x, y, z in mesh.verts]
         if max(w for w, _, _ in seen) <= edge - SHINS - slack:
             continue
@@ -94,18 +95,26 @@ def _left(plan: Plan, out: tuple[float, float], slack: float) -> float:
             points = [(w, u, -z) for w, u, z in _within(points, 2, -sitter.seat_height[1])] if points else []
             across = [u for _, u, _ in _within(points, 2, ANKLE - slack)] if points else []
             if across:
-                nearest = min(nearest, max(0.0, min(across), -max(across)))
-    return nearest
+                there.append((min(across), max(across)))
+    if not there:
+        return math.inf
+    widest, (_, far) = 0.0, min(there)
+    for low, high in sorted(there):
+        widest, far = max(widest, low - far), max(far, high)
+    return widest
 
 
 def _room_problem(plan: Plan) -> str | None:
-    """A width of the sidecar's `room_under` that is not what the meshes leave, or that is less than who sits there takes."""
+    """A width of the sidecar's `room_under` that is not what the meshes leave, or that is almost none, or less than who sits
+    there takes."""
     told = plan_to_dict(plan)["room_under"]
     for name, out in SIDES.items():
         value = math.inf if told[name] is None else told[name]
-        low, high = (2 * _left(plan, out, slack) for slack in (0.004, -0.004))
+        low, high = (_between(plan, out, slack) for slack in (0.004, -0.004))
         if not low - 0.025 <= value <= high + 0.025:       # the parts are sampled, the meshes are not
             return f"its {name} is {value}, and its meshes leave {low:.3f} to {high:.3f}"
+        if value < LEAST:
+            return f"its {name} is {value}: almost none"
         if value < 2 * LAP - 1e-3 and any(p.out == out for p in plan.places):
             return f"its {name} is {value}, and someone sits there"
     return None
@@ -201,7 +210,8 @@ class PlanTests(unittest.TestCase):
             self.assertGreater(len(shapes), 28, name)           # of a sheet of 48
 
     def test_few_tables_of_a_sheet_are_built_alike(self):
-        """Of 48 outdoor tables at most three share a structure, and as many are round, slatted and folding."""
+        """Of the outdoor dining and bar tables of seeds 0 to 47 at most three share a structure, and of the café tables that are round,
+        slatted and folding too. Of 48 others more may."""
         for name in ("dining", "bar", "cafe"):
             picked = [pick_variants(TableSpec(kind=name, place="outdoor", seed=s))[0] for s in range(48)]
             alike = Counter((v.base, v.form, v.shape, v.top, v.stretchers) for v in picked
@@ -436,6 +446,26 @@ class RuleTests(unittest.TestCase):
             for seed in range(8):
                 room = plan_to_dict(planned(seed, base=base))["room_under"]
                 self.assertEqual((room["width"], room["end_width"]), (None, None), (base, seed))
+
+    def test_a_stretcher_across_an_end_leaves_the_width_between_its_legs(self):
+        """Told as wide as without the stretchers; and beside a post in the middle, up to the upright next to it."""
+        for kind, seed in (("dining", 210041), ("bar", 210011)):
+            plan = planned(seed, kind=kind)
+            told = plan_to_dict(plan)["room_under"]
+            bare = replace(plan, parts=tuple(p for p in plan.parts if not p.name.startswith("stretcher")))
+            self.assertLess(len(bare.parts), len(plan.parts))
+            self.assertEqual(told, plan_to_dict(bare)["room_under"])
+            legs = {p.name: p.box for p in plan.parts}
+            self.assertAlmostEqual(told["end_width"], legs["leg rear right"][0][1] - legs["leg front right"][1][1], delta=2e-3)
+        beside = 0
+        for seed in range(60):
+            plan = planned(seed, kind="bar", base="sled")
+            room = plan_to_dict(plan)["room_under"]["end_width"]
+            if plan.variants.form == "barred" and room is not None:         # None where its frames stand far in
+                beside += 1
+                post = next(p for p in plan.parts if p.name == "post right").box
+                self.assertTrue(LEAST < room < plan.sizes.depth / 2 - post[1][1], (seed, room))
+        self.assertGreater(beside, 3)
 
     def test_a_table_unlike_a_measured_one(self):
         sizes = replace(self.plan.sizes, height=0.95)

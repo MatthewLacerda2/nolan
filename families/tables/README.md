@@ -61,9 +61,10 @@ The sidecar (`plan_to_dict` in `plan.py`):
 
 - the spec, `style`, `place`, the `variants` the seed chose, `folds`, `weight_kg`, `materials`; `dimensions` over all.
 - `top`: its shape, width, depth, height and thickness.
-- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, the room for legs in the middle of the front and of
-  an end, between what would stop shins there: what stands within 12 cm of the edge, from 13 cm up to the seat. A plate or a runner on the floor
-  takes none, as feet go over it. Null where nothing stands there; 0 where a stretcher or a post is in the middle, and nobody sits.
+- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, the widest room at the front and at an
+  end between two things that stand there, its legs as a rule, or a post in the middle and the upright beside it: what is within 12 cm of the edge,
+  from 13 cm up to the seat. A plate or a runner on the floor takes none, as feet go over it. Null where nothing stands there. A stretcher across a
+  side is not counted, and nobody sits there: `places` says where they do.
 - `seat` (`chair` or `stool`) and `seat_height`, the lowest and the highest it is made for; `seats`, how many; `arms_under`, the height of the
   highest arms that go under.
 - `places`, one per seat, in metres and degrees:
