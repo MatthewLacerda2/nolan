@@ -246,7 +246,8 @@ seed chose).
 - **The real world is the reference**, and its proportions answer a taste call:
   collect measurements of real examples before inventing a number. **No real makes,
   models, logos or protected designs**: generic assets only.
-- **Units and axes.** Metres, Z up, the asset stands on z = 0, its front faces -Y.
+- **Units and axes.** Metres, Z up, the asset stands on z = 0 (what grows in a pot, on
+  its soil: the engine sets it into the pot), its front faces -Y.
 - **Objects.** One object per material role, so a scene batches by material; a part the
   engine moves (a wheel) is its own object with its origin at its pivot. Materials are
   shared per role across assets; an asset's own colours are in the vertex colour

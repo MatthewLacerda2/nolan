@@ -89,6 +89,8 @@ class RuleTests(unittest.TestCase):
         low = _object(self.cube)
         low.location.z = -0.01
         self.flags(low, "below the ground")
+        self.assertIsNone(built_problem([low], replace(TOLD, below=0.02), 100))        # a plant over its pot says how far it hangs
+        self.assertEqual(built_problem([low], replace(TOLD, below=0.005), 100).rule, "below the ground")
         self.flags(_object(self.cube), "over the triangle ceiling", ceiling=11)
         self.flags(_object(self.cube), "size out of range", replace(TOLD, size=((0.9, 1.1), (0.9, 1.1), (2.0, 3.0))))
 

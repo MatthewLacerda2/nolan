@@ -1,6 +1,6 @@
 # Plants
 
-Bushes and hedges by species, clipped and loose, in summer, autumn and winter. This is the `plants` family of Nolan (see the
+Bushes and hedges by species, clipped and loose, in summer, autumn and winter; potted plants for rooms and pavements; and cut flowers for a vase. This is the `plants` family of Nolan (see the
 top-level `README.md`); it follows the same rules as the others (`families/buildings/ARCHITECTURE.md`): simple, proven techniques,
 look at the renders. Trees are a family of their own. Commands below run from the repository root.
 
@@ -25,6 +25,36 @@ What a seed picks first is structure (`variants` in the sidecar), then sizes fro
 - **loose**: the form (`open` has a gap where stems are missing), `balance`, a `stray` leader or two a little over the rest, `bloom`;
 - **spreading**: the form, `balance`, a `notched` side, a `stray` branch, tips `nodding` or `rising`.
 
+### Potted plants, and cut flowers
+
+Each is sized to an opening, a planter's or a vase's, and is its own asset: either can be swapped.
+
+| kind | What it is | Recipe | `--form` | Openings it takes | Height over the soil |
+|---|---|---|---|---|---|
+| `snake_plant` | stiff upright leaves, banded or yellow-edged | `swords` | `sword`, `nest`, `spear` | 10-60 cm | 0.1-1.1 m |
+| `monstera` | large heart-shaped leaves, cut and holed, on long stalks | `stalked` | `bushy`, `spreading`, `pole` | 16-60 cm | 0.35-1.6 m |
+| `rubber_plant` | thick oval leaves all round upright stems | `caned` | `single`, `cluster`, `branched` | 14-60 cm | 0.5-2.3 m |
+| `fiddle_leaf_fig` | broad wavy leaves with a waist, often a little tree | `caned` | `single`, `cluster`, `tree` | 18-60 cm | 0.6-2.5 m |
+| `boston_fern` | a crown of arching feather leaves that hang over the pot | `fronded` | `mounded`, `weeping`, `upright` | 12-60 cm | 0.2-0.9 m |
+| `echeveria` | rosettes of thick pale leaves | `rosettes` | `single`, `offsets`, `cluster` | 6-60 cm | 1-12 cm |
+| `olive` | a standard: a bare trunk under a round head | `standard` | `ball`, `loose`, `twin` | 18-60 cm | 0.7-2 m |
+| `cut_flowers` | tulips, roses, daisies (gerberas), eucalyptus | `bunch` | `tulips`, `roses`, `daisies`, `eucalyptus`, `mixed` | 0.8-26 cm | 8-60 cm over the mouth |
+
+**Give it the pot's opening.** The options are the fields of `opening` in the sidecar of a `vessels` planter or vase: `--opening` its `width`,
+`--opening-shape` its `shape`, `--opening-depth` its `depth`, `--opening-height` its `height`, with which leaves that hang end 3 cm over the ground.
+Without them the seed draws a round one of a usual size. A long opening gets a row of plants. A size the species does not grow in is refused.
+In Python, `spec_for(kind, seed, opening)` (`spec.py`) takes the sidecar's `opening` as it is.
+
+Cut flowers also take the vase's inside, **measured from its floor**: `--depth` is `height` less `floor`, `--neck` is `neck`, and `--neck-height` is
+`neck_height` less `floor`. As many flowers are put in as go through the narrowest place, one in a bud vase.
+
+**The origin is in the middle of the opening**, at the soil's surface or the vase's mouth: put it at the pot's `opening.height`, over the pot's own origin on the ground.
+Nothing goes through the wall: a brim is taken to stand up to 6 cm over the soil, posts at a square or long one's corners up to 18, and rim and
+belly to reach up to 13.5 cm past the opening. Leaves may hang below z = 0 outside that (`dimensions.below`).
+
+What a seed picks besides the form: how full it is, how its leaves' heights go, its balance, a bare or a leafy foot, a straight or a crooked trunk, how old
+its leaves are, which flowers are mixed. They look the same in every `--season`.
+
 ### Clipped to a size, and hedges
 
 With `--form`, a clipped plant takes `--width` and `--height`; a hedge, whose width is its thickness, `--length` too. A size no such plant
@@ -48,29 +78,34 @@ blender -b --factory-startup -P tools/generate.py -- plants --kind hydrangea --f
 blender -b --factory-startup -P tools/generate.py -- plants --form ball --width 0.6 --count 12 --out-dir out/plants/balls
 blender -b --factory-startup -P tools/generate.py -- plants --form hedge --width 0.45 --height 0.75 --length 1.5 \
     --ends joined --color-seed 1 --count 4 --out-dir out/plants/hedge
+blender -b --factory-startup -P tools/generate.py -- plants --kind monstera --opening 0.3 --opening-height 0.32 --seed 5 --out out/plants/monstera.glb
 blender -b --factory-startup -P families/plants/tools/garden.py -- --scene restaurant --out out/plants/restaurant.png
+blender -b --factory-startup -P families/plants/tools/potted.py -- --kind monstera cut_flowers --eye sitting --out out/plants/potted.png
 ```
 
-Options after `plants`: `--kind`, `--form`, `--season summer|autumn|winter`, `--width`, `--height`, `--length`, `--ends`, `--flower`, `--color-seed`, plus the
-options common to every family. In Python: `PlantSpec(kind, seed, color_seed=None, form=None, season="summer", width=None, height=None,
-length=None, ends=None, flower=None)`.
+Options after `plants`: `--kind`, `--form`, `--season summer|autumn|winter`, `--width`, `--height`, `--length`, `--ends`, `--flower`, `--opening`, `--opening-shape`,
+`--opening-depth`, `--opening-height`, `--depth`, `--neck`, `--neck-height`, `--color-seed`, plus the options common to every family. In Python: `PlantSpec(kind, seed, color_seed=None, form=None, season="summer", width=None, height=None,
+length=None, ends=None, flower=None, opening=None, opening_shape=None, opening_depth=None, opening_height=None, neck=None, neck_height=None, depth=None)`.
 
 ## Output
 
-Metres, Z up, the foot at the origin on z = 0: rusty's wind sways a point by its height over it.
+Metres, Z up, the foot at the origin on z = 0 (a potted plant's, in the middle of its soil): rusty's wind sways a point by its height over it.
 
 Objects, one per role: `Stems` (`Plant_stem`), all the wood and, in a clipped plant, the dark inside that no gap shows through; `Leaves`
-(`Plant_leaves`) and `Flowers` (`Plant_flowers`), where the plant has them. Leaves and petals are single sheets, so both materials are double-sided.
+(`Plant_leaves`), `Flowers` (`Plant_flowers`) and `Soil` (`Plant_soil`), those the plant has. Green stalks, and the stems of cut flowers, are part of `Leaves`. Leaves and petals are single sheets, so both materials are double-sided.
 Every object carries `plant_gen`, `plant_gen_kind` and `plant_gen_seed` (text for a seed of 2^31 or more).
 
 **Foliage is geometry, in pieces** (`shapes.py`). A boxwood's piece is a spray of nine leaves on a twig, 19 triangles; a yew's has 15 needles, 31; a
 juniper's is a plume of 17 cords, 34; a hydrangea's leaf has 11, and each flower of a head 8. A boxwood of 60 cm needs 1,500 to 2,000 sprays to read right at 2 m.
 
+**Large leaves are made one by one** (`potted/broad.py`): the outline is data, with veins from the rib to the margin; where the strips between two veins part, the leaf is cut or
+has a hole. It is folded along its rib, droops by its own weight, curls and twists, and no two of a plant share their size, turn and age. A succulent's leaf is a closed solid.
+
 Colours are in `COLOR_0`, one to a piece: darker inside and low down, paler for what has grown since the last clipping. UVs: on a leaf, a needle or a petal U runs
 across it and V along it, 0 to 1, each leaf of a spray by itself; on wood in metres.
 
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `species`, `season`, `variants`, `dimensions` (height, spread, and `clear_radius`, for the engine's collider:
-nine tenths of the foliage stand within it of the foot, or of a hedge's middle line), `outline` of a clipped one (length, width, height, and `joins`: which
+nine tenths of the foliage stand within it of the foot, or of a hedge's middle line; `below`, how far under z = 0 it reaches), `opening` of a potted one, `outline` of a clipped one (length, width, height, and `joins`: which
 of its ends, `left` or `right`, go on), `stems`, `leaf_pieces`, `flower_heads`, `autumn` and the colours.
 
 ## Weight
@@ -84,6 +119,17 @@ Over seeds 0 to 15, in summer, built and exported on a cloud session's processor
 | `hydrangea` | 17,000 | 49,000 | 79,000 | 4.1 MB (6.5) | 0.8 (1.2) | 50,000 | 600,000 |
 | `juniper` | 51,000 | 93,000 | 144,000 | 8.8 MB (13.8) | 1.9 (3.2) | 95,000 | 1,200,000 |
 
+| `snake_plant` | 1,700 | 8,700 | 23,000 | 0.3 MB (0.7) | 0.5 (1.2) | 9,000 | 450,000 |
+| `monstera` | 4,600 | 6,000 | 8,200 | 0.2 MB (0.3) | 0.1 (0.5) | 6,000 | 150,000 |
+| `rubber_plant` | 3,300 | 6,800 | 15,000 | 0.2 MB (0.5) | 0.1 (0.2) | 8,000 | 200,000 |
+| `fiddle_leaf_fig` | 3,900 | 10,200 | 20,000 | 0.4 MB (0.7) | 0.3 (0.7) | 10,000 | 250,000 |
+| `boston_fern` | 8,700 | 20,000 | 28,000 | 1.0 MB (1.5) | 0.6 (1.2) | 18,000 | 400,000 |
+| `echeveria` | 5,000 | 21,500 | 27,000 | 0.6 MB (0.8) | 0.5 (1.2) | 19,000 | 1,000,000 |
+| `olive` | 15,000 | 48,000 | 97,000 | 4.4 MB (9.1) | 1.2 (3.9) | 45,000 | 1,200,000 |
+| `cut_flowers` | 1,700 | 5,400 | 23,000 | 0.2 MB (0.9) | 0.2 (1.2) | 5,000 | 200,000 |
+
+A long planter full of them is the heaviest: the most found, in one 1.3 m long, is 362,000 for olives, 325,000 for echeverias and 142,000 for snake plants.
+
 A clipped plant's weight follows its skin: about 57,000 triangles for a metre of boxwood hedge 45 cm by 75, 108,000 for a metre of yew 60 cm by 1.2 m. The
 heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 779,000 (yew). This is the full level of detail, for a plant a few steps away.
 
@@ -96,6 +142,9 @@ heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 
   the last; a dome of florets on most ends.
 - **Spreading** (`recipes/spreading.py`). Long branches to every side, the lowest the longest, shorter ones to either side of them, sprays along all.
 
+- **Potted** (`recipes/`: `swords`, `stalked`, `caned`, `fronded`, `rosettes`, `standard`). A leaf that would touch the pot is held higher, step by step, and left out where that is not enough.
+- **Bunch** (`recipes/bunch.py`). Each stem keeps its own line from the vase's middle out, so none crosses another; the flowers spread to a dome as wide as they need.
+
 A stem that would run through another is left out; a juniper's long branch turns aside first.
 
 ## Files
@@ -104,7 +153,8 @@ Wood, leaf meshes, bark, autumn and the rules on them are `core/vegetation/`'s, 
 
 - `REFERENCES.md` the plants measured, and the sources
 - `kinds.py` species as data, a class to each recipe
-- `spec.py` `PlantSpec`, validated on construction
+- `species.py` what every species says of itself
+- `spec.py` `PlantSpec`, validated on construction, and `spec_for`, a plant for a given pot
 - `shapes.py` the sprays, leaves and florets
 - `outline.py` the surface a clipped plant is cut to, and its dark inside
 - `growth.py` what a recipe hands on: parts as data
@@ -113,4 +163,7 @@ Wood, leaf meshes, bark, autumn and the rules on them are `core/vegetation/`'s, 
 - `measured.py` a plant's sizes, and the spans they are held to
 - `rules.py` what every plan is held to, in the sweep and on each one the command line makes
 - `build.py` the Blender objects and materials; the only module that needs Blender
-- `tools/garden.py` bushes before a shop front (`restaurant`) or a brownstone (`garden`)
+- `potted/` what grows in a pot: `kinds.py` its species, `opening.py` the opening, the wall round it and the soil, `broad.py` large leaves and petals, `held.py` what
+  the recipes share, `paint.py` the colours, `rules.py` its rules
+- `tools/garden.py` bushes before a shop front (`restaurant`) or a brownstone (`garden`), potted plants before the shop (`terrace`)
+- `tools/potted.py` plants in the planters and vases of `families/vessels` that they fit

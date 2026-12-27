@@ -23,6 +23,8 @@ def pick_skins(species: Species, form: str, paint: Streams) -> Mapping[str, tupl
     """How this plant is coloured: `leaf`, or each flower of a bunch."""
     if isinstance(species, Bunch):
         return {name: paint("petals", name).pick(shades) for name, shades in species.skins.items()}
+    if not species.skins:           # small leaves, of its `greens`
+        return {}
     return {"leaf": paint("leaves").pick(species.skins.get(form, species.skins.get("", ())))}
 
 

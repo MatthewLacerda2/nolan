@@ -276,6 +276,12 @@ class FrondTests(unittest.TestCase):
             points, _ = bent((0.0, 0.0, 9.0), way, (0.0, 1.0, 0.0), 2.0, 10, 3.0)
             self.assertAlmostEqual(math.dist(points[0], points[-1]), 2.0)
 
+    def test_an_arch_bends_it_to_its_upper_side_whichever_way_it_points(self):
+        self.assertGreater(self._rib(arch=1.0).points[-1][2], 1.5)
+        points, ups = bent((0.0, 0.0, 9.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), 2.0, 40, 0.0, arch=math.pi / 2)
+        self.assertAlmostEqual(points[-1][1], 4.0 / math.pi, delta=0.05)       # a quarter of a circle 2 m long
+        self.assertAlmostEqual(ups[-1][2], 1.0, places=6)
+
     def test_it_turns_to_its_left(self):
         self.assertLess(self._rib(turn=0.5).points[-1][0], -0.1)
 

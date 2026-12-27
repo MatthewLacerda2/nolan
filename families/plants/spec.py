@@ -103,7 +103,7 @@ class PlantSpec:
             raise ValueError(f"a long opening is wider than deep, not {self.opening} by {across} m")
         lo, hi = species.takes
         if not lo <= across <= hi or self.opening > 1.3:
-            raise ValueError(f"a {species.label} grows in an opening of {lo} to {hi} m (a long one's depth, up to 1.3 m wide), not {self.opening} by {across}")
+            raise ValueError(f"{species.label}: it takes an opening of {lo} to {hi} m (a long one's depth, up to 1.3 m wide), not {self.opening} by {across}")
         if (self.neck is None) != (self.neck_height is None):
             raise ValueError("a neck has a width and a height: give both")
         if self.depth is not None and not 0.04 <= self.depth <= 0.5:

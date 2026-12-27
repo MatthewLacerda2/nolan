@@ -3,7 +3,7 @@
     blender -b --factory-startup -P families/plants/tools/potted.py -- --kind monstera snake_plant --seed 3 --out potted.png
 
 `--pot` is the first seed of the pots: each plant takes the next one it grows in. `--eye standing` looks from 1.65 m, `sitting` from
-1.15 m, `close` from beside it. A vase stands on a table's height, as it would.
+1.15 m, `close` from beside it.
 """
 import argparse
 import os
@@ -38,6 +38,15 @@ def fitted(kind: str, seed: int, pot: int, form: str | None):
     raise SystemExit(f"no pot of seeds {pot} to {pot + 499} suits a {kind}")
 
 
+def stood(kind: str, seed: int, pot: int, form: str | None = None) -> list:
+    """The objects of a plant in its pot, the pot on z = 0 at the origin."""
+    vessel, spec, height = fitted(kind, seed, pot, form)
+    plant = build_plant(spec)
+    for obj in plant:
+        obj.location.z = height
+    return [*build_vessel(vessel), *plant]
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description="Plants in their pots")
@@ -55,17 +64,13 @@ def main():
     objects, at, last = [], 0.0, 0.0
     for kind in args.kind:
         for k in range(args.count):
-            vessel, spec, height = fitted(kind, args.seed + k, args.pot + 37 * k, args.pot_form)
-            pot = build_vessel(vessel)
-            plant = build_plant(spec)
+            made = stood(kind, args.seed + k, args.pot + 37 * k, args.pot_form)
             bpy.context.view_layer.update()
-            half = max(abs((o.matrix_world @ v.co)[0]) for o in (*pot, *plant) for v in o.data.vertices)
+            half = max(abs((o.matrix_world @ v.co)[0]) for o in made for v in o.data.vertices)
             at += last + half + 0.05 if objects else 0.0
-            for obj in pot:
+            for obj in made:
                 obj.location.x += at
-            for obj in plant:
-                obj.location = (at, 0.0, height)
-            objects += [*pot, *plant]
+            objects += made
             last = half
     bpy.context.view_layer.update()
     render_preview(args.out, objects, width=1280, height=640, samples=16, view=(0.35, -1.0, 0.42) if args.eye == "close" else (0.1, -1.0, 0.0),
