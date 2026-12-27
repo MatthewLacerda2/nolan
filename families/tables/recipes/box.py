@@ -30,7 +30,7 @@ def box(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
 
 def waterfall(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     """The top's own material, as thick as it, down to the floor at both ends; a shelf between them, or none."""
-    size, z, asm = seeded("waterfall"), under(v, s), Assembly()
+    size, z, asm = seeded("shelf"), under(v, s), Assembly()
     x, y, t = s.width / 2, s.depth / 2, s.thick
     on = [asm.house(board(f"side {name}", "body", (min(k * x, k * (x - t)), -y, 0.0), (max(k * x, k * (x - t)), y, z), "x", 0.0015, "z"))
           for k, name in ((-1, "left"), (1, "right"))]
