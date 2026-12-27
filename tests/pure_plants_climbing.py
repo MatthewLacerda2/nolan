@@ -42,7 +42,7 @@ def grid_of(width: float, height: float, count: int) -> tuple:
     """So many openings in rows over a wall, the lowest on the ground, a tenth of it left between them."""
     if not count:
         return ()
-    columns = min(count, max(1, round(width / 1.6)))
+    columns = min(count, max(min(count, 2), round(width / 1.6)))
     rows = math.ceil(count / columns)
     bay, storey = width / columns, height / rows
     return tuple((-width / 2 + (c + 0.2) * bay, r * storey, -width / 2 + (c + 0.8) * bay, (r + 0.7) * storey)
@@ -237,7 +237,7 @@ class RuleTests(unittest.TestCase):
         for kind in CLIMBERS:
             plan = planned(kind, 2, **YARD)
             self.assertEqual(self._leaf(plan, lambda leaf: leaf._replace(base=(leaf.base[0], leaf.base[1], leaf.base[2] + 1.0))), "floats")
-            self.assertEqual(self._leaf(plan, lambda leaf: leaf._replace(along=(0.0, 1.0, 0.0), face=(0.0, 0.0, 1.0))), "goes into the wall")
+            self.assertEqual(self._leaf(plan, lambda leaf: leaf._replace(base=leaf.foot, along=(0.0, 1.0, 0.0), face=(0.0, 0.0, 1.0))), "goes into the wall")
             long = 1.2 * CLIMBERS[kind].depth / SHAPES[plan.growth.foliage[0].shape].reach
             self.assertEqual(self._leaf(plan, lambda leaf: leaf._replace(along=(0.0, -1.0, 0.0), face=(0.0, 0.0, 1.0), width=long)),
                              "stands off the wall")
