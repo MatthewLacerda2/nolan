@@ -42,6 +42,7 @@ class SamplesTests(unittest.TestCase):
 
     def draw(self, build=_build) -> None:
         def fake(path, assets, labels, sides, **how):
+            bpy.context.view_layer.update()
             lows = [round(min(c.z for c in world_corners(objs)), 4) for objs in assets]
             self.shown.append((labels, lows, sides, how["columns"]))
             open(path, "w").close()

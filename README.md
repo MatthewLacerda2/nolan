@@ -159,8 +159,9 @@ folder. An asset is named by its kind and seed, and is the one its family's defa
 places evenly, at most 6 to a kind (so a family of one kind has one picture), and a family of more than 24
 kinds is an error. Seeds go up from 0, a refused one passed over for the next. Assets of
 close size share a picture and its scale; what hangs or is on a wall is drawn level with what stands. A family's old pictures go once
-its new ones are drawn, and nothing else in the folder is touched. All of them take a few minutes, with three Blenders at once; the same
-machine and generators give the same files. The limits are constants of `tools/samples.py`: no option changes them.
+its new ones are drawn, and nothing else in the folder is touched. All of them take a few minutes, with three Blenders at once. The same
+generators give the same pictures of the same assets, but for a few pixels that EEVEE rounds otherwise from run to run, by a
+shade no eye sees. The limits are constants of `tools/samples.py`: no option changes them.
 
 ## Tests and gates
 

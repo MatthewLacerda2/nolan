@@ -8,7 +8,8 @@ A plain Python run that starts a headless Blender per family, JOBS at once; that
 family's assets, and draws them once their sizes are known. The kinds come from the family's own
 options (`kinds`, tools/contract.py) and share its places evenly; their seeds go up from 0, a refused one
 passed over for the next. The assets are ordered by size and cut into pictures, so close sizes share
-one and its scale suits them all. The same generators give the same files.
+one and its scale suits them all. The same generators give the same assets in the same places; EEVEE rounds a few
+pixels of a picture otherwise from run to run, by one or two in 255, so its bytes may differ.
 
 A family's old pictures in the folder go once its new ones are drawn; nothing else there is touched.
 """
