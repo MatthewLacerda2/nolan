@@ -85,7 +85,7 @@ Seeds 0 to 47, on a cloud machine:
 | `floor` | 4,500 (13,850) | 209 KB (638) | 0.09 (0.40) | 6,000 | 80,000 |
 | `pendant` | 9,260 (38,020) | 392 KB (1,727) | 0.10 (0.87) | 9,000 | 120,000 |
 | `wall` | 4,240 (9,440) | 187 KB (421) | 0.07 (0.29) | 6,000 | 60,000 |
-| `desk` | 4,210 (5,980) | 185 KB (271) | 0.09 (0.31) | 6,000 | 60,000 |
+| `desk` | 4,470 (9,350) | 195 KB (467) | 0.09 (0.31) | 6,000 | 60,000 |
 
 The heaviest found is a bar of five cages on two chains of 4 m, 56,000 triangles; each link of a chain is 168.
 
