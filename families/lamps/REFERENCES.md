@@ -33,12 +33,16 @@ may be of a neighbouring product. Sizes in inches and pounds are given in centim
 | Architect lamps, four | desk, jointed | 71 to 84 high | base 17 to 20, shade 16 to 17 wide | 3.9 to 5.4 | [19] |
 | Clamp-on architect | desk, clamp | up to 107 | on tops up to 6.4 thick | | [20] |
 | Banker's lamps, four | desk | 36 to 46 high | base 15 to 18, shade 27 wide, 7.6 high | 2.2 | [21] |
+| Banker's shades, two | desk | 7.6 and 8.9 high, 22 to 23 wide | 13 deep | | [29] |
+| Wooden balanced-arm lamp | desk | 53 to 83 high, up to 74 wide | base 19 | | [30] |
 
 ## Single sizes
 
 - **A shade for its lamp**: about twice as wide as the base [22], and two thirds as high as what is under it [23]; the generator makes it 38 % of
   the whole, harp and finial with it. On a floor lamp about a third of the height [23]; the generator's are lower, 20 to 38 cm.
 - **A harp** stands the shade's height less the drop of its washer, 1.3 to 2.9 cm, and about 1.3 so that the socket is hidden [24].
+- **A small shade on a candle** is 7.6 over its top, 12.7 over its foot and 10.2 to 12.1 tall in nearly every listing [31], so it hides the whole of a candle bulb. The
+  generator's are 10.6 to 12.1 tall.
 - **Glass necks** come in few sizes: 5.7 cm for a globe 15 wide, 8.3 and 10.2 for 14 to 25, 15.2 for 30 to 36 [25]. The generator has three: 5.8, 8.2 and 10.2.
 - **Bulbs**: A19 6.0 wide, 10.5 to 11 long; G25 8.0 by 11.8; G30 9.5 by 13.8; B10 3.2 wide, 9 to 11 long [26]; ST64 6.4 by 14, 800 lumens, some at
   2,200 K and some at 2,700 [27]. Lengths are with the screw base, which is in the socket.
@@ -51,7 +55,7 @@ desk lamp's arm is also tried stretched out level, where its weight is to fall 6
 ## Judged by eye
 
 No measured figure was found for these: the lumens of the globe, candle and small bulbs (800 and 500, 450, 350) and of a strip (500, at 4,000 K); the lengths of a
-desk lamp's two arms; how thick stems, wires, glass and cloth are; the turned profiles, the vases and the glasses; the sizes of cages, hoops and
+desk lamp's arms; the desk lamps' posts, feet and balls; that a banker's bulb lies along its shade (a shade 7.6 high has no room for one upright); how thick stems, wires, glass and cloth are; the turned profiles, the vases and the glasses; the sizes of cages, hoops and
 spoked pendants; how heavy a stone body may be (9 kg); the odds of every option, and every colour. The heaviest in `SPANS` are the generator's own.
 
 ## Sources
@@ -93,3 +97,8 @@ spoked pendants; how heavy a stone body may be (9 kg); the odds of every option,
     https://www.standardpro.com/hubfs/stanpro/product-brochures/en/LED-lamps-CATALOG_EN_FILAMENT.pdf?hsLang=en
 27. https://www.lampsplus.com/products/60w-equivalent-8w-led-standard-st64-edison-style-bulb-6-pack__35f47.html and others of that search
 28. https://www.vde-verlag.de/iec-normen/preview-pdf/info_iec60598-2-4{ed3.0}b.pdf
+29. https://www.houzz.com/products/banker-desk-lamp-polished-brass-green-glass-prvw-vr~191336614 and
+    https://www.lampsplus.com/p/all-the-rages-locust-14-and-three-quarter-inch-nickel-and-green-glass-banker-s-lamp__35n82
+30. https://www.lampsplus.com/products/adesso-crane-ads360-adjustable-height-wood-and-black-modern-led-desk-lamp__7x194.html
+31. https://www.lampsplus.com/p/587V1, https://www.lampsplus.com/products/eggshell-full-smocked-silk-shade-3x5x4-5-clip-on__6n031.html,
+    https://www.walmart.com/ip/Meriville-Set-of-6-Burgundy-Faux-Silk-Clip-On-Chandelier-Lamp-Shades-3-inch-by-5-inch-by-4-75-inch/1188688893 and others of that search

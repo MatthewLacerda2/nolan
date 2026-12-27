@@ -67,7 +67,7 @@ def board(role: str, surface: str, deep: float, thick: float, others: Sequence[S
         own, middle = DENSITY[surface] * deep * long * thick, long / 2 - back
         falls = [(kg * x + own * middle) / (kg + own) for kg, x, _, _ in masses]
         margins = [math.tan(SLOPE) * (masses[0][0] * masses[0][3] + own * thick / 2) / (masses[0][0] + own), *(STRETCHED for _ in masses[1:])]
-        if all(min(long - back - x, x + back) > need + SPARE for x, need in zip(falls, margins)):
+        if all(min(long - back - x, x + back) - 0.003 > need + SPARE for x, need in zip(falls, margins)):
             corners = ((-long / 2, -deep / 2), (long / 2, -deep / 2), (long / 2, deep / 2), (-long / 2, deep / 2))
             return Slab("foot", role, (middle, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), rounded(corners, (0.014,) * 4), thick, (), 0.003, grain="x", solid=True)
         long += 0.01
