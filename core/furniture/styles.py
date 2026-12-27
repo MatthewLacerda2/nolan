@@ -33,13 +33,14 @@ SURFACES: dict[str, Surface] = {
     "wicker": Surface(0.45, 0.0),       # woven plastic, for outdoors
     "fabric": Surface(0.9, 0.0),
     "leather": Surface(0.5, 0.0),
+    "canvas": Surface(0.85, 0.0),       # cloth for outdoors
     "rubber": Surface(0.8, 0.0),
     "concrete": Surface(0.85, 0.0),
     "stone": Surface(0.25, 0.0),        # polished: marble, granite, slate
     "glass": Surface(0.05, 0.0),
     "brass": Surface(0.3, 1.0),
 }
-WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete",
+WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete", "canvas",
                                      "stone", "glass", "brass"})
 
 Colours = dict[str, tuple[str, ...]]        # surface -> what it comes in; of wicker, the pale one first
@@ -47,6 +48,7 @@ CORD: tuple[str, ...] = ("#b89a62", "#c9ae7a", "#a88850")
 CANE: tuple[str, ...] = ("#d2b47e", "#c8a566")
 RATTAN: tuple[str, ...] = ("#c08a4c", "#a9713a", "#8a5630")
 RUBBER: tuple[str, ...] = ("#1d1d1d",)
+CANVAS: tuple[str, ...] = ("#d9d2c0", "#8b9296", "#3c4a5a", "#6f7f6a", "#b5653f", "#efece3")
 CONCRETE: tuple[str, ...] = ("#a8a49a", "#969389", "#b8b2a4")
 STONE: tuple[str, ...] = ("#e8e5de", "#d3cbbb", "#37383a", "#8d8a84", "#4c5a50", "#7a4a40")
 GLASS: tuple[str, ...] = ("#1c2422",)
@@ -67,7 +69,7 @@ STYLES: dict[str, Style] = {
         {"wood": ("#5a3420", "#2b1a12", "#7a4a2a", "#a87a4a"), "paint": ("#171717", "#6b1f1c"),
          "metal": ("#1b1b1b", "#7a2020", "#24402f"), "steel": ("#b9bcbe",), "cane": CANE, "cord": CORD,
          "wicker": ("#e4dcc8", "#1f1f1f", "#7d2a22", "#23483a"), "leather": ("#3a1c16", "#1b1a19"),
-         "fabric": ("#6e2b2a", "#2f3d35")},
+         "fabric": ("#6e2b2a", "#2f3d35", "#2f4356", "#b08a3e")},
         {"metal": ("#1b1b1b", "#a32a22", "#1f5a41", "#e8e3d6", "#d9a521", "#3f6f8f", "#8fa88a", "#c4562a"),
          "wood": ("#a9713f", "#8a5a34")}),
     "farmhouse": Style(
@@ -75,7 +77,7 @@ STYLES: dict[str, Style] = {
         {"wood": ("#a87845", "#7d522c", "#c39a62", "#54351f"),
          "paint": ("#e9e4d6", "#6f8478", "#2e3438", "#8fa3ad", "#7c3b30", "#c9b98f"),
          "metal": ("#2a2a2a",), "steel": ("#9a9c9c",), "cane": CANE, "cord": CORD, "wicker": ("#c6b28a",),
-         "leather": ("#6a4326",), "fabric": ("#b9ad97", "#7e8a8c")},
+         "leather": ("#6a4326",), "fabric": ("#b9ad97", "#7e8a8c", "#d8d0be", "#8c9a86")},
         {"wood": ("#9b7650", "#8d8272", "#a9713f")}),
     "mid_century": Style(
         "Mid-century", {"indoor": 1.0, "outdoor": 0.6},
@@ -89,7 +91,7 @@ STYLES: dict[str, Style] = {
         {"wood": ("#7a5231", "#96693d", "#5a3d26"), "paint": ("#2b2b2b",),
          "metal": ("#2b2d2f", "#8d1f1a", "#365064", "#d8d5cb", "#b8862b", "#49594a"),
          "steel": ("#a7aaab", "#8f9395"), "cane": CANE, "cord": CORD, "wicker": ("#3a3835",),
-         "leather": ("#5a3620", "#24201d"), "fabric": ("#4a4c4e",)}, {}),
+         "leather": ("#5a3620", "#24201d"), "fabric": ("#4a4c4e", "#7d7468", "#8a4f30")}, {}),
     "modern": Style(
         "Modern", {"indoor": 1.0, "outdoor": 0.9},
         {"wood": ("#cfae7c", "#dcc6a0", "#5e4634", "#2e2723"), "paint": ("#ecebe6", "#1c1c1c", "#8b9a8f"),
@@ -109,7 +111,7 @@ STYLES: dict[str, Style] = {
 
 def colours(style: str, place: str, surface: str) -> tuple[str, ...]:
     """What a surface comes in, in a style, at a place."""
-    anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE, "stone": STONE, "glass": GLASS,
+    anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE, "canvas": CANVAS, "stone": STONE, "glass": GLASS,
                 "brass": BRASS}
     if surface in anywhere:
         return anywhere[surface]
