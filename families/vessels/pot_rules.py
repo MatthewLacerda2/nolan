@@ -1,17 +1,20 @@
 """The rules a pot's plan keeps: `pot_problem` gives the first one it breaks. Pure Python; the ones on
 the finished mesh are in core/built.py.
 """
-from core.rules import Problem, Range
+import math
+
+from core.rules import Problem, Range, depth_inside
 
 from .pot import PotPlan
 from .pot_structure import form_of
 from .profile import from_segment
-from .section import radius_at
-from .trim import _corners
+from .trim import foot_radius
 
 DEEP = 0.03             # the inside is made at least this far under the soil, m
 WALL = 0.45             # of its thickness is left of a wall where something is cut into it
 SAUCER_CLEAR = 0.002    # a pot is at least this far from its saucer's wall, m
+PLINTH_PAST = 0.002     # a plinth stands out at least this far past the foot on it, m
+TOLD = 0.0006           # the opening is told this near to what is made, m: a round is made of chords
 STEADY = 0.52           # a pot's legs stand at least this far out / its rim
 
 
@@ -47,18 +50,20 @@ def pot_problem(plan: PotPlan) -> Problem | None:
         left = min(from_segment((r, z), p, q) for p, q in zip(inner, inner[1:]))
         if left < WALL * s.wall_thickness:
             return Problem("body", "cut too thin", f"{left * 1000:.2f} mm at z = {z:.4f}")
-    return _saucer_problem(plan, outer) or _stand_problem(plan)
+    return _saucer_problem(plan) or _stand_problem(plan) or _plinth_problem(plan) or _opening_problem(plan)
 
 
-def _saucer_problem(plan: PotPlan, outer: list[tuple[float, float]]) -> Problem | None:
+def _saucer_problem(plan: PotPlan) -> Problem | None:
     if not plan.saucer:
         return None
     dish, rest = plan.saucer.profile, plan.rest_height
-    wall = [(p.r, p.z) for p in dish.outline[dish.top:-1]][::-1]
     if abs(rest - dish.outline[-1].z) > 1e-6:
         return Problem("body", "does not stand on the saucer", f"it rests at {rest:.4f}, the floor is at {dish.outline[-1].z:.4f}")
-    corners = _corners(plan.variants.footprint)
-    gap = min(radius_at(wall, z + rest) - r * corners for r, z in outer if z + rest <= plan.saucer.height)
+    pot, wall, high = plan.section.profile.outside, dish.inside, plan.saucer.height - rest
+    heights = {z for _, z in pot.within(0.0, high)} | {z - rest for _, z in wall.within(rest, rest + high)}
+    near = max(sorted(heights), key=lambda z: pot.widest(z) - wall.narrowest(z + rest))
+    ring = plan.saucer.footprint.ring(wall.narrowest(near + rest), plan.saucer.radius)
+    gap = min(depth_inside(spot, ring) for spot in _ring(plan, pot.widest(near)))
     if gap < SAUCER_CLEAR:
         return Problem("body", "goes into the saucer", f"{gap * 1000:.2f} mm from its wall")
     return None
@@ -72,16 +77,44 @@ def _stand_problem(plan: PotPlan) -> Problem | None:
         return Problem("body", "does not stand on its stand", f"it rests at {plan.rest_height:.4f}, not {stand.height:.4f}")
     if stand.reach < STEADY * s.rim_radius:
         return Problem("stand", "too narrow to stand", f"{stand.reach:.3f} m out under a rim of {s.rim_radius:.3f}")
-    outer = [(p.r, p.z) for p in s.profile.outline[1:s.profile.top + 1]]
     for (x, y, z), _ in stand.legs:
-        at = (x * x + y * y) ** 0.5
+        at = math.hypot(x, y)
         if stand.bar:
-            gap = at - stand.thick - max(r for r, h in outer if h <= z - stand.height)
+            gap = -depth_inside((x, y), _ring(plan, s.profile.outside.widest(0.0, z - stand.height))) - stand.thick
             if gap < 0:
                 return Problem("stand", "goes into the pot", f"by {-gap * 1000:.2f} mm")
         elif at + stand.thick > s.base_radius:
             return Problem("stand", "not under the pot", f"a leg's top reaches {at + stand.thick:.4f} m out")
     return None
+
+
+def _plinth_problem(plan: PotPlan) -> Problem | None:
+    if not form_of(plan.spec, plan.variants.form).plinth:
+        return None
+    past = max(x for block in plan.under for x, _, _ in block.verts) - foot_radius(plan.section)
+    if past < PLINTH_PAST:
+        return Problem("body", "stands out over its plinth", f"the plinth is {past * 1000:.2f} mm past its foot")
+    return None
+
+
+def _opening_problem(plan: PotPlan) -> Problem | None:
+    """Whether the opening is what the inside measures at the soil's height."""
+    told, up, inside = plan.opening, plan.rest_height + plan.lift, plan.section.profile.inside
+    ring = _ring(plan, inside.narrowest(told.height - up))
+    if told.shape == "round":
+        size = (2 * depth_inside((0.0, 0.0), ring),) * 2
+    else:
+        size = tuple(2 * max(c) for c in zip(*ring))
+    floor = up + plan.section.profile.outline[-1].z
+    for name, made, says in (("width", size[0], told.width), ("depth", size[1], told.depth), ("floor", floor, told.floor)):
+        if abs(made - says) > TOLD:
+            return Problem("opening", "not what is made", f"its {name} is {made:.4f} m, not {says:.4f}")
+    return None
+
+
+def _ring(plan: PotPlan, r: float) -> list[tuple[float, float]]:
+    """The pot's own ring at `r`, as it is made."""
+    return plan.footprint.ring(r, max(p.r for p in plan.section.profile.outline))
 
 
 def pot_size_ranges(plan: PotPlan) -> tuple[Range, Range, Range]:

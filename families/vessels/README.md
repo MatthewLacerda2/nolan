@@ -117,9 +117,11 @@ feet, plinth or woodwork as closed pieces of the one mesh, its origin at its und
 under it, on z = 0. Materials are `Vessel_<material>`: a stand's is wood or coated.
 Its sidecar has the cup's `spec`, `form`, `variants`, `material`, `parts`, `rest_height` and `colors`, and:
 
-- `opening`: `shape` (`round`, also of a flat-faced one, `square` or `long`), `width` (along X) and `depth` (along
-  Y) of the inside at the soil's height, `height` of the soil and `floor`, where the inside is closed, both over
-  the ground;
+- `opening`: `shape` (`round`, `square` or `long`), `width` (along X) and `depth` (along Y) of the inside at the
+  soil's height, `height` of the soil and `floor`, where the inside is closed, both over the ground. A pot with
+  six or eight flat faces is `round`: its `width` is the round that fits in it, from flat to flat. In a tub or a
+  trough with corner posts (`variants.posts`) the opening is the whole box, and the posts stand up to 2.5 cm into
+  its corners;
 - `dimensions`: `height`, `width` and `depth` of it all, saucer and stand included; `pot_height`, `rim_width`,
   `base_width` and `max_width` of the pot alone, across its depth; `wall`;
 - `saucer` (`width`, `depth`, `height`, `rest_height`) or null, `stand` (`material`, `legs`, `height`) or null.
@@ -164,7 +166,8 @@ height, the flat the cup stands on, `rest_height`) or null, and the colours.
 - `handle.py` the handle's line and the rings of its surface
 - `join.py` body and handle as one mesh
 - `plan.py` all of it in order, the saucer, the colours and the sidecar
-- `profile.py` the cross-section and the rules of its wall, and the solid it turns into
+- `profile.py` the cross-section and the rules of its wall, the solid it turns into, and `Line`, which reads a
+  made wall at any height: what stands against one is measured with it, not with the profile's points
 - `path.py` the curves a handle's line is made of
 - `rules.py` what every cup's plan is held to, in the sweep and on each one the command line makes
 - `pots.py` the forms, wall shapes, feet, rims and materials of pots, as data

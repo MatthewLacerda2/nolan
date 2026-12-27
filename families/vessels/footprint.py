@@ -107,12 +107,33 @@ class Footprint:
         x, y = ((r - corner) * c for c in station.toward)
         return (x + self.longer * station.past + (corner - sunk) * station.out[0], y + (corner - sunk) * station.out[1])
 
+    def ring(self, r: float, widest: float) -> list[tuple[float, float]]:
+        """The ring at `r` of a pot whose widest is at `widest`, as it is made but for its waves."""
+        return [self.place(s, r) for s in self.stations(widest)]
+
+    def farthest(self, r: float) -> float:
+        """How far from the middle the ring at `r` comes: to its corners."""
+        return r if self.shape == "round" else max(math.hypot(*spot) for spot in self.ring(r, r))
+
+    def beside(self, r: float, angle: float, radius: float) -> float:
+        """How far from the middle, towards `angle`, a round post of `radius` stands that touches the ring
+        at `r` of a round or flat-faced pot: it touches the face it stands before."""
+        if self.shape == "round":
+            return r + radius
+        turn = 2 * math.pi / {"hexagon": 6, "octagon": 8}[self.shape]
+        off = (angle - math.pi / 2 + turn / 2) % turn - turn / 2
+        return (r + radius) / math.cos(off)
+
+    def fits(self, r: float) -> tuple[float, float]:
+        """Half of what fits in the ring at `r` along X and Y: a round in a round or flat-faced one."""
+        return (r + self.longer, r) if self.shape == "long" else (r, r)
+
     def reach(self, r: float) -> tuple[float, float]:
         """Half of what the ring at `r` measures along X and Y."""
         if self.shape == "round":
             return r, r
         if self.shape in ("hexagon", "octagon"):
-            spots = [self.place(s, r) for s in self.stations(r)]
+            spots = self.ring(r, r)
             return max(x for x, _ in spots), max(y for _, y in spots)
         return r + self.longer, r
 

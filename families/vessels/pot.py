@@ -14,10 +14,10 @@ from .kinds import KINDS
 from .pot_structure import PotVariants, form_of, pick_pot
 from .pots import CLADDING, POT_MATERIALS, WAVES
 from .profile import Point, Profile
-from .section import Section, held, plan_section, radius_at, wave_end
+from .section import Section, held, plan_section, wave_end
 from .spec import VesselSpec
 from .structure import Part, paint_of, seeded_by
-from .trim import CAP, Joinery, Stand, _corners, cladding, feet, joined, plan_joinery, plan_stand, plinth
+from .trim import CAP, Joinery, Stand, cladding, feet, joined, plan_joinery, plan_stand, plinth
 
 POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
@@ -29,7 +29,7 @@ STAND_COLORS: dict[str, dict[str, float]] = {
 
 @dataclass(frozen=True)
 class Opening:
-    """What a plant is sized to."""
+    """What a plant is sized to: the round that fits in a round or flat-faced pot, the box in any other."""
     shape: str          # round | square | long
     width: float        # along X, at the soil's height
     depth: float        # along Y
@@ -107,12 +107,11 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     elif form_of(spec, v.form).plinth:
         under, lift = plinth(s, seeded("plinth"))
     saucer = _saucer(v, s, footprint, seeded("saucer")) if v.saucer else None
-    stand = plan_stand(v, s, seeded("stand")) if v.stand else None
+    stand = plan_stand(v, s, footprint, seeded("stand")) if v.stand else None
     rest = saucer.rest_height if saucer else stand.height if stand else 0.0
 
     outline = s.profile.outline
-    inside = [(p.r, p.z) for p in outline[s.profile.top:]][::-1]
-    x, y = footprint.reach(radius_at(inside, s.soil_z))
+    x, y = footprint.fits(s.profile.inside.narrowest(s.soil_z))
     up = rest + lift
     opening = Opening({"square": "square", "long": "long"}.get(v.footprint, "round"), 2 * x, 2 * y, up + s.soil_z, up + s.floor_z)
     widest = max(p.r for p in outline)
@@ -169,15 +168,15 @@ def _saucer(v: PotVariants, s: Section, footprint: Footprint, dish) -> PotSaucer
     """A dish that follows the pot up, a gap away from it all round."""
     height, gap = held((0.10 + 0.05 * dish.share()) * s.across, (0.014, 0.055)), dish.draw(SAUCER_GAP) * s.across
     lean, t = dish.draw((0.12, 0.4)), max(0.0025, 0.75 * s.wall_thickness)
-    pot = [(p.r, p.z) for p in s.profile.outline[:s.profile.top + 1]]
-    inner = max(r - lean * z for r, z in pot if z <= height) * (_corners(v.footprint)) + gap + 0.003
+    round_one = footprint.shape in ("round", "hexagon", "octagon")
+    inner = max((footprint.farthest(r) if round_one else r) - lean * z
+                for r, z in s.profile.outside.within(0.0, height - t)) + gap + 0.003
     wall = lambda z, out: (inner + out * t + lean * (z - t), z)     # noqa: E731
     soft = POT_MATERIALS[v.material].soft * t
     profile = Profile(outer=(Point(0.0, 0.0), Point(*wall(0.0, 1.0), round=min(2.2 * soft, 0.2 * height)),
                              Point(*wall(height, 1.0), round=soft)),
                       inner=(Point(*wall(height, 0.0), round=soft), Point(inner - 0.02 * height, t, round=min(2.5 * soft, 0.15 * height)),
                              Point(0.0, t)))
-    round_one = footprint.shape in ("round", "hexagon", "octagon")
     under = Footprint("round") if round_one else Footprint(footprint.shape, s.longer, footprint.corner + gap)
     return PotSaucer(profile, under, max(p.r for p in profile.outline), height, t)
 

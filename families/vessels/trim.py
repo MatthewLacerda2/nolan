@@ -17,6 +17,8 @@ LEG_SIDES: int = 16
 CAP: float = 0.12           # a pyramid stands out over its post by this share of the post
 LEAN: float = math.tan(math.radians(26))    # a splayed leg leans at most this much
 CLEAR: float = 0.0015       # between a pot and the posts of its stand, m
+PLINTH_OUT: tuple[float, float] = (0.003, 0.04)     # a plinth past the foot on it: m, and up to this share of the foot
+FOOT: float = 0.05          # a pedestal's foot, with its edge, is lower than this / the opening
 
 
 # ---------- pieces ---------------------------------------------------------
@@ -200,9 +202,15 @@ def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
             for sx in (-1, 1) for sy in (-1, 1)], tall
 
 
+def foot_radius(s: Section) -> float:
+    """A pedestal's foot at its widest, over the round of its edge."""
+    return s.profile.outside.widest(0.0, FOOT * s.across)
+
+
 def plinth(s: Section, base) -> tuple[list[Mesh], float]:
     """The square block under an urn's foot, and its height."""
-    tall, half = (0.07 + 0.05 * base.share()) * s.across, (1.0 + 0.05 * base.share()) * s.base_radius
+    tall, foot = (0.07 + 0.05 * base.share()) * s.across, foot_radius(s)
+    half = foot + PLINTH_OUT[0] + PLINTH_OUT[1] * base.share() * foot
     return [block((-half, -half, 0.0), (half, half, tall + SUNK), 0.05 * tall, "foot")], tall
 
 
@@ -227,7 +235,7 @@ class Stand:
         return joined(out, "stand")
 
 
-def plan_stand(v: PotVariants, s: Section, legs) -> Stand:
+def plan_stand(v: PotVariants, s: Section, footprint: Footprint, legs) -> Stand:
     one, two, three, four = (legs.share() for _ in range(4))
     slim = 0.62 if v.stand == "coated" else 1.0
     if v.foot == "legs":        # splayed, from under the base
@@ -240,13 +248,7 @@ def plan_stand(v: PotVariants, s: Section, legs) -> Stand:
         return Stand(ends, thick, 0.62 * thick, height, 0.0, foot + thick)
     thick = slim * (0.036 + 0.010 * one) * s.across
     height, over = (0.26 + 0.34 * two) * s.across, (0.10 + 0.22 * three) * s.height
-    widest = max(p.r for p in s.profile.outline if p.z <= over + 0.01)
-    at = widest * _corners(v.footprint) + thick + CLEAR
-    ends = tuple(((at * math.cos(a), at * math.sin(a), height + over), (at * math.cos(a), at * math.sin(a), 0.0))
-                 for a in (math.pi / 4 + math.pi / 2 * k for k in range(4)))
+    turns, widest = [math.pi / 4 + math.pi / 2 * k for k in range(4)], s.profile.outside.widest(0.0, over)
+    at = max(footprint.beside(widest, a, thick + CLEAR) for a in turns)
+    ends = tuple(((at * math.cos(a), at * math.sin(a), height + over), (at * math.cos(a), at * math.sin(a), 0.0)) for a in turns)
     return Stand(ends, thick, 0.8 * thick, height, 1.5 * thick / slim, at + thick)
-
-
-def _corners(footprint: str) -> float:
-    """How far the corners of a flat-faced pot reach, to its faces' 1."""
-    return {"hexagon": 1 / math.cos(math.pi / 6), "octagon": 1 / math.cos(math.pi / 8)}.get(footprint, 1.0)

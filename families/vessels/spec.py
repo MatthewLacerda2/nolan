@@ -55,12 +55,14 @@ class VesselSpec:
             return f"a {form_name} has no saucer"
         if self.saucer and self.material and not form.saucer_in(self.material):
             return f"a {form_name} of {self.material} has no saucer"
+        materials = [self.material] if self.material else form.materials
         if self.feature is not None:
-            fits = {f for m in ([self.material] if self.material else form.materials)
-                    for f in form.features_in(m)}
+            fits = {f for m in materials for f in form.features_in(m)}
             if self.feature not in fits:
                 of = f" of {self.material}" if self.material else ""
                 return f"a {form_name}{of} takes no {self.feature!r}; choose from {sorted(fits)}"
+            if self.saucer and not any(self.feature in form.features_in(m) and form.saucer_in(m) for m in materials):
+                return f"a {form_name} takes no saucer with {self.feature!r}: no material has both"
         return None
 
     def forms(self) -> tuple[str, ...]:
