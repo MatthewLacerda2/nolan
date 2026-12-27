@@ -63,7 +63,8 @@ def _vessel(kind_and_form, seed):
 
 
 def _tree(kind, seed):
-    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0]))      # the thinnest: the same parts, fewer of each
+    # the thinnest: the same parts, fewer of each; in autumn, whose draws are a summer tree's and its own
+    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0], site=("street", "park")[seed % 2], season="autumn"))
 
 
 def _seat(kind, seed):
@@ -82,6 +83,7 @@ REPLANNED = {
     "plan_body": "vessels: the same body at another scale, to bring its capacity into range",
     "plan_section": "vessels: the same section again, with rows of points where a handle meets it",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
+    "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }
 
@@ -264,7 +266,7 @@ class PlaceTests(unittest.TestCase):
     def test_a_limb_cut_off_leaves_the_others_alone(self):
         """A tree's limbs, and what grows on them, hang on where each leaves its stem."""
         def lines(seed):
-            return {(b.order, b.place): b.points for b in plan_tree(TreeSpec(seed=seed, foliage="bare")).branches if b.order}
+            return {(b.order, b.place): b.points for b in plan_tree(TreeSpec(seed=seed, season="winter")).branches if b.order}
         real = growth._limbs
         for seed in range(4):
             whole = lines(seed)

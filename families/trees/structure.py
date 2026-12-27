@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from core.streams import Streams, streams
 
 from .crown import Crown
-from .kinds import KINDS
 from .spec import TreeSpec
 
 STEMS: dict[str, tuple[int, ...]] = {"leader": (1,), "fork": (2, 2, 2, 3), "open_head": (4, 4, 5),
@@ -66,8 +65,25 @@ def paint_of(spec: TreeSpec) -> Streams:
     return streams("trees", spec.kind, spec.seed if spec.color_seed is None else spec.color_seed)
 
 
+@dataclass(frozen=True)
+class Autumn:
+    """How far the season has come on one tree."""
+    turned: float       # of its leaves, about, 0 to 1
+    fallen: float       # the share of them that is down
+    salt: int           # where in the crown those were
+
+
+MOST_FALLEN = 0.5
+
+
+def pick_autumn(spec: TreeSpec) -> Autumn:
+    dice = seeded_by(spec)("autumn")
+    turned = dice.draw((0.35, 1.0))
+    return Autumn(turned, turned * max(0.0, dice.draw((-MOST_FALLEN, MOST_FALLEN))), int(dice.draw((0, 1e6))))
+
+
 def pick_variants(spec: TreeSpec) -> Variants:
-    seeded, species = seeded_by(spec), KINDS[spec.kind]
+    seeded, species = seeded_by(spec), spec.species
     form = spec.form or seeded("form").pick(species.forms)
     return Variants(
         form, seeded("stems").pick(STEMS[form]),
@@ -78,7 +94,7 @@ def pick_variants(spec: TreeSpec) -> Variants:
 
 def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     """The trunk's diameter leads; height and crown follow it as measured trees do."""
-    seeded, species = seeded_by(spec), KINDS[spec.kind]
+    seeded, species = seeded_by(spec), spec.species
     dbh = seeded("trunk diameter").draw(species.dbh) if spec.dbh is None else spec.dbh
     shape = species.crowns[v.crown]
     size = seeded("crown size")
@@ -86,7 +102,9 @@ def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     width = species.crown_width.at(dbh, max(-1.2, min(1.2, 0.7 * shape.wider + size.draw((-0.7, 0.7)))))
     clear = size.draw(species.clear)
     # a younger tree has had fewer of its low limbs taken off
-    clear = max(species.clear[0], min(clear, height - 0.9 * species.crown_length.at(dbh, -0.5)))
+    clear = min(clear, height - 0.9 * species.crown_length.at(dbh, -0.5), height - species.squattest * width)
+    clear = max(species.clear[0], clear)
+    width = min(width, (height - clear) / species.squattest)
     side = seeded("crown side")
     toward = side.draw((0.0, 6.2832))
     lop = side.draw((0.18, 0.32)) if v.balance == "one_sided" else side.draw((0.0, 0.08))

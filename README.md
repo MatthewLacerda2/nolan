@@ -11,7 +11,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cars`](families/cars/README.md): traffic cars
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
-- [`trees`](families/trees/README.md): trees by species
+- [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter
 - [`vessels`](families/vessels/README.md): cups, pots and vases
 
 ## Layout
@@ -269,7 +269,7 @@ A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, 
 surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
 its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
-A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0`, and `Tree_leaves`, single
+A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing.
 
 What a family leaves for textures to draw (the glazing bars of a plain face) is in its
