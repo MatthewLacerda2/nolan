@@ -1,4 +1,5 @@
 """User-facing parameters for one cabinet."""
+import math
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -64,8 +65,8 @@ class CabinetSpec:
         for name, values in (("tall", TALL), ("tone", TONES), ("worktop", WORKTOP)):
             if getattr(self, name) not in (None, *values):
                 raise ValueError(f"the {name} of a {self.kind} must be one of {list(values)}, not {getattr(self, name)!r}")
-        if self.tone == "two" and self.form == "base":
-            raise ValueError("the second tone is that of the wall units")
+        if self.form in self._idle:
+            raise ValueError(self._idle[self.form])
         if self.gaps is not None and (len(set(self.gaps)) < len(self.gaps) or not set(self.gaps) <= set(GAPS)):
             raise ValueError(f"gaps must be some of {list(GAPS)}, each once, not {self.gaps!r}")
         if self.length is not None:
@@ -73,16 +74,28 @@ class CabinetSpec:
                 raise ValueError(f"the length of a {self.kind} must be from {LENGTH[0]} to {LENGTH[1]} m, not {self.length}")
             need = least(self.gaps or (), self.tall not in (None, "none"))
             if self.length < need:
-                raise ValueError(f"a {self.kind} with {[*(self.gaps or ()), *([] if self.tall in (None, 'none') else ['a tall unit'])]} takes {need:.2f} m, not {self.length}")
+                raise ValueError(f"a {self.kind} with {[*(self.gaps or ()), *([] if self.tall in (None, 'none') else ['a tall unit'])]} takes {math.ceil(1000 * need - 1e-6) / 1000:.3f} m, not {self.length}")
 
     @property
     def asked(self) -> tuple[tuple[str, str], ...]:
         return tuple((n, getattr(self, n)) for n in CHOICES if n != "layout" and getattr(self, n) is not None)
 
+    @property
+    def _idle(self) -> dict[str, str]:
+        """The parts of a kitchen in which something asked for would show nowhere, and why."""
+        out = {}
+        if self.worktop is not None:
+            out["wall"] = "the wall part of a kitchen has no worktop: leave --worktop out, its units hang where they do over any"
+        if self.top is not None and self.tall in (None, "none"):
+            out["base"] = "the base part of a kitchen has a --top on its tall unit alone: ask for --tall left or right, or leave --top out"
+        if self.tone is not None:
+            out["base"] = "the --tone of a kitchen is that of its wall units: leave it out for the base part, which is the same with either"
+        return out
+
     def open(self, made: tuple[str, ...]) -> Odds:
         """What the choice after those `made` may be, so that every option asked for can still be had."""
         odds = _open(self.kind, self.asked, made)
-        return {n: w for n, w in odds.items() if n != "base"} if self.tone == "two" and len(made) == CHOICES.index("form") else odds
+        return {n: w for n, w in odds.items() if n not in self._idle} if KINDS[self.kind].run and len(made) == CHOICES.index("form") else odds
 
 
 @lru_cache(maxsize=None)

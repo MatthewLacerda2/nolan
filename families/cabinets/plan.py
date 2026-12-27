@@ -119,14 +119,14 @@ def finish(spec: CabinetSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     glass = any(p.role == "panel" for p in parts) and v.front != "cane"
     of = {"frame": v.base_of, "body": v.body, "front": v.front_of, "panel": "glass" if glass else "cane", "top": v.top_of, "handle": "steel" if v.handle_of == "none" else v.handle_of,       # an office's has a lock at least
-          "upper": v.body if v.upper_of == "second" else v.upper_of, "label": "card", "feet": "rubber"}
+          "upper": v.front_of if v.upper_of == "second" else v.upper_of, "label": "card", "feet": "rubber"}
     if v.run:
         of |= {"sink": "ceramic" if v.run.sink == "apron" else "steel", "tap": v.handle_of if v.handle_of in ("steel", "brass") else "steel"}
     there = [role for role in ROLES if any(p.role == role for p in parts)]
     painted = colours_of(v.style, dict.fromkeys(of[r] for r in there if r in of), color_seed)
     out = {role: Finish("paint", DARK) if role == "inside" else Finish(of[role], painted[of[role]][0]) for role in there}
     if v.upper_of == "second" and "upper" in out:
-        out["upper"] = replace(out["upper"], colour=painted[v.body][1])
+        out["upper"] = replace(out["upper"], colour=painted[v.front_of][1])
     return out
 
 

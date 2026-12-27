@@ -4,20 +4,21 @@ keeps is in core/furniture/rules.py, and how a tall one is tried in standing.py.
 import math
 from itertools import combinations
 
-from core.furniture.rules import crossing_problem, feet, fold_problem, ground_problem, joint_problem, side_problem, tip_problem, twist_problem
-from core.rules import WALL, Problem, Range
+from core.furniture.rules import crossing_problem, feet, fold_problem, ground_problem, held_problem, joint_problem, loose_problem, side_problem, tip_problem, twist_problem
+from core.rules import FLOOR, WALL, Problem, Range
 
 from .bases import runners
 from .measured import ratios, spans_of
 from .plan import Plan
 from .recipes.case import CHANNEL
+from .runs import SINK_UNIT
 from .structure import SAG
 
 MARGIN = 0.02           # how far inside its feet a cabinet's weight falls, m
 GAP: Range = (0.002, 0.004)             # round a front
 # what a front measures, m: (width from, to), (height from, to)
 FRONT_SIZES: dict[str, tuple[Range, Range]] = {"drawer": ((0.20, 1.35), (0.085, 0.45)), "door": ((0.18, 0.66), (0.18, 2.15)),
-                                               "sliding": ((0.45, 1.05), (0.22, 2.15)), "blank": ((0.20, 1.35), (0.085, 0.45))}
+                                               "sliding": ((0.45, 1.05), (0.22, 2.15)), "blank": ((0.20, SINK_UNIT[1]), (0.085, 0.45))}      # before a sink
 SHELF: tuple[float, float] = (0.18, 0.090)      # the narrowest and the lowest open cell
 SLACK = 1e-6
 
@@ -25,7 +26,19 @@ SLACK = 1e-6
 def cabinet_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
     return (_front_problem(plan) or _shelf_problem(plan) or _back_problem(plan) or twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0])
-            or joint_problem(parts, "cabinet", plan.side, (WALL,) if plan.made.run else ()) or crossing_problem(parts) or _standing_problem(plan) or _ratio_problem(plan))
+            or _joint_problem(plan) or crossing_problem(parts) or _standing_problem(plan) or _ratio_problem(plan))
+
+
+def _joint_problem(plan: Plan) -> Problem | None:
+    """The joints, and what holds each part. In a kitchen the wall holds what is hung and nothing else, the floor the rest, and
+    every case hangs or stands on its kick by itself, not by the worktop or the panel beside it."""
+    if not plan.made.run:
+        return joint_problem(plan.parts, "cabinet", plan.side)
+    hung = plan.made.run.hung
+    cases = {c.name.rpartition(" ")[0] for c in plan.made.cells}
+    groups = [[p for p in plan.parts if p.name in hung], [p for p in plan.parts if p.name not in hung],
+              *([p for p in plan.parts if p.name.startswith(f"{case} ")] for case in sorted(cases))]
+    return loose_problem(plan.parts, "cabinet") or next(filter(None, (held_problem(some, WALL if some[0].name in hung else FLOOR) for some in groups if some)), None)
 
 
 def _front_problem(plan: Plan) -> Problem | None:
@@ -87,13 +100,13 @@ def _back_problem(plan: Plan) -> Problem | None:
 
 def _standing_problem(plan: Plan) -> Problem | None:
     """A foot off the floor, or a cabinet that tips over by itself, its doors and drawers closed. One that would tip as the
-    standard for clothing storage tries it is `fixed` to the wall."""
-    if plan.made.run:                       # what stands against a wall, and what hangs on it: no foot, and nothing to tip
+    standard for clothing storage tries it is `fixed` to the wall, and so is every kitchen, which is not tried."""
+    if plan.made.run:                       # it is against a wall, or hangs on it without a foot
         problem = side_problem(plan.solids, WALL)
         if problem or plan.side is WALL:
             return problem
     problem = ground_problem(plan.parts, plan.solids, runners(plan.parts))
-    if problem:
+    if problem or plan.made.run:
         return problem
     _, x, y = plan.weight
     return tip_problem("cabinet", feet(plan.solids), (x, y), MARGIN, "its weight falls")

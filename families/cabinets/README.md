@@ -53,11 +53,15 @@ left for what is not built here, a cooker, a dishwasher, a fridge and a hood. Th
 
 - **Its origin is on the floor against the wall**: y = 0 is the wall, x = 0 the middle of the run. **`--part base` and `--part wall` of one seed and the same
   options are the two halves of `--part both`**, part for part: put them at one place. `--part` is another name of `--form`.
+- **An option that would show nowhere in a half is refused there**, and the halves match without it: `--worktop` is for `both` and `base`, `--tone` for `both` and
+  `wall`, and `--top` goes with `base` only beside `--tall left` or `right`. As a `--top` also narrows the styles that a seed picks from, name the `--style` where
+  one half takes it and the other does not. Without a `--part`, a seed picks among those in which all that is asked for shows.
 - `--length` from 0.6 to 4.8 m, the units as wide as it needs; by itself a seed takes 1.5 to 4.5. A worktop that ends free goes up to 2 cm past it, a cornice 4.
 - `--gaps cooker dishwasher fridge`, any of them or none (`--gaps` alone). `--tall none|left|right`. What does not go into the length is refused.
+  A sink unit is 92 cm wide at most, and what is left beside it is a unit.
 - `--worktop wood|stone|laminate|steel`, one piece over the units and the dishwasher. **The cooker is a range**, as in most American kitchens: it stands between two
   pieces of worktop. Of one in four the worktop goes on over the gap (`variants.cooker` is `under`), for an oven below and a hob on it.
-- **One look for the whole run** (`KITCHEN_LOOKS`). `--tone two` gives the wall units a colour of their own, another of the same paint or wood, or wood over
+- **One look for the whole run** (`KITCHEN_LOOKS`). `--tone two` gives the wall units a colour of their own, another of the paint or wood that the fronts below have, or wood over
   paint and the other way round (`upper_of`); by itself one in three has it.
 - The seed picks besides: the units (doors, drawers, open shelves), the sink (`undermount`, `drop_in`, `apron`) with one or two bowls, the tap (`arc`, `square`, `bridge`), what
   ends the run (`ends`: `plain`, `panel`, `waterfall`), the `upstand` (`none`, `low`, `full`), and over it `uppers` (`cupboards`, `mixed` with glass and open ones, `shelves`), a
@@ -139,7 +143,8 @@ The heaviest are kitchens with reeded fronts, 41,676 the most of 3,500 seeds, an
 
 - **Fronts** lie inside the case, over no other, with 2 to 4 mm round each (20 over one that is opened by its `channel`), and are of a size that such a door
   or drawer has.
-- **A kitchen** has nothing behind y = 0; its wall units are held by the wall and the rest by the floor, and it is not tried for tipping, as it is screwed on.
+- **A kitchen** has nothing behind y = 0; the wall holds its wall units and nothing else, the floor the rest, and each case stands on
+  its own kick. It is not tried for tipping, as it is screwed on. No sink unit is wider than a real one.
 - **Shelves**: an open cell is at least 18 cm wide and 9 high, and no shelf goes further free than 42 times its thickness, or it would sag.
 - **The back** of a case is there, at its rear, behind every cell.
 - **Standing**: closed and empty, its weight falls 2 cm inside its feet. From 68.6 cm of height, it is also tried as the standard for clothing storage tries one

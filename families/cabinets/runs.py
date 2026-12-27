@@ -5,7 +5,7 @@ A run is a row of `Slot`s from left to right, on the floor and on the wall. Gaps
 What a seed picks does not depend on which part of the kitchen is made, so that the base units of a seed stand right under its wall units.
 """
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.streams import Streams
 
@@ -26,7 +26,7 @@ HOOD_UNIT = 1.753                           # and a unit there, which leaves roo
 FRIDGE_HIGH = 1.785                         # a fridge of 69 or 70 inches
 PANEL = 0.019
 LEAST, WIDEST = 0.32, 0.92                  # a unit, m
-SINK_LEAST, SINK_UNIT = 0.60, (0.76, 0.92)
+SINK_LEAST, SINK_UNIT = 0.60, (0.76, 0.92)          # units of 24 inches, and of 30 to 36
 TALL_UNIT: Range = (0.457, 0.762)
 SHELF_FREE = 0.70                           # no open unit is wider
 ENDS = 0.045                                # what panels at the ends may take of the length, m
@@ -86,7 +86,8 @@ def least(gaps: Sequence[str], tall: bool, sink: bool = False, roomy: bool = Fal
     return out
 
 
-def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None, tall: str | None, fit: str, top_of: str) -> Run:
+def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None, tall: str | None, fit: str, top_of: str, doors: bool) -> Run:
+    """`doors`: its front is one that only doors have, so that its base units are not all drawers."""
     drawn = seeded("length").draw(DRAWN)
     need = least(gaps or (), tall not in (None, "none"))
     length = max(drawn, need) if length is None else length
@@ -101,9 +102,14 @@ def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None
     up = seeded("tall").pick({"none": 3, "left": 1, "right": 1})
     if tall is None and fits((), up, wet):
         side = up
-    ends = seeded("ends").pick({"plain": 3, "panel": 2, "waterfall": 1.5 if top_of in ("stone", "wood") else 0.0})
+    ends = seeded("ends").pick({"plain": 3, "panel": 2, "waterfall": 1.5})
+    if ends == "waterfall" and top_of not in ("stone", "wood"):         # as wide, so that the wall units hang where they do over any worktop
+        ends = "panel"
     cooker = seeded("cooker").pick({"range": 3, "under": 1}) if "cooker" in has else "none"
     floor = _floor(seeded, length, has, side, wet, cooker, ends)
+    if doors and not any(s.what in ("sink", "tall") or s.what.startswith("door") for s in floor):
+        first = next((s for s in floor if s.what.startswith("drawers")), None)
+        floor = tuple(replace(s, what="doors") if s is first else s for s in floor)
     apron = fit == "inset" and any(_bears((s.what, s.width, s.place)) and s.what not in ("sink", *BEARS[:2]) for s in floor)        # or nothing would be left of the worktop
     kinds = {"undermount": 3, "apron": 3 if apron else 0.0} if top_of in ("stone", "steel") else {"drop_in": 3, "apron": 3 if apron and top_of == "wood" else 0.0}
     sink = seeded("sink").pick(kinds) if wet else "none"
@@ -146,8 +152,7 @@ def _floor(seeded: Streams, length: float, gaps: Sequence[str], tall: str, wet: 
     flex = length - sum(w for _, w, _ in (*left, *right)) - sum(GAPS[g] for g in gaps if g != "fridge")
     unit = 0.0
     if wet:
-        unit = seeded("sink width").draw(SINK_UNIT)
-        unit = flex if flex - unit < LEAST else unit
+        unit = flex if flex <= SINK_UNIT[1] else min(seeded("sink width").draw(SINK_UNIT), flex - LEAST)        # what is left is a unit at least
     group = [("dishwasher", GAPS["dishwasher"], "dishwasher")] if "dishwasher" in gaps else []
     if wet:
         group = [("sink", unit, "sink"), *group]
@@ -203,7 +208,7 @@ def _closed(row: list[Piece], ends: str) -> list[Piece]:
     out: list[Piece] = []
     for before, piece in zip((None, *row), row):
         if out and out[-1][0] in COVERED and not _bears(piece) or piece[0] in COVERED and not _bears(out[-1] if out else None):
-            out.append(("panel", PANEL, f"beside {piece[2] if piece[0] in COVERED else before[2]}"))
+            out.append(("panel", PANEL, f"right of {before[2]}" if before and before[0] in COVERED else f"left of {piece[2]}"))
         out.append(piece)
     if out[-1][0] in COVERED:
         out.append(("panel", PANEL, "end right"))

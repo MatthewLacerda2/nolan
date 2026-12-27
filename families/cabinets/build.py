@@ -1,7 +1,7 @@
 """Turns a cabinet Plan into Blender objects. The only module of the family that needs bpy.
 
-One object per role that the cabinet has, `Frame`, `Body`, `Front`, `Panel`, `Top`, `Handle` and `Inside`, each the
-closed meshes of its parts, its origin under the middle of the case on z = 0. A material is shared by role and surface
+One object per role that the cabinet has (`ROLES` of plan.py: `Frame`, `Body`, `Front` and so on), each the closed meshes of
+its parts, its origin on z = 0 under the middle of the case; of a kitchen, against the wall under the middle of its run. A material is shared by role and surface
 (`Cabinet_top_wood`, `Cabinet_top_stone`): the role says what the part is, the surface what it is of. Colours are in `COLOR_0`.
 """
 import math

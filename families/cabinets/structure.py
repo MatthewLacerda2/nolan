@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from core.furniture.styles import colours
 from core.streams import Streams, streams
 
-from .kinds import CHOICES, KINDS, LEGS, METAL_BASES, SHEET, Form, Range, divided
+from .kinds import CHOICES, DOOR_ONLY, KINDS, LEGS, METAL_BASES, SHEET, Form, Range, divided
 from .layout import parse
 from .runs import KICK, WORKTOP, Run, plan_run
 from .spec import CabinetSpec
@@ -86,8 +86,8 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     run, upper_of = None, "same"
     if form.recipe == "run":
         top_of = spec.worktop or top_of
-        run = plan_run(seeded, spec.length, spec.gaps, spec.tall, made["fit"], top_of)
-        cells, upper_of = run.cells, _upper(spec, seeded, made["style"], body) if made["form"] != "base" else "same"
+        run = plan_run(seeded, spec.length, spec.gaps, spec.tall, made["fit"], top_of, made["front"] in DOOR_ONLY)
+        cells = run.cells
         made["layout"] = run.text(made["form"])
     glazed = "glazed" in cells or front == "glass"
     wide = max((y.width[1] for y in form.layouts if y.text == made["layout"]), default=0.0)
@@ -95,8 +95,8 @@ def pick_variants(spec: CabinetSpec) -> Variants:
         top_of = "same"
     if front_of == "same" or front in ("none", "glass") and "drawer" not in cells:
         front_of = body
-    if front_of == "paint" and body == "paint":
-        front_of = body
+    if run and made["form"] != "base":
+        upper_of = _upper(spec, seeded, made["style"], front_of)
     return Variants(
         **made, front_of="none" if front == "none" else front_of, top_of=body if top_of == "same" else top_of,
         base_of="metal" if made["base"] in (*METAL_BASES, "castors") else body if base_of == "same" or made["base"] not in (*LEGS, "posts") else base_of,
@@ -107,11 +107,11 @@ def pick_variants(spec: CabinetSpec) -> Variants:
         panes=panes if glazed else "none", slats=slats if front == "slatted" else "none", upper_of=upper_of, run=run)
 
 
-def _upper(spec: CabinetSpec, seeded: Streams, style: str, body: str) -> str:
-    """What the wall units of a two-toned kitchen are of: `second`, another colour of what the rest is of, or another surface."""
-    other = {"paint": "wood", "wood": "paint", "metal": "wood"}[body]
+def _upper(spec: CabinetSpec, seeded: Streams, style: str, front_of: str) -> str:
+    """What the wall units of a two-toned kitchen are of: `second`, another colour of what the fronts below are of, or another surface."""
+    other = {"paint": "wood", "wood": "paint", "metal": "wood"}[front_of]
     of = seeded("upper surface").pick({other: 1, "second": 1})
-    if len(colours(style, "indoor", body)) < 3:
+    if len(colours(style, "indoor", front_of)) < 3:
         of = other
     two = seeded("tone").chance(0.35)
     return of if (spec.tone == "two" if spec.tone else two) else "same"

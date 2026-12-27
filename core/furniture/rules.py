@@ -60,13 +60,17 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     return None
 
 
-def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR, also: Sequence[Side] = ()) -> Problem | None:
+def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Problem | None:
     """A part off what holds it, or further into it than its joint; or one that nothing holds. `side` is what the piece is placed
-    against: the floor, or the ceiling or the wall that holds it; `also` names others that hold some of it, as the wall does a kitchen's upper units."""
+    against: the floor, or the ceiling or the wall that holds it."""
+    return loose_problem(parts, piece) or held_problem(parts, side)
+
+
+def loose_problem(parts: Sequence[Shape], piece: str) -> Problem | None:
+    """A part off what holds it, or further into it than its joint."""
     by_name = named(parts)
     if len(by_name) < len(parts):
         return Problem(piece, "two parts of one name", str(sorted(by_name)))
-    links = {name: set() for name in by_name}
     for part in parts:
         for joint in part.joins:
             if joint.to not in by_name:
@@ -74,10 +78,20 @@ def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR, also: 
             problem = _loose(part, by_name[joint.to], joint)
             if problem:
                 return problem
-            if joint.how != BESIDE:
+    return None
+
+
+def held_problem(parts: Sequence[Shape], side: Side = FLOOR) -> Problem | None:
+    """A part that nothing holds: no chain of joints leads from it to one at `side`. Given some of a piece's parts, those are to
+    hold together without the rest: a joint to another counts for nothing."""
+    by_name = named(parts)
+    links = {name: set() for name in by_name}
+    for part in parts:
+        for joint in part.joins:
+            if joint.how != BESIDE and joint.to in by_name:
                 links[part.name].add(joint.to)
                 links[joint.to].add(part.name)
-    held, new = set(), [name for name, part in by_name.items() if any(s.way * part.box[0 if s.way > 0 else 1][s.axis] < LEVEL for s in (side, *also))]
+    held, new = set(), [name for name, part in by_name.items() if side.way * part.box[0 if side.way > 0 else 1][side.axis] < LEVEL]
     while new:
         name = new.pop()
         if name not in held:

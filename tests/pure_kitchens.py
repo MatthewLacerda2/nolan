@@ -9,16 +9,16 @@ import unittest
 from dataclasses import replace
 
 from core.furniture.parts import Tub
-from core.furniture.rules import joint_problem, side_problem
+from core.furniture.rules import held_problem, side_problem
 from core.rules import FLOOR, WALL
 from families.cabinets.plan import Plan, plan_to_dict
 from families.cabinets.rules import cabinet_problem
-from families.cabinets.runs import GAPS, LENGTH, TALL, WORKTOP, least
+from families.cabinets.runs import GAPS, LENGTH, SINK_UNIT, TALL, WORKTOP, least
 from families.cabinets.spec import TONES, CabinetSpec
 from tests.cabinets_told import told_problem
 from tests.pure_cabinets import ENDS, OPTIONS, SWEPT, as_they_come, at_their_ends, planned, sweep, with_options
 
-KIND, PARTS = ("kitchen",), ("both", "base", "wall")
+KIND, PARTS, BODIES = ("kitchen",), ("both", "base", "wall"), ("wood", "paint", "metal")
 SUBSETS = [some for n in range(len(GAPS) + 1) for some in itertools.combinations(GAPS, n)]
 
 
@@ -38,10 +38,23 @@ class SweepTests(unittest.TestCase):
         """The shortest that each set of gaps goes in, the longest, and some between."""
         runs = []
         for k, (gaps, tall) in enumerate(itertools.product(SUBSETS, TALL)):
-            low = max(LENGTH[0], round(least(gaps, tall != "none") + 0.0005, 3))
+            low = _shortest(gaps, tall)
             for n, length in enumerate((low, low + 0.2, (low + LENGTH[1]) / 2, LENGTH[1])):
                 runs.append(({"kind": "kitchen", "seed": 9000 + 4 * k + n, "gaps": gaps, "tall": tall, "length": length}, (None, *ENDS)[(k + n) % 4]))
         sweep(self, runs)
+
+    def test_every_seed_of_a_short_kitchen_keeps_them_with_each_gap_part_body_and_tone(self):
+        """Where the least room is: each set of gaps with each tall unit, at the shortest length and a little over it."""
+        runs, seed = [], 20000
+        for gaps, tall, form, body, more in itertools.product(SUBSETS, TALL, PARTS, BODIES, (0.0, 0.3)):
+            for tone in ({},) if form == "base" else ({"tone": "one"}, {"tone": "two"}):
+                seed += 1
+                runs.append(({"kind": "kitchen", "seed": seed, "gaps": gaps, "tall": tall, "form": form, "body": body, "length": _shortest(gaps, tall) + more, **tone}, None))
+        sweep(self, runs)
+
+
+def _shortest(gaps: tuple[str, ...], tall: str) -> float:
+    return max(LENGTH[0], round(least(gaps, tall != "none") + 0.0005, 3))
 
 
 class RunTests(unittest.TestCase):
@@ -72,6 +85,27 @@ class RunTests(unittest.TestCase):
             self.assertEqual({**base.solids, **wall.solids}, both.solids, seed)
             self.assertEqual({f.name for f in both.made.fronts}, {f.name for p in (base, wall) for f in p.made.fronts})
 
+    def test_the_two_parts_are_the_whole_where_only_one_takes_an_option(self):
+        """The worktop is the base part's and the tone the wall part's: the other matches without it."""
+        for seed, worktop, tone in itertools.product(range(200, 208), WORKTOP, TONES):
+            both = planned(seed, kind="kitchen", form="both", worktop=worktop, tone=tone)
+            base, wall = planned(seed, kind="kitchen", form="base", worktop=worktop), planned(seed, kind="kitchen", form="wall", tone=tone)
+            self.assertEqual({**base.solids, **wall.solids}, both.solids, seed)
+            for part in (base, wall):
+                self.assertLessEqual(part.finishes.items(), both.finishes.items())
+
+    def test_a_sink_unit_is_no_wider_than_a_real_one(self):
+        """What is left over beside it goes to a unit, however short the run."""
+        for seed, length in itertools.product(range(20), (0.6, 0.9, 1.0, 1.2, 1.24, 1.3)):
+            floor = planned(seed, kind="kitchen", form="base", length=length, gaps=(), tall="none").variants.run.floor
+            self.assertLessEqual(max((s.width for s in floor if s.what == "sink"), default=0.0), SINK_UNIT[1] + 1e-9)
+            self.assertGreater(min(s.width for s in floor if s.what not in ("panel", "waterfall")), 0.30)
+
+    def test_a_refused_length_is_told_from_the_least(self):
+        with self.assertRaisesRegex(ValueError, r"takes 1\.133 m, not 1\.13$"):
+            CabinetSpec(kind="kitchen", gaps=("cooker",), length=1.13)
+        CabinetSpec(kind="kitchen", gaps=("cooker",), length=1.133)
+
     def test_kitchens_differ(self):
         """Of 48 no two have one row of units, gaps and wall units, and every way to make each part of one is met."""
         runs = [planned(s, kind="kitchen", form="both").variants for s in range(48)]
@@ -81,10 +115,16 @@ class RunTests(unittest.TestCase):
 
     def test_what_does_not_go_together_is_refused(self):
         for bad in ({"length": 0.5}, {"length": 5.0}, {"length": 1.0, "gaps": ("cooker",)}, {"gaps": ("oven",)}, {"gaps": ("cooker", "cooker")}, {"tall": "middle"},
-                    {"worktop": "gold"}, {"tone": "three"}, {"tone": "two", "form": "base"}, {"length": 0.7, "tall": "left"}, {"kind": "dresser", "length": 1.0},
+                    {"worktop": "gold"}, {"tone": "three"}, {"tone": "two", "form": "base"}, {"tone": "one", "form": "base"}, {"worktop": "stone", "form": "wall"}, {"top": "cornice", "form": "base"},
+                    {"top": "flush", "form": "base", "tall": "none"}, {"length": 0.7, "tall": "left"}, {"kind": "dresser", "length": 1.0},
                     {"kind": "dresser", "gaps": ()}):
             with self.assertRaises(ValueError, msg=bad):
                 CabinetSpec(**{"kind": "kitchen", **bad})
+        for seed in range(20):              # and a seed picks no part in which it would not show
+            self.assertNotEqual(planned(seed, kind="kitchen", worktop="stone").variants.form, "wall")
+            self.assertNotEqual(planned(seed, kind="kitchen", tone="one").variants.form, "base")
+            self.assertNotEqual(planned(seed, kind="kitchen", top="cornice").variants.form, "base")
+        self.assertTrue(any("cornice" in p.name for p in planned(0, kind="kitchen", form="base", top="cornice", tall="left").parts))
 
     def test_sidecar(self):
         for seed in range(16):
@@ -111,10 +151,23 @@ class RuleTests(unittest.TestCase):
         hung = self.plan.made.run.hung
         parts = tuple(p for p in self.plan.parts if p.name not in hung or p.role != "handle")
         off = replace(self.plan, parts=tuple(replace(p, origin=(p.origin[0], p.origin[1] - 0.05, p.origin[2])) if p.name in hung else p for p in parts))
-        self.assertEqual(joint_problem(off.parts, "kitchen", FLOOR, (WALL,)).rule, "floats")
-        self.assertIsNone(joint_problem(parts, "kitchen", FLOOR, (WALL,)))
-        self.assertEqual(joint_problem(parts, "kitchen", FLOOR).rule, "floats")             # the floor alone does not hold them
+        up = [p for p in off.parts if p.name in hung]
+        self.assertEqual(held_problem(up, WALL).rule, "floats")
+        self.assertIsNone(held_problem([p for p in parts if p.name in hung], WALL))
+        self.assertEqual(held_problem([p for p in parts if p.name in hung], FLOOR).rule, "floats")           # the floor does not hold them
         self.assertEqual(cabinet_problem(self._moved(lambda p: isinstance(p, Tub), (0.0, 0.0, -0.01))).rule, "floats")
+
+    def test_every_case_is_held_by_its_own_kick(self):
+        """Neither the wall behind it, the worktop over it nor the panel beside it holds up a stretch without one."""
+        plans = [self.plan, planned(5, kind="kitchen", form="base", length=4.5, gaps=("cooker", "dishwasher", "fridge"), tall="left")]
+        for plan in plans:
+            self.assertIsNone(cabinet_problem(plan))
+            cases = {p.name.partition(" kick")[0] for p in plan.parts if " kick " in p.name}
+            for case in cases:
+                kickless = tuple(replace(p, joins=tuple(j for j in p.joins if not j.to.startswith(f"{case} kick"))) for p in plan.parts if not p.name.startswith(f"{case} kick"))
+                found = cabinet_problem(replace(plan, parts=kickless))
+                self.assertEqual((found.rule, found.part.startswith(case)), ("floats", True), case)
+        self.assertGreater(len(cases), 1)
 
     def test_nothing_goes_into_the_wall(self):
         behind = self._moved(lambda p: True, (0.0, 0.05, 0.0))

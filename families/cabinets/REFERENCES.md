@@ -53,7 +53,7 @@ machine could not open. Sizes in inches and pounds are given in centimetres and 
 on legs of 10 to 15.
 
 - **Base units**: 87.6 cm high (34.5 inches), 91.4 with the worktop, 61 deep; 23 to 122 wide in steps of 7.6 [24]. Here a unit is 32 to about 100 cm
-  wide and as wide as the run needs: shops fill the rest with a strip. The kick is 9 to 11.4 cm high and 7.6 deep [24].
+  wide and as wide as the run needs, a sink unit 60 to 92: shops fill the rest with a strip. The kick is 9 to 11.4 cm high and 7.6 deep [24].
 - **Wall units**: 76, 91 or 107 high, about 30.5 deep, hung 45.7 over the worktop, so from 137 off the floor [25]. Their heads are at 213, 229 and 244, as
   those of the tall units that go with them, which are 46 to 91 wide and 61 deep [26].
 - **Over a cooker**: 61 cm free at the least, 76 for a shelf or a unit [25]. Here a hood's place begins at 152 off the floor, and a unit there at 175.

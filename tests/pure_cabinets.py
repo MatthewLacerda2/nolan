@@ -23,6 +23,7 @@ from families.cabinets.layout import cells_in, parse, solve
 from families.cabinets.measured import ratios, spans_of
 from families.cabinets.plan import Plan, plan_cabinet, plan_to_dict
 from families.cabinets.rules import cabinet_problem, size_ranges
+from families.cabinets.runs import SINK_UNIT
 from families.cabinets.spec import CabinetSpec
 from families.cabinets.structure import pick_variants
 from families.seats.plan import plan_seat
@@ -90,6 +91,7 @@ def _kitchen_problem(plan: Plan, looks: set[str], handled: bool) -> str | None:
     has = {
         "front": v.front in looks or not looks - {"glass"}, "handle": not handled or v.handle in ("knob", "bar", "cup", "bail"),
         "body": "body" not in of or of["body"].surface == v.body, "upper_of": ("upper" in of) == (v.upper_of != "same" and high),
+        "tones": not {"upper", "front"} <= set(of) or of["upper"] != of["front"], "sink unit": all(s.width <= SINK_UNIT[1] + 1e-9 for s in r.floor if s.what == "sink"),
         "top_of": ("top" in of) == low and (not low or of["top"].surface == v.top_of), "top": v.top == "cornice" or not any("cornice" in n for n in names),
         "tall": any_("tall ") == (r.tall != "none" and low), "sink": ("sink" in names) == (r.sink != "none" and low), "tap": ("tap" in names) == (r.tap != "none" and low),
         "bowls": ("sink divider" in names) == (r.bowls == 2 and low), "bridge": ("tap bridge" in names) == (r.tap == "bridge" and low),
