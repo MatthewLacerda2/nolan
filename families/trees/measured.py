@@ -6,10 +6,11 @@ of one over the other, in units of the regression's own error. Two of them hold 
 """
 import math
 
-from .leaf import SHAPES
+from core.vegetation.leaf import SHAPES
+from core.vegetation.seasons import MOST_FALLEN
+
 from .plan import Plan
 from .spec import TreeSpec
-from .structure import MOST_FALLEN
 
 COMMON = {"height for its trunk": (-2.0, 2.0), "crown width for its trunk": (-2.0, 2.0),
           "crown length for its trunk": (-2.0, 2.0), "clear height": (2.4, 6.0)}

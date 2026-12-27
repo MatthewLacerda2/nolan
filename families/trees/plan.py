@@ -10,16 +10,21 @@ import math
 from dataclasses import asdict, dataclass
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, scale
+from core.vegetation.branches import Branch
+from core.vegetation.foliage import thinned
+from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh
+from core.vegetation.paint import leaf_colors, turned_colors
+from core.vegetation.seasons import Autumn, pick_autumn
+from core.vegetation.wood import wood_mesh
 
-from .foliage import plan_leaves, thinned
-from .growth import Branch, grow
-from .leaf import SHAPES, Leaf, leaf_mesh
-from .paint import bark_colors, leaf_colors, turned_colors
+from .foliage import plan_leaves
+from .growth import grow
+from .paint import bark_colors
 from .spec import TreeSpec
-from .structure import Autumn, Frame, Variants, paint_of, pick_autumn, pick_variants, plan_frame, seeded_by
-from .wood import wood_mesh
+from .structure import Frame, Variants, paint_of, pick_variants, plan_frame, seeded_by
 
 PLAN_VERSION: int = 2
+TURNS, FALLS = 1.7, 1.4         # the size of the patches of a crown in which leaves turn, and in which they fall, m
 
 
 @dataclass(frozen=True)
@@ -58,8 +63,9 @@ class Plan:
 
     def foliage(self) -> tuple[Mesh, list[Vec3]]:
         """The leaves' mesh and the colour of each leaf."""
-        colors = (turned_colors(self.leaves, self.colors.green, self.colors.autumn, self.autumn.turned, self.colors.salt)
-                  if self.autumn else leaf_colors(self.leaves, self.colors.green))
+        c = self.colors
+        colors = (turned_colors(self.leaves, c.green, c.autumn, self.autumn.turned, c.salt, TURNS)
+                  if self.autumn else leaf_colors(self.leaves, c.green))
         return leaf_mesh(self.leaves, SHAPES[self.spec.species.leaf]), colors
 
 
@@ -69,9 +75,9 @@ def plan_tree(spec: TreeSpec) -> Plan:
     species = spec.species
     branches = grow(spec, variants, frame)
     leaves = () if spec.season == "winter" else plan_leaves(branches, frame, species, seeded_by(spec))
-    autumn = pick_autumn(spec) if spec.season == "autumn" else None
+    autumn = pick_autumn(seeded_by(spec)) if spec.season == "autumn" else None
     if autumn:
-        leaves = thinned(leaves, autumn.fallen, autumn.salt)
+        leaves = thinned(leaves, autumn.fallen, autumn.salt, FALLS)
     paint = paint_of(spec)
     bark = paint("bark")
     colors = Colors(paint("green").pick(species.greens), paint("autumn colours").pick(species.autumn),

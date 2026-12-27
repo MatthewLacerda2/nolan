@@ -8,7 +8,6 @@ Range = tuple[float, float]
 
 FORMS: tuple[str, ...] = ("leader", "fork", "open_head", "vase")
 SITES: tuple[str, ...] = ("street", "park")
-SEASONS: tuple[str, ...] = ("summer", "autumn", "winter")
 
 
 @dataclass(frozen=True)

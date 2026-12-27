@@ -1,0 +1,169 @@
+"""Tests for core/vegetation, with no family: a small plant of several stems, about a metre high, grown from it alone and
+passed through each season and every rule. Run with plain Python:
+
+    make test-pure T=tests/pure_vegetation.py
+
+What holds the wood, the leaves and their colours over many seeds is in tests/pure_trees.py.
+"""
+import math
+import unittest
+from collections import Counter
+from dataclasses import replace
+
+from core.mesh import Vec3, add, dot, face_area, face_normal, norm, scale
+from core.rules import Problem
+from core.streams import Streams, streams
+from core.vegetation.branches import STEM, TWIG, Branch, Root
+from core.vegetation.foliage import Habit, along_shoots, on_spurs, shoot, thinned
+from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh
+from core.vegetation.paint import furrowed, leaf_colors, turned_colors
+from core.vegetation.rules import leaf_problem, through_problem, wood_problem
+from core.vegetation.seasons import MOST_FALLEN, pick_autumn
+from core.vegetation.wood import wood_mesh
+
+SEEDS = range(12)
+STEMS, HIGH = 5, 0.9                    # m
+ROOT = Root(0.3, 0.02, 0.06, 5, 0.2, 0.0)
+SHAPE = SHAPES["oval"]
+HABIT = Habit((0.02, 0.03), (0.004, 0.008), (0.0, 0.0, 0.4), 0.6)
+PATCH = 0.25                            # m: a bush of this width has several
+LEAVES = 600
+BARK = {"foot": "#4d4338", "old": "#5b5044", "pale": "#8d8171", "twig": "#6d5a3c"}
+
+
+def _line(start: Vec3, way: Vec3, length: float, count: int) -> tuple[Vec3, ...]:
+    return tuple(add(start, scale(norm(way), length * k / count)) for k in range(count + 1))
+
+
+def skeleton(seeded: Streams) -> tuple[Branch, ...]:
+    """Stems that rise from the ground side by side and spread, each with twigs to its outer side."""
+    stems, twigs = [], []
+    for k in range(STEMS):
+        dice, turn = seeded("stem", k), 2 * math.pi * k / STEMS
+        out = (math.cos(turn), math.sin(turn), 0.0)
+        points = _line(scale(out, 0.08), add(scale(out, dice.draw((0.3, 0.5))), (0.0, 0.0, 1.0)), HIGH * dice.draw((0.8, 1.0)), 10)
+        stems.append(Branch(STEM, -1, 0, points, tuple(0.012 - 0.0009 * i for i in range(11)), (k,)))
+        for node in range(2, 10):
+            side = seeded("twig", k, node).draw((-1.0, 1.0))
+            way = add(out, (-side * out[1], side * out[0], 0.6))
+            twigs.append(Branch(TWIG, k, node, _line(points[node], way, 0.2, 4), (0.003,) * 5, (k, node)))
+    return (*stems, *twigs)
+
+
+def leaves_of(branches: tuple[Branch, ...], seeded: Streams) -> tuple[Leaf, ...]:
+    shoots = [shoot(index, branch) for index, branch in enumerate(branches) if branch.order == TWIG]
+    return along_shoots(branches, shoots, LEAVES, HABIT, seeded)
+
+
+def problem(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...]) -> Problem | None:
+    return (wood_problem(branches) or through_problem(branches)
+            or leaf_problem(leaves, branches, HABIT.petiole[1], SHAPE.reach))
+
+
+class PlantTests(unittest.TestCase):
+    def setUp(self):
+        self.seeded = streams("a test", "plant", 1)
+        self.branches = skeleton(self.seeded)
+        self.leaves = leaves_of(self.branches, self.seeded)
+
+    def _with(self, index: int, **changes) -> tuple[Branch, ...]:
+        return tuple(replace(b, **changes) if k == index else b for k, b in enumerate(self.branches))
+
+    def test_plants_of_several_stems_keep_the_rules(self):
+        for seed in SEEDS:
+            seeded = streams("a test", "plant", seed)
+            branches = skeleton(seeded)
+            leaves = leaves_of(branches, seeded)
+            self.assertIsNone(problem(branches, leaves), seed)
+            self.assertAlmostEqual(len(leaves), LEAVES, delta=0.1 * LEAVES)
+
+    def test_each_rule_names_the_part(self):
+        stem = self.branches[1].points
+        lifted, sunk = (tuple((x, y, z + by) for x, y, z in stem) for by in (0.01, -0.01))
+        other = self.branches[3].points[5]
+        through = _line(self.branches[1].points[5], tuple(b - a for a, b in zip(self.branches[1].points[5], other)),
+                        math.dist(self.branches[1].points[5], other) + 0.05, 4)
+        across = Branch(TWIG, 1, 5, through, (0.003,) * 5, (1, 5, 1))
+        for branches, name, rule in ((self._with(1, points=lifted), "stem 1", "floats"),
+                                     (self._with(1, points=sunk), "stem 1", "below the ground"),
+                                     (self._with(STEMS, parent=len(self.branches)), f"twig {STEMS}", "floats"),
+                                     (self._with(STEMS, parent=-1), f"twig {STEMS}", "floats"),
+                                     (self._with(STEMS, radii=(0.02,) * 5), f"twig {STEMS}", "thicker than what carries it"),
+                                     ((*self.branches, across), f"twig {len(self.branches)}", "runs through a stem")):
+            self.assertEqual(problem(branches, ())[:2], (name, rule))
+        leaf = self.leaves[4]
+        for bad, rule in ((leaf._replace(foot=add(leaf.foot, (0.0, 0.0, 0.05))), "floats"),
+                          (leaf._replace(base=add(leaf.foot, (0.0, 0.0, 0.02))), "floats")):
+            self.assertEqual(problem(self.branches, (*self.leaves[:4], bad))[:2], ("leaf 4", rule))
+
+    def test_the_wood_of_several_stems_is_whole(self):
+        """Every stem has a flared foot on the ground and bark of its own; each branch is open at its start alone."""
+        mesh, thick, grain, normals = wood_mesh(self.branches, ROOT)
+        colors = furrowed(mesh.verts, thick, grain, BARK, 0.5, 3, 0.1)
+        self.assertEqual(len(colors), len(mesh.verts))
+        self.assertTrue(all(0.0 <= c <= 1.0 for rgb in colors for c in rgb))
+        self.assertTrue(all(abs(dot(n, n) - 1.0) < 1e-6 for n in normals.values()))
+        self.assertGreater(min(face_area(mesh, face) for face in mesh.faces), 1e-10)
+        feet = [i for i, p in enumerate(mesh.verts) if p[2] == 0.0]
+        self.assertEqual(min(p[2] for p in mesh.verts), 0.0)
+        self.assertEqual(len({grain[i][2] for i in feet}), STEMS)
+        for stem in self.branches[:STEMS]:
+            own = [math.dist(mesh.verts[i], stem.points[0]) for i in feet if math.dist(mesh.verts[i], stem.points[0]) < 0.04]
+            self.assertGreater(min(own, default=0.0), stem.radii[0])
+        edges = Counter(frozenset(pair) for face in mesh.faces for pair in zip(face, (*face[1:], face[0])))
+        self.assertLessEqual(max(edges.values()), 2)
+        ends = Counter(i for edge, count in edges.items() if count == 1 for i in edge)
+        self.assertEqual(set(ends.values()), {2})
+
+    def test_it_turns_and_falls_by_patches_of_the_size_given(self):
+        """With patches of its own size the plant is of many colours at once; with a tree's it turns all together."""
+        for seed in SEEDS:
+            autumn = pick_autumn(streams("a test", "plant", seed))
+            self.assertTrue(0.0 < autumn.turned <= 1.0 and 0.0 <= autumn.fallen <= MOST_FALLEN)
+            left = thinned(self.leaves, autumn.fallen, autumn.salt, PATCH)
+            self.assertEqual(len(left), len(self.leaves) - round(autumn.fallen * len(self.leaves)))
+            self.assertLessEqual(set(left), set(self.leaves))
+
+        def spread(patch: float) -> float:
+            """How far apart the leaves' colours are, red over green, over a few salts."""
+            total = 0.0
+            for salt in range(8):
+                ratio = sorted(r / g for r, g, _ in turned_colors(self.leaves, "#557733", ("#b39b3c", "#8a6836"), 0.45, salt, patch))
+                total += ratio[-len(ratio) // 10] - ratio[len(ratio) // 10]
+            return total
+        self.assertGreater(spread(PATCH), 1.2 * spread(8.0))
+
+    def test_leaves_on_spurs_are_of_the_role_asked_for(self):
+        """As flowers at the twigs' ends are, beside the leaves."""
+        spurs = [index for index, branch in enumerate(self.branches) if branch.order == TWIG]
+        some = on_spurs(self.branches, spurs, 3 * len(spurs), HABIT, self.seeded)
+        self.assertEqual({leaf.branch for leaf in some}, set(spurs))
+        self.assertIsNone(leaf_problem(some, self.branches, HABIT.petiole[1], SHAPE.reach))
+        mesh = leaf_mesh(some, SHAPE, "flowers")
+        self.assertEqual((set(mesh.roles), len(mesh.verts)), ({"flowers"}, SHAPE.corners * len(some)))
+        self.assertEqual(set(leaf_mesh(some, SHAPE).roles), {"leaves"})
+        self.assertEqual(len(leaf_colors(some, "#557733")), len(some))
+
+    def test_leaves_at_a_branchs_end_alone(self):
+        stem = self.branches[0]
+        length = math.dist(stem.points[0], stem.points[-1])
+        for most, run in ((0.1, 0.1), (5.0, 0.6 * length)):
+            _, first, got = shoot(0, stem, most)
+            self.assertAlmostEqual(got, run)
+            self.assertAlmostEqual(first + got, length)
+
+
+class LeafTests(unittest.TestCase):
+    def test_a_leaf_is_whole_and_faces_one_way(self):
+        """Every shape: no face without area, every one seen from above, and UVs from 0 to 1."""
+        for name, shape in SHAPES.items():
+            leaf = Leaf(0, (0.0, -0.5, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.0, 0.0)
+            mesh = leaf_mesh((leaf,), shape)
+            for face in mesh.faces:
+                self.assertGreater(face_area(mesh, face), 1e-3, name)
+                self.assertGreater(face_normal(mesh, face)[2], 0.0, name)
+            self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), name)
+
+
+if __name__ == "__main__":
+    unittest.main()

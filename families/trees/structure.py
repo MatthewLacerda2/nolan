@@ -5,6 +5,7 @@ import math
 from dataclasses import dataclass
 
 from core.streams import Streams, streams
+from core.vegetation.branches import Root
 
 from .crown import Crown
 from .spec import TreeSpec
@@ -28,24 +29,6 @@ BREAST = 1.3            # the height at which a trunk is measured, m
 
 
 @dataclass(frozen=True)
-class Root:
-    """How the trunk's foot widens into the ground: a few buttresses, and no root under it."""
-    flare: float        # how much wider it is at the ground, as a share of its radius
-    rise: float         # the height by which that is down to a third, m
-    top: float          # the height where it is gone, m
-    ridges: int
-    ridge: float        # how much further those reach, as a share of the flare
-    turn: float
-
-    def swell(self, z: float, azimuth: float) -> float:
-        """The trunk's radius at a height towards an azimuth, as a share of its line's."""
-        t = min(1.0, z / self.top)
-        left = math.exp(-z / self.rise) * (1.0 - t * t * (3.0 - 2.0 * t))
-        return 1.0 + self.flare * left * (1.0 + self.ridge * math.cos(self.ridges * azimuth + self.turn)
-                                          + 0.5 * self.ridge * math.cos((self.ridges - 2) * azimuth))
-
-
-@dataclass(frozen=True)
 class Frame:
     """The sizes the branches grow into."""
     dbh: float
@@ -63,23 +46,6 @@ def seeded_by(spec: TreeSpec) -> Streams:
 def paint_of(spec: TreeSpec) -> Streams:
     """The streams of the colours, which `color_seed` picks alone."""
     return streams("trees", spec.kind, spec.seed if spec.color_seed is None else spec.color_seed)
-
-
-@dataclass(frozen=True)
-class Autumn:
-    """How far the season has come on one tree."""
-    turned: float       # of its leaves, about, 0 to 1
-    fallen: float       # the share of them that is down
-    salt: int           # where in the crown those were
-
-
-MOST_FALLEN = 0.5
-
-
-def pick_autumn(spec: TreeSpec) -> Autumn:
-    dice = seeded_by(spec)("autumn")
-    turned = dice.draw((0.35, 1.0))
-    return Autumn(turned, turned * max(0.0, dice.draw((-MOST_FALLEN, MOST_FALLEN))), int(dice.draw((0, 1e6))))
 
 
 def pick_variants(spec: TreeSpec) -> Variants:
