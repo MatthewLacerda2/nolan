@@ -131,20 +131,29 @@ def _forced_differs(run: dict) -> str | None:
 
 
 class VaseTests(unittest.TestCase):
+    def check(self, runs):
+        start = time.time()
+        found = sweep_problems(_problem, runs, chunk=64)
+        self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
+        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
+
     def test_every_seed_plans_and_keeps_the_rules(self):
-        """Seeds of every form, a few huge ones, every option of every form, and all of that again with each
-        size at an end of its range."""
-        start, runs = time.time(), []
+        """Seeds of every form, a few huge ones, and every option of every form."""
+        runs = []
         for name, form in VASES.items():
             runs += [{"form": name, "seed": s} for s in [*range(SEEDS), 10 ** 9, 2 ** 31 - 1, 2 ** 40]]
             runs += [{"form": name, "seed": s, **o} for o in _options(form) for s in range(OPTION_SEEDS)]
+        self.check(runs)
+
+    def test_every_seed_keeps_them_with_its_sizes_at_an_end(self):
+        """The same with each size at an end of its range."""
+        runs = []
+        for name, form in VASES.items():
             runs += [{"form": name, "seed": s, "extreme": True} for s in range(EXTREME_SEEDS)]
             runs += [{"form": name, "seed": s, "extreme": True, **o} for o in _options(form) for s in range(40)]
         runs += [{"form": "bellied", "feature": "bands", "seed": s, "extreme": True} for s in (201, 453)]
         runs += [{"form": "trumpet", "feature": "bands", "seed": s, "extreme": True} for s in (1026, 1213)]
-        found = sweep_problems(_problem, runs, chunk=64)
-        self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
-        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
+        self.check(runs)
 
     def test_every_seed_builds_a_closed_mesh_of_the_size_it_says(self):
         runs = [{"form": f, "seed": s} for f in VASES for s in range(MESH_SEEDS)]

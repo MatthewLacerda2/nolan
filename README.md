@@ -53,7 +53,8 @@ so that a new kind is written down in one place:
 - `tools/cloud/` the cloud sessions: `setup.sh` puts Blender and its libraries on a bare machine (CI
   runs it too), `launch.py` starts the coder of an issue (`make coder`)
 - `tools/run_test.sh` runs one test file, in Blender or not by its name, into its log;
-  `tools/run_tests.py`, which it starts, picks the file's tests, all or one part of them
+  `tools/run_tests.py`, which it starts, picks the file's tests, all or one part of them;
+  `tools/test_seconds.py` renews what it shares them out by, `tests/seconds.txt` (`make seconds`)
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
   `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
@@ -151,6 +152,7 @@ make test-pure                        # the plan tests and seed sweeps, without 
 make test-pure T=tests/pure_cars.py   # one of them
 make test T=tests/test_cars.py        # one test file inside headless Blender
 make gates PART=2/8                   # the second of eight parts of the tests, as CI shares them out
+make seconds                          # renews the seconds they are shared out by, from CI's logs
 ```
 
 A test that needs no Blender goes in `tests/pure_<name>.py`, which plain
@@ -348,8 +350,8 @@ and every design choice opens a stream of its own, by a literal name that says w
 changes itself alone. A part that repeats and varies has its place in the name
 (`seeded("blind", face, storey, bay)`), where it stands and never a running count, and colours
 open theirs from the colour seed. Add the family to `FAMILIES` in `tests/pure_streams.py`, which
-holds what it can of this (its docstring says what it cannot see), and give each part that
-repeats a case in its `PlaceTests`.
+holds what it can of this (its docstring says what it cannot see), with a test of its own in
+`FamilyTests`, and give each part that repeats a case in its `PlaceTests`.
 
 ## Files
 
