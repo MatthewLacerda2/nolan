@@ -143,6 +143,14 @@ class PlanTests(unittest.TestCase):
             for branch in growth.branches:
                 self.assertEqual(tuple(sorted(branch.radii, reverse=True)), branch.radii)
 
+    def test_a_bare_foot_and_gaps_leave_most_of_a_growth_its_leaves(self):
+        """798 is a low ivy that had both, and so few leaves that it was refused."""
+        plan = planned("ivy", 798)
+        self.assertEqual((plan.growth.variants.foot, plan.growth.variants.growth), ("bare", "gaps"))
+        taken = plan.growth.climb.taken
+        self.assertLess(sum(z < plan.growth.climb.bare for _, z in taken), 0.34 * len(taken))
+        self.assertIsNone(plant_problem(plan))
+
     def test_leaves_face_out_and_hang(self):
         for kind in ("ivy", "boston_ivy"):
             pieces = [leaf for part in planned(kind).growth.foliage for leaf in part.pieces]

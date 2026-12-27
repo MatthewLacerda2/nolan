@@ -25,7 +25,7 @@ PATCH = 0.7             # the size of the parts of a growth that are thick or th
 YOUNG = 0.22            # growth younger than this, of the whole, bears the smaller leaves
 GAP = 0.9               # the size of a gap in the leaves, m
 SMALL = 60              # a growth of fewer places has no gaps
-FOOT_MOST = 0.35
+FOOT_MOST = 0.33        # of the places of a growth, on a bare foot
 BLOOMS = 3              # pieces of bracts at each place of a shoot that flowers
 OPEN_HANG = 0.02        # of what arches off the wall, how near an opening its line may come, m
 
@@ -42,11 +42,11 @@ class Bareness:
 
 
 def bareness(vines: Vines, foot: float, gaps: float, seeded: Streams) -> Bareness:
-    """A bare foot of `foot` metres, or FOOT_MOST of a low growth's height, and gaps that take the share `gaps` of the places."""
+    """A bare foot of `foot` metres, or as high as FOOT_MOST of the places are, and gaps that take the share `gaps` of the places."""
     salt = int(seeded("bare").draw((0, 1e6)))
-    top = max((z for _, z in vines.taken), default=0.0)
+    heights = sorted(z for _, z in vines.taken)
     rough = sorted(noise((x, 0.0, z), GAP, salt + 1) for x, z in vines.taken)
-    return Bareness(min(foot, FOOT_MOST * top), rough[int(gaps * len(rough))] if gaps and len(rough) >= SMALL else 0.0, salt)
+    return Bareness(min(foot, heights[int(FOOT_MOST * len(heights))]) if heights else 0.0, rough[int(gaps * len(rough))] if gaps and len(rough) >= SMALL else 0.0, salt)
 
 
 class Extent(NamedTuple):
