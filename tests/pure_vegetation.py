@@ -10,12 +10,12 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Vec3, add, dot, face_area, face_normal, norm, scale
+from core.mesh import FULL, Detail, Vec3, add, dot, face_area, face_normal, norm, scale
 from core.rules import Problem
 from core.streams import Streams, streams
 from core.vegetation.branches import STEM, TWIG, Branch, Root
 from core.vegetation.foliage import Habit, along_shoots, on_spurs, shoot, thinned
-from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh
+from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, turned_colors
 from core.vegetation.rules import leaf_problem, through_problem, wood_problem
 from core.vegetation.seasons import MOST_FALLEN, pick_autumn
@@ -56,8 +56,8 @@ def leaves_of(branches: tuple[Branch, ...], seeded: Streams) -> tuple[Leaf, ...]
 
 
 def problem(branches: tuple[Branch, ...], leaves: tuple[Leaf, ...]) -> Problem | None:
-    return (wood_problem(branches) or through_problem(branches)
-            or leaf_problem(leaves, branches, HABIT.petiole[1], SHAPE.reach))
+    return (wood_problem(branches, ROOT.top) or through_problem(branches, 0.1)
+            or leaf_problem(leaves, branches, HABIT.petiole[1], SHAPE.reach, SHAPE.points))
 
 
 class PlantTests(unittest.TestCase):
@@ -95,6 +95,44 @@ class PlantTests(unittest.TestCase):
         for bad, rule in ((leaf._replace(foot=add(leaf.foot, (0.0, 0.0, 0.05))), "floats"),
                           (leaf._replace(base=add(leaf.foot, (0.0, 0.0, 0.02))), "floats")):
             self.assertEqual(problem(self.branches, (*self.leaves[:4], bad))[:2], ("leaf 4", rule))
+
+    def test_a_stem_that_does_not_rise_is_found(self):
+        """Level from its start, dipping in its foot, or too short to clear it: `wood_mesh` could not lay those."""
+        x, y, _ = self.branches[1].points[0]
+        for line in (((x, y, 0.0), (x + 0.1, y, 0.0), (x + 0.2, y, 0.3)), ((x, y, 0.0), (x, y, 0.05), (x + 0.1, y, 0.04), (x, y, 0.4)),
+                     ((x, y, 0.0), (x, y, ROOT.top + 0.04))):
+            bad = (Branch(STEM, -1, 0, line, (0.01,) * len(line), (1,)),)
+            self.assertEqual(wood_problem(bad, ROOT.top)[:2], ("stem 0", "does not rise from its foot"))
+        self.assertIsNone(wood_problem(self.branches, ROOT.top))
+
+    def test_stems_on_the_ground_that_cross_are_found(self):
+        """Over the foot; under it they may touch."""
+        def stem(x0: float, x1: float, k: int) -> Branch:
+            return Branch(STEM, -1, 0, _line((x0, 0.0, 0.0), (x1 - x0, 0.0, 0.8), 0.8, 8), (0.01,) * 9, (k,))
+        self.assertEqual(through_problem((stem(-0.1, 0.1, 0), stem(0.1, -0.1, 1)), 0.1)[:2], ("stem 1", "runs through a stem"))
+        clump = (stem(-0.008, -0.3, 0), stem(0.008, 0.3, 1))
+        self.assertIsNone(through_problem(clump, 0.1))
+        self.assertEqual(through_problem(clump).part, "stem 1")
+
+    def test_a_blades_corners_count_against_the_ground(self):
+        """A leaf that lies on its side, its middle line over the ground; over a pot it may hang so."""
+        foot = self.branches[0].points[1]
+        leaf = Leaf(0, foot, foot, (0.0, 1.0, 0.0), (1.0, 0.0, 0.0), 2.5 * foot[2], 0.5)
+        self.assertIsNone(leaf_problem((leaf,), self.branches, 0.01, SHAPE.reach))
+        self.assertEqual(leaf_problem((leaf,), self.branches, 0.01, SHAPE.reach, SHAPE.points).rule, "below the ground")
+        self.assertIsNone(leaf_problem((leaf,), self.branches, 0.01, SHAPE.reach, SHAPE.points, -0.2))
+        for one in self.leaves[:40]:
+            self.assertAlmostEqual(lowest(one, SHAPE.points), min(p[2] for p in leaf_mesh((one,), SHAPE).verts))
+
+    def test_no_shoots_and_no_spurs_bear_no_leaves(self):
+        self.assertEqual(on_spurs(self.branches, [], 10, HABIT, self.seeded), ())
+        self.assertEqual(along_shoots(self.branches, [], 10, HABIT, self.seeded), ())
+        self.assertEqual(along_shoots(self.branches, [shoot(0, self.branches[0])], 0, HABIT, self.seeded), ())
+
+    def test_a_thin_stems_foot_is_light_and_follows_the_detail(self):
+        faces = [len(wood_mesh(self.branches[:1], ROOT, detail)[0].faces) for detail in (FULL, Detail(0.25))]
+        self.assertLess(faces[0], 60)
+        self.assertLess(faces[1], 0.7 * faces[0])
 
     def test_the_wood_of_several_stems_is_whole(self):
         """Every stem has a flared foot on the ground and bark of its own; each branch is open at its start alone."""

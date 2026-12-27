@@ -67,6 +67,20 @@ class Stems:
         return None
 
 
+def crossing(one: Branch, two: Branch, foot: float) -> float:
+    """How far the surfaces of two stems overlap where both are higher than `foot`, m; 0 where they do not."""
+    first, second = ([(a, b, r) for a, b, r in zip(stem.points, stem.points[1:], stem.radii) if min(a[2], b[2]) >= foot]
+                     for stem in (one, two))
+    most = 0.0
+    for a, b, wide in first:
+        for c, d, r in second:
+            near = wide + r
+            if any(min(a[k], b[k]) - near > max(c[k], d[k]) or max(a[k], b[k]) + near < min(c[k], d[k]) for k in range(3)):
+                continue
+            most = max(most, near - _apart(a, b, c, d))
+    return most
+
+
 def _apart(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
     """The least distance between two pieces of line, a to b and c to d."""
     one, two, gap = sub(b, a), sub(d, c), sub(a, c)

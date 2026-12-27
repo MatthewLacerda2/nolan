@@ -45,7 +45,9 @@ def shoot(index: int, branch: Branch, most: float = math.inf) -> Shoot:
 
 def along_shoots(branches: tuple[Branch, ...], shoots: list[Shoot], count: float, habit: Habit,
                  seeded: Streams) -> tuple[Leaf, ...]:
-    """About `count` leaves, evenly along the shoots, to either side by turns."""
+    """About `count` leaves, evenly along the shoots, to either side by turns; none without a shoot."""
+    if not shoots or count <= 0:
+        return ()
     apart = sum(shoot.run for shoot in shoots) / count
     leaves = []
     for index, first, _ in shoots:
@@ -76,7 +78,9 @@ def thinned(leaves: tuple[Leaf, ...], share: float, salt: int, patch: float) -> 
 
 def on_spurs(branches: tuple[Branch, ...], spurs: list[int], count: float, habit: Habit,
              seeded: Streams) -> tuple[Leaf, ...]:
-    """About `count` leaves, a few round the end of each of the branches whose indices are `spurs`."""
+    """About `count` leaves, a few round the end of each of the branches whose indices are `spurs`; none without a spur."""
+    if not spurs:
+        return ()
     each = count / len(spurs)
     leaves = []
     for index in spurs:
