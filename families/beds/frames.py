@@ -15,7 +15,7 @@ from core.mesh import Vec2, Vec3
 from core.streams import Streams
 
 from .ends import SEWN, X, Y, Z, End, board, crown_drop, filled, knobs, padded_board, posts, rectangle, shelved, slab_board
-from .kinds import PADDED
+from .kinds import PADDED, PLAIN_BOARDS
 from .structure import Sizes, Variants
 
 GAP = 0.012             # between the mattress and what stands round it, m
@@ -241,7 +241,7 @@ def _behind(v: Variants, s: Sizes, seeded: Streams, half: float) -> list[Shape]:
         return padded_board(v.headboard, v, s, seeded, wide, y, half)
     if v.headboard == "shelved":
         return shelved(v, s, seeded, half, y)
-    if v.headboard in ("panel", "planks") and v.style in ("modern", "mid_century", "industrial"):
+    if v.headboard in ("panel", "planks") and v.style in PLAIN_BOARDS:
         return slab_board(v, s, wide, y, thick)
     post = 0.055
     end = End("head", y + post / 2, half - post / 2, post, s.base + 0.35 * s.mattress, s.head, True)

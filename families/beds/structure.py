@@ -83,8 +83,7 @@ def pick(spec: BedSpec) -> tuple[Variants, Look]:
     if head == "arched":
         crest = "arched"
     bays = seeded("bays").pick({1: 2, 2: 2, 3: 1.5}) if head in ("panel", "cane", "shelved") else 0
-    if spec.kind == "single":
-        bays = min(bays, 2)
+    bays = min(bays, KINDS[spec.kind].most_bays)
     wide = seeded("wide").chance(0.35) and look.frame == "platform" and head in ("panel", "planks", "tight", "channelled")
     drawers = seeded("drawers").pick((2, 3)) if look.frame == "storage" else 0
     sprung = seeded("box spring").chance(BODIES[look.frame].sprung)
@@ -124,8 +123,8 @@ def plan_sizes(spec: BedSpec, v: Variants) -> Sizes:
     drop, thick = cloth.draw((0.24, 0.44)), cloth.draw((0.026, 0.040))
     thick = {"blanket": 0.007, "coverlet": 0.010 if v.quilting == "none" else 0.014}.get(v.cover, thick)
     rest = seeded_by(spec)("pillow size")
-    share = width / KINDS[spec.kind].persons
-    widths = [w for w, _ in PILLOWS.values() if w <= min(share - 0.02, 0.80 if spec.kind == "single" else 9.0)]
+    kind = KINDS[spec.kind]
+    widths = [w for w, _ in PILLOWS.values() if w <= min(width / kind.persons - 0.02, kind.widest_pillow)]
     pillow, loft = rest.pick(widths), rest.draw((0.15, 0.20))
     head = top + above + (0.07 if v.crest == "arched" else 0.0)
     return Sizes(width, length, mattress, spring, deck, rail, past, post, lip, deck + lip if v.headboard == "none" else head,

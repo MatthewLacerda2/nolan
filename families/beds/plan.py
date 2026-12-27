@@ -15,10 +15,11 @@ from core.furniture.weight import weight
 from core.mesh import FULL, Detail, Mesh, bounds
 from core.streams import streams
 
-from .bedding import bed_of, covers, mattress, pillows
+from .bedding import bed_of, covers, laid, mattress, pillows, place_of
 from .cloth import Bed, Cloth
-from .frames import frame_parts, tucked
-from .kinds import KINDS, SIZES, Kind
+from .frames import Y, frame_parts, tucked
+from .kinds import HANDLES, KINDS, SIZES, Kind
+from .seen import FINE, Seen, clear_of, from_front, height, place, seen
 from .spec import BedSpec
 from .structure import Sizes, Variants, pick, plan_sizes, seeded_by
 
@@ -38,6 +39,9 @@ BEDDING: dict[str, tuple[str, ...]] = {         # what covers come in, by style;
 LYING = 0.35            # from a lying person's crown to the head's end of the mattress, m: the middle of their pillow is under their head
 LARGEST = 0.60          # a throw pillow's side at most, m
 SMALLEST = 0.36
+PUFF = 0.17             # and how far its middle stands out behind its edges, a share of that side
+LEANS: dict[str, float] = {"none": 8.0, "leaning": 18.0, "double": 18.0, "lying": 34.0, "stacked": 34.0}      # by how the sleeping pillows lie, degrees
+UNDERSIDE: tuple[str, ...] = ("side rail", "foot rail", "head rail", "slat ", "ledge ", "beam", "deck")        # what is over the floor under a bed
 
 
 @dataclass(frozen=True)
@@ -86,26 +90,28 @@ class Plan:
     def cloths(self) -> tuple[Cloth, ...]:
         return tuple(p for p in self.parts if isinstance(p, Cloth))
 
+    @cached_property
+    def _laid(self) -> Seen:
+        """The bed from above without its pillows and its frame."""
+        return seen(m for p in self.parts if p.role in ("mattress", "sheet", "cover", "throw") for m in self.solids[p.name])
+
     def top_at(self, x: float, y: float) -> float:
         """How high the bed is at a place, without its pillows."""
-        for cloth in self.cloths[::-1]:
-            p0, p1, q0, q1 = cloth.ends
-            if p0 < x < p1 and q0 < y < q1:
-                return cloth.upper(x, y)[2]
-        return self.sizes.top
+        return height(self._laid, x, y)
 
     @cached_property
     def lying(self) -> tuple[dict, ...]:
-        """Each person's place: the middle of their share of the bed, and where their head is."""
+        """Each person's place: the middle of their share of the bed, and where their head is, on their lowest pillow and what lies
+        on that. Where all of theirs lean, it is on the rear one as it would lie."""
         s, out = self.sizes, []
         for k in range(self.kind.persons):
             x = s.width * ((k + 0.5) / self.kind.persons - 0.5)
-            under = [p for p in self.parts if p.role == "pillow" and abs(p.origin[0] - x) < 0.1 and p.y[2] < 0.1]
-            y = under[0].origin[1] if under else s.length / 2 - LYING
-            z = max((p.box[1][2] for p in under), default=s.top)
-            if self.variants.cover == "coverlet":
-                z = max(z, self.top_at(x, y))
-            out.append({"position": (x, 0.0, self.top_at(x, 0.0)), "head": (x, y, z)})
+            own = [p for p in self.parts if p.role == "pillow" and p.name.endswith(f"pillow {k}")]
+            flat = [p for p in own if p.y == Y]
+            y = place_of(s) if own else s.length / 2 - LYING
+            under = [m for p in flat for m in self.solids[p.name]] or [m for p in own[:1] for m in part_mesh(laid(p, (p.origin[0], y, s.top)))]
+            z = max(height(seen(under), x, y) if own else s.top, self.top_at(x, y))
+            out.append({"position": (x, 0.0, self.top_at(x, 0.0)), "head": (x, y, z), "pillow": "lies" if flat else "leans" if own else "none"})
         return tuple(out)
 
     @cached_property
@@ -123,36 +129,45 @@ class Plan:
         """From the floor to the lowest of what is over it, feet and what stands on the floor aside: 0 for a bed on a closed base."""
         if self.variants.frame == "storage" or self.variants.feet in ("skirt", "plinth") and self.variants.frame != "upholstered":
             return 0.0
-        hx, hy = self.sizes.width / 2, self.sizes.length / 2
-        lows = [p.box[0][2] for p in self.parts if p.box[0][2] > 0.02 and p.role not in ("cover", "throw") and -hy < (p.box[0][1] + p.box[1][1]) / 2 < hy
-                and abs(p.box[0][0] + p.box[1][0]) / 2 < hx + 0.1]
-        return min(lows)
+        return min(v[2] for p in self.parts if p.name.startswith(UNDERSIDE) for m in self.solids[p.name] for v in m.verts)
 
     @cached_property
     def pillow_spots(self) -> tuple[dict, ...]:
         """Where a throw pillow of the seats family can lean: on the sleeping pillows, or on the headboard of a bed without any."""
-        s, out = self.sizes, []
-        stands = [p for p in self.parts if p.role == "pillow" or p.name.startswith(("head", "case", "shelf", "divider"))]
-        v, count = self.variants, self.kind.persons
-        points = [q for p in stands for q in p.samples if q[2] > s.top + 0.02]
-        if v.cover == "coverlet":
-            points += [q for q in self.cloths[0].samples if q[2] > s.top + 0.05 and q[1] > 0]
-        if not points:
+        s, v, count, out = self.sizes, self.variants, self.kind.persons, []
+        if v.headboard == v.pillows == "none":
             return ()
+        stands = [p for p in self.parts if p.role == "pillow" or p.name.startswith(("head", "case", "shelf", "divider")) or v.cover == "coverlet" and p.role == "cover"]
+        front = from_front(clear_of(m, 0.0) for p in stands for m in self.solids[p.name])
+        lean, side = math.radians(LEANS[v.pillows]), min(LARGEST, s.width / count - 0.04)
         for k in range(count):
             x = s.width * ((k + 0.5) / count - 0.5)
-            near = [q for q in points if abs(q[0] - x) < 0.24]
-            if not near:
-                continue
-            high = max(z for _, _, z in near) - s.top
-            lean = math.radians(18.0 if v.pillows in ("leaning", "double") or v.pillows == "none" and high > 0.3 else 34.0)
-            z = self.top_at(x, s.length / 2 - 0.6)
-            for _ in range(3):
-                y = min(b - (c - z) * math.tan(lean) for _, b, c in near if c > z + 0.015)
-                z = self.top_at(x, y - 0.075)
-            side = min(LARGEST, s.width / count - 0.04)
+            y, z = s.length / 2, s.top
+            for _ in range(3):          # its foot stands where it leans, and the bed is not as high everywhere
+                y = _leant(front, x, z, lean)
+                z = _firm([max(self.top_at(x + dx, y - dy) for dx in (-0.1, 0.0, 0.1)) for dy in (0.04, 0.08, 0.12)])
             out.append({"position": (x, y, z), "facing_degrees": 0.0, "lean_degrees": math.degrees(lean), "largest": (side, LARGEST)})
         return tuple(out)
+
+
+def _firm(heights: list[float]) -> float:
+    """How high a soft thing stands on places of these heights: it sinks into the highest."""
+    return (max(heights) + sum(heights) / len(heights)) / 2
+
+
+def _leant(front: Seen, x: float, z: float, lean: float) -> float:
+    """Where the foot of a throw pillow stands that leans on what is seen from the front: halfway between where the smallest and the
+    largest would, as each touches at the height of its own middle."""
+    near: dict[float, float] = {}           # by height over its foot, what stands out the furthest
+    for (i, j), (y, _) in front.items():
+        across, up = place((i, j), FINE)
+        if abs(across - x) < 0.16 and 0.02 < up - z < LARGEST * math.cos(lean):
+            near[up - z] = min(y, near.get(up - z, y))
+    at = []
+    for side in (SMALLEST, LARGEST):
+        tall = side * math.cos(lean)
+        at.append(min(y - up * math.tan(lean) + PUFF * side * (1 - math.sqrt(1 - (2 * up / tall - 1) ** 2)) / math.cos(lean) for up, y in near.items() if up < tall))
+    return sum(at) / 2
 
 
 def mesh_of(part: Shape, detail: Detail = FULL) -> list[Mesh]:
@@ -180,7 +195,7 @@ def finish(spec: BedSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, Fi
     from sets of its own."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     wood = v.surface if v.surface in ("wood", "paint") else "wood"
-    of = {"frame": v.surface, "panel": "cane" if v.headboard == "cane" else wood, "slats": "wood", "handle": "steel" if v.style == "modern" else "metal", "body": v.upholstery}
+    of = {"frame": v.surface, "panel": "cane" if v.headboard == "cane" else wood, "slats": "wood", "handle": HANDLES.get(v.style, "metal"), "body": v.upholstery}
     paint = streams("beds", "bedding", color_seed)
     white = paint("white").pick(WHITES)
     shades = BEDDING[v.style]
@@ -218,7 +233,7 @@ def plan_to_dict(plan: Plan) -> dict:
                        "headboard_height": None if v.headboard == "none" else round(s.head, 3), "footboard_height": None if v.footboard == "none" else round(s.foot, 3)},
         "mattress": {"size": v.size, "width": SIZES[v.size][0], "length": SIZES[v.size][1], "thickness": round(s.mattress, 3), "top_height": round(s.top, 3)},
         "persons": plan.kind.persons,
-        "lie_at": [{"position": spot(p["position"]), "head": spot(p["head"]), "facing_degrees": 0.0} for p in plan.lying],
+        "lie_at": [{"position": spot(p["position"]), "head": spot(p["head"]), "pillow": p["pillow"], "facing_degrees": 0.0} for p in plan.lying],
         "get_in_from": [{**p, "position": spot(p["position"])} for p in plan.getting_in],
         "pillow_at": [{**p, "position": spot(p["position"]), "lean_degrees": round(p["lean_degrees"], 1), "largest": spot(p["largest"])} for p in plan.pillow_spots],
         "weight_kg": round(plan.weight[0], 1),

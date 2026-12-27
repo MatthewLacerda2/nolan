@@ -96,19 +96,24 @@ class Kind:
     label: str
     sizes: Odds                         # mattress sizes
     persons: int
+    most_bays: int                      # side by side in a headboard
+    widest_pillow: float                # to sleep on, m
     spans: dict[str, Range]             # the measured sizes it is held to
     triangle_suggestion: int
     triangle_ceiling: int
 
 
 KINDS: dict[str, Kind] = {
-    "single": Kind("Single bed", {"twin": 3, "twin_xl": 1}, 1,
+    "single": Kind("Single bed", {"twin": 3, "twin_xl": 1}, 1, 2, 0.80,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.14), "width": (0.96, 1.82), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
                     "weight": (25.0, 170.0)}, 26_000, 150_000),
-    "double": Kind("Double bed", {"full": 1, "queen": 3, "king": 1.5}, 2,
+    "double": Kind("Double bed", {"full": 1, "queen": 3, "king": 1.5}, 2, 3, 0.91,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.14), "width": (1.36, 2.85), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
-                    "weight": (45.0, 305.0)}, 36_000, 180_000),
+                    "weight": (45.0, 310.0)}, 36_000, 180_000),
 }
+
+PLAIN_BOARDS: frozenset[str] = frozenset({"modern", "mid_century", "industrial"})       # styles whose platform has a board behind it, without posts
+HANDLES: dict[str, str] = {"modern": "steel"}                                          # of what a drawer's handle is, by style; else of dark metal
 
 MATTRESS: Range = (0.20, 0.34)
 SPRING: Range = (0.13, 0.20)            # a box spring's height

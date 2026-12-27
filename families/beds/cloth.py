@@ -20,8 +20,6 @@ from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, d
 from core.rules import Box, box_of
 from core.streams import Stream
 
-from .seen import seen
-
 CORNER = 0.62           # how long a corner of the foot counts among the folds along the edge, m
 QUARTER = math.pi / 2
 LIFTED = 0.17           # how far past the mattress's flat top a cloth is still lifted by a pillow there, m
@@ -29,7 +27,7 @@ STEEP = 0.020           # what the creases that meet in a place make of it at mo
 DEEP = 0.02             # what is further under it than this is not measured finely, m
 CELL = 0.07             # of the grid in which the nearest place of a cloth is looked for, m
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
-WITHIN = 0.004          # how far the underside of its mesh stays under its upper face, m
+WITHIN = 0.008          # how far the underside of its mesh stays under its upper face, m
 INWARD = 0.020          # and how far it is drawn in for that where it hangs, at most, m
 FAR = 0.11              # what is further than this from a cloth is not near it, m
 
@@ -403,12 +401,11 @@ class Cloth(Part):
         me = self if detail == FULL else replace(self, step=self.step / detail.share)
         return [me._mesh()]
 
-    def through(self, mesh: Mesh) -> float:
-        """How far the underside of its finished mesh comes up through what is seen of it from above, at most; below 0 where it does not."""
+    def split(self, mesh: Mesh) -> tuple[Mesh, Mesh]:
+        """Its finished mesh in two: its upper face with its hem, and its underside."""
         (ps, qs), around = self.lines, len(self._border)
-        seen_ones = (len(ps) - 1) * (len(qs) - 1) + around * len(self._turns)       # its upper face and its hem come first
-        over, under = (seen([replace(mesh, faces=some)]) for some in (mesh.faces[:seen_ones], mesh.faces[seen_ones:]))
-        return max(z - over[at][0] if at in over else 0.0 for at, (z, _) in under.items())
+        first = (len(ps) - 1) * (len(qs) - 1) + around * len(self._turns)
+        return tuple(replace(mesh, faces=some) for some in (mesh.faces[:first], mesh.faces[first:]))
 
     @cached_property
     def _border(self) -> list[tuple[int, int]]:
@@ -440,18 +437,18 @@ class Cloth(Part):
                 face((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]),
                      ((ps[i], qs[j]), (ps[i + 1], qs[j]), (ps[i + 1], qs[j + 1]), (ps[i], qs[j + 1])), role)
         border = self._border
-        loops = [[top[j][i] for j, i in border]]
+        loops, rim = [[top[j][i] for j, i in border]], []
         for degrees in self._turns:
             c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
-            ring = []
+            rim = []
             for j, i in border:
                 over, below = high[j][i], low[j][i]
                 half = scale(sub(over, below), 0.5)
                 inner = low[min(n - 2, max(1, j))][min(m - 2, max(1, i))]
                 way = sub(below, inner)
                 way = norm(sub(way, scale(norm(half), dot(way, norm(half)))))
-                ring.append(mb.vert(add(add(below, half), add(scale(half, c), scale(way, s * math.sqrt(dot(half, half)))))))
-            loops.append(ring)
+                rim.append(add(add(below, half), add(scale(half, c), scale(way, s * math.sqrt(dot(half, half))))))
+            loops.append(mb.ring(rim))
         places = [(ps[i], qs[j]) for j, i in border]
         walk, count = 0.0, len(border)
         roles = [two if self.band and turned[a[0]] and turned[b[0]] else self.role for a, b in zip(border, (*border[1:], border[0]))]
@@ -462,24 +459,15 @@ class Cloth(Part):
         # the underside, from one line in: every other one where it hangs, and every third where it lies
         keep_p = [1 + i for i in _thinned(ps[1:-1], *((self.bed.half[0] - self.round,) * 2))]
         keep_q = [1 + j for j in _thinned(qs[1:-1], self.bed.half[1] - self.round, self.bed.half[1] + 1.0)]
-        under = {at: mb.vert(point) for at, point in self._lowered(keep_q, keep_p).items()}
-        for j, l in zip(keep_q, keep_q[1:]):
-            for i, k in zip(keep_p, keep_p[1:]):
+        points = self._lowered(keep_q, keep_p)
+        strip = self._strip(points, rim)
+        under = {at: mb.vert(point) for at, point in points.items()}
+        for j, l in pairwise(keep_q):
+            for i, k in pairwise(keep_p):
                 face((under[j, i], under[l, i], under[l, k], under[j, k]), ((ps[i], qs[j]), (ps[i], qs[l]), (ps[k], qs[l]), (ps[k], qs[j])), self.role)
-        # and between it and the hem, which has every line
-        inner = {k: (min(n - 2, max(1, j)), min(m - 2, max(1, i))) for k, (j, i) in enumerate(border)}
-        corners = [k for k, (j, i) in enumerate(border) if j in (0, n - 1) and i in (0, m - 1)]
-        turns = {inner[k] for k in corners}
-        kept = [k for k in inner if k in corners or inner[k] in under and inner[k] not in turns]
-        last = loops[-1]
-        for a, b in zip(kept, (*kept[1:], kept[0])):
-            some = [k % count for k in range(a, (b if b > a else b + count) + 1)]
-            (one, here), (other, there) = ((under[inner[k]], (ps[inner[k][1]], qs[inner[k][0]])) for k in (a, b))
-            middle = len(some) // 2
-            for i, (k, e) in enumerate(pairwise(some)):         # each to the nearer of the two
-                at, spot = (one, here) if i < middle else (other, there)
-                face((last[e], last[k], at), (places[e], places[k], spot), roles[a])
-            face((last[some[middle]], one, other), (places[some[middle]], here, there), roles[a])
+        for corners in strip:
+            face([loops[-1][at] if isinstance(at, int) else under[at] for at in corners],
+                 [places[at] if isinstance(at, int) else (ps[at[1]], qs[at[0]]) for at in corners], roles[corners[0]])
         return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
 
@@ -504,6 +492,35 @@ class Cloth(Part):
                             back[at] = max(back[at], most / max(0.35, dot(ways[at], square)))
         # what hangs can be seen from under its hem, and stays thin
         return {at: add(low[at[0]][at[1]], scale(way, -(back[at] if way[2] > 0.5 else min(back[at], INWARD)))) for at, way in ways.items()}
+
+    def _strip(self, points: dict[tuple[int, int], Vec3], rim: list[Vec3]) -> list[tuple]:
+        """The triangles between the hem, which has every line, and the underside: each corner is a number along `rim` or a line along
+        and across of `points`. These are moved further into the bed where a triangle would come up through the cloth."""
+        ps, qs = self.lines
+        n, m, border, high = len(qs), len(ps), self._border, self._faces[1]
+        inner = [(min(n - 2, max(1, j)), min(m - 2, max(1, i))) for j, i in border]
+        turns = [k for k, (j, i) in enumerate(border) if j in (0, n - 1) and i in (0, m - 1)]
+        turned = {inner[k] for k in turns}
+        kept = [k for k, at in enumerate(inner) if k in turns or at in points and at not in turned]
+        out: list[tuple] = []
+        for a, b in zip(kept, (*kept[1:], kept[0] + len(border))):
+            some = [k % len(border) for k in range(a, b + 1)]
+            middle, one, other = len(some) // 2, inner[some[0]], inner[some[-1]]
+            fans = [(e, k, one if i < middle else other) for i, (k, e) in enumerate(pairwise(some))]       # each to the nearer of the two
+            for corners in (*fans, (some[middle], one, other)):
+                out.append(corners)
+                p, q, r = (rim[at] if isinstance(at, int) else points[at] for at in corners)
+                square = cross(sub(q, p), sub(r, p))
+                if dot(square, square) < 1e-16:
+                    continue
+                square = scale(norm(square), -1.0)          # out of the bed, as the triangle faces into it
+                near = [inner[k] for k in (corners[:2] if corners in fans else some)]
+                deep = max(0.5 * WITHIN - dot(sub(high[j][i], r), square) for j, i in near)
+                if deep > 0:
+                    for at in {at for at in corners if not isinstance(at, int)}:
+                        way = self._from_bed(ps[at[1]], qs[at[0]])
+                        points[at] = add(points[at], scale(way, -min(INWARD, deep / max(0.35, dot(way, square)))))
+        return out
 
     def _from_bed(self, p: float, q: float) -> Vec3:
         """The way out of the bed at a place: up over the mattress, and to its side where the cloth hangs."""

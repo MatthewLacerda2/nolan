@@ -87,14 +87,14 @@ def _flat(drop: float) -> float:
 
 def pillows(v: Variants, s: Sizes, seeded: Streams, frame: Sequence[Shape]) -> list[Soft]:
     """Each person's, by how the pillows lie."""
-    persons, hy = 1 if s.width < 1.2 else 2, s.length / 2
+    persons = 1 if s.width < 1.2 else 2
     face = front_of(frame, s)
     out: list[Soft] = []
     for k in range(persons):
         x = s.width * ((k + 0.5) / persons - 0.5)
         size = seeded("pillow place", k)
         off, high, lean = size.draw((-0.014, -0.003)) * (1 if x > 0 else -1), size.draw((0.96, 1.04)) * s.loft, math.radians(size.draw((24.0, 32.0)))
-        y = hy - 0.015 - DEEP / 2
+        y = place_of(s)
         if v.pillows in ("lying", "stacked"):
             out.append(_lying(f"pillow {k}", s, seeded("pillow cloth", k, 0), (x + off, y, s.top), high, (rests("mattress", 0.080),)))
         if v.pillows == "stacked":
@@ -130,8 +130,18 @@ def _pillow(name: str, s: Sizes, stream, high: float, at: Vec3, y: Vec3, joins: 
 
 
 def _lying(name: str, s: Sizes, stream, at: Vec3, high: float, joins: tuple) -> Soft:
-    x, y, z = at
-    return replace(_pillow(name, s, stream, high, (x, y, z + (high - SEAM) / 2 - 0.16 * high - SINK), Y, joins), floor=z - 0.002)
+    return laid(_pillow(name, s, stream, high, at, Y, joins), at)
+
+
+def laid(pillow: Soft, at: Vec3) -> Soft:
+    """A pillow as it lies flat on what is at `at`."""
+    (x, y, z), high = at, 2 * pillow.crown[0] + SEAM
+    return replace(pillow, origin=(x, y, z + (high - SEAM) / 2 - 0.16 * high - SINK), y=Y, floor=z - 0.002)
+
+
+def place_of(s: Sizes) -> float:
+    """How far towards the head a pillow lies, its middle."""
+    return s.length / 2 - 0.015 - DEEP / 2
 
 
 def _leaning(name: str, s: Sizes, stream, x: float, face: float, high: float, lean: float, on: tuple[str, ...]) -> Soft:
@@ -206,7 +216,7 @@ def _extra(v: Variants, s: Sizes, seeded: Streams, bed: Bed, cover: Cloth, drop:
         first = Cloth("throw", "throw", bed, (-reach, reach, q0, q1), 0.034, on=cover, filled=70.0, creases=creases(seeded("extra creases"), reach, q0, q1, 0.4))
         return [first, Cloth("throw fold", "throw", bed, (0.012 - reach, reach - 0.008, q0 + 0.010, q1 - 0.014), 0.032, on=first, filled=70.0,
                              creases=creases(seeded("fold creases"), reach, q0, q1, 0.5))]
-    over = s.top - bed.rail - 0.035 if v.cover == "blanket" and bed.rail > s.base else drop - 0.03
+    over = s.top - bed.rail - 0.035 if v.cover == "blanket" and bed.rail > s.base - 0.001 else drop - 0.03      # a deck too holds what hangs beside it
     reach = min(p1, -p0, a + _flat(max(0.08, short * min(over, drop - 0.03) if v.extra == "throw" else min(over, drop - 0.03))))
     thick = 0.012 if v.extra == "throw" else 0.045
     if v.extra == "quilt":

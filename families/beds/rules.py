@@ -13,6 +13,7 @@ from core.rules import Problem, Range
 from .cloth import Cloth
 from .measured import ratios
 from .plan import SMALLEST, Plan
+from .seen import place, seen
 
 MARGIN = 0.05           # how far inside its feet an empty bed's weight falls, m
 LOADED = 0.01           # and with someone on its edge
@@ -22,13 +23,16 @@ SPAN = 0.115            # between two slats at most
 OVERHANG = 0.13         # and from the last one to the mattress's end
 POKE = 0.002            # what is under a cloth may come through it by, and what is over it go in, m
 HEM = 0.03              # from the lowest hem to the floor
+SHOWS = 0.0005          # by how much a cloth's underside is over its top before it counts, m: less is a hem seen edge on
+LOOSE = 0.010           # between a cover and the mattress, over most of it
+TENTED = 0.065          # and the pillows under a coverlet
 
 
 def bed_problem(plan: Plan) -> Problem | None:
     # what a cloth lies on, and what lies on one, is asked of its faces (`_cloth_problem`), which are no solid's
     parts = [p for p in plan.parts if not _on_cloth(p)]
     return (twist_problem(parts) or fold_problem(parts, _as_sewn) or joint_problem(parts, plan.spec.kind) or crossing_problem(parts)
-            or _standing_problem(plan) or _carried_problem(plan) or _cloth_problem(plan) or _place_problem(plan) or _span_problem(plan))
+            or _standing_problem(plan) or _carried_problem(plan) or _cloth_problem(plan) or _laid_problem(plan) or _place_problem(plan) or _span_problem(plan))
 
 
 def _on_cloth(part: Shape) -> bool:
@@ -107,6 +111,49 @@ def _cloth_problem(plan: Plan) -> Problem | None:
         if nearest < -cloth.thick - cloth.band_thick - 0.01 and cloth.on is None:
             return Problem(cloth.name, "floats", "nothing is under it")
     return None
+
+
+def _laid_problem(plan: Plan) -> Problem | None:
+    """A cloth that comes through itself, floats, or runs on past what it lies on: asked of the finished meshes."""
+    s = plan.sizes
+    for cloth in plan.cloths:
+        on, mesh = cloth.on, plan.solids[cloth.name][0]
+        over, under = map(seen, ([half] for half in cloth.split(mesh)))
+        far = max((z - over[at][0] for at, (z, _) in under.items() if at in over), default=0.0)
+        if far > SHOWS:
+            return Problem(cloth.name, "comes through itself", f"its underside is {far * 1000:.1f} mm over its top")
+        if on is not None:
+            if any(sign * (a - b) > 1e-6 for sign, a, b in zip((-1, 1, -1, 1), cloth.ends, on.ends)):
+                return Problem(cloth.name, "runs past what it lies on", f"it ends at {cloth.ends}, that at {on.ends}")
+            for part in plan.parts if on.tight else ():       # it hangs beside the frame, with nothing between them
+                deep = max((part.depth(p) for p in mesh.verts if _within(p, part)), default=0.0) if part.role in ("frame", "body") else 0.0
+                if deep > POKE:
+                    return Problem(cloth.name, "goes into what stands by it", f"{deep * 1000:.1f} mm into the {part.name}")
+            continue
+        if cloth.tight and min(z for _, _, z in mesh.verts) < s.base - POKE:
+            return Problem(cloth.name, "runs past what it lies on", "it is longer than the mattress is thick")
+        pillows = [p for p in plan.parts if p.role == "pillow"]
+        covered = plan.variants.cover == "coverlet"
+        if not covered and pillows and cloth.ends[3] > min(p.box[0][1] for p in pillows):
+            return Problem(cloth.name, "runs past what it lies on", "it goes on under the pillows")
+        gaps = {"mattress": (LOOSE, [z - s.top for at, (z, _) in over.items() if abs(place(at)[0]) < s.width / 2 - 0.1 and 0.1 - s.length / 2 < place(at)[1] < -0.1])}
+        if covered:
+            held = seen(m for p in pillows for m in plan.solids[p.name])
+            high = s.top + 0.6 * (max(z for z, _ in held.values()) - s.top)
+            gaps["pillows"] = TENTED, [over[at][0] - z for at, (z, _) in held.items() if z > high and at in over]
+        for name, (most, some) in gaps.items():
+            gap = sorted(some)[len(some) // 2] - cloth.thick
+            if gap > most:
+                return Problem(cloth.name, "floats", f"{gap * 1000:.0f} mm over the {name}")
+        for fold in (p for p in plan.parts if p.name.startswith("corner fold")):
+            off = cloth.beyond(fold.origin)
+            if off is None or abs(off) > LOOSE:
+                return Problem(fold.name, "floats", "it does not lie on the blanket")
+    return None
+
+
+def _within(p: Vec3, part: Shape) -> bool:
+    return all(lo <= c <= hi for lo, c, hi in zip(part.box[0], p, part.box[1]))
 
 
 def _points(plan: Plan, part: Shape) -> Sequence[Vec3]:

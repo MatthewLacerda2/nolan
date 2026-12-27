@@ -2,10 +2,9 @@
 
     make test-pure T=tests/pure_beds.py
 
-Every option with every other is in tests/pure_beds_options.py, the bedclothes by themselves in tests/pure_beds_cloth.py.
+What the sidecar says is measured on the meshes in tests/pure_beds_measured.py. Every option with every other is in tests/pure_beds_options.py, the bedclothes by themselves in tests/pure_beds_cloth.py.
 """
 import json
-import math
 import unittest
 from collections import Counter
 from dataclasses import replace
@@ -144,30 +143,6 @@ class BedTests(unittest.TestCase):
                     self.assertEqual("second_color" in doc["materials"].get("cover", {}), doc["variants"]["cover"] in ("folded", "blanket"))
                     self.assertGreaterEqual(doc["dimensions"]["clear_height"], 0.0)
 
-    def test_nothing_hangs_or_stands_lower_than_the_clear_height(self):
-        for seed in range(30):
-            plan = plan_bed(BedSpec(seed=seed, bedding="bare"))
-            if not plan.clear_height:
-                continue
-            hx, hy = plan.sizes.width / 2 - 0.12, plan.sizes.length / 2 - 0.2
-            for name, meshes in plan.solids.items():
-                if not name.startswith(("foot", "middle", "leg", "plinth")):
-                    low = min((v[2] for m in meshes for v in m.verts if abs(v[0]) < hx and abs(v[1]) < hy), default=1.0)
-                    self.assertGreater(low, plan.clear_height - 0.011, (seed, name))
-
-    def test_a_throw_pillow_neither_floats_nor_sinks_where_a_bed_says(self):
-        """A plane through each place, at its lean, touches what it leans on and stands on the covers."""
-        for seed in range(24):
-            plan = plan_bed(BedSpec(seed=seed))
-            for spot in plan.pillow_spots:
-                x, y, z = spot["position"]
-                lean = math.radians(spot["lean_degrees"])
-                self.assertLess(abs(z - plan.top_at(x, y - 0.075)), 0.02, seed)
-                ahead = [v for p in plan.parts if p.role == "pillow" for m in plan.solids[p.name] for v in m.verts if abs(v[0] - x) < 0.2 and v[2] > z + 0.03]
-                off = min((b - (y + (c - z) * math.tan(lean)) for _, b, c in ahead), default=0.0)
-                self.assertGreater(off, -0.03, seed)
-                self.assertGreaterEqual(min(spot["largest"]), 0.36)
-
     def test_what_breaks_a_rule_is_named(self):
         plan = plan_bed(BedSpec(seed=4, frame="slatted", headboard="slats", footboard="none", cover="duvet", style="mid_century"))
         self.assertIsNone(bed_problem(plan))
@@ -200,6 +175,39 @@ class BedTests(unittest.TestCase):
             self.assertIn("goes into what stands by it", str(bed_problem(replace(plan, parts=tuple(into if p is cover else p for p in plan.parts)))))
             with mock.patch("families.beds.rules.HEM", 0.5):
                 self.assertIn("hangs on the floor", str(bed_problem(plan)))
+
+    def test_a_cloth_that_was_laid_wrong_is_named(self):
+        """Each cloth longer, higher or further off than it was made."""
+        def broken(plan, name: str, **more) -> str:
+            return str(bed_problem(replace(plan, parts=tuple(replace(p, **more) if p.name == name else p for p in plan.parts))))
+
+        def longer(cloth: Cloth, *by: float) -> tuple:
+            return tuple(a + b for a, b in zip(cloth.ends, by))
+        blanket = plan_bed(BedSpec(seed=6, cover="blanket"))
+        cover = blanket.cloths[0]
+        self.assertIsNone(bed_problem(blanket))
+        self.assertIn("runs past what it lies on", broken(blanket, "cover", ends=longer(cover, -0.08, 0.08, 0, 0)))
+        self.assertIn("runs past what it lies on", broken(blanket, "cover", ends=longer(cover, 0, 0, 0, 0.10)))
+        fold = next(p for p in blanket.parts if p.name == "corner fold left")
+        self.assertIn("corner fold left: floats", broken(blanket, fold.name, origin=(fold.origin[0] - 0.10, *fold.origin[1:])))
+        for name in ("duvet", "coverlet"):
+            plan = next(p for p in (plan_bed(BedSpec(seed=s, cover=name)) for s in range(40)) if p.variants.extra == "throw")
+            self.assertIsNone(bed_problem(plan))
+            cover, throw = plan.cloths
+            self.assertIn("runs past what it lies on", broken(plan, "throw", ends=longer(throw, -0.15 - throw.ends[0] + cover.ends[0], 0, 0, 0)))
+            for up in (0.03, 0.10):
+                self.assertIn("floats", broken(plan, "cover", bed=replace(cover.bed, top=cover.bed.top + up)))
+        for up in (0.04, 0.10):
+            self.assertIn("over the pillows", broken(plan, "cover", bumps=tuple(replace(b, high=b.high + up) for b in cover.bumps)))
+
+    def test_a_quilt_ends_over_the_deck(self):
+        for kind, seed in (("double", 74086), ("double", 74001), ("single", 74146)):
+            plan = plan_bed(BedSpec(kind, seed, cover="blanket"))
+            self.assertEqual(plan.variants.extra, "quilt")
+            self.assertIsNone(bed_problem(plan))
+            quilt = plan.cloths[1]
+            down = replace(quilt, ends=(*plan.cloths[0].ends[:2], *quilt.ends[2:]))
+            self.assertIn("goes into what stands by it", str(bed_problem(replace(plan, parts=tuple(down if p is quilt else p for p in plan.parts)))))
 
     def test_a_bed_belongs_with_the_chair(self):
         """One style and colour seed: the frame's colour is that of every piece of furniture, in each surface."""
