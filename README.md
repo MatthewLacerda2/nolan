@@ -12,6 +12,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
 - [`cars`](families/cars/README.md): traffic cars
+- [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
 - [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, desks and coffee tables, indoor and outdoor, and where the seats at them stand
@@ -35,7 +36,8 @@ so that a new kind is written down in one place:
     family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
     and the tests that several families' rules share (what floats, what runs into what)
-  - `built.py` the rules every built asset keeps, held on its Blender objects
+  - `built.py` the rules every built asset keeps, held on its Blender objects; it stands on z = 0 unless its family says that
+    it hangs from there or is on a wall (`Side` in `rules.py`), and a preview then draws the floor of a room under it
   - `rays.py` rays cast at a mesh, and the faces of a part that lie buried in another
   - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
@@ -85,7 +87,7 @@ written, and what an earlier run left where this one would have written it is re
 the family, the kind, the seed, the part, the rule and where, and ends with exit code 1.
 
 A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the default),
-`side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
+`side`, `rear` (three-quarter), `above`, `below` (its underside), `eye-level` (from 1.7 m up, where a person would
 stand; a tall building runs out of the top) and `close-up` (a part by its front, filling
 the picture). A preview judges shape: it has no textures, its sky puts a horizon in paint
 and glass, and smooth materials wear a clear coat for the render alone. With `--plain`
@@ -198,13 +200,13 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 
 ## Conventions
 
-- Dimensions are metres, Z is up, and the asset stands on z = 0.
+- Dimensions are metres, Z is up, and the asset stands on z = 0; what hangs has its origin at the ceiling, what is on a wall at the wall.
 - One object per material role, so a scene batches by material. Parts the engine
   moves, such as wheels, are their own objects with the origin at their pivot.
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's or a bush's bark, or along the grain of a seat's, a table's, a cabinet's or a bed's parts, or along its cloth. A leaf's and a petal's run 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's or a bush's bark, or along the grain of a seat's, a table's, a cabinet's, a bed's or a lamp's parts, or along its cloth. A leaf's and a petal's run 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -248,7 +250,7 @@ relative to the main one, so 0.1 makes it ten times larger) or in a decal (rusty
 blotches. A window frame's members are 3 to 10 cm wide, so a chipped-metal texture made for a
 large panel reads there as noise.
 
-**Glass is an opaque, smooth surface with nothing behind it.** It needs something to
+**Glass is an opaque, smooth surface with nothing behind it**, but for a lamp's clear shade. It needs something to
 reflect: a sky and reflection probes. Window and car glass is nearly black in `COLOR_0`,
 so without reflections it is a black panel. The glass materials are `CityGen_glass`,
 `CityGen_curtain` (a glass tower's curtain wall), `CarGen_glass` and `Vessel_glass`. Keep
@@ -286,6 +288,9 @@ A bed's are `Bed_<role>_<surface>`: `frame`, `panel` (`cane`: its strands are mo
 
 A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
 modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Reeds, slats, grooves and panels are modelled.
+
+A lamp's are `Lamp_<role>_<surface>`: the roles `frame`, `body`, `shade`, `sleeve`, `cord`, `bulb` and `feet`, and beside a seat's and a table's surfaces `ceramic` and `blown` (none needed;
+reflections), `linen` (a fine weave), `milk`, `tinted`, `clear`, `sleeve` and `bulb` (none). `Lamp_shade_clear` is the one glass to keep blended, not opaque; what glows is in the sidecar.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing. A palm has the same two; its fruit is of `Tree_leaves` too, so nothing is best there.
@@ -366,3 +371,9 @@ holds what it can of this (its docstring says what it cannot see), with a test o
 - `core/parts.py` for loading one-off parts.
 - More families and kinds: the open issues say which.
 - An MCP wrapper around the CLI.
+
+## Licence
+
+Nolan is under the [MIT licence](LICENSE). What you generate with it (the meshes and
+their sidecars) is yours to use in anything, commercial games included, with no credit
+owed.

@@ -28,6 +28,24 @@ class Problem(NamedTuple):
         return f"{self.part}: {self.rule}: {self.detail}"
 
 
+class Side(NamedTuple):
+    """The plane through its origin that an asset is placed against, and the side of it that it keeps to."""
+
+    axis: int           # that the plane is square to: 0, 1 or 2
+    way: int            # 1 where the asset is above it on that axis, -1 where it is below
+    rule: str           # what an asset past it breaks
+    past: float = 0.0   # how far past it the asset may go, m: a clamp's jaw is under the table top it stands on
+
+    def beyond(self, p: Vec3) -> float:
+        """How much further past the plane a point lies than it may, m; negative on the right side of it."""
+        return -self.way * p[self.axis] - self.past
+
+
+FLOOR = Side(2, 1, "below the ground")          # or a table top: whatever the asset stands on
+CEILING = Side(2, -1, "above the ceiling")      # it hangs, its origin at the ceiling
+WALL = Side(1, -1, "behind the wall")           # it stands out from the wall to the front, -Y
+
+
 @dataclass(frozen=True)
 class Validation:
     """What a family says of one asset, from its plan alone."""
@@ -37,6 +55,7 @@ class Validation:
     size: tuple[Range, Range, Range]    # the least and the most it may measure along X, Y and Z, m
     open: Mapping[str, str] = field(default_factory=dict)
     #                                     object -> why its mesh is not a closed one; any other is
+    side: Side = FLOOR                  # what it is placed against
 
 
 # ---------- shared tests ------------------------------------------------------
