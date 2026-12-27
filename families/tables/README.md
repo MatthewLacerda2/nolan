@@ -139,7 +139,7 @@ heaviest desk has 9,440 (two stacks of drawers) and the heaviest coffee table 14
   for the knees and 51 of width.
 - **Drawers and shelves** big enough to be one.
 - **Under its top.** From above, what carries a top stays 3 mm inside its edge. A base that is meant to stand flush with it, or to reach past it, says so and how far
-  (`Base.past` in `bases.py`): a round folding table's legs by 7 cm, the feet of a pair of pedestals under an oval by 3.5. Handles are not held to it. The edge is the
+  (`Base.past` in `bases.py`): a round folding table's legs by 7.5 cm, the feet of a pair of pedestals under an oval by 6. Handles are not held to it. The edge is the
   one before its corners are rounded.
 - **Nests.** 25 to 75% of the lower top is under the higher one, and it stands at most 5 cm before it.
 - **Racking.** Two ends that only the top ties together each stand on a foot at least 15 cm broad both ways, as a pair of pedestals does. Pegs, and the sides of a

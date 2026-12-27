@@ -25,9 +25,9 @@ def _sofa_problem(plan, told: dict) -> str | None:
         return None
     (x, y), across = low["position"], [(k + 0.5) / GRID - 0.5 for k in range(GRID)]
     places = hits_of(plan, [(x + a * low["width"], y + b * low["depth"]) for a in across for b in across], 2).values()
-    tops = [hits[-1].part.startswith("low ") for hits in places if any(h.part.startswith("low top") for h in hits)]
-    share = sum(tops) / len(tops)
-    return None if abs(share - low["free_share"]) < 0.05 else f"{share:.2f} of its lower top is free, told as {low['free_share']}"
+    tops = [hits[-1].part.startswith("low ") for hits in places if any(h.part.startswith(("low top", "low board")) for h in hits)]
+    share, slack = sum(tops) / len(tops), 0.05 if plan.variants.top == "slab" else 0.10      # some lines fall through the gaps of the higher one
+    return None if abs(share - low["free_share"]) < slack else f"{share:.2f} of its lower top is free, told as {low['free_share']}"
 
 
 def _spots(span_x: list[float], span_y: list[float]) -> list[Vec2]:

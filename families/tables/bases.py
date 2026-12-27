@@ -92,7 +92,7 @@ BASES: dict[str, Base] = {
     "tulip": Base("pedestal", ("round", "square", "oval"), ("slab",), OF_METAL),
     "twin": Base("pedestal", ("rectangular", "oval"), MAKES, {"cross": Form(2), "claws": Form(3), "cast": Form(2, METALS)},
                  least={"rectangular": 1.5, "oval": 1.6}, ties={"none": 13, "beam": 7},
-                 past={"rectangular": 0.003, "oval": 0.035}),       # the feet of each stand where an oval has turned in
+                 past={"rectangular": 0.003, "oval": 0.060}),       # the feet of each stand where an oval has turned in
     "trestle": Base("trestle", ("rectangular", "oval"), MAKES, {"post": Form(3), "pair": Form(2), "crossed": Form(3), "sawhorse": Form(2)},
                     least={"rectangular": 1.4, "oval": 1.6}, ties={"beam": 2, "rod": 1}),       # untied, its two ends would rack
     "sled": Base("sled", SIDED, MAKES, {
@@ -101,7 +101,7 @@ BASES: dict[str, Base] = {
         "spread": Form(2, METALS, ("rectangular",)), "tucked": Form(2, METALS, ("rectangular",))},
         least={"square": 0.75, "rectangular": 1.46}, ties={"none": 1, "beam": 1}, past=FLUSH),
     "folding": Base("folding", ("round", "square"), ("slab", "slats"), {"plain": Form(), "looped": Form()}, least={"square": 0.70},
-                    past={"round": 0.070}),            # its legs cross in a square, whose corners a round top does not cover
+                    past={"round": 0.075}),            # its legs cross in a square, whose corners a round top does not cover
     # for one who sits at the front, their feet before what ties the two ends
     "horses": Base("trestle", LONG, MAKES, {"pair": Form(2), "crossed": Form(2), "sawhorse": Form(3)}, ties={"back": 1}, takes=HOLES),
     "loop": Base("sled", SIDED, MAKES, {"tube": Form(2, METALS, makes=("slab",)), "flat": Form(2, METALS), "railed": Form(2, METALS), "tucked": Form(1, METALS, LONG),
