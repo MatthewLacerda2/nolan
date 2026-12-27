@@ -27,9 +27,9 @@ def main():
     p.add_argument("--archetype", default="tenement")
     p.add_argument("--count", type=int, default=6)
     p.add_argument("--first-seed", type=int, default=0)
-    p.add_argument("--width", type=float, default=9.0)
-    p.add_argument("--depth", type=float, default=16.0)
-    p.add_argument("--floors", type=int, default=5)
+    p.add_argument("--width", type=float, default=None, help="default, as of --depth and --floors: the archetype's typical")
+    p.add_argument("--depth", type=float, default=None)
+    p.add_argument("--floors", type=int, default=None)
     p.add_argument("--out", default="lineup.png")
     args = p.parse_args(argv)
 
@@ -39,7 +39,7 @@ def main():
         spec = BuildingSpec(args.archetype, args.width, args.depth, args.floors,
                             args.first_seed + i)
         for o in build_building(spec):
-            o.location.x = i * args.width
+            o.location.x = i * spec.width
             objs.append(o)
     bpy.context.view_layer.update()
     render_preview(args.out, objs, width=1600, height=700, samples=24, view=(0.25, -1.0, 0.12))
