@@ -13,7 +13,7 @@ so that a new kind is written down in one place:
 - [`cars`](families/cars/README.md): traffic cars
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
-- [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter
+- [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
 - [`vessels`](families/vessels/README.md): cups, pots and vases
 
 ## Layout
@@ -42,7 +42,7 @@ so that a new kind is written down in one place:
     hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
     rules on joints, crossings and standing, weight and stacking
   - `vegetation/` what every plant is made from, without Blender but for its `objects.py`: branches as data, the
-    wood's mesh and its flared feet, leaf shapes and where leaves sit on a shoot, the colours of bark and leaves,
+    wood's mesh and its flared feet, leaf shapes and where leaves sit on a shoot, large leaves along a rib, the colours of bark and leaves,
     the seasons, the rules on wood and leaves
 - `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
@@ -281,7 +281,7 @@ A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, 
 modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Reeds, slats, grooves and panels are modelled.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
-sheets to keep double-sided, a leaf's veins or nothing.
+sheets to keep double-sided, a leaf's veins or nothing. A palm has the same two; its fruit is of `Tree_leaves` too, so nothing is best there.
 
 What a family leaves for textures to draw (the glazing bars of a plain face) is in its
 README, with the sidecar fields that place it.

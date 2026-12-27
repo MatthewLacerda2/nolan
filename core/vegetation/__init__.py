@@ -11,5 +11,8 @@ To grow a plant, standing on z = 0 (tests/pure_vegetation.py does it for a small
    and fall together: a part of the plant's width, or it does so all at once.
 4. Meshes: `wood.wood_mesh` with a `Root` for the feet, `leaf.leaf_mesh` with one of `leaf.SHAPES` or a `Shape` of the family's
    own. Colours: `paint.furrowed` for bark, `paint.leaf_colors` or `turned_colors`. `objects.painted` makes the Blender object.
+   Large leaves, each with a shape of its own (a frond, a fan), are `frond.py`'s instead of steps 2 and `leaf_mesh`: `bent` gives a
+   rib's line, `Blade`s stand along it or a `Fan` at its end, and one `Foliage` collects them all, with a colour per vertex for
+   `objects.painted`. `families/trees/palms/crown.py` shows it.
 5. The rules of the family's plan: `rules.wood_problem`, `through_problem`, `leaf_problem`, then its own on outline and sizes.
 """
