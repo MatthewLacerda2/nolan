@@ -33,6 +33,7 @@ class Head:
 class Growth:
     variants: object                # the recipe's dataclass of the choices its seed made
     root: Root
+    clump: float                    # stems may touch under this height, m
     branches: tuple[Branch, ...]
     foliage: tuple[Foliage, ...]
     heads: tuple[Head, ...] = ()

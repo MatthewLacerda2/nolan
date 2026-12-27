@@ -66,15 +66,15 @@ def _needle_spray(pairs: int = 7, inside: float = INSIDE) -> Shape:
     return p.shape()
 
 
-def _scale_spray(pairs: int = 6) -> Shape:
+def _scale_spray(pairs: int = 8) -> Shape:
     """A flat plume of cords clad in scales, the longest a third of the way out; no single scale is drawn."""
     p = _Pieces()
-    p.blade((0.0, -0.12, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.95, 0.12, 0.1)
+    p.blade((0.0, -0.12, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 2.0, 0.075, 0.2)
     for k in range(pairs):
-        long = 0.62 * (1.0 - 0.75 * abs(k / (pairs - 1) - 0.25))
+        long = 0.68 * (1.0 - 0.75 * abs(k / (pairs - 1) - 0.25))
         for side in (-1.0, 1.0):
-            y = 0.05 + 0.24 * k + (0.09 if side > 0 else 0.0)
-            p.blade((0.0, y, 0.0), (0.72 * side, 1.0, 0.24 - 0.3 * (k % 2)), (0.0, 0.0, 1.0), long, 0.15, 0.12)
+            y = 0.02 + 0.185 * k + (0.08 if side > 0 else 0.0)
+            p.blade((0.0, y, 0.0), (0.62 * side, 1.0, 0.34 - 0.46 * (k % 2)), (0.0, 0.0, 1.0), long, 0.085, 0.2)
     return p.shape()
 
 
@@ -90,7 +90,7 @@ def _floret() -> Shape:
     p = _Pieces()
     for k in range(4):
         turn = 0.5 * math.pi * k + 0.25 * math.pi
-        p.blade((0.0, 0.0, 0.0), (math.cos(turn), math.sin(turn), 0.16), (0.0, 0.0, 1.0), 0.56, 0.52, 0.08)
+        p.blade((0.0, 0.0, 0.0), (math.cos(turn), math.sin(turn), 0.3 if k % 2 else 0.12), (0.0, 0.0, 1.0), 0.54, 0.42, 0.1)
     return p.shape()
 
 

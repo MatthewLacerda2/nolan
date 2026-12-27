@@ -98,17 +98,35 @@ class Outline:
             inset = self.corner - math.hypot(max(qx, 0.0), max(qy, 0.0)) - min(max(qx, qy), 0.0)
         profile = self._profile(p[0])
         best, side = 1e18, 1.0
-        for (d0, z0), (d1, z1) in zip(profile, profile[1:]):
+        under = ((profile[0][0], -1.0), *profile)            # under its foot stand its stems: that is inside
+        for (d0, z0), (d1, z1) in zip(under, profile):
             dd, dz = d1 - d0, z1 - z0
             t = min(1.0, max(0.0, ((inset - d0) * dd + (p[2] - z0) * dz) / (dd * dd + dz * dz)))
             u, v = inset - d0 - t * dd, p[2] - z0 - t * dz
             far = u * u + v * v
-            if far < best - 1e-12:
-                best, side = far, u * dz - v * dd
+            within = (u * dz - v * dd) / math.hypot(dd, dz)
+            # nearest to a corner, both its sides are as far: the one it is more squarely before says which way out is
+            if far < best - 1e-12 or (far < best + 1e-12 and abs(within) > abs(side)):
+                best, side = far, within
         far = math.sqrt(best)
-        if p[2] < self.foot and inset > profile[0][0]:       # under the foot, which has no surface
-            return p[2] - self.foot
         return (far if side > 0.0 else -far) + self.stray(p)
+
+    @functools.cached_property
+    def _heart(self) -> tuple[float, float]:
+        """From which to which height the plant is thick about its middle."""
+        thick, half = 0.4 * min(self.half[1], 0.5 * (self.top - self.foot)), 0.5 * (self.foot + self.top)
+        lows = [z for z in (self.foot + (self.top - self.foot) * k / 40 for k in range(41)) if self.depth((0.0, 0.0, z)) > thick]
+        return (lows[0], lows[-1]) if lows else (half, half)
+
+    def middle(self, p: Vec3) -> Vec3:
+        """The nearest place to a point on the plant's middle where that is thick: a line along a hedge, or up a tall plant."""
+        a, b = self.half
+        x = p[0] if any(self.joins) else min(max(p[0], b - a), a - b)
+        return x, 0.0, min(max(p[2], self._heart[0]), self._heart[1])
+
+    def inside(self, p: Vec3, under: float) -> float:
+        """How far a point is into the dark inside, `under` metres under the skin or, by the tip of a cone, as deep as it goes."""
+        return self.depth(p) - max(0.0, min(under, 0.8 * self.depth((self.middle(p)[0], 0.0, p[2]))))
 
     def _place(self, inset: float, share: float) -> tuple[float, float, float, float]:
         """A point of the front half of the rectangle, `share` of the way from its -X end to its +X end, and the way out."""
@@ -159,6 +177,8 @@ class Outline:
         way = (nx * out, ny * out, up)
         p = (x, y, z)
         by = self.stray((x, -y if back else y, z)) - under
+        if under > 0.0 and out > 0.0:           # where the plant is thin its inside stops short of the middle
+            by = max(by, -0.6 * (self.half[1] - inset) / out)
         q = tuple(c + by * w for c, w in zip(p, way))
         return Spot((q[0], -q[1], q[2]), (way[0], -way[1], way[2])) if back else Spot(q, way)
 

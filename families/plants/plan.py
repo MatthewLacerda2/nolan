@@ -8,7 +8,7 @@ import math
 from dataclasses import asdict, dataclass
 
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
-from core.vegetation.leaf import leaf_mesh, lowest
+from core.vegetation.leaf import leaf_mesh
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
 from core.vegetation.seasons import Autumn, pick_autumn
 from core.vegetation.wood import wood_mesh
@@ -174,8 +174,3 @@ def plan_to_dict(plan: Plan) -> dict:
         "autumn": plan.autumn and {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)},
         "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark)},
     }
-
-
-def lowest_piece(growth: Growth) -> float:
-    """The height of the lowest corner of the foliage."""
-    return min((lowest(leaf, SHAPES[part.shape].points) for part in growth.foliage for leaf in part.pieces), default=0.0)

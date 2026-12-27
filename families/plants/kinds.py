@@ -97,7 +97,7 @@ KINDS: dict[str, Species] = {
                "cone": Form((0.5, 0.95), (1.1, 2.2), (1.7, 2.9), ("slender", "domed", "straight")),
                "cube": Form((0.5, 1.1), (0.5, 1.2), (0.8, 1.4), ("sharp", "soft", "tapered")),
                "hedge": Form((0.45, 0.9), (0.8, 1.9), (1.2, 2.8), ("flat", "domed", "battered"), (0.6, 4.0))},
-        spray="yew", spray_width=(0.04, 0.052), apart=0.037, shoot_width=(0.034, 0.045), core=0.06, plants=0.45, stem=(0.011, 0.018),
+        spray="yew", spray_width=(0.04, 0.052), apart=0.037, shoot_width=(0.032, 0.041), core=0.06, plants=0.45, stem=(0.011, 0.018),
         greens=("#2c4427", "#2f4a2c", "#38502b", "#26402a"), fresh="#6d8a3c", winter="#46482a", bark=YEW_BARK,
         triangle_suggestion=175_000, triangle_ceiling=3_500_000),
     "hydrangea": Loose(
@@ -113,8 +113,8 @@ KINDS: dict[str, Species] = {
     "juniper": Spreading(
         label="Spreading juniper", forms={"arching": 2, "tiered": 3, "carpet": 2},
         spread=(1.0, 2.4), sizes={"arching": (0.5, 0.68), "tiered": (0.3, 0.45), "carpet": (0.09, 0.15)}, least=0.14,
-        mains=(12, 19), main=(0.007, 0.011), spray="scale", spray_width=(0.07, 0.095), apart=0.042,
-        greens=("#5f7f78", "#688a7c", "#6b8451", "#7f8f45", "#567a66"), winter="#6f6a62",
+        mains=(12, 19), main=(0.007, 0.011), spray="scale", spray_width=(0.07, 0.095), apart=0.034,
+        greens=("#5f7f78", "#688a7c", "#6b8451", "#768648", "#567a66"), winter="#6f6a62",
         bark={"foot": "#4f3d31", "old": "#6e5442", "pale": "#94755c", "twig": "#7a6a45"},
         triangle_suggestion=90_000, triangle_ceiling=1_200_000),
 }

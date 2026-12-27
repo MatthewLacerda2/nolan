@@ -19,9 +19,9 @@ from ..shapes import SHAPES
 from ..spec import PlantSpec
 
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
-FOOT = 0.12             # stems may touch under this height, m
+CLUMP = 0.12            # stems may touch under this height, m
 OVER = 0.006            # the least a leaf is over the ground, m
-BARE = 0.27             # of a stem's length without leaves, about
+BARE = 0.17             # of a stem's length without leaves, about
 PATCH = 0.3             # the size of the parts of a bush whose leaves fall together, m
 DRY_HEADS = 0.45        # the odds that a head is still there in winter
 
@@ -83,7 +83,7 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
         thick = own.draw(species.stem) * (0.7 + 0.3 * high)
         line = _curve(foot, (x, y, high), own.draw((1.5, 2.2)), sway)
         stem = Branch(STEM, -1, 0, line, tuple(max(0.0028, thick * (1.0 - 0.066 * j)) for j in range(10)), (k,))
-        if all(crossing(stem, other, FOOT) <= 0.0 for other in stems):
+        if all(crossing(stem, other, CLUMP) <= 0.0 for other in stems):
             stems.append(stem)
     return stems
 
@@ -149,25 +149,25 @@ def _head(index: int, branch: Branch, species: Loose, seeded: Streams) -> Head:
     """A dome of florets on the end of a branch, the heavier for a thin one the more it nods."""
     dice = seeded("head", branch.order, *branch.place)
     radius = dice.draw(species.head) * (1.0 if branch.order == STEM else 0.85)
-    rise, nod = radius * dice.draw((0.8, 1.05)), dice.draw((0.1, 0.5))
+    rise, nod = radius * dice.draw((0.65, 0.95)), dice.draw((0.1, 0.5))
     end = branch.points[-1]
     axis = norm(add(norm(sub(end, branch.points[-2])), (nod * end[0], nod * end[1], 0.5)))
     one = norm(cross(axis, (0.31, 0.95, 0.05)))
     two = cross(axis, one)
     wide = dice.draw(species.floret)
-    count = round(2.0 * math.pi * radius * (0.45 * radius + 0.8 * rise) / (0.52 * wide * wide))
+    count = round(2.0 * math.pi * radius * (0.45 * radius + 0.8 * rise) / (0.42 * wide * wide))
     florets, turn = [], dice.draw((0.0, 6.2832))
     for k in range(count):
         # from the top of the dome to a little under its edge
         high = 1.0 - 1.22 * (k + 0.5) / count
         flat, way = math.sqrt(max(0.0, 1.0 - high * high)), turn + GOLDEN * k
         out = add(scale(one, flat * math.cos(way)), scale(two, flat * math.sin(way)))
-        size = 1.0 + dice.draw((-0.05, 0.07))
+        size = 1.0 + dice.draw((-0.1, 0.09)) + 0.05 * math.sin(3.0 * way + turn) * flat
         spot = add(add(end, scale(out, radius * size)), scale(axis, rise * high * size))
-        face = norm(add(add(scale(out, 1.0 / radius), scale(axis, high / rise)), scale(add(one, two), dice.draw((-2.0, 2.0)))))
+        face = norm(add(add(scale(out, 1.0 / radius), scale(axis, high / rise)), scale(add(one, two), dice.draw((-5.0, 5.0)))))
         along = norm(cross(face, add(one, scale(axis, dice.draw((-1.0, 1.0))))))
         florets.append(Leaf(index, end, spot, along, face, wide * dice.draw((0.85, 1.1)),
-                            min(1.0, max(0.0, 0.5 + 0.35 * high + dice.draw((-0.3, 0.2))))))
+                            min(1.0, max(0.0, 0.45 + 0.3 * high + dice.draw((-0.35, 0.3))))))
     return Head(index, end, axis, radius, rise, tuple(florets))
 
 
@@ -194,4 +194,4 @@ def grow(spec: PlantSpec) -> Growth:
         leaves = ()
         heads = [h for h in heads if seeded("dry head", branches[h.branch].order, *branches[h.branch].place).chance(DRY_HEADS)]
     foliage = (Foliage(species.leaf, tuple(leaves), "leaf"),) if leaves else ()
-    return Growth(v, Root(0.3, 0.01, 0.03, 5, 0.2, 0.0), branches, foliage, tuple(heads))
+    return Growth(v, Root(0.3, 0.01, 0.03, 5, 0.2, 0.0), CLUMP, branches, foliage, tuple(heads))

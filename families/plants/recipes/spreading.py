@@ -16,6 +16,7 @@ from ..spec import PlantSpec
 
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 OVER = 0.004            # the least a spray is over the ground, m
+CLUMP = 0.06            # the long branches may touch under this height, m
 LOW = 0.085             # the least a long branch rises, m
 POINTS = 13             # of its line
 
@@ -47,9 +48,9 @@ def _mains(species: Spreading, v: Variants, spread: float, height: float, seeded
     for k in range(count):
         own, layer = seeded("main", k), (k + 0.5) / count
         way = turn + GOLDEN * k + own.draw((-0.25, 0.25))
-        reach = 0.5 * spread * (1.0 - 0.42 * layer ** 1.5) * (1.0 + lop * math.cos(way - toward)) * own.draw((0.72, 1.0))
+        reach = 0.5 * spread * (1.0 - (0.14 if v.form == "arching" else 0.4) * layer ** 1.5) * (1.0 + lop * math.cos(way - toward)) * own.draw((0.72, 1.0))
         rise = max(LOW, (height - 0.05) * (0.22 + 0.78 * layer) * own.draw((0.85, 1.05)))
-        steep, wag, thick = own.draw((1.5, 2.3)), own.draw((-0.16, 0.16)), own.draw(species.main)
+        steep, wag, thick = own.draw((2.2, 3.2) if v.form == "arching" else (1.5, 2.3)), own.draw((-0.16, 0.16)), own.draw(species.main)
         if v.gap == "notched" and math.cos(way - missing) > 0.72 and layer > 0.12:
             continue
         if v.leader == "stray" and k in (2, count - 2):
@@ -61,7 +62,7 @@ def _mains(species: Spreading, v: Variants, spread: float, height: float, seeded
             line.append((far * math.cos(at), far * math.sin(at), rise * (1.0 - (1.0 - t) ** steep) + end * max(0.0, t - 0.55) ** 2 / 0.2))
         r = thick * (0.4 + 0.6 * reach)
         main = Branch(STEM, -1, 0, tuple(line), tuple(max(0.002, r * (1.0 - 0.075 * j)) for j in range(POINTS)), (k,))
-        if all(crossing(main, other, 0.06) <= 0.0 for other in out):
+        if all(crossing(main, other, CLUMP) <= 0.0 for other in out):
             out.append(main)
     return out
 
@@ -71,7 +72,7 @@ def _laterals(mains: list[Branch], seeded: Streams) -> list[Branch]:
     solid, out = Stems(tuple(mains)), []
     for index, main in enumerate(mains):
         length = math.dist((0.0, 0.0), main.points[-1][:2])
-        for node in range(2, POINTS - 2):
+        for node in range(1, POINTS - 2):
             for side in (-1, 1):
                 dice = seeded("lateral", *main.place, node, side)
                 long = (0.5 * length * (1.0 - node / (POINTS - 1)) + 0.06) * dice.draw((0.65, 1.1))
@@ -109,11 +110,11 @@ def _sprays(index: int, branch: Branch, species: Spreading, first: float, height
         foot = add(branch.points[k], scale(axis, gone))
         beside = norm(cross(axis, (0.0, 0.0, 1.0)))
         open_ = 0.0 if last else side * dice.draw((0.45, 0.95))
-        along = norm(add(add(axis, scale(beside, open_)), (0.0, 0.0, dice.draw((0.0, 0.55)))))
+        along = norm(add(add(axis, scale(beside, open_)), (0.0, 0.0, dice.draw((0.0, 0.55)) + 0.7 * max(0.0, 0.3 - want / whole))))
         up = norm(add((0.0, 0.0, 1.0), add(scale(beside, dice.draw((-0.55, 0.55))), scale(axis, dice.draw((-0.3, 0.2))))))
         face = norm(sub(up, scale(along, dot(up, along))))
         width, own = dice.draw(species.spray_width), dice.draw((-0.16, 0.2))
-        tone = min(1.0, max(0.0, 0.18 + 0.42 * foot[2] / height + 0.36 * min(1.0, want / whole) + own))
+        tone = min(1.0, max(0.0, 0.02 + 0.5 * foot[2] / height + 0.42 * min(1.0, want / whole) + own))
         leaf = Leaf(index, foot, foot, along, face, width, tone)
         low = OVER - lowest(leaf, shape.points)
         if low > 0.0:           # by the ground it lies flat, or turns up
@@ -137,5 +138,5 @@ def grow(spec: PlantSpec) -> Growth:
     branches = (*mains, *_laterals(mains, seeded))
     sprays: list[Leaf] = []
     for index, branch in enumerate(branches):
-        sprays += _sprays(index, branch, species, 0.3 if branch.order == STEM else 0.12, height, seeded)
-    return Growth(v, Root(0.3, 0.006, 0.018, 5, 0.2, 0.0), branches, (Foliage(species.spray, tuple(sprays), "leaf"),))
+        sprays += _sprays(index, branch, species, 0.1 if branch.order == STEM else 0.08, height, seeded)
+    return Growth(v, Root(0.3, 0.006, 0.018, 5, 0.2, 0.0), CLUMP, branches, (Foliage(species.spray, tuple(sprays), "leaf"),))
