@@ -188,6 +188,8 @@ Read from extracts too; no page could be opened.
 | Grey leather, polished base | conference | | | | 67.3 x 63.5 x 87.6 to 104 | [118] |
 | Sculptured vinyl | drafting, nylon base | 61 to 86.4 | | | | [119] |
 | Mesh back | drafting | 61.6 to 85.7 | | | | [120] |
+| Mesh back, foot ring | drafting, 16.3 kg | | | | | [130] |
+| Mesh, foot ring | drafting, 12.3 kg | | | | | [131] |
 | Two more | drafting | 58.4 to 83.8 | | | base 63.5 | [121] |
 | Oak, 1940s | wooden | | | | 59.7 x 56 x 86.4 | [122] |
 | Quartersawn oak | wooden | from 45.7 | | | 44.5 x 51 x 96.5 | [122] |
@@ -206,10 +208,11 @@ Read from extracts too; no page could be opened.
   195 mm that `STABLE` holds it to is remembered from its older edition and **unchecked**: the search confirmed no figure.
 - **Tipping**: EN 1335-2 takes its tests from EN 1022 [129]; the loads are those of the stools below, with the seat at its highest and each castor pointing the way that is worst.
 - **A little over what was found**, as the castors of a wide base may all point outward: how deep a task, an executive, a conference and a drafting chair are (80, 82, 79 and 77 cm at most) and how wide
-  a wooden one is (75).
+  a wooden one is (75). A wooden seat's depth (51 at most) is by eye: none was found, and it is measured to the middle of a back that curves away from who sits there.
 - **By eye**: how far a back stands out at the small (1.8 to 3.4 cm) and comes round at its sides, how far a seat's front falls (2.6 to 4.2), the sections of arms, bars and
   stars, the mechanism's box, its levers and its knob, a headrest's size, the density of moulded plastic with its hollows, how a wooden chair's base has five arms where many old ones have four.
-- **Weight**: 7.3 kg for one mesh chair [108], and the 9, 17.5 and 19 of the table. The generator's task chairs come to 7 to 11, executives to 12 to 16, lighter than the one found.
+- **Weight**: 7.3 kg for one mesh chair [108], and the 9, 17.5 and 19 of the table. The generator's task chairs come to 7 to 11, executives to 12 to 16, lighter than the one found,
+  and drafting chairs to 8 to 13, the heaviest as the lighter of the two found [131].
 - None of these is copied: a high back in rolls, a ribbed low one and a net in a frame are types that many make.
 
 ## Throw pillows
@@ -376,3 +379,5 @@ leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and th
 127. The search of [121]: https://www.homedepot.com/p/301745412, https://www.lowes.com/pd/Flash-Furniture-Gray-Contemporary-Drafting-Chair/1001078414 and https://www.lowes.com/pd/-/1001079114
 128. https://www.staples.com/product_24651199, or its neighbour, and https://www.newegg.com/p/3EB-00EK-00002, or its neighbour
 129. https://catas.com/uploads/media/articolo-1022-eng.pdf and the tables of contents of EN 1335-2 on https://www.din.de
+130. https://www.walmart.com/ip/55699969, or its neighbour https://www.walmart.com/ip/55699966
+131. https://www.wayfair.com/bed-bath/pdp/patio-wireless-table-mercury-neveah-table-zipcode-accent-pizza-w115878271.html

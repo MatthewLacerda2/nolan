@@ -274,7 +274,7 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`, `swivel`, `body`, `cushion`, `pillow`, `column`, `works`, `shell`) says what the part is and the
+A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`, `swivel`, `body`, `cushion`, `pillow`, `column`, `ring`, `rod`, `works`, `shell`) says what the part is and the
 surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `canvas`, `plastic`, `mesh`, `rubber`) which texture it takes;
 a cushion's creases and cord, its strands and its slats are modelled, so `cane`, `cord` and `wicker` want fine grain only. `Seat_back_mesh` is one plain sheet: its net is the texture's to draw, with cut-out holes if the engine likes.
 

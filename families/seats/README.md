@@ -112,7 +112,8 @@ All in `office/`, in steps of its own; what is soft is `core/furniture/soft.py`'
 | `wooden` | the old swivel chair: a solid seat with the back and arms of a `stick` chair standing in it, on an iron mechanism | slats, spindles, bow, panel | fixed, none | wood, cast |
 
 - **The star has five arms**, on twin-wheel castors or on glides, wide enough that nobody tips it, however the castors point. Each castor points its own way.
-- **The column** is bare, or in a sleeve of two or three steps. Over it is the mechanism, with a knob and one or two levers.
+- **The column** is a gas spring: a tube, bare or in a plastic sleeve of two or three steps, and a rod in it that goes up and down with the seat. The rod, the tube and the foot ring are of the
+  base's paint, or steel. Over it is the mechanism, with a knob and one or two levers.
 - **A back** has one of five outlines (`variants.shape`), stands out at the small of one's back, and is held by one `bar`, a `yoke` or two `struts` (`variants.support`). A mesh back
   is a frame with one thin closed sheet in it, of a surface of its own (`mesh`): its holes are left to the texture.
 
@@ -120,9 +121,10 @@ All in `office/`, in steps of its own; what is soft is `core/furniture/soft.py`'
 blender -b --factory-startup -P tools/generate.py -- seats --kind office --type task --back mesh --seed 4 --out out/seats/office_4.glb
 ```
 
-**What turns, and what does not.** `Frame` (the star), `Column` (with the foot ring) and `Feet` stand; everything else turns about Z through the origin, which is on the column's axis:
-`Swivel` (the arms and what holds the back), `Works` (the mechanism, knob and levers), and those the chair has of `Shell`, `Cushion`, `Back`, `Seat` and `Pad`. The sidecar lists them in
-`turns`. To raise or lower the seat, move the same ones within `seat_height_range`; the chair is made in the middle of it.
+**What turns, and what does not.** `Frame` (the star), `Column`, `Ring` (a drafting chair's foot ring) and `Feet` stand; everything else turns about Z through the origin, which is on the column's axis:
+`Swivel` (the arms and what holds the back), `Works` (the mechanism, knob and levers), `Rod` (what carries them, in the column), and those the chair has of `Shell`, `Cushion`, `Back`, `Seat` and `Pad`. The sidecar lists them in
+`turns`. **The same ones go up and down**, listed again in `rises`: move them all by as much, within `seat_height_range`; the chair is made in the middle of it. Nothing that moves meets
+anything that stands, at any height in it and whichever way the seat is turned.
 
 ## Headless generation
 
@@ -144,7 +146,7 @@ height=None)`.
 
 Metres, Z up, the seat's middle over the origin, standing on z = 0, facing -Y. A folding chair is open, a stacking one alone.
 
-Objects, those that the seat has: `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, of what is padded `Body`, `Cushion` and `Pillow`, and of an office chair `Column`, `Works` and `Shell`, with the materials `Seat_<role>_<surface>`
+Objects, those that the seat has: `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, of what is padded `Body`, `Cushion` and `Pillow`, and of an office chair `Column`, `Ring`, `Rod`, `Works` and `Shell`, with the materials `Seat_<role>_<surface>`
 (`Seat_frame_wood`, `Seat_seat_wicker`). Each is a set of closed meshes, one per part, sunk in each other at the joints. Colours
 are in `COLOR_0`; a checked weave has two, and a cushion with a cord or buttons of another colour. UVs are in metres, V along the grain, the tube or the strand. Every object
 carries `seat_gen`, `seat_gen_kind`, `seat_gen_style` and `seat_gen_seed` custom properties.
@@ -166,8 +168,8 @@ its `seat_width` is that run's, from the arm to the back of the return. `cover` 
 the `side`s and the `thickness` of its cloth. The origin of one that leans is where the plane it leans on meets what it stands on; one that lies
 has it under its middle.
 
-**An office chair's** has `seat_height_range` (the seat's top at its lowest and its highest; `seat_height` is in the middle), `turns` (above), `rolls` (whether it is on castors), and in its
-`dimensions` `base_width`, across the circle its feet stand on, `seat_depth` to the small of the back, and `footrest_height` of a drafting one. `sit_at` is the middle of the seat on the drawn surface. Its `variants` are named in `office/structure.py`.
+**An office chair's** has `seat_height_range` (the seat's top at its lowest and its highest; `seat_height` is in the middle), `turns` and `rises` (above), `rolls` (whether it is on castors), and in its
+`dimensions` `base_width`, across the circle its feet stand on, `seat_depth` from the front of the seat to the small of the back, in the middle of both, and `footrest_height` of a drafting one. `sit_at` is the middle of the seat on the drawn surface. Its `variants` are named in `office/structure.py`.
 
 **A stool that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the metal posts of its
 back, and the plate under a slatted seat; a stool with neither has no such object) turn, `Frame` and `Feet` stand.
@@ -185,7 +187,6 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 | `sofa` | 11,200 | 18,800 | 45,800, woven, round a corner | 590 KB | 22,000 | 150,000 |
 | `armchair` | 3,800 | 10,900 | 25,800, woven | 350 KB | 12,000 | 100,000 |
 | `pillow` | 1,500 | 3,100 | 8,100, fringed | 97 KB | 5,000 | 40,000 |
-
 | `office` | 9,200 | 16,900 | 25,700 | 590 KB | 18,000 | 90,000 |
 
 The heaviest of 5,000 sofas, a woven one round a corner, takes 66,600.
@@ -215,10 +216,11 @@ leans on or stands beside, and one part of a body 11 cm into another that it is 
 leaning back; each place is on a cushion; there is room for the shins of each, 55 cm ahead of the middle of their place; and for a pillow of 36 cm at every place that asks for one. A pillow touches the
 floor, goes no more than 12 mm into the plane it leans on, and is no size that none is sold in.
 
-**An office chair** (`office/rules.py`): each castor or glide is on the floor; the seat has room to go down as far as it is said to; the line between any two feet is 19.5 cm from the axis at least;
+**An office chair** (`office/rules.py`): each castor or glide is on the floor; the seat goes as low and as high as it is said to, turned any way, with its rod in the column
+(2 cm of it at the highest) and all else that moves 2 mm clear of what stands; the column's foot is 1.5 cm off the floor; the line between any two feet is 19.5 cm from the axis at least;
 and nobody tips it, at the top of its travel, upright, leaning back, or leaning out on its front or either side as a stool is tried, with every castor pointing inward. Its sizes are those of its type.
 
-They read the parts, not the meshes: `Bar.depth` and `Slab.depth` say how far inside a part a point is.
+They read the parts, not the meshes (but for what an office chair's seat meets on its way): `Bar.depth` and `Slab.depth` say how far inside a part a point is.
 `tests/pure_seats.py`, `tests/pure_seats_stools.py`, `tests/pure_seats_sofas.py` and `tests/pure_seats_office.py` hold the meshes to the parts,
 `tests/pure_seats_options.py` every pair of options to what comes out, `tests/pure_furniture.py` the shared
 rules to a plain piece.
