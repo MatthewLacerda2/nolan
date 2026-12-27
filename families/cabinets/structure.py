@@ -111,6 +111,8 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     frame, base, leg = make.draw((0.036, 0.050)), make.share(), make.draw(LEG.get(v.base, (0.04, 0.05)))
     splay, bow = make.draw(SPLAY), make.draw(form.bow)
     pitch, grade = make.draw(form.pitch), make.pick((0.0, 0.0, 0.05, 0.10))
+    if v.base == "bun" and width < 0.75:
+        leg *= 0.75
     if v.base == "posts" and v.base_of != "metal":
         leg = 1.45 * leg
     if form.recipe == "case" and v.layout.isdigit():        # square openings, so its height follows
@@ -120,6 +122,8 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     if height < 0.75 and not form.legs:                     # a low piece stands on low feet
         high = min(high, low + 0.04)
     base = low + (high - low) * base
+    if v.base == "bun":                     # a ball, not an egg
+        base = min(base, 0.95 * leg)
     if form.recipe == "case" and not v.layout.isdigit():    # the lowest row is still tall enough for a drawer
         rows = [h for h, _ in parse(v.layout)]
         least = LEAST_ROW + (0.018 if v.handle == "channel" else 0.0)

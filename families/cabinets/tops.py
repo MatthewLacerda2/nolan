@@ -4,7 +4,7 @@ from collections.abc import Callable
 from core.mesh import Vec2
 from core.streams import Streams
 
-from .boards import Assembly, board, chamfered, shaped
+from .boards import HOUSED, Assembly, board, chamfered, shaped
 from .layout import Rect
 from .structure import Sizes, Variants
 
@@ -67,14 +67,20 @@ def make_top(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, 
                     (y - deep, zt + 0.25 * high))
             asm.house(shaped(f"gallery {name}", "top", "x", x, x + t, line, 0.004, "y", rim=2), [top, rear])
     if v.top == "cornice":
-        rise = _crown(seeded)
-        low, outs = z + tall, (0.010, 0.028, 0.040)
+        rise, lid = _crown(seeded), asm.parts[-1]
+        low, outs, members = z + tall, (0.010, 0.028, 0.040), []
         for k, (h, o) in enumerate(zip(rise, outs)):
             if k < 2:                       # hollow behind: nobody looks down on it before the lid
                 plan = _round((x0, x1, y0), y1, o, 0.0, half, MOULDING)
             else:
                 plan = ((x0 - o, y0 - o), (x1 + o, y0 - o), (x1 + o, y1), (x0 - o, y1))
-            asm.house(shaped(f"cornice {k}", "top", "z", low, low + h, plan if k == 1 else chamfered(plan, 0.003), (0.003, 0.012, 0.003)[k], rim=(2, 3, 2)[k]), [asm.parts[-1]])
+            if k == 2:                      # and closed at the rear, as it may stand in a room
+                a, b = x0 + MOULDING - HOUSED, x1 - MOULDING + HOUSED
+                asm.house(board("cornice rear", "top", (a, y1 - 0.014, z + tall), (b, y1 - 0.002, low), "y"), [lid, *members])
+                members.append(asm.parts[-1])
+            line = plan if k == 1 else chamfered(plan, 0.003)
+            asm.house(shaped(f"cornice {k}", "top", "z", low, low + h, line, (0.003, 0.012, 0.003)[k], rim=(2, 3, 2)[k]), members[-2:] if members else [lid])
+            members.append(asm.parts[-1])
             low += h
 
 

@@ -84,7 +84,7 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low
     size = seeded("legs")
     inset, set_in = size.draw((0.0, 0.012)), size.draw((0.03, 0.07))
     x0, x1, y0, y1 = foot
-    t = s.leg * (1.12 if x1 - x0 > 0.75 else 0.72 if v.base == "bun" else 1.0)
+    t = s.leg * (1.12 if x1 - x0 > 0.75 else 1.0)
     if v.base == "splayed":
         inset = set_in + math.tan(math.radians(s.splay)) * s.base * 0.4
     if v.base == "bun":
