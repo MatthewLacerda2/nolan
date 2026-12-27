@@ -61,8 +61,8 @@ def _tree(kind, seed):
 
 
 # family: (what plans one seed of a kind, its kinds)
-# the slowest first, so that no process is left with it at the end
-FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
+# the slowest first, the elm of the trees, so that no process is left with it at the end
+FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "buildings": (_building, STYLES),
             "vessels": (_vessel, FORMS)}
 
 
