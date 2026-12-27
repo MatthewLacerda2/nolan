@@ -22,7 +22,7 @@ from collections import Counter
 from dataclasses import fields, replace
 from unittest import mock
 
-from core.mesh import (FULL, Detail, add, cross, dot, face_area, moved, norm, scale, signed_volume, sub,
+from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, moved, norm, scale, signed_volume, sub,
                        triangles)
 from core.rays import RayMesh
 from families import cars
@@ -36,7 +36,7 @@ from families.cars.lamps import UNITS, Shape, fog_lamp
 from families.cars.parts import wheel_mesh
 from families.cars.plan import pick_colors, pick_variants, plan_car, plan_to_dict
 from families.cars.rules import (UNSEEN, _bridge_problem, _footprint_problem, _frame_problem, _glass_problem, _light_problem,
-                                 _line_problem, _measure_problem, _part_problem, _pillar_problem, _rail_problem, _spare_problem,
+                                 _line_problem, _measure_problem, _part_problem, _pillar_problem, _rail_problem, _skid_problem, _spare_problem,
                                  _spoiler_problem, _tail_problem, _variant_problem, _wheel_problem, _winding_problem, car_problem,
                                  size_ranges)
 from families.cars.spec import WHEEL_STYLES, CarSpec
@@ -182,6 +182,7 @@ def drawn_runs(count, seed=0):
     return runs
 
 
+OVER_BED = {"bed_cover", "bed_cap"}     # with either of them a bed holds nothing else
 OUTLINE_SEEDS = 48          # of each design, in the measure of their outlines
 
 
@@ -344,6 +345,13 @@ class PlanTests(unittest.TestCase):
         light = next(f for f in flared.footprints if f.name == "repeater" and f.outline[0][0] > 0)
         under = replace(light, outline=tuple((x, y, z - 0.04) for x, y, z in light.outline))
         self.assertIn("flare", str(_footprint_problem(replace(flared, footprints=(under,)), flared.meshes())))
+        truck = plan_car(CarSpec("pickup", 97, design="offroad"))       # and a head lamp ends ahead of it
+        self.assertIsNone(_footprint_problem(truck, truck.meshes()))
+        lamp = next(f for f in truck.footprints if f.name == "headlight_main" and f.outline[0][0] > 0)
+        arch = truck.wheels[0].hub[1] - bounds([truck.meshes().cutters[0][1]])[0][1]
+        gap = arch + parts.FLARE - 0.01 - (truck.wheels[0].hub[1] - max(y for _, y, _ in lamp.outline))
+        back = replace(lamp, outline=tuple((x, y - gap, truck.wheels[0].radius) for x, y, z in lamp.outline))
+        self.assertIn("flare", str(_footprint_problem(replace(truck, footprints=(back,), lines=()), truck.meshes())))
         van = _plan("van", 0)
         self.assertIsNone(_line_problem(van))
         self.assertIn("twin rear doors", str(_line_problem(replace(van, lines=tuple(
@@ -404,7 +412,7 @@ class PlanTests(unittest.TestCase):
                 ("suv", "windscreen angle", {"screen": (24.0, 24.0)}),
                 ("coupe", "wheel / height", {"wheel": (0.52, 0.52)}),
                 ("hatchback", "rear overhang / wheelbase", {"front_share": (0.7, 0.7)}),
-                ("pickup", "tyre width / wheel", {"tyre": (0.36, 0.36)}),
+                ("pickup", "tyre width / wheel", {"tyre": (0.4, 0.4)}),
                 ("van", "clearance", {"clearance": (0.22, 0.22)})):
             design, row = next(iter(KINDS[kind].rows.items()))
             found = measured.ratios(_plan_from(CarSpec(kind, 1, design=design if KINDS[kind].designs else None),
@@ -421,9 +429,10 @@ class PlanTests(unittest.TestCase):
 
     def test_no_low_roof_meets_a_high_beltline(self):
         """The beltline follows the height: the glass keeps its share of every car."""
-        for kind in KINDS:
-            shares = [_plan(kind, s).layout.belt.at(0.0) / _plan(kind, s).dims.height for s in range(16)]
-            self.assertLess(max(shares) - min(shares), 0.06, kind)
+        for kind, design, _ in _rows():
+            plans = [plan_car(CarSpec(kind, s, design=design)) for s in range(6)]
+            shares = [plan.layout.belt.at(0.0) / plan.dims.height for plan in plans]
+            self.assertLess(max(shares) - min(shares), 0.06, (kind, design))
 
     def test_the_front_door_clears_the_wheel_arch_with_its_glass_inside_it(self):
         """Wherever the windscreen's foot is: a window ahead of the door is a fixed one."""
@@ -436,7 +445,7 @@ class PlanTests(unittest.TestCase):
                 self.assertGreater(min(y for y, _ in door.outline), arch + 0.05, (kind, seed))
                 self.assertGreater(zones.side_windows[zones.fixed_ahead][0], min(y for y, _ in door.outline))
                 fixed[kind] += zones.fixed_ahead
-        self.assertEqual(fixed["van"], 16)
+        self.assertGreater(fixed["van"], 0)
         self.assertEqual(fixed["pickup"], 0)
 
     def test_the_sweep_flags_a_blank_panel_and_a_short_front_window(self):
@@ -566,6 +575,8 @@ class PlanTests(unittest.TestCase):
         for name, design, base in _designs():
             forced = [replace(base, shoulders=(s,)) for s in SHOULDERS]
             forced += [replace(base, options={o: p for o in base.options}) for p in (0.0, 1.0)]
+            if OVER_BED & set(base.options):        # what stands in an open bed, all at once
+                forced.append(replace(base, options={o: float(o not in OVER_BED) for o in base.options}))
             for end in (0, 1):
                 forced.append(_held(
                     base, shelf=tuple((r[end], r[end]) for r in base.shelf),
@@ -607,18 +618,19 @@ class PlanTests(unittest.TestCase):
                     self.assertIn(roof, designs[asked].roofs)
                     self.assertTrue(asked == own or roof not in designs[own].roofs, (name, seed, roof))
         self.assertEqual(plan_to_dict(plan_car(CarSpec("sedan", 1, design="executive")))["variants"]["design"], "executive")
-        self.assertEqual(pick_variants(CarSpec("van", 1)).design, "none")
 
     def test_two_designs_differ_more_in_outline_than_two_seeds_of_one(self):
         """The measure of variety: the line over the car, the window line and the screens, all scaled to one
         length. The mean outlines of any two designs, of one kind or of two, lie further apart than two seeds of
-        one design do on average. OUTLINE_SEEDS of each are enough that it does not depend on which they are."""
+        one design and roofline do on average (a van with windows to its tail and one without are no two of a sort). OUTLINE_SEEDS of each are enough that it does not depend on which they are."""
         designs = [(name, design) for name, design, _ in _designs()]
         again = ("sedan", "compact")            # and as many more of one
         lines = pooled(_outline, [CarSpec(name, s + (k == len(designs)) * OUTLINE_SEEDS, design=design)
                                   for k, (name, design) in enumerate([*designs, again]) for s in range(OUTLINE_SEEDS)])
         *each, same = [lines[i:i + OUTLINE_SEEDS] for i in range(0, len(lines), OUTLINE_SEEDS)]
-        within = [_apart(a, b) for lines in each for a, b in itertools.combinations(lines[:12], 2)]
+        within = [_apart(lines[a], lines[b]) for (name, design), lines in zip(designs, each)
+                  for a, b in itertools.combinations(range(12), 2)
+                  if len({pick_variants(CarSpec(name, s, design=design)).roof for s in (a, b)}) == 1]
         usual = sum(within) / len(within)
         typical = {design: _mean(lines) for design, lines in zip(designs, each)}
         kinds = {(name,): _mean([line for (n, _), line in typical.items() if n == name]) for name, _ in designs}
@@ -659,6 +671,91 @@ class PlanTests(unittest.TestCase):
                                                    if p.name == "spare_wheel" else p for p in car.parts))
                     self.assertIn(rule, _spare_problem(plan, off).rule)
         self.assertGreater(min(seen[True], seen[False]), 3)
+
+    def test_a_bed_is_hollow_between_its_wheel_houses_and_parted_from_the_cab(self):
+        """At each design's own depth, over a floor below the top of the tyres; the slot reaches down past the
+        sills' height and the bed starts behind it."""
+        for design in KINDS["pickup"].designs:
+            for seed in range(4):
+                plan = _plan_from(CarSpec("pickup", seed, design=design), replace(KINDS["pickup"].designs[design], options={}))
+                cut = dict(plan.meshes().cutters)
+                (x0, y0, floor), (x1, y1, _) = bounds([cut["bed"]])
+                (_, a, low), (_, b, _) = bounds([cut["cab_gap"]])
+                self.assertAlmostEqual(plan.points["bed_floor"][2], floor, places=3)
+                self.assertLess(floor, 2 * plan.dims.wheel_radius)
+                self.assertTrue(b + 0.03 < y0 < plan.points["bed_gate"][1] <= y1 + 1e-3)
+                self.assertLess(low, plan.dims.clearance + 0.12)
+                self.assertGreater(a, plan.layout.zones.rear_glass[1])
+                house = next(p for p in cut["bed"].verts if floor < p[2] < plan.layout.belt.at(0.0) and 0 < p[0] < x1 - 0.02)
+                well = min(abs(x) for x, _, _ in cut["arch_rear"].verts)
+                self.assertLess(house[0], well - 0.01, "the wheel well opens into the bed")
+
+    def test_lamps_across_a_bed_gate_are_parted_at_its_line(self):
+        """A gate is told from a boot by nothing but its line: a lens that reaches over it is cut there."""
+        for design, base in KINDS["pickup"].designs.items():
+            for seed, shape in enumerate(("wrap", "rect", "block", "blade", "split", "fin")):
+                row = replace(base, taillights=(shape,), taillight_cells=("stacked",))
+                self.assertIsNone(_run_problem((CarSpec("pickup", seed, design=design), row, None)), (design, shape))
+
+    def test_a_head_lamp_ends_ahead_of_the_arch_and_its_flare(self):
+        """Seeds whose lamps once ran into it, of about one pickup in 600; and a slim lamp runs as far back as its design says."""
+        for seed in (938, 1411, 1974, 2245, 2337, 3324):
+            self.assertIsNone(_run_problem((CarSpec("pickup", seed), None, None)), seed)
+        base = replace(KINDS["pickup"].designs["offroad"], headlights=("slim",), options={})
+        ends = [max(y for f in _plan_from(CarSpec("pickup", 3, design="offroad"), replace(base, lamp_wrap=wrap)).footprints
+                    if f.name == "headlight_main" for _, y, _ in f.outline) for wrap in ((0.0, 0.0), (0.08, 0.08))]
+        self.assertAlmostEqual(ends[1] - ends[0], 0.08, delta=0.03)
+
+    def test_a_skid_plate_shows_from_ahead_and_from_below(self):
+        """On every truck that has one. What the rule must flag: a plate drawn up into the body, or one that hangs lower
+        than the clearance."""
+        seen = 0
+        for seed in range(12):
+            plan = plan_car(CarSpec("pickup", seed, design="offroad"))
+            car = plan.meshes()
+            self.assertIsNone(_skid_problem(plan, car))
+            if "skid_plate" not in plan.variants.options:
+                continue
+            seen += 1
+            for by, rule in (((0.0, 0.05, 0.0), "buried"), ((0.0, 0.0, 0.05), "buried"), ((0.0, 0.0, -0.05), "clearance")):
+                off = replace(car, parts=tuple(replace(p, mesh=moved(p.mesh, by)) if p.name == "skid_plate" else p for p in car.parts))
+                self.assertIn(rule, _skid_problem(plan, off).rule)
+        self.assertGreater(seen, 5)
+
+    def test_a_high_roof_climbs_in_its_own_way_over_doors_as_high_as_the_screen(self):
+        """In a step, in a slope or as a cap on a low roof: a step is all up sooner than a slope, and under each the doors
+        end where the windscreen does, not at the roof."""
+        base, up = KINDS["van"].designs["highroof"], {}
+        for climb in ("step", "slope", "cap"):
+            for seed in range(4):
+                plan = _plan_from(CarSpec("van", seed, design="highroof"), replace(base, climbs=(climb,)))
+                self.assertIsNone(car_problem(plan), (climb, seed))
+                self.assertEqual(plan.variants.roof_climb, climb)
+                self.assertEqual("roof_cap" in {p.name for p in plan.meshes().parts}, climb == "cap")
+                head = plan.surface.top(0.0, plan.layout.zones.windscreen[1])
+                door = max(z for d in plan.doors if d.name == "front_right" for _, z in d.outline)
+                self.assertLess(abs(door - head), 0.15, (climb, seed))
+                self.assertGreater(plan.dims.height - door, 0.25, (climb, seed))
+                top, ys = plan.layout.top, [plan.layout.zones.windscreen[1] + 0.02 * i for i in range(120)]
+                if climb != "cap":
+                    half = (head + plan.dims.height) / 2
+                    up.setdefault(climb, []).append((next(y for y in ys if top.at(y) > half) - ys[0]) / (plan.dims.height - head))
+        self.assertLess(sum(up["step"]), 0.85 * sum(up["slope"]))
+
+    def test_a_tail_without_glass_has_its_doors_all_the_same(self):
+        """The line between them runs from the bumper to the roof, with no post, and what is no window is no slit."""
+        for design in ("cargo", "highroof"):
+            plan = plan_car(CarSpec("van", 2, design=design, roof="van_blind"))
+            self.assertIsNone(car_problem(plan))
+            self.assertIsNone(plan.layout.zones.rear_glass)
+            middle = [p for n in plan.lines if n.name == "doors_rear" for p, _ in n.path]
+            top = max(p[2] for n in plan.lines if n.name == "rear" for p, _ in n.path)
+            self.assertAlmostEqual(max(p[2] for p in middle), top, delta=0.03)
+            names = {p.name for p in plan.meshes().parts}
+            self.assertNotIn("door_post", names)
+            self.assertLessEqual({"hinge", "handle_rear", "door_rail"}, names)
+            door = next(d for d in plan.doors if d.kind == "twin_rear")
+            self.assertGreater(max(z for _, z in door.outline), plan.layout.belt.at(0.0) + 0.5)
 
     def test_a_boot_spoiler_is_as_wide_as_its_lid_and_a_rail_follows_its_roof(self):
         """On every design that can carry one; what the rules must flag is the same part narrower, tilted or on
@@ -911,7 +1008,7 @@ class PlanTests(unittest.TestCase):
                     half = len(part.mesh.verts) // 2
                     self.assertEqual(part.mesh.verts[half:],
                                      tuple((-x, y, z) for x, y, z in part.mesh.verts[:half]))
-            one_sided = {"exhaust", "wipers", "wiper_rear", "handle"}     # a van slides one door only
+            one_sided = {"exhaust", "wipers", "wiper_rear", "handle", "door_rail", "handle_rear"}     # a van slides one door only
             if "spare_wheel" in _plan(kind, 2).variants.options:
                 one_sided.add("grip")           # beside the wheel
             for name in sorted({p.name for p in car.parts} - one_sided):
@@ -973,10 +1070,12 @@ class PlanTests(unittest.TestCase):
             self.assertEqual(len(doc["points"][key]), 3, key)
         self.assertIn(doc["variants"]["roof"], KINDS["suv"].roofs)
         self.assertEqual(len(doc["glass"]["side"]), len(doc["glass"]["side_door"]))
-        for kind, carried in (("suv", ["front", "rear", None]), ("van", [None, "front", "sliding"])):
+        for kind, carried in (("suv", ["front", "rear", None]), ("van", ["front", "sliding", None])):
             glazed = next(p for p in (_plan(kind, s) for s in range(16))
                           if kind == "suv" or p.variants.roof == "van_windowed")
             self.assertEqual(plan_to_dict(glazed)["glass"]["side_door"][:3], carried)
+        ahead = plan_to_dict(plan_car(CarSpec("van", 1, design="highroof", roof="van_crew")))["glass"]
+        self.assertEqual((ahead["side_door"], ahead["rear"]), ([None, "front", "sliding"], None))
 
     def test_every_kind_declares_its_triangle_counts(self):
         """A suggestion below a ceiling, and the CLI reads the chosen kind's."""

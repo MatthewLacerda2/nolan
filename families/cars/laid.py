@@ -380,6 +380,19 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
                           start=face.plane(ca, cb, front)))
 
 
+def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 0.018) -> Made:
+    """A panel pressed into the paint: a shallow cutter in the body's colour, whose sides slope in by `slope` so that
+    they catch the light. Its floor keeps the body's curve."""
+    ca, cb = centre_of(points)
+    floor = [[(ca + (a - ca) * s, cb + (b - cb) * s) for a, b in inset_ring(points, slope)]
+             for s in (1.0, 0.9, 0.75, 0.55, 0.35, 0.15)]
+    front = min(face.depth(*p) for ring in (points, *floor) for p in ring) - CLEAR_OUT
+    rings = [[face.plane(a, b, front) for a, b in points], [face.at(a, b, -0.003) for a, b in points],
+             *([face.at(a, b, depth) for a, b in ring] for ring in floor)]
+    return outward(_rings(face, rings, face.at(ca, cb, depth), ("body",) * len(rings),
+                          start=face.plane(ca, cb, front))), []
+
+
 def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, float]],
          roles: str | Sequence[str]) -> Mesh:
     """A surface that follows the body: rings at (share of the outline, sink into the body)
