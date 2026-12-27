@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 
 from core.streams import Streams
 
-from .bases import BASES, METALS, Odds
+from .bases import BASES, BOARDED, METALS, Odds
 
 
 @dataclass(frozen=True)
@@ -31,7 +31,7 @@ def look_for(style: str, base: str, form: str, frame: str, top: str, seeded: Str
     """The variants that say how its boards and its drawers are made."""
     look = LOOKS[style]
     wooden = [s for s in (frame, top) if s in ("wood", "paint")]
-    of_frame = BASES[base].recipe in ("ends", "box") and form != "posts"      # its boards hold it up
+    of_frame = BASES[base].recipe in BOARDED and form != "posts"      # its boards hold it up
     body = frame if of_frame else wooden[0] if wooden else "metal"
     front, fit = seeded("front").pick(look.fronts), seeded("fit").pick(look.fits)
     handle, handle_of = seeded("handle").pick(look.handles), seeded("handle surface").pick(look.handle_of)

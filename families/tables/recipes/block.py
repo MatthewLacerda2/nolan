@@ -15,6 +15,7 @@ from ..tops import outline_of, under
 
 Ribs = tuple[tuple[float, float], ...]          # (share of the way to the next, share of its depth in from the face)
 REEDS: Ribs = ((0.02, 1.0), (0.16, 0.40), (0.36, 0.03), (0.64, 0.03), (0.84, 0.40), (0.98, 1.0))
+NESTS = {"round": (0.43, 0.46), "square": (0.46, 0.51)}      # how wide the higher drum of a nest is, of its top, so that a quarter of the lower one goes under that
 SLATS: Ribs = ((0.0, 1.0), (0.16, 1.0), (0.20, 0.0), (0.80, 0.0), (0.84, 1.0))
 
 
@@ -24,11 +25,12 @@ def blocks(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     name = v.form
     if name == "waisted":
         r, waist = (0.36 + 0.10 * a) * s.width, 0.14 + 0.20 * b
+        r = min(r, NESTS[v.shape][1] * s.width / 2) if v.nest != "none" else r
         line = [(z * k / 12, r * (1 - waist * math.sin(math.pi * (k / 12) ** (0.75 + 0.4 * c)))) for k in range(13)]
         drum = spun("drum", line, (), 64, (FIRST,))
         return Made([drum], [drum])
     if name in ("smooth", "reeded", "slatted"):
-        outline = _drawn(v, s, 0.80 + 0.17 * a)
+        outline = _drawn(v, s, 0.80 + 0.17 * a if v.nest == "none" else (1 - a) * NESTS[v.shape][0] + a * NESTS[v.shape][1])
         if name != "smooth":
             outline = ribbed(outline, 0.022 + 0.020 * b if name == "reeded" else 0.036 + 0.022 * b, 0.008 if name == "reeded" else 0.013,
                              REEDS if name == "reeded" else SLATS)

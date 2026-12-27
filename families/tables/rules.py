@@ -5,9 +5,10 @@ from core.furniture.parts import Bar
 from core.furniture.rules import crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem, twist_problem
 from core.furniture.weight import weight
 from core.furniture.solids import inset
-from core.rules import Problem, Range
+from core.rules import Problem, Range, depth_inside
 
-from .bases import BASES
+from .bases import BASES, WITHIN
+from .extras import AHEAD, NESTS
 from .measured import SPANS, ratios
 from .places import clear_width, legroom
 from .plan import Plan
@@ -24,7 +25,7 @@ DRAWER = (0.12, 0.055)  # the narrowest and the lowest drawer, m
 def table_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
     return (twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0]) or joint_problem(parts, "table")
-            or crossing_problem(parts) or _rack_problem(plan) or _standing_problem(plan) or _seat_problem(plan) or _drawer_problem(plan) or _ratio_problem(plan))
+            or crossing_problem(parts) or _edge_problem(plan) or _nest_problem(plan) or _rack_problem(plan) or _standing_problem(plan) or _seat_problem(plan) or _drawer_problem(plan) or _ratio_problem(plan))
 
 
 def _rack_problem(plan: Plan) -> Problem | None:
@@ -48,6 +49,32 @@ def _rack_problem(plan: Plan) -> Problem | None:
         on = [v for name in sorted(end) for m in plan.solids[name] for v in m.verts if v[2] < 1e-4]
         if on and min(max(p[k] for p in on) - min(p[k] for p in on) for k in (0, 1)) < BROAD:
             return Problem(sorted(end)[0], "racks", "nothing but the top ties this end to the other, and its foot is narrow")
+    return None
+
+
+def _edge_problem(plan: Plan) -> Problem | None:
+    """Something of what carries a top that shows past its edge from above, further than its base is meant to reach (`Base.past`). A handle
+    stands out of a drawer, as it has to. The edge is the top's before its corners are rounded: a leg may stand in a corner."""
+    past = BASES[plan.variants.base].past.get(plan.variants.shape, -WITHIN)
+    for parts, outline in plan.pieces:
+        for part in parts:
+            if part.role in ("top", "band", "handle"):
+                continue
+            out = -min(depth_inside(p, outline) for p in {v[:2] for m in plan.solids[part.name] for v in m.verts})
+            if out > past + 1e-6:
+                return Problem(part.name, "shows past the top", f"it reaches {out * 1000:.1f} mm past the edge, not {past * 1000:.1f}")
+    return None
+
+
+def _nest_problem(plan: Plan) -> Problem | None:
+    """A lower table that stands beside the other, wholly under it, or before it."""
+    if not plan.low:
+        return None
+    if not NESTS[0] <= plan.covered <= NESTS[1]:
+        return Problem("low table", "does not nest", f"{plan.covered:.0%} of its top is under the other, not {NESTS[0]:.0%} to {NESTS[1]:.0%}")
+    high, low = (min(y for _, y in outline) for _, outline in plan.pieces)
+    if low < high - AHEAD:
+        return Problem("low table", "stands before the other", f"by {(high - low) * 1000:.0f} mm")
     return None
 
 

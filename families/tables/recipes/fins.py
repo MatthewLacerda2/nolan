@@ -9,7 +9,7 @@ from core.streams import Streams
 from ..bases import METALS, Sitter
 from ..made import Made, block
 from ..structure import Sizes, Variants
-from ..tops import outline_of, under
+from ..tops import drawn_in, outline_of, under
 
 THICK = {"wood": (0.026, 0.040), "paint": (0.022, 0.034), "metal": (0.008, 0.012), "steel": (0.008, 0.012), "stone": (0.030, 0.045), "concrete": (0.040, 0.055)}
 
@@ -21,18 +21,19 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
         share, foot = max(share, 0.95), max(foot, 0.98)
     else:
         share, foot = max(share, 0.92 if v.shape == "free" else 0.87), max(foot, 0.88 if v.shape == "free" else 0.80)
-    if v.shape == "square":
-        share *= 1.25                       # they point to its corners
-    outline = outline_of(v, s)
+    outline, steps = outline_of(v, s), [k / 6 for k in range(7)]
+    profile = [foot + (1 - foot) * t + belly * math.sin(math.pi * t) for t in steps]
+
+    def reach(way) -> float:
+        """How far a fin goes that way under this top, which may reach further there than the other way: the two corners of its widest place."""
+        most = max(profile)
+        return drawn_in(outline, way, share * _far(outline, way) * most, ((0.0, -thick / 2), (0.0, thick / 2))) / most
 
     def fin(name: str, way, start: float, end: float, joins: tuple) -> Slab:
         """A board from `start` to `end` along a way from the axis, narrower at the foot, its outer edges a slow curve."""
         middle, half = (start + end) / 2, (end - start) / 2
-        steps = [k / 6 for k in range(7)]
-        edge = [(half * (foot + (1 - foot) * t + belly * math.sin(math.pi * t)), z * t) for t in steps]
-        inner = [(-u, w) for u, w in edge[::-1]] if start < 0 else [(-half, z), (-half, 0.0)]
-        if start >= 0:                      # its inner side is upright, against what it meets
-            edge = [(end * (foot + (1 - foot) * t + belly * math.sin(math.pi * t)) - middle, w) for (_, w), t in zip(edge, steps)]
+        edge = [(end * p - middle, z * t) for p, t in zip(profile, steps)]
+        inner = [(start * p - middle, z * t) for p, t in zip(profile[::-1], steps[::-1])] if start < 0 else [(-half, z), (-half, 0.0)]
         x, y = (way[0], way[1], 0.0), (0.0, 0.0, 1.0)
         normal = (way[1], -way[0])
         lines = tuple((u, w - z / 2) for u, w in (*edge, *inner))
@@ -41,15 +42,15 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     if v.form == "three":
         r = 0.030 + thick / 2
         hub = block("post", "frame", oval(2 * r, 2 * r, 2.0, count=24), 0.0, z, v.frame)
-        parts = [hub, *(fin(f"fin {n}", w, r - 0.002, share * _far(outline, w), (rests("post", 0.004),)) for n, w in enumerate(ways(3, math.pi / 2)))]
+        parts = [hub, *(fin(f"fin {n}", w, r - 0.002, reach(w), (rests("post", 0.004),)) for n, w in enumerate(ways(3, math.pi / 2)))]
         return Made(parts, parts)
     a, b = (math.sqrt(0.5) * k for k in (1, 1)) if v.shape in ("round", "square") else (0.86, 0.51)
     one, two = (a, b), (-a, b)
     # the second is two halves, each against a face of the first, which they meet at a slant under a long top
-    first = fin("fin 0", one, -share * _far(outline, one), share * _far(outline, one), ())
+    first = fin("fin 0", one, -reach((-a, -b)), reach(one), ())
     slant = abs(one[0] * two[1] - one[1] * two[0])
     near = thick / 2 / slant + thick / 2 * abs(one[0] * two[0] + one[1] * two[1]) / slant
-    halves = [fin(f"fin {n}", (k * two[0], k * two[1]), near - 0.0005, share * _far(outline, two), (rests("fin 0"),)) for n, k in ((1, 1), (2, -1))]
+    halves = [fin(f"fin {n}", (k * two[0], k * two[1]), near - 0.0005, reach((k * two[0], k * two[1])), (rests("fin 0"),)) for n, k in ((1, 1), (2, -1))]
     return Made([first, *halves], [first, *halves])
 
 

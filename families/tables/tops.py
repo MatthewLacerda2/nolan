@@ -11,7 +11,7 @@ from core.mesh import Vec2
 from core.rules import depth_inside
 from core.streams import Streams
 
-from .bases import BASES
+from .bases import BASES, BOARDED
 from .structure import Sizes, Variants
 
 GAPS = {"boards": 0.0012, "slats": 0.008}
@@ -52,6 +52,15 @@ def outline_of(v: Variants, s: Sizes, corner: float = 0.0, by: float = 0.0) -> t
     return rounded(((-x, -y), (x, -y), (x, y), (-x, y)), (corner,) * 4, 9.0)
 
 
+def drawn_in(outline: Sequence[Vec2], way: Vec2, far: float, foot: Sequence[Vec2], within: float = 0.006) -> float:
+    """How far that way from the axis something stands, `far` or less, so that all of it is under the top: `foot` is the places of
+    it that reach furthest, (ahead, across) of where it stands."""
+    (x, y), step = way, 0.002
+    while far > 0 and any(depth_inside((x * (far + a) - y * b, y * (far + a) + x * b), outline) < within for a, b in foot):
+        far -= step
+    return far
+
+
 def make_top(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list[Shape]:
     """The top's parts, `on` those of the base whose upper sides lie at `under`."""
     if v.top == "slab":
@@ -68,7 +77,7 @@ def _slab(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list[S
     z, t = s.height - s.thick, s.thick
     wide = seeded("band").draw((0.003, 0.0045)) if v.edge == "band" else 0.0
     corner = size.draw((0.012, 0.045))
-    if BASES[v.base].recipe in ("ends", "box"):       # the corners of the boards under it would stand out
+    if BASES[v.base].recipe in BOARDED:       # the corners of the boards under it would stand out
         corner = 0.0
     edge = {"square": 0.0015, "eased": min(0.28 * t, 0.007), "bullnose": 0.47 * t, "band": 0.001}[v.edge]
     if v.shape == "corner":

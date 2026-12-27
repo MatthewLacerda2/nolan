@@ -16,8 +16,8 @@ from core.mesh import FULL, Detail, Mesh, Vec2, bounds
 from core.rules import depth_inside
 from core.streams import Stream
 
-from .bases import BASES, Kind
-from .extras import LOW, beside, holes, lower, pigeonholes
+from .bases import BASES, FITTINGS, Kind
+from .extras import LOW, beside, covered, holes, lower, pigeonholes, seen_of
 from .kinds import KINDS
 from .made import Made, grip
 from .places import Place, clear_width, knee_room, legroom, one_seat, seats
@@ -29,7 +29,7 @@ from .tops import make_top, outline_of
 PLAN_VERSION: int = 1
 ROLES = ("frame", "body", "front", "handle", "top", "band", "feet", "inside")
 DARK = "#0d0b0a"                # what shows in the gaps round a drawer, and in a hole for cables
-SOFA = 0.36                     # from a coffee table to the sofa before it, for the legs of who sits there, m
+SOFA = 0.36                     # from the frontmost of a coffee table to the sofa before it, for the legs of who sits there, m
 PULLED = 0.10                   # and more where a drawer comes out
 
 
@@ -83,6 +83,11 @@ class Plan:
         return outline_of(self.variants, self.sizes)
 
     @cached_property
+    def covered(self) -> float:
+        """How much of the lower top of a nest is under the higher one, as a share of it."""
+        return covered(self.pieces[1][1], self.outline)
+
+    @cached_property
     def pieces(self) -> tuple[tuple[tuple[Shape, ...], tuple[Vec2, ...]], ...]:
         """(parts, the top's outline) of each table that stands by itself: one, or the two of a nest."""
         if not self.low:
@@ -114,6 +119,8 @@ def plan_table(spec: TableSpec) -> Plan:
     if v.handle != "none" or v.front != "none":
         s = replace(s, grip=grip(seeded, v.handle_of))
     made, sitter = RECIPES[BASES[v.base].recipe](v, s, seeded, KINDS[spec.kind].sitter), KINDS[spec.kind].sitter
+    if v.drawers not in ("none", "niche"):      # as many as it had room for, not as many as were asked for
+        v = replace(v, drawers=FITTINGS["drawers"][sum(not f.cell.startswith("stack") for f in made.fronts)])
     parts, spots, low = [*made.parts, *make_top(v, s, seeded, made.on)], (), None
     if v.pigeonholes != "none":
         more, case = pigeonholes(v, s, seeded)
@@ -123,14 +130,13 @@ def plan_table(spec: TableSpec) -> Plan:
         more, spots = holes(v, s, seeded)
         parts += more
     if v.nest != "none":
-        less = lower(s, seeded)
-        plain = replace(v, drawers="none")
+        less, plain = lower(s, seeded, parts), replace(v, nest="none")
 
         def its(name: str, *place: int | str) -> Stream:
             """The streams of the lower one."""
             return seeded(name, "low", *place)
         under = RECIPES[BASES[v.base].recipe](plain, less, its, sitter)
-        more, at = beside(parts, [*under.parts, *make_top(plain, less, its, under.on)], seeded)
+        more, at = beside(parts, [*under.parts, *make_top(plain, less, its, under.on)], (outline_of(v, s), outline_of(v, less)), seeded)
         parts, low = parts + more, (less, at)
     return Plan(spec, v, s, tuple(parts), finish(spec, v, parts), made, spots, low)
 
@@ -199,17 +205,27 @@ def _more_to_dict(plan: Plan) -> dict:
         return out | {"cable_holes": [_m(*p) for p in plan.holes]}
     low = None
     if plan.low:
-        less, at = plan.low
-        low = {"position": _m(*at), "shape": v.shape, "width": round(less.width, 3), "depth": round(less.depth, 3), "height": round(less.height, 3)}
-    return out | {"low_table": low, "distance_to_sofa": round(SOFA + (PULLED if made.fronts else 0.0), 3)}
+        less, (x, y) = plan.low
+        a, b = _within(plan.pieces[1][1], (x, y), less)
+        along, back = seen_of(((x - a, x + a), (y - b, y + b)), plan.outline)
+        low = {"position": _m(x, y), "shape": v.shape, "width": round(less.width, 3), "depth": round(less.depth, 3), "height": round(less.height, 3),
+               "free_share": round(1.0 - plan.covered, 3), "free": {"x": _m(*along), "y": _m(*back), "z": round(less.height, 3)}}
+    front = min(w[1] for some in plan.solids.values() for m in some for w in m.verts)
+    return out | {"low_table": low, "front_edge": _m(front)[0], "distance_to_sofa": round(SOFA + (PULLED if made.fronts else 0.0), 3)}
+
+
+def _within(outline: Sequence[Vec2], at: Vec2, s: Sizes) -> Vec2:
+    """Half the width and half the depth of the largest rectangle of a top's own proportions that lies within it."""
+    (x, y), half = at, (s.width / 2, s.depth / 2)
+    share = next(k / 50 for k in range(50, 0, -1) if all(depth_inside((x + i * k / 50 * half[0], y + j * k / 50 * half[1]), outline) >= -1e-9 for i in (-1, 1) for j in (-1, 1)))
+    return share * half[0], share * half[1]
 
 
 def _free(plan: Plan) -> list[dict]:
     """The rectangles of the top that something can stand on: before the pigeonholes, and on them; of an L, its two."""
     v, s = plan.variants, plan.sizes
-    if v.shape in ("round", "oval", "free"):        # the largest of the top's own proportions that lies within it
-        share = next(k / 50 for k in range(50, 0, -1) if all(depth_inside((i * k / 100 * s.width, j * k / 100 * s.depth), plan.outline) > 0 for i in (-1, 1) for j in (-1, 1)))
-        a, b = share * s.width / 2, share * s.depth / 2
+    if v.shape in ("round", "oval", "free"):
+        a, b = _within(plan.outline, (0.0, 0.0), s)
         return [{"x": _m(-a, a), "y": _m(-b, b), "z": round(s.height, 3)}]
     x, y = s.width / 2, s.depth / 2
     if v.shape == "corner":

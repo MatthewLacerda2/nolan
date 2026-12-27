@@ -5,7 +5,7 @@ from collections.abc import Sequence
 from dataclasses import replace
 
 from core.furniture.boards import Assembly
-from core.furniture.lines import oval
+from core.furniture.lines import banded, oval
 from core.furniture.parts import Bar, Shape, Slab, meet, rests, surface_problem
 from core.furniture.stacking import shifted
 from core.mesh import Vec2
@@ -15,6 +15,9 @@ from .cases import Box, Case, Columns, make_case
 from .structure import Sizes, Variants
 
 LOW = "low "            # what the names of the lower table's parts begin with
+NESTS = (0.25, 0.75)    # how much of the lower top of a nest is under the higher one: some of it, never nearly all
+LIGHT = 0.56            # how wide the lower table is at least, or it tips under a hand, m
+AHEAD = 0.05            # and how far the lower one may stand before the other, m
 RING = 0.034            # the radius of a hole for cables with its rim, m
 
 
@@ -51,20 +54,60 @@ def holes(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], tuple[Ve
     return out, places
 
 
-def lower(s: Sizes, seeded: Streams) -> Sizes:
-    """The sizes of the table that goes under one of these."""
-    size = seeded("low table")
-    share, low = max(size.draw((0.62, 0.78)), 0.54 / s.width), size.draw((0.74, 0.84))       # a smaller one tips under a hand
-    return replace(s, width=share * s.width, depth=share * s.depth, height=low * s.height, leg=0.9 * s.leg)
+def lower(s: Sizes, seeded: Streams, parts: Sequence[Shape]) -> Sizes:
+    """The sizes of the table that goes under one of these `parts`: under what hangs lowest of its top, and in between its legs."""
+    size, hangs = seeded("low table"), min(p.box[0][2] for p in parts if p.box[0][2] > s.height / 2)
+    share, low = size.draw((0.62, 0.72)), size.draw((0.74, 0.84))
+    legs = [p for p in parts if p.name.startswith("leg")]
+    share = max(share, LIGHT / s.width)
+    if len(legs) == 4:
+        share = max(min(share, (2 * min(abs(y) for p in legs for _, y, _ in p.samples) - 0.02) / s.width), LIGHT / s.width)
+    return replace(s, width=share * s.width, depth=share * s.depth, height=min(low * s.height, hangs - 0.012), leg=0.9 * s.leg)
 
 
-def beside(parts: Sequence[Shape], low: Sequence[Shape], seeded: Streams) -> tuple[list[Shape], Vec2]:
-    """The lower table's parts, moved from the middle until they meet nothing of the other's, and how far."""
-    turn = seeded("low table side").pick((-150, -30, 30, 150)) + seeded("low table turn").draw((-20.0, 20.0))
-    way = math.cos(math.radians(turn)), math.sin(math.radians(turn))
-    for k in range(5, 80):
-        by = (0.02 * k * way[0], 0.02 * k * way[1])
-        moved = [shifted(p, (*by, 0.0)) for p in low]
-        if not any(meet(a.box, b.box, 0.006) and max(surface_problem(a, b)[0], surface_problem(b, a)[0]) > -0.002 for a in moved for b in parts):
-            return [replace(p, name=LOW + p.name, joins=tuple(replace(j, to=LOW + j.to) for j in p.joins)) for p in moved], by
+def covered(low: Sequence[Vec2], high: Sequence[Vec2]) -> float:
+    """The share of one top that lies under another, both without hollows and counter-clockwise."""
+    left = list(low)
+    for (ax, ay), (bx, by) in zip(high, (*high[1:], high[0])):       # cut by each side of the other in turn
+        sides, ring = [(bx - ax) * (y - ay) - (by - ay) * (x - ax) for x, y in left], left
+        left = []
+        for p, q, a, b in zip(ring, (*ring[1:], *ring[:1]), sides, (*sides[1:], *sides[:1])):
+            if a >= 0:
+                left.append(p)
+            if a * b < 0:
+                left.append((p[0] + (q[0] - p[0]) * a / (a - b), p[1] + (q[1] - p[1]) * a / (a - b)))
+    return _area(left) / _area(low)
+
+
+def _area(ring: Sequence[Vec2]) -> float:
+    return sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, (*ring[1:], *ring[:1]))) / 2
+
+
+def beside(parts: Sequence[Shape], low: Sequence[Shape], tops: tuple[Sequence[Vec2], Sequence[Vec2]], seeded: Streams) -> tuple[list[Shape], Vec2]:
+    """The lower table's parts, drawn out from the middle of the other as far as it is seen and no more, to a side or the rear, and how
+    far. `tops` are the outlines of the two, the higher one's first."""
+    side, turn, most = seeded("low table side").pick((-1, 1)), seeded("low table turn").draw((-8.0, 60.0)), seeded("low table cover").draw((0.30, 0.50))
+    for degrees in (turn, 0.0, 90.0, 30.0, 45.0, 60.0, 15.0, 75.0):          # the others where its legs would stand in the way
+        way = side * math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        for k in range(1, 80):
+            by = (0.015 * k * way[0], 0.015 * k * way[1])
+            share = covered([(x + by[0], y + by[1]) for x, y in tops[1]], tops[0])
+            if share > most:
+                continue
+            if share < NESTS[0] + 0.005:
+                break
+            moved = [shifted(p, (*by, 0.0)) for p in low]
+            if not any(meet(a.box, b.box, 0.006) and max(surface_problem(a, b)[0], surface_problem(b, a)[0]) > -0.002 for a in moved for b in parts):
+                return [replace(p, name=LOW + p.name, joins=tuple(replace(j, to=LOW + j.to) for j in p.joins)) for p in moved], by
     raise ValueError("no place for the lower table")
+
+
+def seen_of(area: tuple[Vec2, Vec2], high: Sequence[Vec2]) -> tuple[Vec2, Vec2]:
+    """The largest part of a rectangle, (x from and to, y from and to), at one side of a top without hollows that hangs over it."""
+    (x0, x1), (y0, y1) = area
+    xs = [x for x, _ in banded(high, y0, y1)]
+    ys = [y for y, _ in banded([(y, x) for x, y in high], x0, x1)]
+    if not xs or not ys:
+        return area
+    left = (((max(xs), x1), (y0, y1)), ((x0, min(xs)), (y0, y1)), ((x0, x1), (max(ys), y1)), ((x0, x1), (y0, min(ys))))
+    return max(left, key=lambda r: max(0.0, r[0][1] - r[0][0]) * max(0.0, r[1][1] - r[1][0]))

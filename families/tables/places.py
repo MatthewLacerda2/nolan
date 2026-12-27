@@ -1,5 +1,5 @@
 """Where the seats round a table stand: as many as there is room for, each as far under the top as its feet go before the
-base does, and clear of its neighbours. Pure Python; what a seat takes is a `Sitter` (kinds.py).
+base does, and clear of its neighbours. Pure Python; what a seat takes is a `Sitter` (bases.py).
 """
 import math
 from collections.abc import Sequence

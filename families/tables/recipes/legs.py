@@ -22,7 +22,7 @@ def legs(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, metal, top, t = seeded("apron"), v.frame in METALS, under(v, s), s.leg
     # an apron as tall as the knees under it allow
     room = top - (sitter.seat_height[1] + sitter.thigh + SPARE)
-    tall = min(size.draw((0.036, 0.055) if metal else (0.075, 0.115)), room, 0.080 if v.base == "splayed" else 1.0)
+    tall = min(size.draw((0.036, 0.055) if metal else (0.075, 0.115)), room, 0.080 if v.base == "splayed" else 1.0 if v.nest == "none" else 0.055)      # a lower table goes under it
     thin = min(size.draw((0.020, 0.028)), (0.34 if v.base == "splayed" else 0.62) * t)
     out = math.tan(s.splay)
     x, y = s.width / 2 - s.inset, s.depth / 2 - s.inset

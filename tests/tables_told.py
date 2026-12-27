@@ -6,12 +6,28 @@ from tests.hits import hits_of
 
 NEAR = 0.0025           # what is told is rounded, and edges have bevels, m
 EDGE = 0.030            # a surface is looked at so far inside its rectangle
+GRID = 24               # lines each way over a lower table
 BEHIND = 0.012          # what a hand meets in a hole lies so far behind the face of the front, m
 
 
 def told_problem(plan, told: dict) -> str | None:
     """What the sidecar `told` says that the meshes of its plan do not."""
-    return _surface_problem(plan, told) or _front_problem(plan, told)
+    return _surface_problem(plan, told) or _front_problem(plan, told) or (_sofa_problem(plan, told) if "distance_to_sofa" in told else None)
+
+
+def _sofa_problem(plan, told: dict) -> str | None:
+    """`front_edge` is the foremost of all its meshes, and `free_share` what is seen from above of a lower table's top."""
+    front = min(v[1] for some in plan.solids.values() for m in some for v in m.verts)
+    if abs(front - told["front_edge"]) > NEAR:
+        return f"its front is at {front:.3f}, told at {told['front_edge']}"
+    low = told["low_table"]
+    if not low:
+        return None
+    (x, y), across = low["position"], [(k + 0.5) / GRID - 0.5 for k in range(GRID)]
+    places = hits_of(plan, [(x + a * low["width"], y + b * low["depth"]) for a in across for b in across], 2).values()
+    tops = [hits[-1].part.startswith("low ") for hits in places if any(h.part.startswith("low top") for h in hits)]
+    share = sum(tops) / len(tops)
+    return None if abs(share - low["free_share"]) < 0.05 else f"{share:.2f} of its lower top is free, told as {low['free_share']}"
 
 
 def _spots(span_x: list[float], span_y: list[float]) -> list[Vec2]:
@@ -24,9 +40,7 @@ def _surface_problem(plan, told: dict) -> str | None:
     """Each surface told is the highest there, up to what is told to be over it."""
     surfaces = [*((f"top {n}", h) for n, h in enumerate(told["free"])), *((h["cell"], h) for h in told["shelves"])]
     if told.get("low_table"):
-        low = told["low_table"]
-        (x, y), side = low["position"], 0.1 * low["width"]
-        surfaces.append(("low table", {"x": [x - side, x + side], "y": [y - side, y + side], "z": low["height"], "clear_height": 0.0}))
+        surfaces.append(("low table", told["low_table"]["free"]))
     places = {name: _spots(h["x"], h["y"]) for name, h in surfaces}
     if len(places) < len(surfaces):
         return "two surfaces of one name"

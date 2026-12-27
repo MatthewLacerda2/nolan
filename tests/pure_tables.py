@@ -22,12 +22,12 @@ from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
 from families.seats.upholstered.plan import plan_sofa
 from families.seats.upholstered.spec import SofaSpec
-from families.tables.bases import BASES, EDGES, FITTINGS, FRAMES, MAKES, METALS, SHAPES, SOLID, STRETCHERS, TOPS, forms_for
+from families.tables.bases import BASES, CLOSED, EDGES, FITTINGS, FRAMES, MAKES, METALS, SHAPES, SOLID, STRETCHERS, TOPS, forms_for, offered
 from families.tables.kinds import KINDS
 from families.tables.measured import SPANS, ratios
 from families.tables.places import ANKLE, LAP, SHINS, apart, lies
 from families.tables.plan import Plan, plan_table, plan_to_dict
-from families.tables.rules import size_ranges, table_problem
+from families.tables.rules import _edge_problem, _nest_problem, size_ranges, table_problem
 from families.tables.spec import TableSpec
 from families.tables.structure import pick_variants
 from tests.measured import span_problem
@@ -62,6 +62,7 @@ def _variant_problem(plan: Plan) -> str | None:
     """A variant that names what the table does not have, or not what it has."""
     v, names, of = plan.variants, [p.name for p in plan.parts], plan.finishes
     boards = [n for n in names if n.startswith("board")]
+    under = sum(not f["name"].startswith(("front stack", "front pigeonhole")) for f in plan_to_dict(plan)["fronts"]) if plan.kind.fittings else 0
     has = {"top": ("top" in names) == (v.top == "slab") and bool(boards) == (v.top != "slab"),
            "run": (v.run == "none") == (v.top == "slab"),
            "band": ("band" in names) == (v.edge == "band") == (v.band != "none") and v.band == (of["band"].surface if "band" in of else "none"),
@@ -70,6 +71,8 @@ def _variant_problem(plan: Plan) -> str | None:
            "h": ("stretcher middle" in names) == (v.stretchers == "h"), "beam": ("beam" in names) == (v.stretchers == "beam"),
            "rod": ("rod" in names) == (v.stretchers == "rod"),
            "drawers": any(n.startswith("front ") for n in names) == bool(plan.made.fronts) == (v.front != "none"),
+           "how many drawers": under == (0 if v.drawers == "niche" else FITTINGS["drawers"].index(v.drawers)),
+           "one material": not BASES[v.base].of_top or of["body"].surface == of["top"].surface == v.frame == v.body,
            "stack": any(n.startswith("front stack") for n in names) == (v.stack != "none"), "panel": ("panel rear" in names) == (v.panel != "none"),
            "hole": len(plan.holes) == ("none", "one", "two").index(v.hole), "pigeonholes": ("pigeonhole lid" in names) == (v.pigeonholes != "none"),
            "shelf": ("shelf" in names) == (v.shelf != "none"), "nest": any(n.startswith(("low top", "low board")) for n in names) == (v.nest != "none") == bool(plan.low),
@@ -494,6 +497,30 @@ class CoffeeTests(unittest.TestCase):
         self.assertLess(max(map(abs, apart_)), 0.11)
         self.assertTrue(-0.05 < sum(apart_) / len(apart_) < 0.0, sum(apart_) / len(apart_))
 
+    def test_nothing_is_a_drawer_under_slats(self):
+        """Through the gaps one sees that a front has no box behind it. Whatever the design says, and forced too."""
+        slatted = 0
+        for name in MORE:
+            for d in KINDS[name].designs:
+                for top in ((make, of) for make, of in d.tops if make == "slats"):
+                    for base in d.bases:
+                        slatted += 1
+                        for fitting in CLOSED:
+                            self.assertEqual(set(offered(fitting, base, "rectangular", top, KINDS[name], d)), {"none"}, (name, d.style, base))
+            self.assertFalse(made(name, top="slats", fitting="drawers"))
+        self.assertGreater(slatted, 5)
+
+    def test_a_waterfall_is_of_one_material(self):
+        """And of one thickness: stone, glass, wood and paint."""
+        seen = set()
+        for seed in range(40):
+            plan = planned(seed, kind="coffee", base="waterfall")
+            seen.add(plan.variants.surface)
+            self.assertEqual(plan.finishes["body"], plan.finishes["top"])
+            thick = {p.name: p.thick for p in plan.parts}
+            self.assertAlmostEqual(thick["side left"], thick["top"])
+        self.assertEqual(seen, {"stone", "glass", "wood", "paint"})
+
     def test_the_lower_table_of_a_nest_stands_by_itself_and_goes_under(self):
         for base in ("pegs", "disc", "drum", "square"):
             for seed in range(6):
@@ -501,6 +528,9 @@ class CoffeeTests(unittest.TestCase):
                 (high, _), (low, _) = plan.pieces
                 self.assertEqual(len(high) + len(low), len(plan.parts))
                 self.assertLess(max(p.box[1][2] for p in low), next(p for p in high if p.role == "top").box[0][2], (base, seed))
+                told = plan_to_dict(plan)
+                self.assertTrue(0.25 <= plan.covered <= 0.75, (base, seed, plan.covered))
+                self.assertGreater(told["front_edge"], -plan.sizes.depth / 2 - 0.051)
 
     def test_a_drum_of_boards_is_hollow(self):
         for seed in range(6):
@@ -533,6 +563,36 @@ class RuleTests(unittest.TestCase):
         path = next(p for p in self.plan.parts if p.name == "leg front left").path
         for z, rule in ((0.002, "off the ground"), (-0.01, "below the ground")):
             self.assertEqual(self._rule(self.plan, "leg front left", path=((*path[0][:2], z), *path[1:])), rule)
+
+    def test_what_carries_the_top_shows_past_it(self):
+        """Fins with one reach for both their ends, and a hairpin's plate at the edge of a round; a handle stands out as it has to."""
+        fins, pegs = (planned(3, kind="coffee", base=base, shape="free") for base in ("fins", "pegs"))
+        fin = next(p for p in fins.parts if p.name == "fin 0")
+        self.assertIsNone(table_problem(fins))
+        self.assertEqual(self._rule(fins, "fin 0", outline=tuple((1.25 * u, w) for u, w in fin.outline), joins=()), "shows past the top")
+        hair = next(p for p in (planned(s, kind="coffee", base="pegs", shape="oval") for s in range(30)) if p.variants.form == "hairpin" and not p.low)
+        self.assertIsNone(table_problem(hair))
+        out = {name: tuple(c + by for c, by in zip(place, (0.024 * (1 if place[0] > 0 else -1), 0.0, 0.0))) for name, place in
+               ((p.name, p.origin) for p in hair.parts if p.name.startswith("plate"))}
+        parts = tuple(replace(p, origin=out[p.name]) if p.name in out else p for p in hair.parts)
+        self.assertEqual(_edge_problem(replace(hair, parts=parts)).rule, "shows past the top")
+        drawn = next(p for p in (planned(s, kind="coffee", base="square", fitting="drawers") for s in range(30)) if p.variants.handle_of != "none")
+        self.assertIsNone(table_problem(drawn))
+
+    def test_a_base_that_reaches_past_its_top_says_so(self):
+        """Without its word a round folding table is refused: its legs cross in a square."""
+        plan = planned(1, base="folding", shape="round")
+        self.assertIsNone(table_problem(plan))
+        with mock.patch.dict(BASES, folding=replace(BASES["folding"], past={})):
+            self.assertEqual(table_problem(plan).rule, "shows past the top")
+
+    def test_a_lower_table_that_does_not_nest(self):
+        """One moved out to the side, one right under the other, and one before it."""
+        plan = planned(2, kind="coffee", base="drum", shape="round", fitting="nest")
+        sizes, _ = plan.low
+        self.assertIsNone(_nest_problem(plan))
+        for at, rule in (((0.95 * plan.sizes.width, 0.0), "does not nest"), ((0.0, 0.0), "does not nest"), ((0.0, -0.45 * plan.sizes.width), "stands before the other")):
+            self.assertEqual(_nest_problem(replace(plan, low=(sizes, at))).rule, rule)
 
     def test_a_small_foot_tips_when_someone_leans_on_the_edge(self):
         """The same table on a plate half as wide: it stands by itself, and not with arms on its edge."""

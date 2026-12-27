@@ -5,13 +5,13 @@ from dataclasses import dataclass, fields, replace
 from core.furniture.styles import PLACES, STYLES
 from core.streams import Streams, streams
 
-from .bases import (BASES, FITTINGS, INSTEAD, LEANING, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind, forms_for, least_width, offered)
+from .bases import (BASES, BOARDED, FITTINGS, INSTEAD, LEANING, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind, forms_for, least_width, offered)
 from .kinds import KINDS
 from .looks import look_for
 from .spec import TableSpec
 
 LEAST = {"cases": {"pair": 1.36, "board": 1.14, "posts": 1.16}, "horses": {"depth": 0.70}}       # of a desk by base: its width in a form, its depth
-NESTED = 0.85           # how wide the higher table of a nest is at most, m
+NESTED = (0.80, 0.88)   # how wide the higher table of a nest is: the lower one goes in between its legs, m
 SPARE = 0.012           # more room than a seat takes between two legs, m
 
 
@@ -22,7 +22,7 @@ class Variants:
     style: str
     place: str
     base: str
-    form: str           # what its base comes in (kinds.py, `Base.forms`)
+    form: str           # what its base comes in (bases.py, `Base.forms`)
     shape: str
     top: str            # how it is made: slab | boards | slats
     surface: str        # what it is of, a surface of core/furniture/styles.py
@@ -100,6 +100,8 @@ def pick_variants(spec: TableSpec) -> tuple[Variants, Design]:
     run = "none" if top not in PLANKED else "across" if base == "folding" else "along"
     if run == "along" and base in ("square", "tapered", "turned") and seeded("run").chance(0.35):
         run = "across"
+    if BASES[base].of_top:
+        frame = surface
     tied = _stretchers(kind, d, base, shape, seeded)
     more = _fittings(spec, kind, d, base, form, shape, (top, surface), frame, seeded) if kind.fittings else {}
     if more.get("shelf", "none") != "none":         # it lies on rails of its own
@@ -121,7 +123,7 @@ def _fittings(spec: TableSpec, kind: Kind, d: Design, base: str, form: str, shap
     look = look_for(d.style, base, form, frame, top[1], seeded)
     if all(out[name] in ("none", "niche", "open") for name in ("drawers", "stack", "pigeonholes")):
         look |= dict.fromkeys(("front", "fit", "handle", "front_of", "handle_of"), "none")
-    if any(out[name] != "none" for name in ("drawers", "stack", "panel", "pigeonholes", "shelf")) or BASES[base].recipe in ("ends", "box"):
+    if any(out[name] != "none" for name in ("drawers", "stack", "panel", "pigeonholes", "shelf")) or BASES[base].recipe in BOARDED:
         return out | look
     return out | look | {"body": "none"}
 
@@ -140,7 +142,7 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     width = min(max(size.draw(row.width), least_width(v.base, v.shape, kind)), base.longest)
     more = size.draw((-row.spread, row.spread))
     if v.nest != "none":                    # two of them stand where one would
-        width = min(width, NESTED)
+        width = min(max(width, NESTED[0]), NESTED[1])
     if v.base in PLATES and v.shape != "oval":      # a plate that holds it, and the seat's feet before that
         plate = 0.24 if v.shape == "square" else 0.19
         width = max(width, 2 * (plate + kind.sitter.middle + kind.sitter.under + 2 * SPARE))

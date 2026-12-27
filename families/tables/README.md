@@ -34,12 +34,12 @@ Of a desk, and of a coffee table where it says so:
 | `pegs` | turned pegs or hairpins, each screwed on, under the top or a tray with drawers; coffee tables too | all but an L |
 
 And of a coffee table alone, beside `disc`, `cast`, `claws` and `tulip`: `drum` (smooth, reeded, slatted, drawn in at the waist), `plinth` (a block, one over a
-foot in its shade, a pair), `fins` (boards that cross, or three from a post), `box` (bays and drawers on a foot), `waterfall` (the top runs down to the floor at both ends).
+foot in its shade, a pair), `fins` (boards that cross, or three from a post), `box` (bays and drawers on a foot), `waterfall` (the top runs down to the floor at both ends, all of one material and one thickness).
 A `free` top is a rounded one of no name, and `corner` an L.
 
 **What it has besides** (`FITTINGS` in `bases.py`): `drawers` under the top, or an open niche; a `stack` of them beside the knees; a `panel` that closes the
-rear; a `hole` for cables; a low row of `pigeonholes` on the top, a secretary's; a `shelf` below; and a `nest`, a lower table that goes under a coffee
-table. A base says which it takes, a kind how common each is, and a style how fronts and handles are made (`looks.py`). `--fitting` asks for one.
+rear; a `hole` for cables; a low row of `pigeonholes` on the top, a secretary's; a `shelf` below; and a `nest`, a lower table partly under a coffee
+table, at its side or its rear; a nest has no drawers and no shelf. Nothing has drawers under slats, through which one would see that they are fronts alone. A base says which it takes, a kind how common each is, and a style how fronts and handles are made (`looks.py`). `--fitting` asks for one.
 
 **What a base is of** (`Form.of` in `bases.py`): a sled, a loop, a lift, a disc, a cast foot, a tulip and a hairpin are of metal, a plinth
 of stone or concrete too, the others of wood, paint or metal. The seed picks a
@@ -107,7 +107,11 @@ The sidecar (`plan_to_dict` in `plan.py`):
 - `shelves`: each open bay, pigeonhole and low shelf, its rectangle, `z`, and `clear_height` up to what is over it.
 - of a desk, `cable_holes`, the middles of its holes: a rim and a dark plate that lie on the top, which is not cut. Its `room_under` has a `depth` for knees and shins
   at its one place, and no `end_width`.
-- of a coffee table, no places and no `room_under`; `low_table`, the other of a nest, and `distance_to_sofa`, the least, for the legs between.
+- `variants.drawers`: how many are built under the top, which is fewer than the seed asked for where they would be too narrow.
+- of a coffee table, no places and no `room_under`, and:
+  - `low_table`, the other of a nest: its middle, shape and sizes, `free_share`, how much of its top the higher one does not cover, and `free`, the largest rectangle there.
+  - `distance_to_sofa`: the least from the frontmost edge of the whole piece, its lower table and its handles included, to the sofa, for the legs between.
+    That edge is at y = `front_edge`, so the sofa's front goes no nearer than y = `front_edge` - `distance_to_sofa`.
 
 ## Weight
 
@@ -134,6 +138,10 @@ heaviest desk has 9,440 (two stacks of drawers) and the heaviest coffee table 14
 - **Seats.** Two at least find room at a café or bar table, four at a dining table, with 13 cm for a thigh over the highest seat. One at a desk, with at least 43 cm of depth
   for the knees and 51 of width.
 - **Drawers and shelves** big enough to be one.
+- **Under its top.** From above, what carries a top stays 3 mm inside its edge. A base that is meant to stand flush with it, or to reach past it, says so and how far
+  (`Base.past` in `bases.py`): a round folding table's legs by 7 cm, the feet of a pair of pedestals under an oval by 3.5. Handles are not held to it. The edge is the
+  one before its corners are rounded.
+- **Nests.** 25 to 75% of the lower top is under the higher one, and it stands at most 5 cm before it.
 - **Racking.** Two ends that only the top ties together each stand on a foot at least 15 cm broad both ways, as a pair of pedestals does. Pegs, and the sides of a
   waterfall, are screwed or glued to the top and need none.
 - **Measured spans** (`measured.py`).

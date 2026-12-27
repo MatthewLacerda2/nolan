@@ -51,6 +51,8 @@ def _reach(v: Variants, foot: str, s: Sizes, seeded: Streams, sitter: Sitter) ->
     edge = half - sitter.under - SPARE
     if foot in PLATES:                  # it lies before the middle of the one seat, or beside that of two
         beside = edge - sitter.sides
+        if v.nest != "none":            # so that the plate of the other does not keep it from under this top
+            share = min(share, 0.56)
         return min(share * half, beside if v.base == "twin" else min(edge - sitter.middle, math.hypot(beside, sitter.core)))
     if v.shape == "square":             # the corners of the top reach far past it
         share *= 1.06
