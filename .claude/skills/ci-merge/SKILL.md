@@ -61,8 +61,8 @@ of looking green.
   gates PART=2/8` on a machine that `tools/cloud/setup.sh` readied, as it does a cloud
   session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
-  `tools/run_tests.py` deals each file's tests out over the parts, so a new test file joins by
-  itself. **The job `gates` is the verdict**, and the check `main` requires: green only when
+  `tools/run_tests.py` deals each file's tests out over the parts, the seed sweeps
+  (`test_every_seed_*`) by themselves, so a new test file joins without a list. **The job `gates` is the verdict**, and the check `main` requires: green only when
   every part is. A red one is read in the red part's own job, and rerun here with that part's
   `PART=` or the file's `T=`.
 - **When the parts grow long, add a number to the workflow's `part` list.** That does not
