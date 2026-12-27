@@ -80,7 +80,7 @@ the image with `Read`, write down what is wrong, fix, repeat.
   exception is the review sheet below, about 2400 pixels wide.
 - **Look close.** One asset in each view of `core/views.py`
   (`tools/generate.py --preview <png> --view <name> <name> ...`, one build for them all):
-  `front`, `side`, `rear`, `above`, `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
+  `front`, `side`, `rear`, `above`, `below`, `eye-level`, `close-up`. In smooth paint and glass, follow the horizon line: it bends
   where the surface does, so a dent or a crease that shading hides shows there.
 - **Before readying, 48 seeds of each kind you changed (16 in a cloud session), in grey and in
   colour**:

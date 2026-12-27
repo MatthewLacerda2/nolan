@@ -24,7 +24,7 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.objects import stamp  # noqa: E402
-from core.rules import Problem, Validation  # noqa: E402
+from core.rules import FLOOR, Problem, Validation  # noqa: E402
 from core.sheet import CELL_MAX  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
@@ -295,7 +295,7 @@ class ProcessTests(unittest.TestCase):
         alone = {}
         for seed in range(4):
             args = parser.parse_args([*VESSELS, "--seed", str(seed)])
-            objs, _doc = generate._build(contract.families()["vessels"], args)
+            objs, _doc, _side = generate._build(contract.families()["vessels"], args)
             alone[str(seed)] = sum(len(o.data.polygons) for o in objs)
         self.assertEqual(shown, alone)
         self.assertEqual(os.listdir(self.out), [])
@@ -378,7 +378,7 @@ class ProcessTests(unittest.TestCase):
             asked.append((len(seeds), jobs))
             return []
         with mock.patch.object(generate, "_build_in_processes", fake), \
-                mock.patch.object(generate, "_batch_asset", lambda *_: {"seed": 0}):
+                mock.patch.object(generate, "_batch_asset", lambda *_: {"seed": 0, "side": FLOOR}):
             for count, jobs in ((7, None), (8, None), (48, None), (2, "5"), (48, "1")):
                 self.run_tool(VESSELS, "--no-sheet", *(["--jobs", jobs] if jobs else []),
                               count=count)
@@ -389,7 +389,7 @@ class ContractTests(unittest.TestCase):
     def test_every_family_sidecar_names_family_kind_and_variants(self):
         parser = generate._parser(contract.families())
         for name, family in contract.families().items():
-            _objs, doc = generate._build(family, parser.parse_args([name]))
+            _objs, doc, _side = generate._build(family, parser.parse_args([name]))
             self.assertEqual(contract.check_sidecar(name, doc), [], name)
             self.assertEqual(doc["family"], name)
 
