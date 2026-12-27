@@ -170,7 +170,7 @@ def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
         a = (x + (kx or 1) * wide, y, z - plate - 0.001)
         b = (x, y, z - plate - 0.001)
         tip, way = x + (kx * (wide + lean) if kx else wide / 2), 1.0 if a[0] > b[0] else -1.0
-        line = bent((a, *((tip + k * way * 0.012, y, r) for k in (1, 0, -1)), b), 0.012, 6)         # flat where it stands
+        line = bent((a, *((tip + k * way * 0.021, y, r) for k in (1, 0, -1)), b), 0.0145, 6)         # flat where it stands
         left, right = sorted((a[0], b[0]))
         asm.house(board(f"plate {name}", "frame", (left - 0.016, y - 0.014, z - plate), (right + 0.016, y + 0.014, z), "z", 0.001, joins=(rests(UNDER),)), ())
         asm.add(Bar(f"leg {name}", "frame", line, s.leg, s.leg, (0.0, 1.0, 0.0), (rests(f"plate {name}", 0.006),),

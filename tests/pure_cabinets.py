@@ -37,6 +37,7 @@ HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 OPTIONS = {"style": styles.STYLES, "base": BASES, "top": TOPS, "front": FRONTS, "fit": FITS, "handle": HANDLES, "body": BODIES}
+NARROW = 3e-5           # m
 REACHED = 1500          # seeds that between them pick every layout of a kind
 
 
@@ -89,12 +90,23 @@ def _shelf_problem(plan: Plan) -> str | None:
     return None
 
 
+def _needle_problem(plan: Plan) -> str | None:
+    """A face so narrow that core/built.py would refuse it, or nearly: a rod bent tighter than it is thick has them."""
+    for name, meshes in plan.solids.items():
+        for m in meshes:
+            for f in m.faces:
+                longest = max(math.dist(m.verts[i], m.verts[j]) for i, j in zip(f, (*f[1:], f[0])))
+                if 2 * face_area(m, f) < NARROW * longest:
+                    return f"{name}: a face {2 * face_area(m, f) / longest:.1e} m wide"
+    return None
+
+
 def _problem(run: tuple[dict, str | None]) -> str | None:
     """What is wrong with one plan of the sweep: its options, and the end its sizes are at."""
     options, end = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
         plan = plan_cabinet(CabinetSpec(**options))
-    problem = cabinet_problem(plan) or _variant_problem(plan) or _shelf_problem(plan)
+    problem = cabinet_problem(plan) or _variant_problem(plan) or _shelf_problem(plan) or _needle_problem(plan)
     if problem:
         return str(problem)
     for name, value in options.items():

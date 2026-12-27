@@ -79,7 +79,15 @@ The sidecar (`plan_to_dict` in `plan.py`), x to the right as seen from the front
 
 Seeds 0 to 47, on a cloud machine:
 
-@@TABLE@@
+| kind | triangles, median (largest) | GLB, median (largest) | seconds to plan and build | suggestion | ceiling |
+|------|------|------|------|------|------|
+| `bedside` | 1,620 (4,144) | 86 KB (199) | 0.1 (0.4) | 3,000 | 40,000 |
+| `bookcase` | 1,130 (5,540) | 57 KB (243) | 0.1 (0.2) | 3,000 | 50,000 |
+| `dresser` | 3,830 (13,376) | 174 KB (546) | 0.2 (0.4) | 5,000 | 60,000 |
+| `sideboard` | 2,816 (7,028) | 137 KB (319) | 0.1 (0.3) | 5,000 | 60,000 |
+| `wardrobe` | 2,838 (8,852) | 145 KB (471) | 0.2 (0.5) | 5,000 | 60,000 |
+
+The heaviest are dressers with reeded fronts.
 
 ## The rules
 
