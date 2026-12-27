@@ -11,7 +11,7 @@ from core.mesh import Vec2
 from core.streams import Streams
 
 from .boards import Assembly, board, shaped
-from .kinds import LEGS, METAL_BASES
+from .kinds import LEGS, Range
 from .layout import Rect
 from .structure import Sizes, Variants
 
@@ -24,14 +24,24 @@ UNDER = "bottom"
 
 def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
     """`foot`: x from, x to, y from, y to."""
+    size, shape, runners = seeded("base size"), seeded("bracket shape").pick(("ogee", "arc", "straight")), seeded("metal runners").chance(0.4)
+    a, b, c = size.share(), size.share(), size.share()          # what each measures, as shares of ranges of its own
     if v.base in ("plinth", "skirting"):
-        _plinth(asm, v, s, seeded, foot)
+        _plinth(asm, v, s, foot, _of((0.020, 0.055), a), _of((0.006, 0.012), b))
     elif v.base == "bracket":
-        _bracket(asm, s, seeded, foot)
+        _bracket(asm, s, foot, shape, _of((0.10, 0.15), a), _of((0.35, 0.50), b), _of((0.002, 0.008), c))
     elif v.base in LEGS:
-        _legs(asm, v, s, seeded, foot, low_shelf)
-    elif v.base in METAL_BASES:
-        {"metal": lambda *a: _metal(*a, low_shelf), "hairpin": _hairpin, "sled": _sled}[v.base](asm, s, seeded, foot)
+        _legs(asm, v, s, foot, low_shelf, _of((0.0, 0.012), a), _of((0.03, 0.07), b))
+    elif v.base == "metal":
+        _metal(asm, s, foot, low_shelf, runners and s.base > 0.10, _of((0.008, 0.05), a))
+    elif v.base == "hairpin":
+        _hairpin(asm, s, foot, _of((0.015, 0.05), a), _of((0.075, 0.105), b), _of((0.02, 0.05), c))
+    elif v.base == "sled":
+        _sled(asm, s, foot, _of((0.03, 0.16), a), _of((1.3, 2.6), b))
+
+
+def _of(span: Range, share: float) -> float:
+    return span[0] + (span[1] - span[0]) * share
 
 
 def _round(asm: Assembly, foot: Rect, z1: float, thick: float, fronts, edge: float) -> None:
@@ -43,9 +53,7 @@ def _round(asm: Assembly, foot: Rect, z1: float, thick: float, fronts, edge: flo
     asm.house(board("base rear", "frame", (x0, y1 - thick, 0.0), (x1, y1, z1), "y", edge))
 
 
-def _plinth(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect) -> None:
-    size = seeded("plinth")
-    back, out = size.draw((0.020, 0.055)), size.draw((0.006, 0.012))
+def _plinth(asm: Assembly, v: Variants, s: Sizes, foot: Rect, back: float, out: float) -> None:
     x0, x1, y0, y1 = foot
     if v.base == "plinth":          # set back, in the shade of the case
         back = min(back, 0.10 * (y1 - y0))      # or a shallow piece would fall over it
@@ -57,10 +65,8 @@ def _plinth(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect) -
            edge)
 
 
-def _bracket(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
+def _bracket(asm: Assembly, s: Sizes, foot: Rect, form: str, wide: float, belly: float, out: float) -> None:
     """Feet cut from the boards round the foot, their inner sides in a double curve."""
-    size = seeded("bracket")
-    wide, belly, out, form = size.draw((0.10, 0.15)), size.draw((0.35, 0.50)), size.draw((0.002, 0.008)), size.pick(("ogee", "arc", "straight"))
     x0, x1, y0, y1 = foot[0] - out, foot[1] + out, foot[2] - out, foot[3]
     z = s.base
 
@@ -80,9 +86,7 @@ def _bracket(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
         asm.house(shaped(f"base {name}", "frame", "x", a, a + t, cut(y0 + t - 0.001, y1), 0.002, "y"))
 
 
-def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
-    size = seeded("legs")
-    inset, set_in = size.draw((0.0, 0.012)), size.draw((0.03, 0.07))
+def _legs(asm: Assembly, v: Variants, s: Sizes, foot: Rect, low_shelf: bool, inset: float, set_in: float) -> None:
     x0, x1, y0, y1 = foot
     t = s.leg * (1.12 if x1 - x0 > 0.75 else 1.0)
     if v.base == "splayed":
@@ -121,10 +125,8 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low
                     (sunk(legs[first].name, FIRST), sunk(legs[first + 1].name, LAST)), False))
 
 
-def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
+def _metal(asm: Assembly, s: Sizes, foot: Rect, low_shelf: bool, low: bool, inset: float) -> None:
     """Four square tubes and the rails between their heads."""
-    size = seeded("metal base")
-    inset, low = size.draw((0.008, 0.05)), size.chance(0.4) and s.base > 0.10
     x0, x1, y0, y1 = foot
     t = s.leg
     x, y = (x1 - x0) / 2 - inset - t / 2, (y1 - y0) / 2 - 0.4 * inset - t / 2
@@ -154,10 +156,8 @@ def _between(name: str, a, b, wide: float, tall: float, one: str, two: str) -> B
     return Bar(name, "frame", path, wide, tall, UP, (sunk(one, FIRST), sunk(two, LAST)), False, edge=0.002)
 
 
-def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
+def _hairpin(asm: Assembly, s: Sizes, foot: Rect, inset: float, wide: float, lean: float) -> None:
     """Legs of a rod bent like a hairpin, on a plate each."""
-    size = seeded("hairpin")
-    inset, wide, lean = size.draw((0.015, 0.05)), size.draw((0.075, 0.105)), size.draw((0.02, 0.05))
     x0, x1, y0, y1 = foot
     lean = min(lean, inset)                 # its feet stay under the case
     r, z, middle = s.leg / 2, s.base, (y0 + y1) / 2
@@ -177,10 +177,8 @@ def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
                     True, sides=8, solid=True))
 
 
-def _sled(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
+def _sled(asm: Assembly, s: Sizes, foot: Rect, over: float, bend: float) -> None:
     """Two closed frames across the case, on the floor."""
-    size = seeded("sled")
-    over, bend = size.draw((0.03, 0.16)), size.draw((1.3, 2.6))
     x0, x1, y0, y1 = foot
     t, middle, z = s.leg, (y0 + y1) / 2, s.base
     x, y = (x1 - x0) / 2 - min(over, 0.12 * (x1 - x0)) - t, (y1 - y0) / 2 - 0.008 - t / 2

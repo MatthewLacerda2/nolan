@@ -53,6 +53,12 @@ class Sizes:
     bow: float
     pitch: float        # the clear height its shelves are set near
     grade: float        # how much taller each is than the one over it
+    top: float          # how thick its top is
+    overhang: float
+    gallery: float      # how high the boards on its top stand
+    crown: tuple[float, ...]        # how tall each member of a cornice is, from below; () for none
+    knob: str           # the shape of its knobs
+    handle: tuple[float, float, float]      # what its handles measure, each a share of its range
 
 
 def seeded_by(spec: CabinetSpec) -> Streams:
@@ -101,6 +107,9 @@ BASE: dict[str, Range] = {"floor": (0.045, 0.080), "plinth": (0.050, 0.090), "sk
 LEG: dict[str, Range] = {"square": (0.040, 0.052), "tapered": (0.040, 0.050), "splayed": (0.036, 0.046), "turned": (0.048, 0.060), "bun": (0.075, 0.095),
                          "metal": (0.022, 0.032), "hairpin": (0.010, 0.013), "sled": (0.018, 0.026), "posts": (0.020, 0.030)}
 
+TOP: dict[str, Range] = {"wood": (0.018, 0.028), "paint": (0.018, 0.026), "stone": (0.016, 0.022), "metal": (0.016, 0.018)}
+CROWN: tuple[Range, ...] = ((0.014, 0.020), (0.026, 0.040), (0.012, 0.016))
+
 
 def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     form, seeded = form_of(spec, v), seeded_by(spec)
@@ -110,7 +119,7 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     board, front, gap = make.draw((0.018, 0.022)), make.draw((0.018, 0.022)), make.draw((0.0022, 0.0036))
     frame, base, leg = make.draw((0.036, 0.050)), make.share(), make.draw(LEG.get(v.base, (0.04, 0.05)))
     splay, bow = make.draw(SPLAY), make.draw(form.bow)
-    pitch, grade = make.draw(form.pitch), make.pick((0.0, 0.0, 0.05, 0.10))
+    pitch, grade = make.draw(form.pitch), seeded("shelf grade").pick((0.0, 0.0, 0.05, 0.10))
     if v.base == "bun" and width < 0.75:
         leg *= 0.75
     if v.base == "posts" and v.base_of != "metal":
@@ -133,4 +142,10 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
         front = 0.020
     if v.body == "metal":
         board = front = 0.016
-    return Sizes(width, depth, height, board, front, gap, frame, base, leg, splay, bow, pitch, grade)
+    crown, edge, grip = seeded("crown"), seeded("top edge"), seeded("handle")
+    rise = tuple(crown.draw(r) for r in CROWN)
+    thin, thick = TOP[v.top_of]
+    top = max(thin + (thick - thin) * seeded("top").share(), board if v.top_of != "stone" else 0.0)
+    knob = seeded("knob").pick({"ball": 1, "disc": 2, "cone": 1} if v.handle_of == "steel" else {"ball": 3, "disc": 2, "cone": 1})
+    return Sizes(width, depth, height, board, front, gap, frame, base, leg, splay, bow, pitch, grade, top, edge.draw((0.010, 0.024)), edge.draw((0.05, 0.10)),
+                 rise if v.top == "cornice" else (), knob, (grip.share(), grip.share(), grip.share()))

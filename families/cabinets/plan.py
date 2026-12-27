@@ -109,12 +109,9 @@ def finish(spec: CabinetSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     glass = any(p.role == "panel" for p in parts) and v.front != "cane"
     of = {"frame": v.base_of, "body": v.body, "front": v.front_of, "panel": "glass" if glass else "cane", "top": v.top_of, "handle": v.handle_of}
-    out = {}
-    for role in ROLES:
-        if not any(p.role == role for p in parts):
-            continue
-        out[role] = Finish("paint", DARK) if role == "inside" else Finish(of[role], finish_colours(v.style, "indoor", of[role], color_seed)[0])
-    return out
+    there = [role for role in ROLES if any(p.role == role for p in parts)]
+    painted = {surface: finish_colours(v.style, "indoor", surface, color_seed)[0] for surface in dict.fromkeys(of[r] for r in there if r in of)}
+    return {role: Finish("paint", DARK) if role == "inside" else Finish(of[role], painted[of[role]]) for role in there}
 
 
 def plan_to_dict(plan: Plan) -> dict:

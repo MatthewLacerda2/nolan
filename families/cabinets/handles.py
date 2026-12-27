@@ -4,11 +4,10 @@ import math
 from core.furniture.lines import Profile, curved
 from core.furniture.parts import FIRST, LAST, Bar, Slab, rests, sunk
 from core.mesh import Vec3, add, scale
-from core.streams import Streams
 
 from .boards import Assembly
 from .fronts import Front
-from .structure import Variants
+from .structure import Sizes, Variants
 
 # knobs, from the front out: (share of how far it stands off, thickness)
 KNOBS: dict[str, Profile] = {
@@ -44,11 +43,9 @@ def kind_for(v: Variants, front: Front) -> str:
     return "knob" if v.handle in ("cup", "bail") and not front.drawer else v.handle
 
 
-def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap: float = 0.0) -> tuple[Vec3, ...]:
+def make_handles(asm: Assembly, v: Variants, s: Sizes, front: Front, lap: float = 0.0) -> tuple[Vec3, ...]:
     """Adds a front's handles; gives where a hand takes it. `lap`: how far a sliding door goes behind the next."""
-    kind, size = kind_for(v, front), seeded("handle")
-    draws = [size.share() for _ in range(3)]
-    shape = seeded("knob").pick({"ball": 3, "disc": 2, "cone": 1} if v.handle_of != "steel" else {"ball": 1, "disc": 2, "cone": 1})
+    kind, draws = kind_for(v, front), s.handle
     spots = places(front, kind)
     room = 1.0                              # to the nearer edge of what it is let into
     if front.slides:
@@ -64,7 +61,7 @@ def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap:
         tag = f"handle {front.name[6:]}.{n}" if front.name.startswith("front ") else f"handle {front.name}.{n}"
         proud = max(0.0, y - front.y0)          # how far the frame round a panel stands out before it
         if kind == "knob":
-            _knob(asm, tag, holder, at, sink, 0.026 + 0.010 * draws[0], 0.022 + 0.008 * draws[1], KNOBS[shape])
+            _knob(asm, tag, holder, at, sink, 0.026 + 0.010 * draws[0], 0.022 + 0.008 * draws[1], KNOBS[s.knob])
         elif kind == "bar":
             x0, x1, z0, z1 = front.rect
             span = 0.36 * (x1 - x0) if front.drawer else min(0.40 * (z1 - z0), 0.28)
@@ -119,7 +116,7 @@ def _knob(asm: Assembly, name: str, holder: str, at: Vec3, sink: float, wide: fl
     asm.add(_stud(name, at, out, 0.6 * sink, profile, wide, holder))
 
 
-def _bar(asm: Assembly, name: str, front: Front, at: Vec3, length: float, draws: list[float], proud: float) -> None:
+def _bar(asm: Assembly, name: str, front: Front, at: Vec3, length: float, draws: tuple[float, ...], proud: float) -> None:
     """A rod on two posts: level on a drawer, upright on a door."""
     along: Vec3 = (1.0, 0.0, 0.0) if front.drawer else (0.0, 0.0, 1.0)
     round_, t, off, over = draws[1] < 0.55, 0.009 + 0.003 * draws[2], 0.026 + 0.006 * draws[0] + proud, (0.0 if draws[1] > 0.3 else 0.022)

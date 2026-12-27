@@ -60,7 +60,7 @@ def frame(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> 
     z0, z1 = levels[0] + thick, levels[1] - rung - 0.004
     y0, y1 = front_y(z1) + t / 2 + 0.004, deep - t - 0.004
     box = replace(v, top="flush", base="plinth", edge="square")
-    inner = _one(asm, box, s, seeded, form, (-half + t + 0.004, half - t - 0.004, y0, y1), z0, z1, s.board, inside, "lower ", False)
+    inner = _one(asm, box, s, form, (-half + t + 0.004, half - t - 0.004, y0, y1), z0, z1, s.board, inside, "lower ", False)
     on = next(k for k, p in enumerate(asm.parts) if p.name == "lower bottom")
     if not any(j.how == REST and j.to == "shelf 0" for j in asm.parts[on].joins):
         raise ValueError("the case of a frame is not on its shelf")

@@ -1,15 +1,10 @@
 """The top of a case: a board over its sides, what is round its edge, and a cornice. Pure Python."""
-from collections.abc import Callable
-
 from core.mesh import Vec2
-from core.streams import Streams
 
 from .boards import HOUSED, Assembly, board, chamfered, shaped
 from .layout import Rect
 from .structure import Sizes, Variants
 
-Front = Callable[[float], float]                # the front's y at an x, relative to its foremost
-THICK = {"wood": (0.018, 0.028), "paint": (0.018, 0.026), "stone": (0.016, 0.022), "metal": (0.016, 0.018)}
 MOULD = 0.013                                    # how tall the small one under a top's edge is, m
 MOULDING = 0.045                                # how deep a cornice's members are, m
 
@@ -22,27 +17,9 @@ def bowed(x0: float, x1: float, y0: float, y1: float, bow: float, half: float, s
     return (*((x, y0 + bow * (x / half) ** 2) for x in line), (x1, y1), (x0, y1))
 
 
-def crown_height(v: Variants, seeded: Streams) -> float:
-    """How much of the height is over the top board."""
-    return sum(_crown(seeded)) if v.top == "cornice" else 0.0
-
-
-def _crown(seeded: Streams) -> list[float]:
-    """How tall each member of a cornice is, from below."""
-    size = seeded("crown")
-    return [size.draw(r) for r in ((0.014, 0.020), (0.026, 0.040), (0.012, 0.016))]
-
-
-def top_thickness(v: Variants, s: Sizes, seeded: Streams) -> float:
-    share = seeded("top").share()
-    low, high = THICK[v.top_of]
-    return max(low + (high - low) * share, s.board if v.top_of != "stone" else 0.0)
-
-
-def make_top(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, z: float, tall: float, prefix: str = "") -> None:
+def make_top(asm: Assembly, v: Variants, s: Sizes, foot: Rect, z: float, tall: float, prefix: str = "") -> None:
     """Over the rectangle `foot` (x from, x to, y from, y to), from z up: a board `tall` thick, and what its variant has on it."""
-    size = seeded("top edge")
-    out, high = size.draw((0.010, 0.024)), size.draw((0.05, 0.10))
+    out, high = s.overhang, s.gallery
     x0, x1, y0, y1 = foot
     half = (x1 - x0) / 2
     over = out if v.top in ("over", "moulded", "gallery") else 0.0
@@ -67,9 +44,9 @@ def make_top(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, 
                     (y - deep, zt + 0.25 * high))
             asm.house(shaped(f"gallery {name}", "top", "x", x, x + t, line, 0.004, "y", rim=2), [top, rear])
     if v.top == "cornice":
-        rise, lid = _crown(seeded), asm.parts[-1]
+        lid = asm.parts[-1]
         low, outs, members = z + tall, (0.010, 0.028, 0.040), []
-        for k, (h, o) in enumerate(zip(rise, outs)):
+        for k, (h, o) in enumerate(zip(s.crown, outs)):
             if k < 2:                       # hollow behind: nobody looks down on it before the lid
                 plan = _round((x0, x1, y0), y1, o, 0.0, half, MOULDING)
             else:
