@@ -32,7 +32,8 @@ so that a new kind is written down in one place:
     family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
     and the tests that several families' rules share (what floats, what runs into what)
-  - `built.py` the rules every built asset keeps, held on its Blender objects
+  - `built.py` the rules every built asset keeps, held on its Blender objects; it stands on z = 0 unless its family says that
+    it hangs from there or is on a wall (`Side` in `rules.py`), and a preview then draws the floor of a room under it
   - `rays.py` rays cast at a mesh, and the faces of a part that lie buried in another
   - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
@@ -81,7 +82,7 @@ written, and what an earlier run left where this one would have written it is re
 the family, the kind, the seed, the part, the rule and where, and ends with exit code 1.
 
 A preview's `--view` is one of `core/views.py`: `front` (three-quarter, the default),
-`side`, `rear` (three-quarter), `above`, `eye-level` (from 1.7 m up, where a person would
+`side`, `rear` (three-quarter), `above`, `below` (its underside), `eye-level` (from 1.7 m up, where a person would
 stand; a tall building runs out of the top) and `close-up` (a part by its front, filling
 the picture). A preview judges shape: it has no textures, its sky puts a horizon in paint
 and glass, and smooth materials wear a clear coat for the render alone. With `--plain`
@@ -193,7 +194,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 
 ## Conventions
 
-- Dimensions are metres, Z is up, and the asset stands on z = 0.
+- Dimensions are metres, Z is up, and the asset stands on z = 0; what hangs has its origin at the ceiling, what is on a wall at the wall.
 - One object per material role, so a scene batches by material. Parts the engine
   moves, such as wheels, are their own objects with the origin at their pivot.
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in

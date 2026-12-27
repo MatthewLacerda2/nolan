@@ -11,7 +11,7 @@ from .materials import COLOR_ATTR
 from .rules import Problem, Range, Validation
 
 SKIPPED: str = "skipped_cuts"       # custom property: the cuts that a build had to leave out, by name
-GROUND: float = 1e-4                # how far below z = 0 rounding may put a point, m
+GROUND: float = 1e-4                # how far past the plane it is placed against (z = 0) rounding may put a point, m
 NEEDLE: float = 1e-6                # a face is wider than this, m
 SIZE_SLACK: float = 1e-3            # m
 
@@ -37,8 +37,10 @@ def built_problem(objects: Sequence[bpy.types.Object], told: Validation, ceiling
         points = mesh.points @ turn[:3, :3].T + turn[:3, 3]
         lows.append(points.min(axis=0))
         highs.append(points.max(axis=0))
-        if lows[-1][2] < -GROUND:
-            return Problem(obj.name, "below the ground", f"it reaches z = {lows[-1][2]:.4f} m")
+        side = told.side
+        furthest = (lows if side.way > 0 else highs)[-1]
+        if side.beyond(furthest) > GROUND:
+            return Problem(obj.name, side.rule, f"it reaches {'xyz'[side.axis]} = {furthest[side.axis]:.4f} m")
     if count > ceiling:
         return Problem("asset", "over the triangle ceiling", f"{count} triangles, the ceiling is {ceiling}")
     return _size_problem(np.max(highs, axis=0) - np.min(lows, axis=0), told.size)

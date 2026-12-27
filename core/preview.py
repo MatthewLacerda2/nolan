@@ -31,6 +31,8 @@ GROUND_LIGHT = (0.11, 0.115, 0.13, 1)   # linear: what the sunlit ground plane s
 PLAIN_GREY, PLAIN_GLASS = 0.35, 0.04     # linear: a plain render's one grey, and its glass
 PLAIN_ROUGHNESS = 0.6
 COAT_ROUGHNESS = 0.3        # a material this smooth is drawn under a clear coat
+HUNG = 0.01                 # what goes further than this under z = 0 hangs from a ceiling or is on a wall, m: the ground
+HUNG_OVER = 1.9             # is then drawn this far under its lowest point, m
 EYE_HEIGHT = 1.7            # metres, a standing person's eyes
 EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
 EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
@@ -219,21 +221,27 @@ def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: floa
 
 # ---------- preview -------------------------------------------------------
 
+def ground_level(lowest: float) -> float:
+    """The height of the ground under an asset whose lowest point is at `lowest`: z = 0, or a room's floor under what hangs."""
+    return 0.0 if lowest > -HUNG else lowest - HUNG_OVER
+
+
 def _clip_range(eye: Vector, lo: Vector, hi: Vector, half_ground: float) -> tuple[float, float]:
     """(clip_start, clip_end) that cut neither the box `lo`..`hi` nor the ground.
 
     Blender's default near plane (0.1 m) slices through a subject a few centimetres
     across, fitted that close. The near plane goes in front of the nearest point of
-    the box and of the ground square (z = 0, side 2 * `half_ground`), the far plane
+    the box and of the ground square (`ground_level`, side 2 * `half_ground`), the far plane
     behind the farthest corner of a box holding both. Straight-line distances are
     never less than the depth along the view axis, so neither plane cuts either."""
     def gap(a: Vector, b: Vector) -> float:   # from the eye to the box a..b
         return (Vector([min(max(eye[i], a[i]), b[i]) for i in range(3)]) - eye).length
 
-    g = Vector((half_ground, half_ground, 0.0))
-    near = min(gap(lo, hi), gap(-g, g))
-    span_lo = Vector([min(lo[i], -g[i]) for i in range(3)])
-    span_hi = Vector([max(hi[i], g[i]) for i in range(3)])
+    level = ground_level(lo.z)
+    g_lo, g_hi = Vector((-half_ground, -half_ground, level)), Vector((half_ground, half_ground, level))
+    near = min(gap(lo, hi), gap(g_lo, g_hi))
+    span_lo = Vector([min(lo[i], g_lo[i]) for i in range(3)])
+    span_hi = Vector([max(hi[i], g_hi[i]) for i in range(3)])
     far = max((Vector((x, y, z)) - eye).length for x in (span_lo.x, span_hi.x)
               for y in (span_lo.y, span_hi.y) for z in (span_lo.z, span_hi.z))
     return max(near * 0.5, 1e-4), far * 1.1 + 1.0
@@ -289,12 +297,13 @@ def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: floa
     away within EYE_STAND, with the lens that frames the box. What does not fit the widest
     lens (a building seen from across its street) runs out of the top, its foot in the
     picture."""
+    level = ground_level(lo.z)
     face = Vector(((lo.x + hi.x) / 2, lo.y, 0.0))
     stand = min(max(0.9 * max(hi - lo), EYE_STAND[0]), EYE_STAND[1])
     # measured from the front face, never the centre: a deep lot must not put the camera
     # beside it. This near to straight on, the face outweighs the side of an 80 m deep lot
     eye = face + Vector((0.4, -1.0, 0.0)).normalized() * stand
-    eye.z = EYE_HEIGHT
+    eye.z = level + EYE_HEIGHT
 
     rays = [c - eye for c in _box_corners(lo, hi)]
     turns = [math.atan2(v.x, v.y) for v in rays]                # sideways, from +Y
@@ -536,6 +545,8 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     ground_mesh.from_pydata(
         [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
     ground = bpy.data.objects.new("PreviewGround", ground_mesh)
+    ground.location.z = ground_level(lo.z)
+    ground.hide_render = not placed and eye_z is None and view[2] < 0       # it would hide the asset from who looks up at it
     scene.collection.objects.link(ground)
     ground_mat = bpy.data.materials.new("PreviewGroundMat")
     ground_mat.use_nodes = True

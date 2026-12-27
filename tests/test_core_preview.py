@@ -19,7 +19,7 @@ from mathutils import Vector  # noqa: E402
 
 from core import preview  # noqa: E402
 from core.materials import role_material  # noqa: E402
-from core.preview import (EYE_HEIGHT, Renderer, choose_renderer, close_up_aim,  # noqa: E402
+from core.preview import (EYE_HEIGHT, HUNG_OVER, Renderer, choose_renderer, close_up_aim,  # noqa: E402
                           render_preview)
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
 from families.vessels.build import build_vessel  # noqa: E402
@@ -65,6 +65,8 @@ def _camera_at_render(test: unittest.TestCase, obj: bpy.types.Object, width: int
         frame = cam.data.view_frame(scene=scene)
         seen["edges"] = [scene.ray_cast(bpy.context.evaluated_depsgraph_get(), cam.matrix_world @ c.lerp(
             Vector((0, 0, c.z)), 0.01) if cam.data.type == "ORTHO" else seen["eye"], ahead)[0] for c in frame]
+        ground = scene.objects["PreviewGround"]
+        seen["level"], seen["hidden"] = ground.location.z, ground.hide_render
         seen["marks"] = [world_to_camera_view(scene, cam, Vector(m)) for m in marks]
 
     bpy.app.handlers.render_pre.append(grab)
@@ -125,12 +127,29 @@ class TestViews(unittest.TestCase):
 
     def test_the_ground_fills_an_ortho_picture(self):
         """It is kept small there; a sheet still shows no edge of it, whatever the asset's shape."""
-        lowest = min(DIRECTIONS, key=lambda v: Vector(DIRECTIONS[v]).normalized().z)
+        lowest = min((v for v in DIRECTIONS if DIRECTIONS[v][2] > 0), key=lambda v: Vector(DIRECTIONS[v]).normalized().z)
         for size in (self.CUP, self.CAR, self.HOUSE, self.TOWER):
             cell = max(3, min(16, round(12 * size[2] / max(size[:2]))))     # about the asset's own shape
             for width, height in ((12, 12), (12, cell)):
                 cam = _camera_at_render(self, _block(*size), width, height, view=lowest, ortho=True)
                 self.assertEqual(cam["edges"], [True] * 4, (size, width, height))
+
+    def test_from_below_no_ground_hides_the_asset(self):
+        for size in (self.CUP, self.CAR):
+            cam = _camera_at_render(self, _block(*size), 12, 9, view="below")
+            self.assertLess(cam["eye"].z, 0.0)
+            self.assertTrue(cam["hidden"])
+
+    def test_the_ground_is_a_room_under_what_hangs(self):
+        lamp = _block(0.4, 0.4, 1.0)
+        lamp.location.z = -1.0
+        bpy.context.view_layer.update()
+        for view in ("front", EYE_LEVEL, CLOSE_UP):
+            cam = _camera_at_render(self, lamp, 12, 9, view=view)
+            self.assertAlmostEqual(cam["level"], -1.0 - HUNG_OVER, places=5)
+            self.assertFalse(cam["hidden"])
+            self.assertTrue(cam["middle"], view)
+        self.assertEqual(_camera_at_render(self, _block(*self.CUP))["level"], 0.0)
 
     def test_eye_level_frames_what_a_person_sees_whole(self):
         for where, cam in self.each((self.CUP, self.CAR), (EYE_LEVEL,)):

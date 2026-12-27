@@ -15,7 +15,7 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --out             GLB output path (optional); a sidecar <out>.json is written next to it
     --preview         PNG preview path (optional)
     --view V ...      what --preview, or a batch's sheet, shows: front (the default, a
-                      three-quarter), side, rear, above, eye-level or close-up (core/views.py).
+                      three-quarter), side, rear, above, below, eye-level or close-up (core/views.py).
                       Several give a picture each from one build, named <name>_<view>.png
     --plain           --preview in one grey, glass darker, so only shape speaks; a batch
                       writes sheet_plain.png beside sheet.png. The GLB keeps its colours
