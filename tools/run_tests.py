@@ -70,6 +70,20 @@ def name(test: unittest.TestCase) -> str:
     return test.id().rpartition(".")[2]
 
 
+class Timed(unittest.TextTestResult):
+    """Notes what each test took: processor seconds, its worker processes' too, and seconds by the clock."""
+    took = ()
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.started = os.times()
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        now = os.times()
+        self.took = (*self.took, (sum(now[:4]) - sum(self.started[:4]), now.elapsed - self.started.elapsed, test.id().partition(".")[2].partition(".")[2]))
+
+
 def main(file: str, part: str = "1/1") -> int:
     part, parts = read_part(part)
     tests = load(file)
@@ -79,7 +93,8 @@ def main(file: str, part: str = "1/1") -> int:
     if not mine:        # a file with fewer tests than there are parts; unittest calls this a failure
         print("Ran 0 tests in 0.000s\n\nOK")
         return 0
-    result = unittest.TextTestRunner(verbosity=2, durations=5).run(unittest.TestSuite(mine))
+    result = unittest.TextTestRunner(verbosity=2, durations=5, resultclass=Timed).run(unittest.TestSuite(mine))
+    print("\n" + "\n".join(f"took {cpu:.2f} {wall:.2f} {file} {test}" for cpu, wall, test in result.took), flush=True)
     return 0 if result.wasSuccessful() else 1
 
 

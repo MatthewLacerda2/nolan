@@ -55,6 +55,9 @@ jobs:
         # counted by GitHub, not read from the list, so no part can be missing
         run: make gates PART=$((${{ strategy.job-index }} + 1))/${{ strategy.job-total }}
 
+      - name: What each test took
+        run: nproc; lscpu | grep Model; grep -h '^took ' .gates/*.log
+
       - name: Keep the logs of a red run
         if: failure()
         uses: actions/upload-artifact@v4
