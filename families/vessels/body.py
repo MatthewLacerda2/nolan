@@ -10,7 +10,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from .kinds import BOWLS, FORMS, MATERIALS
-from .profile import ARC_STEP, Point, Profile, curve, fillet, from_segment, solid_volume
+from .profile import ARC_STEP, Point, Profile, curve, fillet, from_segment, radius_at, solid_volume
 from .ratios import SPANS
 from .relief import Cut, Relief, plan_relief, smooth
 from .spec import VesselSpec
@@ -87,7 +87,7 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
     outer = [*foot.under, *corner, *points[1:-1]]
     low, high = core[0][1], core[-1][1]
     thick = [t_rim + (t - t_rim) * (1 - max(0.0, (z - low) / (high - low)) ** 2) for _, z in core]
-    offs = _offset(core, thick)
+    offs = offset(core, thick)
     if bead:
         out_r, centre = rim_r, (rim_r - bead, height - bead)
         arc = [(centre[0] + bead * math.cos(math.radians(a)), centre[1] + bead * math.sin(math.radians(a)))
@@ -102,7 +102,7 @@ def plan_body(v: Variants, spec: VesselSpec, scale: float = 1.0, rows: tuple[flo
         inner_top = offs[-1][1] - t_rim     # past the rim's round, which needs 0.9 of it
         out_r = rim_r
     inside = [Point(r, z, smooth=True) for r, z in reversed(offs) if floor_z + 0.0005 < z < inner_top]
-    inner += _thinned(inside) if len(inside) > 2 else inside
+    inner += thinned(inside) if len(inside) > 2 else inside
     at, floor_round = (radius_at(offs, floor_z), floor_z), floor.draw(mat.floor_round)
     if floor_round < foot.round - t and _corner_wall(corner, inner[-1], at, floor_round) < mat.min_rim:
         inner = _level_corner(inner, at, foot.round - t)
@@ -338,7 +338,7 @@ def _tightest_bulge(pts: list[RZ]) -> float:
     return best
 
 
-def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
+def offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
     """Each point of the wall moved inward by its thickness, square to the wall there, less those
     that a hollow narrower than the wall is thick would fold back: the inside runs straight past it."""
     out = []
@@ -354,15 +354,6 @@ def _offset(pts: list[RZ], thick: list[float]) -> list[RZ]:
         elif i == len(pts) - 1:         # the rim's always stays
             out = [o for o in out if o[1] < q[1] - LEAST_ROW / 2] + [q]
     return out
-
-
-def radius_at(pts, z: float) -> float:
-    """The radius of polyline `pts` (running up) at height `z`, extended at its ends."""
-    for a, b in zip(pts, pts[1:]):
-        if a[1] <= z <= b[1] and b[1] > a[1]:
-            return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])
-    a, b = (pts[0], pts[1]) if z < pts[0][1] else (pts[-2], pts[-1])
-    return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) if b[1] != a[1] else a[0]
 
 
 # ---------- a goblet -------------------------------------------------------
@@ -412,23 +403,23 @@ def _stemmed(v: Variants, spec: VesselSpec, scale: float, t: float
     line = curve(controls, CURVE_SPAN)
     split = controls.index(start) * CURVE_SPAN
     under = (Point(0.0, 0.0), Point(foot_r, 0.0, round=0.0007), Point(foot_r, edge, round=0.0007),
-             *_thinned(line[1:split + 1])[:-1])
-    wall = [(p.r, p.z) for p in _thinned(line[split:])]
+             *thinned(line[1:split + 1])[:-1])
+    wall = [(p.r, p.z) for p in thinned(line[split:])]
     top = wall[-1][1] - 0.0022                  # room for the rim's round
     wall = [*(p for p in wall[:-1] if p[1] < top), wall[-1]]
     return height, rim_r, _Foot(under, wall[0], bowl_z, foot_r, 0.0), wall, bowl_z
 
 
-def _thinned(points: Sequence[Point]) -> list[Point]:
-    """`points` less those a straight run between two others passes within THIN of."""
+def thinned(points: Sequence[Point], within: float = THIN) -> list[Point]:
+    """`points` less those that a straight run between two others passes `within` metres of."""
     first, last = points[0], points[-1]
     if len(points) < 3:
         return list(points)
     far, k = max((from_segment((p.r, p.z), (first.r, first.z), (last.r, last.z)), i)
                  for i, p in enumerate(points[1:-1], 1))
-    if far <= THIN:
+    if far <= within:
         return [first, last]
-    return [*_thinned(points[:k + 1])[:-1], *_thinned(points[k:])]
+    return [*thinned(points[:k + 1], within)[:-1], *thinned(points[k:], within)]
 
 
 # ---------- measures -------------------------------------------------------
