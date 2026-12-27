@@ -71,7 +71,7 @@ CLOTH: Odds = {"fabric": 1}
 HIDE: Odds = {"leather": 3, "fabric": 1}
 MOSTLY: Odds = {"fabric": 4, "leather": 1}
 METAL: Odds = {"metal": 2, "steel": 1}
-DANISH: dict[str, Odds] = {"recipes": {"joined": 1}, "legs": {"round": 2, "tapered": 2}, "fills": {"ladder": 2, "slats": 2, "spindles": 1}}
+DANISH: dict[str, Odds] = {"recipes": {"joined": 1}, "legs": {"round": 2, "tapered": 2}, "fills": {"ladder": 2, "slats": 2, "spindles": 2}}
 GARDEN: dict[str, Odds] = {"recipes": {"joined": 1}, "legs": {"square": 3, "tapered": 1}, "fills": {"slats": 3, "ladder": 2, "cross": 1}}
 PIPES: dict[str, Odds] = {"recipes": {"tube": 1}, "legs": {"four_tube": 2, "sled": 1}, "fills": {"ladder": 2, "slats": 1, "woven": 3}}
 

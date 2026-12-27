@@ -44,7 +44,7 @@ from tools import contract
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
 # but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw
 FEWER = {"trees": 6}
-SHARE = 4           # a seed moves one in so many of its streams, so each is moved a few times
+SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
 
 
 def _car(kind, seed):
@@ -259,6 +259,13 @@ class PlaceTests(unittest.TestCase):
             self.assertEqual(small, {(x, y) for x, y in large if abs(x) < 1.5 * UNIT_PITCH and abs(y) < UNIT_PITCH})
             found += len(small)
         self.assertGreater(found, 0)
+
+    def test_a_longer_sofa_leaves_the_cloth_of_the_cushions_that_stay_alone(self):
+        for seed in range(6):
+            short, long = ({p.name: p.folds for p in plan_of(spec_of("sofa", seed=seed, seat="each", back="loose", place="indoor", persons=n)).parts
+                            if p.role == "cushion"} for n in (2, 3))
+            self.assertEqual(short, {name: long[name] for name in short})
+            self.assertGreater(len(long), len(short))
 
     def test_a_limb_cut_off_leaves_the_others_alone(self):
         """A tree's limbs, and what grows on them, hang on where each leaves its stem."""

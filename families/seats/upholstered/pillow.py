@@ -136,7 +136,7 @@ def plan_pillow(spec: PillowSpec) -> PillowPlan:
 def _pillow(v: PillowVariants, s: PillowSizes, seeded) -> Soft:
     size = seeded("cloth size")
     bow, corner, hem = size.draw((0.010, 0.024)), size.draw((0.012, 0.022)), size.draw((0.028, 0.042))
-    cloth = folds(seeded("cloth"), 1.5, min(s.width, s.height) / 2)
+    cloth = folds(seeded("cloth"), 0.5 if v.shape == "bolster" else 1.5, min(s.width, s.height) / 2)
     extra = {"piped": ("middle",)}.get(v.edge, ())
     up, front = (0.0, math.sin(s.lean), math.cos(s.lean)), (0.0, -math.cos(s.lean), math.sin(s.lean))
     x: Vec3 = (1.0, 0.0, 0.0)
@@ -145,7 +145,7 @@ def _pillow(v: PillowVariants, s: PillowSizes, seeded) -> Soft:
         ring = tuple(ellipse(r, r, 28))
         at = (-s.width / 2, 0.0, r - 0.8 * SINK) if v.pose == "lying" else (-s.width / 2, *_against(r, r, s.lean))
         return Soft("pillow", "pillow", at, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), ring, s.width, edge=0.014, crown=(0.024, 0.024), oval=True, full=0.010,
-                    folds=replace(folds(seeded("cloth"), 0.5, r), creases=()), piped=("under", "top") if extra else (), filled=25.0, floor=0.0)
+                    folds=replace(cloth, creases=()), piped=("under", "top") if extra else (), filled=25.0, floor=0.0)
     seam = 0.008
     crown = (s.thick - seam) / 2
     if v.shape == "round":

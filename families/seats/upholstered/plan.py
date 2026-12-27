@@ -111,11 +111,12 @@ def finish(spec: SofaSpec, v: SoftVariants, parts: tuple[Shape, ...]) -> dict[st
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     wood = v.frame if v.frame in ("wood", "paint") else "wood"
     of = {"frame": v.frame, "seat": wood, "back": "wicker" if v.fill == "woven" else v.frame, "body": v.cover, "cushion": v.cover}
+    there = {role: surface for role, surface in of.items() if any(p.role == role for p in parts)}
+    painted = {surface: finish_colours(v.style, v.place, surface, color_seed) for surface in dict.fromkeys(there.values())}
     out = {}
-    for role, surface in of.items():
-        if any(p.role == role for p in parts):
-            one, two = finish_colours(v.style, v.place, surface, color_seed)
-            out[role] = Finish(surface, (one, two if v.piping == "contrast" or role not in ("body", "cushion") else one))
+    for role, surface in there.items():
+        one, two = painted[surface]
+        out[role] = Finish(surface, (one, two if v.piping == "contrast" or role not in ("body", "cushion") else one))
     return out
 
 

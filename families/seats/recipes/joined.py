@@ -153,7 +153,8 @@ def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: list
         post = named(parts)[f"leg rear {side}"]
         tip = named(parts)[front].path[-1]
         root = toward(at_height(post.path, z + rise), tip, 0.22 * s.leg)       # what crosses the back ends behind it
-        slim = min(0.62, 0.56 * s.leg / wide)       # where it goes into the post
+        share = post.scales[min(range(len(post.path)), key=lambda i: abs(post.path[i][2] - root[2]))]
+        slim = min(0.62, 0.56 * s.leg / wide, 0.70 * share * s.leg / wide)      # where it goes into the post, slimmer high up on it
         line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, slim), (0.75, 1.0), (1, 0.94)))
         made.append(Bar(f"arm {side}", "frame", line, wide, thick, (0.0, 0.0, 1.0),
                         (sunk(post.name, FIRST), rests(front, 0.02)), False, sizes, eased=(LAST,), edge=0.006))

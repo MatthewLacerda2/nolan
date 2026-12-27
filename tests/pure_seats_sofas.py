@@ -82,6 +82,10 @@ class SweepTests(unittest.TestCase):
         wrong = sweep_problems(_problem, runs)
         self.assertFalse(wrong, f"{len(wrong)} of {len(runs)}: {wrong[:5]}")
 
+    def test_every_seed_that_was_once_refused(self):
+        self._sweep([({"kind": "armchair", "seed": s}, None) for s in (1768, 2165, 3235, 4436)]
+                    + [({"kind": kind, "seed": s, "arms": "open", "style": "mid_century"}, "either") for kind, s in (("sofa", 214), ("sofa", 216), ("armchair", 205))])
+
     def _plain(self, kind: str, count: int = SWEPT) -> None:
         self._sweep([({"kind": kind, "seed": s}, None) for s in (*range(count), *HUGE)])
 

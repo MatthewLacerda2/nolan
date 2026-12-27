@@ -100,12 +100,13 @@ def frame_of(v: SoftVariants, s: SoftSizes) -> tuple[Variants, Sizes]:
     build = "joined" if v.frame in ("wood", "paint") else "tube"
     deck = s.seat - s.cushion
     metal = build == "tube"
-    leg = 0.030 if metal else 0.046
+    leg = 0.030 if metal else 0.050
     width = v.persons * s.share + (0.09 if metal else 0.10)
     top = "wood" if metal and v.fill != "woven" else v.frame
     chair = Variants(v.style, v.place, build, v.legs, v.fill, "slatted", True, "none", "broad" if v.fill == "woven" else "none", "square", v.frame, top,
                      "none", "none", v.persons, False)
     depth = s.depth + 0.6 * s.loose + 0.05
-    return chair, Sizes(width, width, depth, deck, s.height - 0.03, s.lean, 0.0, leg, math.radians(2.0 if not metal else 4.0), s.arm - deck, 0.03, None,
+    high = max(s.height - 0.03, s.arm + 0.14)       # the arms end under the rail that crowns the back
+    return chair, Sizes(width, width, depth, deck, high, s.lean, 0.0, leg, math.radians(2.0 if not metal else 4.0), s.arm - deck, 0.03, None,
                         0.0, None)
 
