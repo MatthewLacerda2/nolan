@@ -154,7 +154,7 @@ windows, on a storefront's or a deco tower's roof), `Brick` (chimneys, bulkheads
 `Wood` (water tanks) and `OldWall` (a gone neighbour's outline), where the seed put any. `Facade` and `Curtain` have a
 second material slot for the roof. On a glass tower `AirConditioner` is the cooling plant on
 the roof. Every object carries the custom property
-`city_gen = True`. Detail meshes (every other object) only build faces
+`city_gen = True`, with `city_gen_archetype` and `city_gen_seed` (text for a seed of 2^31 or more). Detail meshes (every other object) only build faces
 that can be seen; Facade, Base and Curtain are closed solids, and on a tower also
 hold open strips on them (piers, bands, parapets, stone panels). Dimensions are metres, Z up, the street faces -Y, and the building
 stands on z = 0. Same spec and seed give identical geometry.
