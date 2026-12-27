@@ -20,6 +20,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from .materials import GLASS_ROLES
+from .rules import FLOOR, Side
 from .views import CLOSE_UP, DEFAULT_VIEW, DIRECTIONS, ENGINES, EYE_LEVEL, VIEWS
 
 GROUND_MIN = 2000.0         # metres, the ground plane's side: its edge is the horizon
@@ -31,8 +32,7 @@ GROUND_LIGHT = (0.11, 0.115, 0.13, 1)   # linear: what the sunlit ground plane s
 PLAIN_GREY, PLAIN_GLASS = 0.35, 0.04     # linear: a plain render's one grey, and its glass
 PLAIN_ROUGHNESS = 0.6
 COAT_ROUGHNESS = 0.3        # a material this smooth is drawn under a clear coat
-HUNG = 0.01                 # what goes further than this under z = 0 hangs from a ceiling or is on a wall, m: the ground
-HUNG_OVER = 1.9             # is then drawn this far under its lowest point, m
+HUNG_OVER = 1.9             # what hangs or is on a wall is drawn over a floor this far under its lowest point, m
 EYE_HEIGHT = 1.7            # metres, a standing person's eyes
 EYE_STAND = (1.2, 20.0)     # nearest and farthest a person stands from the asset, metres
 EYE_LENS_MIN = 24.0         # mm: the widest lens before the picture looks stretched
@@ -221,23 +221,23 @@ def _set_up(scene: bpy.types.Scene, renderer: Renderer, samples: int, size: floa
 
 # ---------- preview -------------------------------------------------------
 
-def ground_level(lowest: float) -> float:
-    """The height of the ground under an asset whose lowest point is at `lowest`: z = 0, or a room's floor under what hangs."""
-    return 0.0 if lowest > -HUNG else lowest - HUNG_OVER
+def ground_level(side: Side, lowest: float) -> float:
+    """The height of the ground under an asset placed against `side`: z = 0 for what stands, whatever of it goes lower, as a clamp's jaw
+    does; a room's floor for what hangs or is on a wall, whose lowest point is at `lowest`."""
+    return 0.0 if (side.axis, side.way) == (2, 1) else lowest - HUNG_OVER
 
 
-def _clip_range(eye: Vector, lo: Vector, hi: Vector, half_ground: float) -> tuple[float, float]:
+def _clip_range(eye: Vector, lo: Vector, hi: Vector, half_ground: float, level: float) -> tuple[float, float]:
     """(clip_start, clip_end) that cut neither the box `lo`..`hi` nor the ground.
 
     Blender's default near plane (0.1 m) slices through a subject a few centimetres
     across, fitted that close. The near plane goes in front of the nearest point of
-    the box and of the ground square (`ground_level`, side 2 * `half_ground`), the far plane
+    the box and of the ground square (at the height `level`, side 2 * `half_ground`), the far plane
     behind the farthest corner of a box holding both. Straight-line distances are
     never less than the depth along the view axis, so neither plane cuts either."""
     def gap(a: Vector, b: Vector) -> float:   # from the eye to the box a..b
         return (Vector([min(max(eye[i], a[i]), b[i]) for i in range(3)]) - eye).length
 
-    level = ground_level(lo.z)
     g_lo, g_hi = Vector((-half_ground, -half_ground, level)), Vector((half_ground, half_ground, level))
     near = min(gap(lo, hi), gap(g_lo, g_hi))
     span_lo = Vector([min(lo[i], g_lo[i]) for i in range(3)])
@@ -292,12 +292,11 @@ def _place_fitted(cam: bpy.types.Object, corners: Sequence[Vector],
         cam.location = center + direction * dist
 
 
-def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: float) -> None:
-    """Stand the camera EYE_HEIGHT up in front of the front face, about the asset's own size
+def _place_eye_level(cam: bpy.types.Object, lo: Vector, hi: Vector, aspect: float, level: float) -> None:
+    """Stand the camera EYE_HEIGHT over the ground, at `level`, in front of the front face, about the asset's own size
     away within EYE_STAND, with the lens that frames the box. What does not fit the widest
     lens (a building seen from across its street) runs out of the top, its foot in the
     picture."""
-    level = ground_level(lo.z)
     face = Vector(((lo.x + hi.x) / 2, lo.y, 0.0))
     stand = min(max(0.9 * max(hi - lo), EYE_STAND[0]), EYE_STAND[1])
     # measured from the front face, never the centre: a deep lot must not put the camera
@@ -500,7 +499,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
                    view: str | tuple[float, float, float] = DEFAULT_VIEW,
                    eye_z: float | None = None, see_through: Sequence[str] = (),
                    lens: float = 70.0, ground_size: float | None = None, ortho: bool = False,
-                   plain: bool = False, frame: Frame | None = None) -> Renderer:
+                   plain: bool = False, frame: Frame | None = None, side: Side = FLOOR) -> Renderer:
     """Render `objects` quickly to a PNG. Returns what drew it: `engine` and `device` ask for
     one (`choose_renderer`).
 
@@ -514,7 +513,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     metres (by default wide enough that its edge is the horizon, or out of an `ortho` picture); `ortho` uses an
     orthographic camera (contact sheets). `plain` draws the asset in one grey, its glass
     darker, for this render only. `frame` (`shared_frame`) places the camera for several
-    assets, of which `objects` is one."""
+    assets, of which `objects` is one. `side` is what the asset is placed against, which says where the ground is."""
     if isinstance(view, str) and view not in VIEWS:
         raise ValueError(f"no view named {view!r}; the views are {', '.join(VIEWS)}")
     placed = view if view in (EYE_LEVEL, CLOSE_UP) else None
@@ -545,7 +544,7 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     ground_mesh.from_pydata(
         [(-g, -g, 0), (g, -g, 0), (g, g, 0), (-g, g, 0)], [], [(0, 1, 2, 3)])
     ground = bpy.data.objects.new("PreviewGround", ground_mesh)
-    ground.location.z = ground_level(lo.z)
+    level = ground.location.z = ground_level(side, lo.z)
     ground.hide_render = not placed and eye_z is None and view[2] < 0       # it would hide the asset from who looks up at it
     scene.collection.objects.link(ground)
     ground_mat = bpy.data.materials.new("PreviewGroundMat")
@@ -564,14 +563,14 @@ def render_preview(path: str, objects: Sequence[bpy.types.Object], width: int = 
     scene.collection.objects.link(cam)
     scene.camera = cam
     if placed == EYE_LEVEL:
-        _place_eye_level(cam, lo, hi, width / height)
+        _place_eye_level(cam, lo, hi, width / height, level)
     elif placed == CLOSE_UP:
         _place_close_up(cam, objects, *_box(own), width / height,
                         frame.close_up if frame else None)
     else:
         _place_fitted(cam, corners, view, eye_z, width / height)
     bpy.context.view_layer.update()
-    cam_data.clip_start, cam_data.clip_end = _clip_range(cam.location, lo, hi, g)
+    cam_data.clip_start, cam_data.clip_end = _clip_range(cam.location, lo, hi, g, level)
 
     # light and world
     sun_data = bpy.data.lights.new("PreviewSun", "SUN")

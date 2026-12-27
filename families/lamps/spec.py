@@ -35,7 +35,7 @@ class LampSpec:
             if value is not None and value not in known:
                 raise ValueError(f"{name} must be one of {sorted(known)}, not {value!r}")
         if self.drop is not None:
-            if self.kind != "pendant":
+            if not any(KINDS[self.kind].drop):
                 raise ValueError(f"only a pendant has a drop, not a {self.kind} lamp")
             if not DROP[0] <= self.drop <= DROP[1]:
                 raise ValueError(f"drop must be {DROP[0]} to {DROP[1]} m, not {self.drop}")

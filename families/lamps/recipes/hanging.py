@@ -16,8 +16,8 @@ CORD = 0.0062           # m thick
 LINK = (0.0076, 0.0165, 0.0036)     # of a chain: half its width, half its height, how thick its wire is
 
 
-def hanging(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
-    return MADE[v.base](v, s, bulb, seeded)
+def hanging(v: Variants, s: Sizes, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
+    return MADE[v.base](v, s, seeded)
 
 
 def _canopy(name: str, x: float, y: float, r: float, seeded: Streams) -> tuple[Shape, float]:
@@ -67,14 +67,14 @@ def _chain(tag: str, x: float, y: float, top: float, low: float, on: str) -> lis
     return [*out, end]
 
 
-def _single(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _single(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     canopy, top = _canopy("canopy", 0.0, 0.0, seeded("canopy size").draw((0.055, 0.068)), seeded)
     parts, on, z = _hung("", v.hangs, 0.0, 0.0, top, s.drop, "canopy")
-    more, light = head("", s.shade, bulb, DOWN.on(z), on, v.holder)
-    return [canopy, *parts, *more], [light]
+    more, lit = head("", s.shade, v.bulb, DOWN.on(z), on, v.holder)
+    return [canopy, *parts, *more], lit
 
 
-def _cluster(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _cluster(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """Several on cords of their own from one wide canopy, no two level, and far enough apart to swing."""
     count, wide = v.lights, max(s.shade.wide, 0.10)
     ring = count if count < 7 else 6
@@ -82,19 +82,19 @@ def _cluster(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sh
     thick = 0.026
     r = out + 0.035
     canopy = spun("canopy", "frame", DOWN, [(0.0, r), (thick - 0.004, r), (thick - 0.001, r - 0.003), (thick, r - 0.005)], sides=48)
-    parts, lights, step = [canopy], [], over(s.shade, bulb, v.holder) * seeded("cluster step").draw((0.5, 0.95))
+    parts, lights, step = [canopy], [], over(s.shade, v.bulb, v.holder) * seeded("cluster step").draw((0.5, 0.95))
     for k in range(count):
         a = 2 * math.pi * k / ring + 0.4
         x, y = (out * math.cos(a), out * math.sin(a)) if k < ring else (0.0, 0.0)
         long = s.drop + step * (k * 2 % count if count % 2 else k) * 0.9
         cords, on, z = _hung(f" {k}", "cord", x, y, thick, long, "canopy")
-        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, y, -z)), on, v.holder)
+        more, lit = head(f" {k}", s.shade, v.bulb, DOWN._replace(at=(x, y, -z)), on, v.holder)
         parts += [*cords, *more]
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
-def _bar(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _bar(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """A row under a beam of wood or metal, which hangs at two places from a long canopy."""
     size, count, wide = seeded("bar"), v.lights, max(s.shade.wide, 0.12)
     gap = wide + size.draw((0.05, 0.16))
@@ -121,13 +121,13 @@ def _bar(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
         start = z + tall - 0.0012 - (0.004 if beam.round else 0.0)
         stub = spun(f"stub {k}", "frame", DOWN._replace(at=(x, 0.0, -start)), [(0.0, 0.0075), (0.006, 0.0075), (0.008, 0.006), (stub_long, 0.006), (stub_long + 0.010, 0.012)],
                     (rests("beam", 0.006),), sides=12)
-        more, light = head(f" {k}", s.shade, bulb, DOWN._replace(at=(x, 0.0, -start - stub_long - 0.010)), stub.name, v.holder)
+        more, lit = head(f" {k}", s.shade, v.bulb, DOWN._replace(at=(x, 0.0, -start - stub_long - 0.010)), stub.name, v.holder)
         parts += [stub, *more]
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
-def _chandelier(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _chandelier(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """Arms that curve out and up from the foot of a turned column, each with a candle or a glass at its end."""
     size, n = seeded("chandelier"), v.lights
     canopy, top = _canopy("canopy", 0.0, 0.0, 0.066, seeded)
@@ -154,13 +154,13 @@ def _chandelier(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list
         path = curved([((start + (out - start) * t) * dx, (start + (out - start) * t) * dy, -hub + h) for t, h in marks], 5)
         arm = wire(f"arm {k}", path, 0.0105 if role == "frame" else 0.012, (sunk("column", FIRST),), sides=10, up=(-dy, dx, 0.0))
         way = Way(path[-1], (0.0, 0.0, 1.0), (dx, dy, 0.0))
-        more, light = head(f" {k}", s.shade, bulb, way, arm.name, v.holder)
+        more, lit = head(f" {k}", s.shade, v.bulb, way, arm.name, v.holder)
         parts += [arm, *more]
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
-def _hoop(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _hoop(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """A ring that hangs by three to five rods from one point, with its lights round it."""
     size, n = seeded("hoop"), v.lights
     canopy, top = _canopy("canopy", 0.0, 0.0, 0.066, seeded)
@@ -184,13 +184,13 @@ def _hoop(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape
         a = 2 * math.pi * k / n
         dx, dy = math.cos(a), math.sin(a)
         way = Way((out * dx, out * dy, level + tall / 2 - 0.0006), (0.0, 0.0, 1.0), (dx, dy, 0.0))
-        more, light = head(f" {k}", s.shade, bulb, way, "hoop", v.holder)
+        more, lit = head(f" {k}", s.shade, v.bulb, way, "hoop", v.holder)
         parts += more
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
-def _spokes(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _spokes(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """Arms every way from a ball, by turns up and down."""
     size, n = seeded("spokes"), v.lights
     canopy, top = _canopy("canopy", 0.0, 0.0, 0.066, seeded)
@@ -206,9 +206,9 @@ def _spokes(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
         d: Vec3 = (math.cos(a) * math.cos(e), math.sin(a) * math.cos(e), math.sin(e))
         near, end = 0.7 * r, r + long
         arm = wire(f"arm {k}", tuple((d[0] * t, d[1] * t, middle + d[2] * t) for t in (near, end)), 0.0085, (sunk("ball", FIRST),), sides=10, up=(-math.sin(a), math.cos(a), 0.0))
-        more, light = head(f" {k}", s.shade, bulb, leaning((d[0] * end, d[1] * end, middle + d[2] * end), d), arm.name, v.holder)
+        more, lit = head(f" {k}", s.shade, v.bulb, leaning((d[0] * end, d[1] * end, middle + d[2] * end), d), arm.name, v.holder)
         parts += [arm, *more]
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 

@@ -18,7 +18,7 @@ import bpy  # noqa: E402
 from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Validation  # noqa: E402
+from core.rules import CEILING, Validation  # noqa: E402
 from families.lamps.build import build_lamp  # noqa: E402
 from families.lamps.finishes import CLEAR  # noqa: E402
 from families.lamps.kinds import BASES, KINDS, SHADES  # noqa: E402
@@ -126,7 +126,7 @@ class PreviewTests(unittest.TestCase):
     def test_a_lamp_that_hangs_previews(self):
         _fresh_scene()
         path = os.path.join(OUT, "lamp_pendant.png")
-        render_preview(path, build_lamp(LampSpec(kind="pendant", seed=7)), width=320, height=240, samples=8)
+        render_preview(path, build_lamp(LampSpec(kind="pendant", seed=7)), width=320, height=240, samples=8, side=CEILING)
         self.assertTrue(os.path.exists(path))
 
 

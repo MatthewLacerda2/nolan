@@ -22,6 +22,7 @@ from core.materials import role_material  # noqa: E402
 from core.preview import (EYE_HEIGHT, HUNG_OVER, Renderer, choose_renderer, close_up_aim,  # noqa: E402
                           render_preview)
 from core.views import CLOSE_UP, DIRECTIONS, EYE_LEVEL, VIEWS  # noqa: E402
+from core.rules import CEILING, FLOOR  # noqa: E402
 from families.vessels.build import build_vessel  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -145,11 +146,21 @@ class TestViews(unittest.TestCase):
         lamp.location.z = -1.0
         bpy.context.view_layer.update()
         for view in ("front", EYE_LEVEL, CLOSE_UP):
-            cam = _camera_at_render(self, lamp, 12, 9, view=view)
+            cam = _camera_at_render(self, lamp, 12, 9, view=view, side=CEILING)
             self.assertAlmostEqual(cam["level"], -1.0 - HUNG_OVER, places=5)
             self.assertFalse(cam["hidden"])
             self.assertTrue(cam["middle"], view)
         self.assertEqual(_camera_at_render(self, _block(*self.CUP))["level"], 0.0)
+
+    def test_what_stands_is_on_its_ground_whatever_of_it_goes_lower(self):
+        """A clamp's jaw is under the table top: the ground does not go down with it, nor does the camera."""
+        lamp = _block(0.4, 0.1, 0.5)
+        lamp.location.z = -0.09
+        bpy.context.view_layer.update()
+        for view in ("front", EYE_LEVEL):
+            cam = _camera_at_render(self, lamp, 12, 9, view=view, side=FLOOR._replace(past=0.09))
+            self.assertEqual(cam["level"], 0.0)
+        self.assertAlmostEqual(cam["eye"].z, EYE_HEIGHT, places=5)
 
     def test_eye_level_frames_what_a_person_sees_whole(self):
         for where, cam in self.each((self.CUP, self.CAR), (EYE_LEVEL,)):

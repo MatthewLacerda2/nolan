@@ -5,7 +5,7 @@ ceiling, z = 0, and is below it; what is on a wall has it in the middle of its p
 Order of work: the variants and the leading sizes (structure.py) -> the parts and the lights (recipes/, light.py) -> colours -> sidecar.
 The meshes are made on demand, and `color_seed` changes colours only.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from functools import cached_property
 
 from core.furniture.parts import Shape
@@ -26,7 +26,6 @@ PLAN_VERSION: int = 1
 ROLES = ("frame", "body", "shade", "sleeve", "cord", "bulb", "feet")
 GLOWS = ("linen", "milk", "tinted")         # the shades that light comes through
 JAW_ROOM = 0.09                             # how far under the table top a clamp goes, m
-MOVES = ("jointed", "gooseneck", "boom")            # the bases that can be stretched out
 
 
 @dataclass(frozen=True)
@@ -82,18 +81,17 @@ class Plan:
 
     def stretched(self) -> "Plan | None":
         """The same lamp with its arm out as far as it goes, where it has one that moves."""
-        if self.variants.base not in MOVES:
-            return None
-        return _made(self.spec, self.variants, *plan_sizes(self.spec, self.variants), far=True)
+        return _made(self.spec, self.variants, self.sizes, far=True) if BASES[self.variants.base].moves else None
 
 
 def plan_lamp(spec: LampSpec) -> Plan:
     v, _ = pick_variants(spec)
-    return _made(spec, v, *plan_sizes(spec, v))
+    sizes, bulb = plan_sizes(spec, v)
+    return _made(spec, replace(v, bulb=bulb), sizes)
 
 
-def _made(spec: LampSpec, v: Variants, s: Sizes, bulb: str, far: bool = False) -> Plan:
-    parts, lights = RECIPES[BASES[v.base].recipe](v, s, bulb, seeded_by(spec), far)
+def _made(spec: LampSpec, v: Variants, s: Sizes, far: bool = False) -> Plan:
+    parts, lights = RECIPES[BASES[v.base].recipe](v, s, seeded_by(spec), far)
     return Plan(spec, v, s, tuple(parts), tuple(lights), finish(spec, v, parts))
 
 

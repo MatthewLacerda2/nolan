@@ -15,8 +15,8 @@ PLATE = 0.018           # how thick a plate is, m
 OUT = Way((0.0, 0.0, 0.0), (0.0, -1.0, 0.0))
 
 
-def wall(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
-    return MADE[v.base](v, s, bulb, seeded)
+def wall(v: Variants, s: Sizes, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
+    return MADE[v.base](v, s, seeded)
 
 
 def _plate(v: Variants, seeded: Streams, wide: float = 0.0) -> Shape:
@@ -37,7 +37,7 @@ def _upward(v: Variants) -> bool:
     return v.holder in ("carrier back", "candle", "none") or v.shade == "globe" and v.cut != "drop"
 
 
-def _arm(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _arm(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     size, wide = seeded("arm"), max(s.shade.wide, 0.10)
     clear, bow = 0.03 + size.draw((0.03, 0.10)), size.draw((0.05, 0.12))
     out = -(PLATE + wide / 2 + clear)
@@ -70,9 +70,9 @@ def _arm(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
             head_way, on = Way((end[0], end[1], end[2] + long * way), (0.0, 0.0, way)), stub.name
         else:
             head_way, on = Way(end, (0.0, 0.0, way)), arm.name
-        more, light = head(tag, s.shade, bulb, head_way, on, v.holder)
+        more, lit = head(tag, s.shade, v.bulb, head_way, on, v.holder)
         parts += more
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
@@ -81,7 +81,7 @@ def _knob(name: str, at: Vec3, on: str, r: float = 0.0115) -> Shape:
     return spun(name, "frame", Way((at[0], at[1], at[2] - r), (0.0, 0.0, 1.0)), [(r - r * math.cos(a), max(0.12 * r, r * math.sin(a))) for a in turns], (rests(on, 0.03),), sides=14)
 
 
-def _swing(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _swing(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """Two parts that fold on each other, half open."""
     size = seeded("swing")
     one, two, open_ = size.draw((0.15, 0.22)), size.draw((0.14, 0.21)), math.radians(size.draw((38.0, 62.0)))
@@ -106,11 +106,11 @@ def _swing(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shap
     for name, p, q, z, joints in (("arm one", a, b, 0.006, ("pivot", "elbow")), ("arm two", b, c, -drop, ("elbow", "end"))):
         parts.append(wire(name, ((p[0], p[1], z), (q[0], q[1], z)), 0.0100, (rests(joints[0], 0.02), rests(joints[1], 0.02)), sides=12, up=(0.0, 0.0, 1.0)))
     way = Way((c[0], c[1], ends[1] if up else ends[0]), (0.0, 0.0, 1.0 if up else -1.0))
-    more, light = head("", s.shade, bulb, way, "end", v.holder)
-    return [*parts, *more], [light]
+    more, lit = head("", s.shade, v.bulb, way, "end", v.holder)
+    return [*parts, *more], lit
 
 
-def _sconce(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _sconce(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """One or two candles on arms that curl out of a tall plate."""
     size, wide = seeded("sconce"), max(s.shade.wide, 0.066)
     dip, lift = size.draw((0.04, 0.08)), size.draw((0.0, 0.04))
@@ -125,35 +125,35 @@ def _sconce(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
                  "swan": ((0.0, 0.0), (0.20, 0.7 * dip), (0.42, 0.5 * dip), (0.66, -0.4 * dip), (0.88, -0.6 * dip), (0.99, 0.0), (1.0, lift + 0.012))}[v.form]
         path = curved([(near + (x - near) * t, start + (out - start) * t, low + h) for t, h in marks], 5)
         arm = wire("arm" + tag, path, 0.0095, (sunk("boss" + tag, FIRST),), sides=10)
-        more, light = head(tag, s.shade, bulb, Way(path[-1], (0.0, 0.0, 1.0)), arm.name, v.holder)
+        more, lit = head(tag, s.shade, v.bulb, Way(path[-1], (0.0, 0.0, 1.0)), arm.name, v.holder)
         parts += [arm, *more]
-        lights.append(light)
+        lights += lit
     return parts, lights
 
 
-def _spot(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _spot(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     size = seeded("spot")
     boss = _boss("boss", 0.0, 0.0, 0.018, 0.016 + size.draw((0.004, 0.030)))
     end = boss.path[-1]
-    more, light = head("", s.shade, bulb, OUT._replace(at=end), "boss", v.holder)
-    return [_plate(v, seeded), boss, *more], [light]
+    more, lit = head("", s.shade, v.bulb, OUT._replace(at=end), "boss", v.holder)
+    return [_plate(v, seeded), boss, *more], lit
 
 
-def _on_plate(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
+def _on_plate(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     """A globe or a cage straight on its plate, or a bowl that lights the ceiling, on a stub just clear of the wall."""
     size = seeded("on plate")
     more_out = size.draw((0.006, 0.03))
     if v.shade == "bowl":
         out = -(PLATE + s.shade.wide / 2 + 0.004)
-        low = -0.55 * over(s.shade, bulb, v.holder)
+        low = -0.55 * over(s.shade, v.bulb, v.holder)
         arm = wire("arm", curved(((0.0, -PLATE - 0.008, 0.0), (0.0, 0.35 * out, 0.4 * low), (0.0, 0.62 * out, low - 0.012), (0.0, 0.93 * out, low - 0.006), (0.0, out, low + 0.02)), 5), 0.0125,
                    (sunk("boss", FIRST),), sides=12, up=(1.0, 0.0, 0.0))
-        more, light = head("", s.shade, bulb, Way(arm.path[-1], (0.0, 0.0, 1.0)), "arm", v.holder)
-        return [_plate(v, seeded), _boss("boss", 0.0, 0.0), arm, *more], [light]
+        more, lit = head("", s.shade, v.bulb, Way(arm.path[-1], (0.0, 0.0, 1.0)), "arm", v.holder)
+        return [_plate(v, seeded), _boss("boss", 0.0, 0.0), arm, *more], lit
     boss = _boss("boss", 0.0, 0.0, 0.024, 0.010 + more_out)
     slope = leaning(boss.path[-1], (0.0, -1.0, 0.0))
-    more, light = head("", s.shade, bulb, slope, "boss", v.holder)
-    return [_plate(v, seeded), boss, *more], [light]
+    more, lit = head("", s.shade, v.bulb, slope, "boss", v.holder)
+    return [_plate(v, seeded), boss, *more], lit
 
 
 MADE = {"arm": _arm, "swing": _swing, "sconce": _sconce, "spot": _spot, "plate": _on_plate}

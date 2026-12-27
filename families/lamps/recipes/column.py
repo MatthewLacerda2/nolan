@@ -31,10 +31,10 @@ VASES = {
 }
 
 
-def column(v: Variants, s: Sizes, bulb: str, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
+def column(v: Variants, s: Sizes, seeded: Streams, far: bool = False) -> tuple[list[Shape], list[Light]]:
     parts, on = MADE[v.base](v, s, seeded)
-    more, light = head("", s.shade, bulb, UP.on(s.mount), on, v.holder)
-    return [*parts, *more], [light]
+    more, lit = head("", s.shade, v.bulb, UP.on(s.mount), on, v.holder)
+    return [*parts, *more], lit
 
 
 def _neck(name: str, z: float, s: Sizes, on: str, wide: float) -> Shape:

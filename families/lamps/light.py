@@ -14,6 +14,7 @@ from core.mesh import Vec3, add, norm, scale, sub
 from .shell import ROUND, Line, Shell, outline_of
 from .way import Way, soft, spun, wire
 
+MIDDLE = 0.55                       # how far up a bulb its light is told to be, of its length
 SOCKET, HOLDER, SHORT = 0.017, 0.046, 0.024     # a socket's radius and how long a screw and a small one is, m
 WIRE = 0.0032                       # what a shade's rings are of, m thick
 
@@ -29,6 +30,8 @@ class Bulb:
     kelvin: int
 
 
+CANDLE_BASE = (0.0145, 0.085)       # a candle: how high its dish is and how long its sleeve, m
+CLIP = 0.012                        # how far under the sleeve's end a small shade's ring grips it, m
 PEAR: Line = ((0.0, 0.42), (0.18, 0.46), (0.38, 0.80), (0.56, 0.98), (0.68, 1.0), (0.82, 0.86), (0.93, 0.55), (1.0, 0.12))
 BALL: Line = ((0.0, 0.32), (0.10, 0.34), (0.24, 0.72), (0.40, 0.95), (0.55, 1.0), (0.72, 0.88), (0.88, 0.58), (0.97, 0.28), (1.0, 0.08))
 LONG: Line = ((0.0, 0.40), (0.14, 0.44), (0.40, 0.78), (0.66, 1.0), (0.80, 0.94), (0.92, 0.64), (1.0, 0.14))
@@ -81,7 +84,7 @@ class Light:
     beam: float | None      # the whole angle of its cone, degrees, where the shade cuts one
 
 
-Head = tuple[list[Shape], Light]
+Head = tuple[list[Shape], list[Light]]
 
 
 def shade_line(s: Shade, neck: float) -> list[tuple[float, float]]:
@@ -155,7 +158,7 @@ def head(tag: str, s: Shade, bulb: str, way: Way, on: str, holder: str) -> Head:
         return _candle(tag, s, bulb, way, on)
     if s.form == "bare":
         parts = [socket("socket" + tag, way, on), bulb_bar("bulb" + tag, bulb, way.on(HOLDER), "socket" + tag)]
-        return parts, _light(way, HOLDER, bulb, "around", None)
+        return parts, [_light(way, HOLDER, bulb, "around", None)]
     if s.form == "cage":
         return _cage(tag, s, bulb, way, on)
     if holder == "gallery":
@@ -182,13 +185,18 @@ def over(s: Shade, bulb: str, holder: str) -> float:
     return s.tall + (0.005 if holder == "gallery" else CAPS[s.cut] + 0.0016 if holder == "cap" else 0.0)
 
 
+def cone(r: float, far: float) -> float:
+    """The whole angle of the light that leaves an opening of radius `r`, `far` from the middle of the bulb, in degrees."""
+    return round(2 * math.degrees(math.atan2(r, max(0.004, far))), 0)
+
+
 def _light(way: Way, h: float, bulb: str, shines: str, shell: Shell | None, opens: int = 1) -> Light:
     """`opens` is 1 where the wide end is along the way, -1 where it is back."""
-    middle, beam = h + 0.55 * BULBS[bulb].tall, None
+    middle, beam = h + MIDDLE * BULBS[bulb].tall, None
     axis = scale(way.along, opens)
     if shell and shines != "around":
         d = sum((a - b) * c for a, b, c in zip(way.point(middle), shell.origin, shell.axis))
-        beam = round(2 * math.degrees(math.atan2(shell.line[-1][1], max(0.004, shell.line[-1][0] - d))), 0)
+        beam = cone(shell.line[-1][1], shell.line[-1][0] - d)
     if shines == "along":       # which of up and down that is
         shines = "up" if axis[2] > 0.3 else "down"
     return Light(way.point(middle), shines, tuple(c + 0.0 for c in axis), bulb, beam)
@@ -227,7 +235,7 @@ def _harp(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     spokes = _spokes(tag, shell, drop - 0.0034, finial.name, way, hh + 0.0034, 0.010)
     parts = [socket("socket" + tag, way, on), saddle, bulb_bar("bulb" + tag, bulb, way.on(HOLDER), "socket" + tag), harp, finial, shell,
              *spokes, *_rims(tag, shell, drop > 0.010)]
-    return parts, _light(way, HOLDER, bulb, "both", shell, -1)
+    return parts, [_light(way, HOLDER, bulb, "both", shell, -1)]
 
 
 def _rims(tag: str, shell: Shell, both: bool) -> list[Shape]:
@@ -254,7 +262,7 @@ def _carried(tag: str, s: Shade, bulb: str, way: Way, on: str, back: bool) -> He
     if s.cover == "linen":
         parts += _rims(tag, shell, abs(h - 0.0025) > 0.008)
     closed = shell.line[0][1] <= 0
-    return parts, _light(way, HOLDER, bulb, "along" if closed or s.cover == "metal" and s.top < 0.5 * s.wide else "both", shell, -1 if back else 1)
+    return parts, [_light(way, HOLDER, bulb, "along" if closed or s.cover == "metal" and s.top < 0.5 * s.wide else "both", shell, -1 if back else 1)]
 
 
 def _gallery(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
@@ -271,7 +279,7 @@ def _gallery(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     if seen:                    # nobody sees what is in a closed glass but a clear one
         inner = spun("socket" + tag, "frame", way.on(thick), [(0.0, SOCKET), (short, SOCKET)], (rests(cup.name),), sides=16)
         parts += [inner, bulb_bar("bulb" + tag, bulb, way.on(thick + short), inner.name)]
-    return parts, _light(way, thick + short, bulb, "around", shell)
+    return parts, [_light(way, thick + short, bulb, "around", shell)]
 
 
 def neck_of(s: Shade) -> float:
@@ -289,19 +297,22 @@ def _cap(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     inner = spun("socket" + tag, "frame", way.on(long + 0.015), [(0.0, SOCKET), (0.022, SOCKET)], (rests(cap.name),), sides=16)
     start = long + 0.037
     parts = [cap, shell, inner, bulb_bar("bulb" + tag, bulb, way.on(start), inner.name)]
-    return parts, _light(way, start, bulb, "along", shell)
+    return parts, [_light(way, start, bulb, "along", shell)]
 
 
 def _tube(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
-    """A metal cylinder open at both ends, held at its side by `on`: it lights the wall above and below."""
+    """A metal cylinder open at both ends, held at its side by `on`, with a bulb for each: they light the wall above and below."""
     up = Way(way.point(s.wide / 2 - 0.0004), (0.0, 0.0, 1.0), way.side)
     shell = make_shell("shade" + tag, s, up.on(-s.tall / 2), 0.0, False, (rests(on, 0.004),))
     plate = spun("disc" + tag, "frame", up, [(-0.004, s.wide / 2 - 0.0010), (0.004, s.wide / 2 - 0.0010)], (rests(shell.name, 0.003),), sides=ROUND)
     parts: list[Shape] = [shell, plate]
+    lights = []
     for name, turn in (("up", up), ("down", up._replace(along=(0.0, 0.0, -1.0)))):
         parts.append(socket(f"socket {name}{tag}", turn.on(0.004), plate.name))
-        parts.append(bulb_bar(f"bulb {name}{tag}", bulb, turn.on(0.004 + 0.046), f"socket {name}{tag}"))
-    return parts, Light(up.at, "both", (0.0, 0.0, 1.0), bulb, round(2 * math.degrees(math.atan2(s.wide / 2, s.tall / 2 - 0.09)), 0))
+        parts.append(bulb_bar(f"bulb {name}{tag}", bulb, turn.on(0.004 + HOLDER), f"socket {name}{tag}"))
+        out = 0.004 + HOLDER + MIDDLE * BULBS[bulb].tall
+        lights.append(Light(turn.point(out), name, turn.along, bulb, cone(s.wide / 2, s.tall / 2 - out)))
+    return parts, lights
 
 
 def _cage(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
@@ -332,21 +343,21 @@ def _cage(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
         path.append(add(path[-1], scale(norm(sub(path[-1], path[-2])), thick)))
         square = tuple(-math.sin(a) * u + math.cos(a) * v for u, v in zip(way.side, way.across))
         parts.append(wire(f"wire {k}{tag}", path, thick, (rests(cap.name, 0.004), *(rests(name + tag, 0.0032) for name, _ in rings)), "shade", up=square))
-    return parts, _light(way, 0.0575, bulb, "around", None)
+    return parts, [_light(way, 0.0575, bulb, "around", None)]
 
 
 def _candle(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     """A dish, a sleeve like a candle and a bulb like its flame, bare or under a small shade or in a glass."""
     dish = spun("dish" + tag, "frame", way, [(0.0, 0.008), (0.004, 0.013), (0.009, 0.026), (0.013, 0.031), (0.0145, 0.031)], (rests(on, 0.012),), sides=20)
-    foot, long = 0.0145, 0.085
+    foot, long = CANDLE_BASE
     sleeve = spun("sleeve" + tag, "sleeve", way.on(foot), [(0.0, 0.0115), (long, 0.0115)], (rests(dish.name),), sides=14)
     lamp = bulb_bar("bulb" + tag, bulb, way.on(foot + long), sleeve.name)
     parts: list[Shape] = [dish, sleeve, lamp]
     if s.form == "bare":
-        return parts, _light(way, foot + long, bulb, "around", None)
-    start = foot + long - 0.012
+        return parts, [_light(way, foot + long, bulb, "around", None)]
+    start = foot + long - CLIP
     collar = spun("collar" + tag, "frame", way, [(start - 0.0025, 0.0165), (start + 0.0025, 0.0165)], (rests(sleeve.name, 0.03),), sides=14)
-    low = 0.30 * s.tall
+    low = min(0.30 * s.tall, s.tall - CLIP - BULBS[bulb].tall - 0.004)      # its top is over the flame's tip
     shell = make_shell("shade" + tag, s, way.on(start + s.tall - low), 0.0, True)
     parts += [collar, shell, *_spokes(tag, shell, s.tall - low, collar.name, way, start, 0.0165), *_rims(tag, shell, True)]
-    return parts, _light(way, foot + long, bulb, "both", shell, -1)
+    return parts, [_light(way, foot + long, bulb, "both", shell, -1)]
