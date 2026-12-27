@@ -56,15 +56,15 @@ def _on_spurs(branches: tuple[Branch, ...], wanted: float, middle: Vec3, frame: 
     each = min(species.cluster - 0.5, wanted / len(spurs))
     leaves = []
     for index, branch in spurs:
-        dice = seeded("spur leaves", *branch.place)
-        count, turn = int(each + dice.share()), dice.draw((0.0, 2 * math.pi))
+        spur, turning = seeded("spur", *branch.place), seeded("leaves", *branch.place)
+        count, turn = int(each + spur.share()), spur.draw((0.0, 2 * math.pi))
         axis = norm(sub(branch.points[-1], branch.points[-2]))
         one = _beside(axis, 1.0)
         two = cross(axis, one)
         for k in range(count):
             way = turn + 2 * math.pi * k / count
             out = add(scale(one, math.cos(way)), scale(two, math.sin(way)))
-            leaves.append(_leaf(index, branch.points[-1], axis, out, middle, frame, species, dice))
+            leaves.append(_leaf(index, branch.points[-1], axis, out, middle, frame, species, turning))
     return tuple(leaves)
 
 
