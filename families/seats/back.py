@@ -181,14 +181,19 @@ class Holders:
     high: str | None = None     # what is over it, where that is there already; else a crest is made
     taper: float = 1.0          # the posts' thickness at the top, over that at the seat
     corner: float = 0.0         # how round the corners of that are, which uprights and panels keep off
+    rungs: int = 1              # the fewest slats across, where the back has room for them
     over: float | None = None   # a made crest sits on the posts, this far past them; None: between them
 
 
 WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
-                           "open": {"pitch": 0.013, "strand": 0.55}}
+                           "open": {"pitch": 0.013, "strand": 0.55},
+                           "broad": {"pitch": 0.032, "strand": 0.93},      # of a sofa, whose cushions hide most of it
+                           "upright": {"pitch": 0.026, "strand": 0.31, "ways": (0,)}, "across": {"pitch": 0.026, "strand": 0.31, "ways": (1,)}}
+WOVEN = ("woven", "cords", "lines")     # backs of a weave, or of cords strung up or across a frame
 SPLATS = ("vase", "fiddle", "plain")
 STRIPS = 4                      # across a splat, which bends that way
 SPLAT_EDGE = 0.003              # the rounding of a splat's rim, m
+RUNG = 0.52                     # how thick the slats of a ladder are, over a rail
 GROOVE = 0.004                  # how deep a panel sits in the posts and rails round it, m
 
 
@@ -197,13 +202,13 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     size = seeded("back rails")
     share, arch, slim = size.draw((0.0, 1.0)), size.draw((0.0, 0.022)), size.draw((0.8, 1.0))
     round_rails = v.build == "tube"
-    rails = "frame" if v.back == "woven" else "back"         # what a weave is stretched in is not woven
+    rails = "frame" if v.back in WOVEN else "back"         # what a weave is stretched in is not woven
     if h.post < 0.015:          # a flat bar is too thin to hold a rail that rises from it
         arch = 0.0
     if v.back == "ladder":
         return _rungs(f, h, seeded, share, arch)
     tall = 0.048 + 0.05 * share if v.back != "open" else 0.075 + 0.07 * share
-    if v.back in ("panel", "woven"):
+    if v.back in ("panel", *WOVEN):
         tall, arch = 0.75 * tall, 0.0
     if v.back == "cross" and v.persons > 1:         # posts of one height end in the crest
         arch = 0.0
@@ -252,7 +257,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
                          gap + 0.012)
         return parts
     # a panel or a woven sheet in a frame
-    held = (rests(h.left, 0.014), rests(h.right, 0.014), rests(high, 0.03))
+    side = max(0.014, 0.5 * h.post)
+    held = (rests(h.left, side), rests(h.right, side), rests(high, 0.03))
     if round_rails:
         (low, at), half = low_rail(h.low, h.rail), h.rail / 2
     else:
@@ -262,8 +268,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     groove = GROOVE if h.arm is None else min(GROOVE, 0.23 * h.post)        # an arm ends in the same post
     inset = tuple(h.post / 2 * (1 - (1 - h.taper) * w / f.top) - groove for w in (v0, v1))
     corner = 0.6 * max(0.0, h.corner - h.post / 2)      # less round than the tube's, to go under it all along the bend
-    if v.back == "woven":
-        parts.append(sheet(f, v0, v1, 0.006, held, inset, corner, weave=WEAVES[v.weave]))
+    if v.back in WOVEN:
+        parts.append(sheet(f, v0, v1, 0.006 if v.back == "woven" else 0.008, held, inset, corner, weave=WEAVES[v.weave]))
     elif v.seat == "pad":
         parts.append(sheet(f, v0, v1, min(0.026, (0.6 if h.arm else 1.5) * h.rail), held, inset, corner, role="pad", crown=0.012,
                            edge=0.009))
@@ -302,7 +308,7 @@ def _rungs(f: Field, h: Holders, seeded: Streams, share: float, arch: float) -> 
     """Slats across, the top one the tallest: two on a low back, up to five on a high one."""
     room = f.top - h.low - (h.corner if h.high else 0.0)
     most = max(2, min(5, int(room / 0.085)))
-    count = min(most, seeded("rungs").pick((1, 2, 3, 3, 4, 5)))
+    count = min(most, max(h.rungs, seeded("rungs").pick((1, 2, 3, 3, 4, 5))))
     pitch = room / count
     tall = min(0.105, pitch * (0.42 + 0.22 * share))
     first = f.top - tall / 2 - (max(h.post + 0.012, h.corner) if h.high else 0.0)
@@ -311,6 +317,6 @@ def _rungs(f: Field, h: Holders, seeded: Streams, share: float, arch: float) -> 
     out = []
     for k in range(count):
         at = first - k * (first - h.low - tall / 2) / max(1, count - 0.4)
-        out.append(crest(f, at, tall * (1.0 if k == 0 else 0.86), 0.52 * h.rail, h.left, h.right, f"slat {k}",
+        out.append(crest(f, at, tall * (1.0 if k == 0 else 0.86), RUNG * h.rail, h.left, h.right, f"slat {k}",
                          short=(0.32 if h.high else 0.24) * h.post, arch=0.0 if h.high else arch * (1.0 if k == 0 else 0.7)))
     return out

@@ -6,7 +6,7 @@ from core.mesh import Mesh, cross, dot, face_area
 from .parts import Bar, Shape
 
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
-           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "concrete": 2300.0,
+           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "canvas": 120.0, "concrete": 2300.0,
            "stone": 2700.0, "glass": 2500.0, "brass": 8500.0}        # kg/m3
 METALS = ("metal", "steel", "brass")
 WALL = 0.0012           # of a metal tube, m
@@ -17,14 +17,15 @@ FRAMES = ("frame", "swivel")    # the roles made of tube: what holds a piece up,
 def weight(parts: Sequence[Shape], solids: Mapping[str, Sequence[Mesh]], surfaces: Mapping[str, str]) -> tuple[float, float, float]:
     """(kg, x, y) of the centre of mass. `surfaces` is what each role is of; metal of a role of `FRAMES` is tube,
     or folded from sheet where it is not round, and of any other pressed from one sheet; a `solid` part is metal
-    all through."""
+    all through. What is `filled`, as a cushion or a hollow box is, weighs that for all it holds, whatever its surface."""
     total = mx = my = 0.0
     for p in parts:
         surface = surfaces[p.role]
         for m in solids[p.name]:
             v, x, y = _moments(m)
-            density = DENSITY[surface]
-            if surface in METALS and not p.solid:   # hollow, or one sheet that the mesh gives two faces
+            filled = getattr(p, "filled", None)
+            density = DENSITY[surface] if filled is None else filled
+            if filled is None and surface in METALS and not p.solid:   # hollow, or one sheet that the mesh gives two faces
                 wall = SHEET / 2 if p.role not in FRAMES else WALL if isinstance(p, Bar) and p.round else SHEET
                 density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
             total, mx, my = total + density * v, mx + density * x, my + density * y

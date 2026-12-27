@@ -8,13 +8,12 @@ from dataclasses import asdict, dataclass
 from functools import cached_property
 
 from core.furniture.parts import Bar, Shape, Slab
-from core.furniture.solids import joined, part_mesh
 from core.furniture.stacking import stack_step
 from core.furniture.styles import finish_colours
-from core.furniture.weight import weight
-from core.mesh import FULL, Detail, Mesh, bounds
+from core.mesh import bounds
 
 from .kinds import GRAVITY, KINDS, Load
+from .piece import Finish, Piece
 from .recipes import RECIPES
 from .spec import SeatSpec
 from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by, solid_back
@@ -38,30 +37,8 @@ class Dims:
 
 
 @dataclass(frozen=True)
-class Finish:
-    """What an object is of, and its colours: the second is of a two-coloured weave."""
-
-    surface: str
-    colours: tuple[str, str]
-
-
-@dataclass(frozen=True)
-class Plan:
-    spec: SeatSpec
-    variants: Variants
+class Plan(Piece):
     sizes: Sizes
-    parts: tuple[Shape, ...]
-    finishes: dict[str, Finish]         # role -> finish
-
-    @cached_property
-    def solids(self) -> dict[str, list[Mesh]]:
-        """Each part's closed meshes at full detail, by its name."""
-        return {p.name: part_mesh(p) for p in self.parts}
-
-    def meshes(self, detail: Detail = FULL) -> dict[str, Mesh]:
-        """One mesh per role, its faces' roles the zones that `finishes` paints."""
-        solids = self.solids if detail == FULL else {p.name: part_mesh(p, detail) for p in self.parts}
-        return {role: joined([m for p in self.parts if p.role == role for m in solids[p.name]]) for role in self.finishes}
 
     @cached_property
     def dims(self) -> Dims:
@@ -86,11 +63,6 @@ class Plan:
         column = [p.width * min(p.sizes) for p in self.parts if p.name == "column"]
         ends = [p.thick for p in self.parts if isinstance(p, Slab) and p.box[0][2] < 1e-6]      # boards, or blocks
         return max(legs or column or ends)
-
-    @cached_property
-    def weight(self) -> tuple[float, float, float]:
-        """(kg, x, y) of its centre of mass."""
-        return weight(self.parts, self.solids, {role: f.surface for role, f in self.finishes.items()})
 
     @property
     def loads(self) -> tuple[tuple[float, float, Load], ...]:
@@ -138,7 +110,7 @@ def plan_seat(spec: SeatSpec) -> Plan:
     variants, design = pick_variants(spec)
     sizes = plan_sizes(spec, variants, design)
     parts = tuple(RECIPES[variants.build](variants, sizes, seeded_by(spec)))
-    return Plan(spec, variants, sizes, parts, finish(spec, variants, parts))
+    return Plan(spec, variants, parts, finish(spec, variants, parts), sizes)
 
 
 def finish(spec: SeatSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, Finish]:
@@ -174,12 +146,5 @@ def plan_to_dict(plan: Plan) -> dict:
         "stacks": plan.stack is not None,
         "stack_step": None if plan.stack is None else [0.0, *(round(x, 3) for x in plan.stack[::-1])],
         "weight_kg": round(plan.weight[0], 1),
-        "materials": {role: {"surface": f.surface, "color": f.colours[0],
-                             **({"second_color": f.colours[1]} if _two(plan, role) else {})}
-                      for role, f in plan.finishes.items()},
+        "materials": plan.materials,
     }
-
-
-def _two(plan: Plan, role: str) -> bool:
-    return any(p.role == role and getattr(p, "checks", 0) for p in plan.parts)
-

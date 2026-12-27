@@ -14,6 +14,7 @@ from ..structure import Sizes, Variants
 SEAT = {"solid": 0.020, "slatted": 0.016, "pad": 0.042, "rush": 0.032}      # how thick each is
 BEARERS = 0.55          # how far apart what holds a wide seat is at most, m
 LOW = 0.32              # the back of a chair is higher over its seat, m
+HIGH_ARM = 0.24         # over its rails, the arm of a frame that thick cushions go on; a chair's is lower, m
 CLEAR = 0.002           # between a seat and the posts it is cut round, m
 METALS = ("metal", "steel")
 
@@ -154,6 +155,8 @@ def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: list
         tip = named(parts)[front].path[-1]
         root = toward(at_height(post.path, z + rise), tip, 0.22 * s.leg)       # what crosses the back ends behind it
         slim = min(0.62, 0.56 * s.leg / wide)       # where it goes into the post
+        if s.arm > HIGH_ARM:                        # which is slimmer that far up
+            slim = min(slim, 0.70 * post.scales[min(range(len(post.path)), key=lambda i: abs(post.path[i][2] - root[2]))] * s.leg / wide)
         line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, slim), (0.75, 1.0), (1, 0.94)))
         made.append(Bar(f"arm {side}", "frame", line, wide, thick, (0.0, 0.0, 1.0),
                         (sunk(post.name, FIRST), rests(front, 0.02)), False, sizes, eased=(LAST,), edge=0.006))
