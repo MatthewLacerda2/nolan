@@ -14,5 +14,8 @@ To grow a plant, standing on z = 0 (tests/pure_vegetation.py does it for a small
    Large leaves, each with a shape of its own (a frond, a fan), are `frond.py`'s instead of steps 2 and `leaf_mesh`: `bent` gives a
    rib's line, `Blade`s stand along it or a `Fan` at its end, and one `Foliage` collects them all, with a colour per vertex for
    `objects.painted`. `families/trees/palms/crown.py` shows it.
-5. The rules of the family's plan: `rules.wood_problem`, `through_problem`, `leaf_problem`, then its own on outline and sizes.
+5. The rules of the family's plan: `rules.wood_problem` (with the `Root`'s `top`), `through_problem` (with the height under which stems
+   are one clump), `leaf_problem` (with the shape's `points` where leaves grow near the ground), then its own on outline and sizes.
+
+Many small leaves are drawn as fewer pieces, each a `Shape` of several leaves with UVs of its own: `families/plants/shapes.py`.
 """
