@@ -11,7 +11,7 @@ from core.mesh import FULL, Detail, Mesh, bounds, cross, dot
 from core.streams import streams
 
 from .kinds import KINDS
-from .parts import Bar, Shape, Slab
+from .parts import Bar, Shape
 from .recipes import RECIPES
 from .solids import part_mesh
 from .spec import SeatSpec
@@ -101,7 +101,7 @@ class Plan:
 
     @cached_property
     def stack(self) -> tuple[float, float] | None:
-        return stack_step(self.parts) if self.variants.build in ("tube", "joined") else None
+        return stack_step(self.parts) if self.variants.build == "tube" else None
 
 
 def stands(p: Bar) -> bool:
@@ -195,5 +195,3 @@ def plan_to_dict(plan: Plan) -> dict:
 def _two(plan: Plan, role: str) -> bool:
     return any(p.role == role and getattr(p, "checks", 0) for p in plan.parts)
 
-
-SLABS = Slab

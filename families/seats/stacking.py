@@ -8,11 +8,11 @@ from dataclasses import replace
 
 from core.mesh import add
 
-from .parts import Bar, Shape, Slab, meet, surface_problem
+from .parts import Shape, Slab, meet, surface_problem
 
 PITCH = 0.21                                        # the most one adds to a stack's height, m
 DOWN = tuple(0.21 - 0.015 * k for k in range(13))   # the heights it is tried at
-ALONG = tuple(0.02 * k for k in range(-4, 5))       # and how far behind
+ALONG = tuple(0.02 * k for k in range(-5, 3))       # and how far behind
 FIT = 1.5e-3                                        # they may press this far into each other, m: a pad, a rubber stop
 
 
@@ -44,5 +44,3 @@ def stack_step(parts: Sequence[Shape]) -> tuple[float, float] | None:
             best = (low, y)
     return best
 
-
-BARS = Bar

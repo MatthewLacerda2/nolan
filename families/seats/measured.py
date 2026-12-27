@@ -13,7 +13,7 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
         "depth over all": (0.40, 0.64),
         "back angle": (5.0, 20.0),
         "arm height": (0.60, 0.70),
-        "leg thickness": (0.014, 0.05),
+        "leg thickness": (0.012, 0.05),
     },
 }
 

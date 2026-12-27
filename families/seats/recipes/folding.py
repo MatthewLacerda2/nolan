@@ -66,7 +66,7 @@ def folding(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts += slats_across(rails, y0, y1, lambda y: half, under, slat, count, 0.012)
     rail = 0.014 if wood else 0.011
     start = 0.12 if v.back == "slats" else 0.16
-    return parts + fill(v, f, Holders("long leg left", "long leg right", thin, rail, start), seeded)
+    return parts + fill(v, f, Holders("long leg left", "long leg right", thin, rail, rail, start), seeded)
 
 
 def _crossing(long: tuple, short: tuple) -> float:

@@ -1,11 +1,11 @@
 """Bent metal tube: legs and seat rails in one bend on each side, a hoop for the back."""
 import math
 
-from core.mesh import Vec3
+from core.mesh import Vec3, cross, norm, scale, sub
 from core.streams import Streams
 
 from ..arms import looped
-from ..back import Field, Holders, fill
+from ..back import WEAVES, Field, Holders, fill
 from ..base import board, slats_across, woven_seat
 from ..lines import bent, rounded
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
@@ -18,26 +18,29 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     size = seeded("bends")
     t = s.leg * (0.72 if v.legs == "sled" else 1.0)         # a sled's rod is slimmer than a tube
     r, bend, flare = t / 2, size.draw((0.045, 0.072)), size.draw((-0.02, 0.02))
-    x, yf, yb = s.width / 2 - r, -s.depth / 2 + r - (0.7 if v.seat == "woven" else 0.3) * bend, s.depth / 2 - r + bend
+    # a woven seat starts behind the front bend, which reaches out as much further
+    forward = 0.3 if v.seat != "woven" else 0.8 if v.legs == "cantilever" else 0.75
+    x, yf, yb = s.width / 2 - r, -s.depth / 2 + r - forward * bend, s.depth / 2 - r + 0.9 * bend
     z = s.seat - SEAT[v.seat] - r                           # the middle of the seat's rails
     parts: list[Shape] = []
     out = math.tan(s.splay) * z
+    flare = 0.0 if v.legs == "cantilever" else flare
     f = Field(yb - (0.5 if v.legs == "cantilever" else 1.0) * bend, z, s.lean, x, x + flare, (s.height - z) / math.cos(s.lean), s.curve)
 
     if v.legs == "cantilever":                              # one line: back, seat, down and along the floor
-        parts += _cantilever(f, t, x, yf, yb, z, bend)
-        sides = ("side left", "side right")
-        backs = sides
+        parts.append(_cantilever(f, t, x, yf, yb, z, bend))
+        sides = ("side tube", "side tube")
+        back = "side tube"
     else:
         for side, k in (("left", -1), ("right", 1)):
             if v.legs == "sled":
-                line = _loop([(k * x, yf - 0.6 * out, r), (k * x, yf, z), (k * x, yb, z), (k * x, yb + 0.5 * out, r)], bend)
+                line = _loop([(k * x, yf - 0.3 * out, r), (k * x, yf, z), (k * x, yb, z), (k * x, yb + 0.25 * out, r)], bend)
                 parts.append(Bar(f"side {side}", "frame", line, t, t, (1.0, 0.0, 0.0), closed=True))
             else:
-                line = bent(((k * (x + 0.7 * out), yf - 0.4 * out, 0.0), (k * x, yf, z), (k * x, yb, z),
-                             (k * (x + 0.7 * out), yb + 0.6 * out, 0.0)), bend)
+                line = bent(((k * (x + out), yf - 0.3 * out, 0.0), (k * x, yf, z), (k * x, yb, z),
+                             (k * (x + out), yb + 0.15 * out, 0.0)), bend)
                 parts.append(Bar(f"side {side}", "frame", line, t, t, level=(FIRST, LAST)))
-        sides, backs = ("side left", "side right"), ("back frame", "back frame")
+        sides, back = ("side left", "side right"), "back frame"
         parts.append(_hoop(f, t, bend))
     free = f.y - (bend + 0.004 if v.legs == "cantilever" else r + 0.006)     # as far back as the seat goes
     for name, y in (("cross front", yf + bend + 0.004), ("cross rear", free - r - 0.004)):
@@ -46,14 +49,20 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts += _seat(v, s, parts, x, yf + max(0.45 * bend, r + 0.004), free, z, r, sides)
     pad = 0.03 if v.seat in ("pad", "slatted") else 0.02
     start = {"ladder": 0.17, "open": 0.12}.get(v.back, 0.13) + pad
-    parts += fill(v, f, Holders(backs[0], backs[1], t, t * 0.8, start, arm=(s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None,
-                                    high=backs[0] if backs[0] == backs[1] else "top rail", corner=0.0 if v.legs == "cantilever" else bend),
+    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=(s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None,
+                                    high=back, corner=bend),
                   seeded)
     if v.arms:
         lines = {p.name: p.path for p in parts if isinstance(p, Bar)}
-        up = [(b, lines[b]) for b in backs]
-        parts += looped(f, s, seeded, up[0], up[1], z - bend - 0.006, yf, tuple((n, lines[n]) for n in sides), 0.86 * t, 0.05)
+        parts += looped(s, seeded, (back, lines[back]), z - bend - 0.006, yf, _from_front(v, lines), 0.86 * t, 0.05)
     return parts
+
+
+def _from_front(v: Variants, lines: dict[str, tuple[Vec3, ...]]) -> tuple[tuple[str, tuple[Vec3, ...]], ...]:
+    """The left and the right side's line, each on its way past the front leg first."""
+    if v.legs == "cantilever":
+        return ("side tube", lines["side tube"]), ("side tube", lines["side tube"][::-1])
+    return tuple((n, lines[n]) for n in ("side left", "side right"))
 
 
 def _loop(corners: list[Vec3], radius: float) -> tuple[Vec3, ...]:
@@ -71,16 +80,20 @@ def _hoop(f: Field, t: float, bend: float) -> Bar:
     return Bar("back frame", "frame", line, t, t, joins=(sunk("side left", FIRST), sunk("side right", LAST)))
 
 
-def _cantilever(f: Field, t: float, x: float, yf: float, yb: float, z: float, bend: float) -> list[Shape]:
-    r, parts = t / 2, []
-    for side, k in (("left", -1), ("right", 1)):
-        line = bent((f.at(k * f.high, f.top - r), (k * x, f.y, z), (k * x, yf, z), (k * x, yf + 0.03, r), (k * x, yb + 0.02, r)), bend, 8)
-        parts.append(Bar(f"side {side}", "frame", line, t, t, (1.0, 0.0, 0.0), eased=()))
-    parts.append(Bar("floor rail", "frame", ((-x - r, yb + 0.02, r), (x + r, yb + 0.02, r)), t, t, (0.0, 0.0, 1.0),
-                     (rests("side left", t), rests("side right", t)), eased=(FIRST, LAST)))
-    parts.append(Bar("top rail", "frame", f.across(f.top - r, over=r), t, t, f.up,
-                     (rests("side left", t), rests("side right", t)), eased=(FIRST, LAST)))
-    return parts
+def _cantilever(f: Field, t: float, x: float, yf: float, yb: float, z: float, bend: float) -> Bar:
+    """One tube, from the middle of the back's top down each side, forward under the seat, down, and back along the
+    floor to a cross piece behind."""
+    r = t / 2
+    top = [f.at(u * f.high, f.top - r) for u in (0, -0.25, -0.5, -0.75, -1)]
+    left = [*top, (-x, f.y, z), (-x, yf, z), (-x, yf + 0.03, r), (-x, yb + 0.02, r)]
+    line = bent((*left, *((-a, b, c) for a, b, c in left[::-1])), bend, 8)
+    # each point's up lies in the plane its bend is in, so that a flat of the tube never turns to the floor
+    ups = []
+    for a, b in zip((line[0], *line), (*line[1:], line[-1])):
+        way = norm(sub(b, a))
+        ups.append(cross(way, scale(f.behind, -1.0) if a[2] > z + 0.5 * bend and abs(way[0]) > 1e-3 else (0.0, 0.0, -1.0))
+                   if abs(way[0]) > 1e-3 else (math.copysign(1.0, a[0] + b[0]), 0.0, 0.0))
+    return Bar("side tube", "frame", line, t, t, ups=tuple(ups))
 
 
 def _seat(v: Variants, s: Sizes, parts: list[Shape], x: float, y0: float, y1: float, z: float, r: float,
@@ -90,12 +103,12 @@ def _seat(v: Variants, s: Sizes, parts: list[Shape], x: float, y0: float, y1: fl
     if v.seat == "woven":
         y0, y1 = front.path[0][1], rear.path[0][1]
         outline = rounded(((-x, y0), (x, y0), (x, y1), (-x, y1)), (0,) * 4, 0.03)
-        return [woven_seat(outline, z + 0.4 * r, tuple(rests(n, 2 * r) for n in (*sides, front.name, rear.name)), (y0 + y1) / 2)]
-    half = x + r + 0.004
+        return [woven_seat(outline, z + 0.4 * r, tuple(rests(n, 2 * r) for n in (*dict.fromkeys(sides), front.name, rear.name)), WEAVES[v.weave], (y0 + y1) / 2)]
+    half = x + 0.3 * r                      # inside the legs, which stand outside the next seat down in a stack
     if v.seat == "slatted":
         rails = {p.name: p for p in parts if p.name in sides}
         return slats_across(rails, y0, y1, lambda y: half, z + r, SEAT["slatted"], max(4, round((y1 - y0) / 0.062)), 0.011)
-    y, on = (y0 + y1) / 2, tuple(rests(n) for n in sides)
+    y, on = (y0 + y1) / 2, tuple(rests(n) for n in dict.fromkeys(sides))
     outline = rounded(((-half, y0), (half, y0), (half, y1), (-half, y1)), (0.045, 0.045, 0.03, 0.03), 0.04)
     if v.seat == "pad":
         return [board(outline, z + r + 0.010, 0.010, on, 0.004, y=y),

@@ -28,14 +28,14 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     # posts
     on_top = v.back != "ladder" and seeded("crest on top").chance(0.45)
     end = f.top - 0.024 if on_top else f.top + (0.0 if metal else finial)
-    slim = 0.62 if on_top else 0.78
+    slim = 0.52 if on_top else 0.78
     parts: list[Shape] = []
     for x, side in ((-1, "left"), (1, "right")):
         foot = (x * (xb + 0.35 * math.tan(s.splay) * s.seat), yb + 1.2 * math.tan(s.splay) * s.seat, 0.0)
         line = bent((foot, f.at(x * xb, 0.0), f.at(x * f.high, end)), 0.3, 8)
         sizes = tuple(0.74 + 0.26 * min(1.0, p[2] / (0.8 * s.seat)) if p[2] < s.seat
                       else 1.0 - (1.0 - slim) * (p[2] - s.seat) / (line[-1][2] - s.seat) for p in line)
-        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), (), round_, sizes, (FIRST,),
+        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), (sunk("crest", LAST, 0.16),) if on_top else (), round_, sizes, (FIRST,),
                          () if on_top else (LAST,), edge=0.004))
     posts = [p.name for p in parts]
 
@@ -72,10 +72,10 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     # the back, from post to post
     post = 0.88 * t
     stands = v.back in ("slats", "spindles", "splat")
-    crest = max(0.016, 0.5 * t) if not on_top else 0.70 * t
+    thin = max(0.014, 0.46 * t)
     start = (0.05 if v.back == "cross" else 0.075 if stands else 0.13 if v.back == "ladder" else 0.17)
-    parts += fill(v, f, Holders(posts[0], posts[1], post, crest, start + 0.02 * (v.seat == "pad"),
-                                over=0.5 * slim * t + 0.012 if on_top else None), seeded)
+    parts += fill(v, f, Holders(posts[0], posts[1], post, thin, 0.70 * t if on_top else 1.08 * thin, start + 0.02 * (v.seat == "pad"),
+                                over=0.5 * slim * t + 0.014 if on_top else None), seeded)
     if v.arms:
         parts += _arms(v, s, seeded, parts, fore, head)
     return parts

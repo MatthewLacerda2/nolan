@@ -4,7 +4,7 @@ import math
 from core.mesh import Vec2, Vec3, add, scale
 from core.streams import Streams
 
-from ..back import X, Field
+from ..back import WEAVES, X, Field
 from ..base import board, leg, woven_seat
 from ..lines import at_height, bent, oval, reach_at
 from ..parts import FIRST, LAST, Bar, Shape, Weave, rests, sunk
@@ -110,9 +110,9 @@ def _lower_ring(parts: list[Shape], z: float) -> Bar:
 def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float) -> list[Shape]:
     inner = tuple((x * (1 - (wide / 2 - 0.006) / (s.width / 2)), y * (1 - (wide / 2 - 0.006) / (s.depth / 2))) for x, y in ring)
     if v.seat == "woven":
-        return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), pattern="open")]
+        return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), WEAVES["open"])]
     if v.seat == "pad":
-        cover = tuple((x * 0.95, y * 0.93) for x, y in ring)
+        cover = tuple((x * 0.93, y * 0.91) for x, y in ring)
         return [board(cover, s.seat - 0.006, 0.0205, (rests("ring"),), 0.010, -0.006, "pad", "pad"),
                 board(inner, top - 0.002, 0.008, (rests("ring", 0.012),), 0.002)]
     return [board(inner, top - 0.002, 0.010, (rests("ring", 0.012),), 0.002, 0.003)]
@@ -152,7 +152,7 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
     rise = f.curve * (wide / f.half(middle)) ** 2
     origin = add(f.at(0.0, middle, 0.003), scale(f.behind, -rise))
     return [*rails, Weave("panel", "back", origin, X, f.up, outline, 0.006, (rests("hoop", 0.012), rests("low rail", 0.02)),
-                          curve=(-rise, 0.0), pitch=0.013, strand=0.55)]
+                          curve=(-rise, 0.0), **WEAVES["open"])]
 
 
 def _along(f: Field, p: Vec3) -> float:

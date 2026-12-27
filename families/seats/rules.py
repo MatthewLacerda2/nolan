@@ -3,10 +3,9 @@ finished mesh are in core/built.py.
 """
 from itertools import combinations
 
-from core.mesh import Vec2, signed_volume
+from core.mesh import Vec2, dot
 from core.rules import Problem, Range, depth_inside
 
-from .kinds import KINDS
 from .measured import SPANS, ratios
 from .parts import REST, Bar, Joint, Shape, meet, named, surface_problem
 from .plan import PERSON, Plan, stands
@@ -14,12 +13,23 @@ from .plan import PERSON, Plan, stands
 GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
 LEVEL = 1e-6            # how near z = 0 a foot is, m
+TWIST = 0.8              # the least two neighbouring sections' ups agree, 1 for wholly
 MARGIN = 0.03           # how far inside its feet a chair's weight falls, m
 SAT = 0.02              # and with a person's on it
 
 
 def seat_problem(plan: Plan) -> Problem | None:
-    return _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan) or _ratio_problem(plan)
+    return _twist_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan) or _ratio_problem(plan)
+
+
+def _twist_problem(plan: Plan) -> Problem | None:
+    """A bar whose section turns about its own line from one point to the next: its mesh is pinched there."""
+    for part in plan.parts:
+        if isinstance(part, Bar):
+            for k, (one, two) in enumerate(zip(part.frames, part.frames[1:])):
+                if dot(one[1], two[1]) < TWIST:
+                    return Problem(part.name, "twists", f"at {tuple(round(c, 3) for c in part.path[k])}")
+    return None
 
 
 def _joint_problem(plan: Plan) -> Problem | None:
@@ -128,9 +138,3 @@ def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     spans = SPANS[plan.spec.kind]
     return spans["width over all"], spans["depth over all"], spans["height"]
 
-
-def volume(meshes) -> float:
-    return sum(signed_volume(m) for m in meshes)
-
-
-KINDS_HELD = tuple(KINDS)

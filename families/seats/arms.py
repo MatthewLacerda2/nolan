@@ -40,18 +40,18 @@ def _widening(t: float, least: float) -> float:
     return least + (1.0 - least) * min(1.0, 1.35 * t)
 
 
-def looped(f: Field, s: Sizes, seeded: Streams, left: tuple, right: tuple, seat_z: float, front: float,
+def looped(s: Sizes, seeded: Streams, upright: tuple[str, tuple], seat_z: float, front: float,
            legs: tuple[tuple, tuple], thick: float, radius: float) -> list[Shape]:
     """A bent arm: out of the back's side, forward, and down into the front leg, under its bend."""
     size = seeded("bent arm")
     out, slope = size.draw((0.012, 0.035)), size.draw((-0.012, 0.012))
     z = s.seat + s.arm - thick / 2
     made: list[Shape] = []
-    for x, name, (upright, line), leg in ((-1, "left", left, legs[0]), (1, "right", right, legs[1])):
-        root = at_height(line if x < 0 else line[::-1], z)
+    for x, name, leg in ((-1, "left", legs[0]), (1, "right", legs[1])):
+        root = at_height(upright[1] if x < 0 else upright[1][::-1], z)
         root = (root[0], root[1] - 0.1 * thick, z)
         foot = at_height(leg[1], seat_z)
         wide = max(abs(root[0]), abs(foot[0])) + out
         path = bent((root, (x * wide, root[1] - 0.07, z), (x * wide, front, z + slope), foot), radius)
-        made.append(Bar(f"arm {name}", "frame", path, thick, thick, joins=(sunk(upright, FIRST), sunk(leg[0], LAST, 0.11))))
+        made.append(Bar(f"arm {name}", "frame", path, thick, thick, joins=(sunk(upright[0], FIRST), sunk(leg[0], LAST, 0.11))))
     return made

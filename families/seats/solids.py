@@ -170,7 +170,7 @@ def _weave(sheet: Weave) -> list[Mesh]:
             side = 1 if axis == 0 else -1
             path = [spot(i, ends[0], 0.0), *(spot(i, k, side * (1 if (i + k) % 2 else -1) * rise) for k in inside),
                     spot(i, ends[1], 0.0)]
-            second = sheet.checks and i % sheet.checks == 0
+            second = sheet.checks and axis == 1
             out.append(sweep(path, section, [sheet.normal] * len(path), sheet.role + (" 2" if second else "")))
     return out
 

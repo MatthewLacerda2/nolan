@@ -4,12 +4,12 @@
 or what is under and over it.
 """
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
-from .lines import rounded
+from .lines import curved, rounded
 from .parts import FIRST, LAST, Bar, Joint, Shape, Slab, Weave, rests, sunk
 from .structure import Variants
 
@@ -66,7 +66,8 @@ class Field:
 def crest(f: Field, v: float, tall: float, thick: float, left: str, right: str, name: str = "crest",
           over: float | None = None, short: float = 0.0, arch: float = 0.0, role: str = "back") -> Bar:
     """A curved rail across the back: sunk in the posts, its ends `short` of
-    their middles; or, `over` past them, on top of them."""
+    their middles; or, `over` past them, on top of them, which are
+    sunk in it."""
     ends = () if over is None else (FIRST, LAST)
     joins = () if ends else (sunk(left, FIRST), sunk(right, LAST))
     return Bar(name, role, f.across(v, arch=arch, over=-short if over is None else over), thick, tall, f.up, joins, round=False,
@@ -132,7 +133,7 @@ def splat(f: Field, v0: float, v1: float, wide: float, thick: float, low: str, h
                          (0.92, 1.0)),
               "plain": ((0.85, 0.0), (0.9, 0.33), (0.95, 0.66), (1.0, 1.0))}[shape]
     h, middle = (v1 - v0) / 2, (v0 + v1) / 2
-    side = [(wide / 2 * a, h * (2 * t - 1)) for a, t in shapes]
+    side = [(u, w) for u, w, _ in curved([(wide / 2 * a, h * (2 * t - 1), 0.0) for a, t in shapes], 3)]
     outline = tuple(side + [(-u, v) for u, v in side[::-1]])
     rise = f.curve * (wide / 2 / f.half(middle)) ** 2
     origin = add(f.at(0.0, middle, thick / 2), scale(f.behind, -rise))
@@ -149,6 +150,7 @@ class Holders:
     right: str
     post: float                 # the thickness of the posts at the sides
     rail: float                 # and of the rails that this makes between them
+    crest: float                # and of the one on top
     low: float                  # where the filling starts, up from the seat's top
     seat: str | None = None     # uprights stand in the seat itself, from `sink` under its top; else on a rail
     sink: float = 0.0
@@ -158,6 +160,8 @@ class Holders:
     over: float | None = None   # a made crest sits on the posts, this far past them; None: between them
 
 
+WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
+                           "open": {"pitch": 0.013, "strand": 0.55}}
 GROOVE = 0.004                  # how deep a panel sits in the posts and rails round it, m
 
 
@@ -177,9 +181,7 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     parts: list[Shape] = []
     top = f.top - (h.post if h.high else tall) / 2
     if not h.high:
-        parts.append(crest(f, top, tall, h.rail, h.left, h.right, over=h.over, short=0.22 * h.post, arch=arch))
-        if h.over is not None:
-            parts[0] = _on_posts(parts[0], h)
+        parts.append(crest(f, top, tall, h.crest, h.left, h.right, over=h.over, short=0.22 * h.post, arch=arch))
     high = h.high or "crest"
     edge = h.high and h.post / 2 or tall / 2            # from `top` to the underside of what is there
 
@@ -224,24 +226,16 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     else:
         low, half = low_rail(h.low, 0.035), 0.0175
     held = tuple(dict.fromkeys((*held, rests(low, 0.03))))
-    corner = max(0.0, h.corner - h.post / 2 + GROOVE)
+    corner = 0.6 * max(0.0, h.corner - h.post / 2)      # less round than the tube's, to go under it all along the bend
     v0, v1 = h.low + half - GROOVE, top - edge + GROOVE
     if v.back == "woven":
-        pattern = seeded("weave").pick(("plain", "checked", "open"))
-        weave = {"pitch": 0.016 if pattern != "open" else 0.013, "strand": 0.55 if pattern == "open" else 0.9,
-                 "checks": 2 if pattern == "checked" and v.place == "outdoor" else 0}
-        parts.append(sheet(f, v0, v1, 0.006, held, h.post / 2 - GROOVE, corner, weave=weave))
+        parts.append(sheet(f, v0, v1, 0.006, held, h.post / 2 - GROOVE, corner, weave=WEAVES[v.weave]))
     elif v.seat == "pad":
         parts.append(sheet(f, v0, v1, min(0.026, 1.5 * h.rail), held, h.post / 2 - GROOVE, corner, role="pad", crown=0.012,
                            edge=0.009))
     else:
         parts.append(sheet(f, v0, v1, 0.45 * h.rail, held, h.post / 2 - GROOVE, corner))
     return parts
-
-
-def _on_posts(bar: Bar, h: Holders) -> Bar:
-    """A crest that sits on the two posts, which are sunk in it: they hold it."""
-    return replace(bar, joins=(rests(h.left, 0.05), rests(h.right, 0.05)))
 
 
 def _uprights(v: Variants, f: Field, h: Holders, seeded: Streams, room: float, v0: float, top: float, low: str, high: str,

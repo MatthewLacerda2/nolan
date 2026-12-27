@@ -96,7 +96,7 @@ def slats_across(rails: dict[str, Bar], y0: float, y1: float, half_at, z: float,
 def _under(bar: Bar, a: float, b: float, half: float, z: float) -> bool:
     """Whether a rail whose top is at z passes well under a slat from y = a to b, `half` long to each side."""
     there = [abs(p[0]) for p in bar.samples if a + 0.004 < p[1] < b - 0.004 and abs(p[2] - z) < 0.003]
-    return bool(there) and min(there) < half - 0.004
+    return bool(there) and min(there) < half - 0.002
 
 
 def board(outline: tuple[Vec2, ...], top: float, thick: float, joins: tuple[Joint, ...], edge: float, dish: float = 0.0,
@@ -106,11 +106,11 @@ def board(outline: tuple[Vec2, ...], top: float, thick: float, joins: tuple[Join
     return Slab(name, role, (0.0, y, top - thick), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), moved, thick, joins, edge, curve, dish)
 
 
-def woven_seat(outline: tuple[Vec2, ...], z: float, joins: tuple[Joint, ...], y: float = 0.0, pattern: str = "plain") -> Weave:
+def woven_seat(outline: tuple[Vec2, ...], z: float, joins: tuple[Joint, ...], weave: dict, y: float = 0.0) -> Weave:
     """A woven sheet whose middle lies at z, sagging a little."""
     moved = tuple((u, v - y) for u, v in outline)
     return Weave("seat", "seat", (0.0, y, z - 0.003), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), moved, 0.006, joins,
-                 curve=(-0.004, 0.0), pitch=0.013 if pattern == "open" else 0.016, strand=0.55 if pattern == "open" else 0.9)
+                 curve=(-0.004, 0.0), **weave)
 
 
 def rush_seat(corners: tuple[Vec2, ...], out: float, cut: Sequence[float], top: float, joins: tuple[Joint, ...]) -> Rush:

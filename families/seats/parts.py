@@ -50,13 +50,14 @@ class Bar(Part):
     path: tuple[Vec3, ...]
     width: float                    # of the section, square to `up`
     height: float                   # of the section, along `up`
-    up: Vec3 | None = None          # None: carried along the line without a twist, for a round section
+    up: Vec3 | None = None          # None: any that suits a round section
     joins: tuple[Joint, ...] = ()
     round: bool = True
     sizes: tuple[float, ...] = ()   # the section's scale at each point; () for 1
     level: tuple[str, ...] = ()     # the ends that are cut level, as a foot is on the floor: FIRST, LAST
     eased: tuple[str, ...] = ()     # the ends that are seen, whose edge is taken off
     closed: bool = False
+    ups: tuple[Vec3, ...] = ()      # an `up` for each point, where one does not do for them all
     sides: int = 12
     edge: float = 0.003             # the rounding of a square section's corners
 
@@ -80,6 +81,7 @@ class Bar(Part):
             before = self.path[i - 1 if self.closed or i else 0]
             after = self.path[(i + 1) % n if self.closed or i < n - 1 else i]
             t = norm(sub(after, before))
+            up = self.ups[i] if self.ups else up
             if up is None:
                 up = min(((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), key=lambda a: abs(dot(a, t)))
             u = norm(sub(up, scale(t, dot(up, t))))
@@ -246,7 +248,7 @@ class Weave(Slab):
 
     pitch: float = 0.015            # between two strands
     strand: float = 0.88            # a strand's width, as a share of that
-    checks: int = 0                 # every so many strands one is of the second colour; 0 for none
+    checks: bool = False            # the strands across are of the second colour
 
 
 @dataclass(frozen=True)

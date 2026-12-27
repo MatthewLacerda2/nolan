@@ -21,6 +21,7 @@ class Variants:
     seat: str
     arms: bool
     stretchers: str
+    weave: str          # of what is woven: plain | checked | open
     outline: str        # the seat's, from above: square | shield | round
     frame: str          # what the frame is of, a surface of styles.py
     top: str            # what a solid or slatted seat is of, and a solid back
@@ -63,6 +64,7 @@ def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
     frame, top = seeded("frame surface").pick(d.frames), seeded("top surface").pick(d.tops)
     return Variants(style, place, d.build, legs, spec.back or seeded("back").pick(d.backs), seat,
                     seeded("arms").chance(d.arms) if spec.arms is None else spec.arms, stretchers,
+                    seeded("weave").pick(("plain", "open") if place == "indoor" else ("plain", "checked", "checked", "open")),
                     seeded("seat outline").pick(("shield", "round", "square") if d.build == "stick" else ("square",)),
                     frame, frame if top == "frame" else top), d
 

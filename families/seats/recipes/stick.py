@@ -73,7 +73,7 @@ def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
         line = (*foot, *head)
         return [_spun("column", line, reach, ("first",))]
     hub = 0.055 + size.draw((0.0, 0.03))
-    line = ((hub - 0.03, 0.9 * r), (hub - 0.026, 1.45 * r), (hub + 0.026, 1.45 * r), (hub + 0.032, r), *head)
+    line = ((hub - 0.03, 0.9 * r), (hub - 0.026, 1.6 * r), (hub + 0.026, 1.6 * r), (hub + 0.032, r), *head)
     count = seeded("star arms").pick((4, 4, 5))
     parts: list[Shape] = [_spun("column", line, 0.09, ())]
     for k in range(count):
@@ -114,14 +114,15 @@ def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline
         left = right = "bow"
     else:
         left, right = "post left", "post right"
-        shape = ((0, 0.9), (0.2, 1.1), (0.55, 1.0), (1, 0.78))
+        shape = ((0, 0.9), (0.2, 1.1), (0.55, 1.0), (1, 0.72))
         for x, name in ((-1, left), (1, right)):
             a, b = f.at(x * f.half(0.0), -sink), f.at(x * f.high, f.top - 0.022)
             path, sizes = along(a, b, shape)
-            parts.append(Bar(name, "frame", path, post, post, joins=(sunk("seat", FIRST),), sizes=sizes, sides=10))
+            parts.append(Bar(name, "frame", path, post, post, joins=(sunk("seat", FIRST), *(() if v.back == "ladder" else (sunk("crest", LAST, 0.16),))),
+                             sizes=sizes, sides=10))
         stands = v.back in ("spindles", "slats", "splat")
         pad = 0.03 if v.seat == "pad" else 0.0
-        h = Holders(left, right, post, max(0.012, 0.72 * post), pad + (0.02 if stands else 0.35 * f.top),
+        h = Holders(left, right, post, 0.68 * post, 1.12 * post, pad + (0.02 if stands else 0.35 * f.top),
                     "seat" if stands else None, sink, over=0.012 + 0.5 * post)
         parts += fill(v, f, h, seeded)
     if v.arms:
