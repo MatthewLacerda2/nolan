@@ -27,8 +27,8 @@ for rowhouses (4.3 to 4.5 where surveyed storeys are 2.6 to 3.8).
 
 - **A tower's typical lot** (`typical_lot`, the size of one that is given none) is a building found, not a median: the
   record's towers are mostly the famous ones. Deco is the American Radiator Building, 24 x 30 and 23 floors, as narrow as
-  10 E 40 St and 21 West St. Glass is 40 x 36 and 38 floors: a floor of 1440 m2, inside the 1208 to 1858 usual of its time, as
-  many floors as the CBS and Seagram buildings and a front like CBS's. See *Towers*.
+  10 E 40 St and 21 West St. Glass is 40 x 36 and 38 floors: a floor of 1440 m2, inside the 1208 to 1858 of the offices an
+  architect's survey picked out, as many floors as the CBS and Seagram buildings and a front like CBS's. See *Towers*.
 
 ### Known differences
 
@@ -289,7 +289,7 @@ Sizes of towers, **published**, read in search extracts because the pages could 
 | Tower | Width x depth | Floors | Source |
 |---|---|---|---|
 | CBS Building, glass and granite | building 41 x 49 | 38 | [Wikipedia](https://en.wikipedia.org/wiki/CBS_Building) |
-| Midtown offices of the 1960s to 1980s | a floor of 1208 to 1858 m2 usual | | [woodsbagot.com](https://www.woodsbagot.com/journal/ad-apt-into-the-deep/) |
+| 62 New York offices of the survey's most typical decades, 1960s to 1990s | a floor of 1208 to 1858 m2 | | [woodsbagot.com](https://www.woodsbagot.com/journal/ad-apt-into-the-deep/) |
 | American Radiator, deco | lot 23 x 30 | 23 | [Wikipedia](https://en.wikipedia.org/wiki/American_Radiator_Building) |
 | Fuller Building, deco | lot 22.7 x 46 | 40 | [Wikipedia](https://en.wikipedia.org/wiki/Fuller_Building) |
 
