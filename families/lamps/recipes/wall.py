@@ -113,8 +113,8 @@ def _sconce(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
     """One or two candles on arms that curl out of a tall plate."""
     size, wide = seeded("sconce"), max(s.shade.wide, 0.066)
     dip, lift = size.draw((0.04, 0.08)), size.draw((0.0, 0.04))
-    at = 0.5 * wide + size.draw((0.012, 0.045)) if v.lights == 2 else 0.0
     out, low = -(PLATE + 0.5 * wide + size.draw((0.03, 0.07))), -0.04
+    at = 0.5 * wide + size.draw((0.012, 0.045)) if v.lights == 2 else 0.0
     parts, lights = [_plate(v, seeded)], []
     for k, x in enumerate((-at, at) if v.lights == 2 else (0.0,)):
         tag, near = (f" {k}", 0.26 * 0.07 * (1 if x > 0 else -1)) if v.lights == 2 else ("", 0.0)

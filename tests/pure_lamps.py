@@ -144,7 +144,7 @@ class PlanTests(unittest.TestCase):
         for style in styles.STYLES:
             for seed in range(6):
                 for surface in ("wood", "paint", "metal", "steel", "brass", "stone", "concrete"):
-                    self.assertEqual(lamp_colours(style, surface, seed)[0], finish_colours(style, "indoor", surface, seed)[0])
+                    self.assertEqual(lamp_colours(style, {"frame": surface}, seed)["frame"][0], finish_colours(style, "indoor", surface, seed)[0])
 
     def test_a_drop_moves_the_lamp_and_changes_nothing_else(self):
         """The same lamp hangs lower: its cord is longer by what was asked."""
@@ -179,7 +179,7 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual({m for b in d.bases for m in made_of(b, d) if BASES[b].of}, set(d.of), (name, d))
                 for surface in {*d.metals, *d.of} - {"none"}:
                     self.assertIn(surface, SURFACES)
-                    self.assertTrue(lamp_colours(d.style, surface, 0))
+                    self.assertTrue(lamp_colours(d.style, {"body": surface}, 0))
 
     def test_a_bad_spec_raises(self):
         for bad in ({"kind": "torch"}, {"seed": -1}, {"color_seed": -1}, {"style": "baroque"}, {"base": "none"}, {"shade": "hat"}, {"lights": 0},

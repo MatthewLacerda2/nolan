@@ -101,8 +101,8 @@ def finish(spec: LampSpec, v: Variants, parts: list) -> dict[str, Finish]:
     """What each role is of, by its variants, and its colours, by `color_seed`."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     of = {"frame": v.metal, "body": v.body, "shade": v.cover, "sleeve": "sleeve", "cord": "rubber", "feet": "rubber", "bulb": "bulb"}
-    there = [role for role in ROLES if any(p.role == role for p in parts)]
-    return {role: Finish(of[role], lamp_colours(v.style, of[role], color_seed, role)) for role in there}
+    there = {role: of[role] for role in ROLES if any(p.role == role for p in parts)}
+    return {role: Finish(there[role], painted) for role, painted in lamp_colours(v.style, there, color_seed).items()}
 
 
 def plan_to_dict(plan: Plan) -> dict:
