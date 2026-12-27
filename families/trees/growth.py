@@ -265,15 +265,17 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, wider: float, v: V
             goal = crown.surface(high, azimuth, reach)
     lowest, highest = species.limb_angle
     off = math.radians(lowest + (highest - lowest) * share + dice.draw((-8.0, 8.0)))
-    # near its end a stem carries no limb that crosses the crown, and one that outgrows it goes on along it
+    # near its end a stem carries no limb that crosses the crown, and one that outgrows it goes on along it, inside the crown
     left = sum(math.dist(a, b) for a, b in zip(stem.points[node:], stem.points[node + 1:]))
     far, axis = math.dist(p, goal), stem.direction(node)
     if far > HEIR * left:
-        off, way = min(off, HEIR_ANGLE), norm(sub(goal, p))
+        off, way, far = min(off, HEIR_ANGLE), norm(sub(goal, p)), min(far, 2.0 * left + 3.0)
         while dot(way, axis) < math.cos(1.2 * HEIR_ANGLE):
-            way = norm(add(way, scale(axis, 0.1)))
-        goal = add(p, scale(way, min(far, 2.0 * left + 3.0)))
-        goal = (goal[0], goal[1], min(goal[2], crown.top))
+            nearer = norm(add(way, scale(axis, 0.1)))
+            if not crown.holds(add(p, scale(nearer, far)), 1.05):
+                break               # no further than the crown goes: there it bends over instead
+            way = nearer
+        goal = add(p, scale(way, far))
     out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
     side = norm(sub(out, scale(axis, dot(out, axis))))
     d = norm(add(scale(axis, math.cos(off)), scale(side, math.sin(off))))
