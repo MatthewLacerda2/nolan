@@ -26,7 +26,8 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts: list[Shape] = []
     out = math.tan(s.splay) * z
     flare = 0.0 if v.legs == "cantilever" else flare
-    f = Field(yb - (0.5 if v.legs == "cantilever" else 1.0) * bend, z, s.lean, x, x + flare, (s.height - z) / math.cos(s.lean), s.curve)
+    behind = yb - (0.5 if v.legs == "cantilever" else 1.0) * bend
+    f = Field(behind, z, s.lean, x, x + flare, (s.height - z) / math.cos(s.lean), s.curve)
 
     if v.legs == "cantilever":                              # one line: back, seat, down and along the floor
         parts.append(_cantilever(f, t, x, yf, yb, z, bend))
@@ -50,8 +51,8 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts += _seat(v, s, parts, x, yf + max(0.45 * bend, r + 0.004), free, z, r, sides)
     pad = 0.03 if v.seat in ("pad", "slatted") else 0.02
     start = {"ladder": 0.17, "open": 0.12}.get(v.back, 0.13) + pad
-    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=(s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None,
-                                    high=back, corner=bend),
+    arm = (s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None
+    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=arm, high=back, corner=bend),
                   seeded)
     if v.arms:
         lines = {p.name: p.path for p in parts if isinstance(p, Bar)}

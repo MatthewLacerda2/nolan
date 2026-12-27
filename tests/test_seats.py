@@ -62,8 +62,8 @@ class BuildTests(unittest.TestCase):
             self.assertEqual((obj["seat_gen_kind"], obj["seat_gen_seed"]), ("chair", 2))
 
     def test_a_checked_weave_has_two_colours(self):
-        seed = next(s for s in range(50) if plan_seat(SeatSpec(seed=s, seat="woven", place="outdoor")).variants.weave == "checked")
-        plan = plan_seat(SeatSpec(seed=seed, seat="woven", place="outdoor"))
+        plans = (plan_seat(SeatSpec(seed=s, seat="woven", place="outdoor")) for s in range(50))
+        plan = next(p for p in plans if p.variants.weave == "checked")
         seat = next(o for o in build_seat(plan.spec, plan) if o.name == "Seat")
         found = {tuple(round(c, 3) for c in corner.color[:3]) for corner in seat.data.color_attributes[COLOR_ATTR].data}
         self.assertEqual(found, {tuple(round(c, 3) for c in hex_to_linear(h)) for h in plan.finishes["seat"].colours})

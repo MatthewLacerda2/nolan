@@ -145,8 +145,8 @@ class Bar(Part):
         reach = math.hypot(self.width, self.height) / 2 * max(self.scales[i], self.scales[j]) + 2 * TOUCH
         way = norm(sub(self.path[j], self.path[i]))
         bend = min(abs(dot(way, self.frames[k][0])) for k in (i, j))
-        return (tuple(end(a, b) + sign * reach for a, b in zip(self.path[i], self.path[j]) for end, sign in ((min, -1), (max, 1))),
-                reach * math.sqrt(max(0.0, 1.0 - bend * bend)) + 2 * TOUCH)
+        box = [end(a, b) + sign * reach for a, b in zip(self.path[i], self.path[j]) for end, sign in ((min, -1), (max, 1))]
+        return (tuple(box), reach * math.sqrt(max(0.0, 1.0 - bend * bend)) + 2 * TOUCH)
 
     def nearest(self, p: Vec3, close: bool = False) -> tuple[float, float]:
         """(depth, how far along the line) of a point. `close` looks only where the point may be in the bar or

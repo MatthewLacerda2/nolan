@@ -10,7 +10,7 @@ import bpy
 
 from core.materials import COLOR_ATTR, hex_to_linear, role_material
 from core.mesh import Mesh
-from core.objects import mesh_object
+from core.objects import mesh_object, stamp
 
 from .plan import Finish, Plan, plan_seat
 from .spec import SeatSpec
@@ -51,8 +51,5 @@ def build_seat(spec: SeatSpec, plan: Plan | None = None,
     collection = collection or bpy.context.scene.collection
     objects = [_object(role, mesh, plan.finishes[role], collection) for role, mesh in plan.meshes().items()]
     for obj in objects:
-        obj[TAG] = True
-        obj[f"{TAG}_kind"] = spec.kind
-        obj[f"{TAG}_style"] = plan.variants.style
-        obj[f"{TAG}_seed"] = spec.seed
+        stamp(obj, TAG, kind=spec.kind, style=plan.variants.style, seed=spec.seed)
     return objects

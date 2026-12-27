@@ -30,12 +30,13 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     end = f.top - 0.024 if on_top else f.top + (0.0 if metal else finial)
     slim = 0.56 if on_top else 0.78
     parts: list[Shape] = []
+    under_crest = (sunk("crest", LAST, 0.16),) if on_top else ()
     for x, side in ((-1, "left"), (1, "right")):
         foot = (x * (xb + 0.35 * math.tan(s.splay) * s.seat), yb + 1.2 * math.tan(s.splay) * s.seat, 0.0)
         line = bent((foot, f.at(x * xb, 0.0), f.at(x * f.high, end)), 0.3, 8)
         sizes = tuple(0.74 + 0.26 * min(1.0, p[2] / (0.8 * s.seat)) if p[2] < s.seat
                       else 1.0 - (1.0 - slim) * (p[2] - s.seat) / (line[-1][2] - s.seat) for p in line)
-        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), (sunk("crest", LAST, 0.16),) if on_top else (), round_, sizes, (FIRST,),
+        parts.append(Bar(f"leg rear {side}", "frame", line, t, t, (0.0, 1.0, 0.0), under_crest, round_, sizes, (FIRST,),
                          () if on_top else (LAST,), edge=0.004))
     posts = [p.name for p in parts]
 
@@ -73,8 +74,8 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     stands = v.back in ("slats", "spindles", "splat")
     thin = max(0.013, 0.42 * t)
     start = (0.05 if v.back == "cross" else 0.075 if stands else 0.13 if v.back == "ladder" else 0.17)
-    parts += fill(v, f, Holders(posts[0], posts[1], t, thin, 0.74 * t if on_top else 1.08 * thin, start + 0.02 * (v.seat == "pad"),
-                                taper=slim, over=0.5 * slim * t + 0.014 if on_top else None), seeded)
+    parts += fill(v, f, Holders(posts[0], posts[1], t, thin, 0.74 * t if on_top else 1.08 * thin,
+                                start + 0.02 * (v.seat == "pad"), taper=slim, over=0.5 * slim * t + 0.014 if on_top else None), seeded)
     if v.arms:
         parts += _arms(v, s, seeded, parts, fore, head)
     return parts
@@ -123,7 +124,8 @@ def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: tupl
         post = named(parts)[f"leg rear {side}"]
         tip = named(parts)[front].path[-1]
         root = toward(at_height(post.path, z + rise), tip, 0.22 * s.leg)       # what crosses the back ends behind it
-        line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, min(0.62, 0.56 * s.leg / wide)), (0.75, 1.0), (1, 0.94)))
+        slim = min(0.62, 0.56 * s.leg / wide)       # where it goes into the post
+        line, sizes = along(root, (tip[0], tip[1] - s.leg / 2 - over, z), ((0, slim), (0.75, 1.0), (1, 0.94)))
         made.append(Bar(f"arm {side}", "frame", line, wide, thick, (0.0, 0.0, 1.0),
                         (sunk(post.name, FIRST), rests(front, 0.02)), False, sizes, eased=(LAST,), edge=0.006))
     return made

@@ -96,8 +96,7 @@ def _lower_ring(parts: list[Shape], z: float) -> Bar:
     """A light hoop inside the four legs, against each."""
     lines = {p.name: p for p in parts if isinstance(p, Bar)}
     hoop = lines["hoop"].path
-    spots = [at_height(hoop, z), at_height(hoop[::-1], z), *(at_height(lines[f"leg front {k}"].path, z) for k in ("left", "right"))]
-    rear, front, thin = spots[1], spots[3], 0.017
+    rear, front, thin = at_height(hoop[::-1], z), at_height(lines["leg front right"].path, z), 0.017
     half = lines["hoop"].width / 2 * 0.95 + thin / 2 - 0.0035
     # a circle that passes the legs' insides: its middle on the axis, as far from front legs as from rear ones
     y = (rear[0] ** 2 + rear[1] ** 2 - front[0] ** 2 - front[1] ** 2) / (2 * (rear[1] - front[1]))
@@ -118,6 +117,9 @@ def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float
     return [board(inner, top - 0.002, 0.010, (rests("ring", 0.012),), 0.002, 0.003)]
 
 
+HELD = (sunk("hoop", FIRST), sunk("hoop", LAST))        # what goes across the back is let into its hoop
+
+
 def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, parts: list[Shape], tall: float) -> list[Shape]:
     if v.back == "hoop":            # a second, smaller hoop inside the first, out of the ring
         within, thin = seeded("inner hoop").draw((0.052, 0.078)), 0.56 * t
@@ -130,20 +132,20 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
     low = (0.26 + 0.1 * share) * f.top
     if v.back == "open":            # one broad bent rail across, and maybe one under it
         line = f.across((0.40 + 0.04 * share) * f.top, over=-0.3 * t)
-        return [Bar("crest", "back", line, 0.013, 0.08 + 0.04 * share, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False,
+        return [Bar("crest", "back", line, 0.013, 0.08 + 0.04 * share, f.up, HELD, round=False,
                     sizes=tuple(0.55 + 0.45 * math.sin(math.pi * k / (len(line) - 1)) ** 0.5 for k in range(len(line))))]
-    rails = [Bar("low rail", "frame" if v.back == "woven" else "back", f.across(low, over=-0.3 * t), 0.016, 0.026, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
+    rails = [Bar("low rail", "frame" if v.back == "woven" else "back", f.across(low, over=-0.3 * t), 0.016, 0.026, f.up, HELD,
+                 round=False)]
     if v.back == "slats":
         for k, u in enumerate((-0.42 * f.low, 0.0, 0.42 * f.low)):
-            rails.append(Bar(f"upright {k}", "back", (f.at(u, low), f.at(u, _under_hoop(f, t, shoulder, u))), 0.026 + 0.012 * share,
+            ends = f.at(u, low), f.at(u, _under_hoop(f, t, shoulder, u))
+            rails.append(Bar(f"upright {k}", "back", ends, 0.026 + 0.012 * share,
                              0.008, f.facing(u, low), (sunk("low rail", FIRST), sunk("hoop", LAST)), round=False))
         return rails
     # a woven sheet in the hoop, over the rail
     line = _hoop(f, t, t / 2 - 0.004, shoulder)
     middle = (low + f.top) / 2
-    places = []
-    for p in line:
-        places.append((p[0], _along(f, p)))
+    places = [(p[0], _along(f, p)) for p in line]
     base = low + 0.008
     arc = [(u, w - middle) for u, w in places if w > base + 0.01]
     half = f.half(base) - t / 2 + 0.004

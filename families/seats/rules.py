@@ -19,7 +19,8 @@ SAT = 0.02              # and with a person's on it
 
 
 def seat_problem(plan: Plan) -> Problem | None:
-    return _twist_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan) or _ratio_problem(plan)
+    return (_twist_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan)
+            or _ratio_problem(plan))
 
 
 def _twist_problem(plan: Plan) -> Problem | None:
@@ -119,9 +120,9 @@ def _standing_problem(plan: Plan) -> Problem | None:
         return Problem("chair", "tips over", f"its weight falls {depth_inside((x, y), feet) * 1000:.0f} mm inside its feet")
     for sx, sy in plan.sat_on:
         both = ((x * weight + sx * PERSON) / (weight + PERSON), (y * weight + sy * PERSON) / (weight + PERSON))
-        if depth_inside(both, feet) < SAT:
-            return Problem("chair", "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {depth_inside(both, feet) * 1000:.0f} mm "
-                                                 f"inside its feet")
+        inside = depth_inside(both, feet)
+        if inside < SAT:
+            return Problem("chair", "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {inside * 1000:.0f} mm inside its feet")
     return None
 
 

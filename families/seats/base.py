@@ -27,7 +27,8 @@ def leg(name: str, foot: Vec3, top: Vec3, thick: float, shape: Profile, joins: t
         eased: tuple[str, ...] = (), role: str = "frame") -> Bar:
     """A straight leg from the floor up; `flat` for a square section."""
     path, sizes = along(foot, top, shape)
-    return Bar(name, role, path, thick, thick, (0.0, 1.0, 0.0), joins, not flat, sizes, (FIRST,) if eased else (FIRST, LAST), eased, edge=0.004)
+    return Bar(name, role, path, thick, thick, (0.0, 1.0, 0.0), joins, not flat, sizes, (FIRST,) if eased else (FIRST, LAST), eased,
+               edge=0.004)
 
 
 def rail(name: str, a: Vec3, b: Vec3, legs: tuple[str, str], leg_thick: float, thick: float, tall: float,

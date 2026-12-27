@@ -50,12 +50,13 @@ def _legs(v: Variants, s: Sizes, seeded: Streams, top: float, behind: float) -> 
         across, fore = 0.86 * across, 0.86 * fore
     out = math.tan(s.splay) * top
     legs = []
+    ahead, back = -fore * s.depth / 2, min(fore * s.depth / 2, behind - 0.62 * s.leg)
     for y, side in ((-1, "front"), (1, "rear")):
         for x, hand in ((-1, "left"), (1, "right")):
-            head = (x * across * s.width / 2 * (1.0 if y < 0 else 0.92), max(-1.0, y) * fore * s.depth / 2 if y < 0 else min(fore * s.depth / 2, behind - 0.62 * s.leg), top)
+            head = (x * across * s.width / 2 * (1.0 if y < 0 else 0.92), ahead if y < 0 else back, top)
             # the rear legs rake back more than the front ones do forward
             foot = (head[0] + x * out * 0.8, head[1] + y * out * (0.75 if y < 0 else 1.15), 0.0)
-            legs.append(leg(f"leg {side} {hand}", foot, head, s.leg, shape, (sunk("seat", LAST),), v.legs in ("square", "tapered")))
+            legs.append(leg(f"leg {side} {hand}", foot, head, s.leg, shape, (sunk("seat", LAST),), False))
     low = seeded("stretcher height").draw((0.36, 0.48)) * s.seat
     return legs + stretchers(v.stretchers, legs, low, 0.58 * s.leg, 0.58 * s.leg, True)
 
@@ -68,7 +69,8 @@ def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
     if v.legs == "pedestal":
         flare = size.draw((0.05, 0.16))
         foot = [(0.0, 0.985 * reach), (0.003, reach), (0.008, reach), (0.013, 0.97 * reach)]
-        foot += [(0.014 + flare * t ** 1.7, r + (0.93 * reach - r) * (1 - t) ** 2.2) for t in (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
+        foot += [(0.014 + flare * t ** 1.7, r + (0.93 * reach - r) * (1 - t) ** 2.2)
+                 for t in (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
         line = (*foot, *head)
         return [_spun("column", line, reach, ("first",))]
     hub = 0.055 + size.draw((0.0, 0.03))
@@ -79,7 +81,8 @@ def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
         a = 2 * math.pi * k / count + (math.pi / 4 if count == 4 else -math.pi / 2)
         way: Vec3 = (math.cos(a), math.sin(a), 0.0)
         tip = add(scale(way, 1.06 * reach), (0.0, 0.0, 0.022))
-        parts.append(Bar(f"foot arm {k}", "frame", (add(scale(way, 0.022), (0.0, 0.0, hub)), add(scale(way, 0.5 * reach), (0.0, 0.0, 0.55 * hub + 0.012)), tip),
+        line = (add(scale(way, 0.022), (0.0, 0.0, hub)), add(scale(way, 0.5 * reach), (0.0, 0.0, 0.55 * hub + 0.012)), tip)
+        parts.append(Bar(f"foot arm {k}", "frame", line,
                          0.030, 0.022, (0.0, 0.0, 1.0), (sunk("column", FIRST, 0.05),), False, (1.0, 0.95, 0.8), eased=(LAST,)))
         at = add(scale(way, 1.0 * reach), (0.0, 0.0, 0.0))
         parts.append(Bar(f"glide {k}", "feet", (at, add(at, (0.0, 0.0, 0.02))), 0.024, 0.024, (0.0, 1.0, 0.0),
@@ -105,7 +108,8 @@ def _field(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -
     return Field(y, top, s.lean, low, low * flare, (s.height - top) / math.cos(s.lean), curve), post
 
 
-def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline: tuple, dish: float, thick: float) -> list[Shape]:
+def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline: tuple, dish: float, thick: float
+          ) -> list[Shape]:
     sink = dish + 0.45 * (thick - dish)
     parts: list[Shape] = []
     if v.back == "bow":
@@ -114,11 +118,11 @@ def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline
     else:
         left, right = "post left", "post right"
         shape = ((0, 0.9), (0.2, 1.1), (0.55, 1.0), (1, 0.72))
+        joins = (sunk("seat", FIRST), *(() if v.back == "ladder" else (sunk("crest", LAST, 0.16),)))
         for x, name in ((-1, left), (1, right)):
             a, b = f.at(x * f.half(0.0), -sink), f.at(x * f.high, f.top - 0.022)
             path, sizes = along(a, b, shape)
-            parts.append(Bar(name, "frame", path, post, post, joins=(sunk("seat", FIRST), *(() if v.back == "ladder" else (sunk("crest", LAST, 0.16),))),
-                             sizes=sizes, sides=10))
+            parts.append(Bar(name, "frame", path, post, post, joins=joins, sizes=sizes, sides=10))
         stands = v.back in ("spindles", "slats", "splat")
         pad = 0.03 if v.seat == "pad" else 0.0
         h = Holders(left, right, post, 0.62 * post, 1.12 * post, pad + (0.02 if stands else 0.35 * f.top),
@@ -153,7 +157,7 @@ def _bow(f: Field, seeded: Streams, sink: float, thick: float) -> list[Shape]:
         a = math.acos(max(-1.0, min(1.0, -math.copysign(abs(at * 0.86) ** (square / 2), at))))
         u, v = spot(a)
         path, sizes = along(f.at(at * reach * f.low, f.sunk(at * reach * f.low, sink)), f.at(u, v), shape)
-        parts.append(Bar(f"spindle {k}", "back", path, thin, thin, joins=(sunk("seat", FIRST), sunk("bow", LAST, 0.11)), sizes=sizes,
-                         sides=8))
+        parts.append(Bar(f"spindle {k}", "back", path, thin, thin, joins=(sunk("seat", FIRST), sunk("bow", LAST, 0.11)),
+                         sizes=sizes, sides=8))
     return parts
 
