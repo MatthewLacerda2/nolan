@@ -1,13 +1,14 @@
 """Steamed wood, or cane: one rod for the rear legs and the hoop of the back, a ring for the seat, and lighter hoops."""
 import math
 
+from core.furniture.lines import at_height, bent, oval, reach_at
+from core.furniture.members import board, leg
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Weave, rests, sunk
 from core.mesh import Vec2, Vec3, add, scale
 from core.streams import Streams
 
 from ..back import WEAVES, X, Field
-from ..base import board, leg, woven_seat
-from ..lines import at_height, bent, oval, reach_at
-from ..parts import FIRST, LAST, Bar, Shape, Weave, rests, sunk
+from ..base import woven_seat
 from ..structure import Sizes, Variants
 
 SQUARE = 2.3            # the squareness of the seat's ring

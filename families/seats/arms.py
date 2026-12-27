@@ -1,10 +1,10 @@
 """The arms of a seat. Pure Python."""
+from core.furniture.lines import along, at_height, bent, curved, reach_at
+from core.furniture.parts import FIRST, LAST, Bar, Shape, named, sunk
 from core.mesh import Vec3
 from core.streams import Streams
 
 from .back import Field
-from .lines import along, at_height, bent, curved, reach_at
-from .parts import FIRST, LAST, Bar, Shape, named, sunk
 from .structure import Sizes
 
 

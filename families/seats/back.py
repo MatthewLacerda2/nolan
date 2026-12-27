@@ -6,11 +6,11 @@ or what is under and over it.
 import math
 from dataclasses import dataclass
 
+from core.furniture.lines import curved, rounded
+from core.furniture.parts import FIRST, LAST, Bar, Joint, Shape, Slab, Weave, rests, sunk
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
-from .lines import curved, rounded
-from .parts import FIRST, LAST, Bar, Joint, Shape, Slab, Weave, rests, sunk
 from .structure import Variants
 
 X: Vec3 = (1.0, 0.0, 0.0)

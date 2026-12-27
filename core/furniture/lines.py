@@ -72,7 +72,7 @@ def toward(a: Vec3, b: Vec3, distance: float) -> Vec3:
 
 
 def oval(width: float, depth: float, squareness: float, narrower: float = 0.0, count: int = 48) -> tuple[Vec2, ...]:
-    """A seat's outline between round (2) and square; its back `narrower` than its front by that share."""
+    """An outline between round (2) and square; its back `narrower` than its front by that share."""
     out, e = [], 2.0 / squareness
     for k in range(count):
         a = 2 * math.pi * k / count

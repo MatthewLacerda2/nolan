@@ -1,0 +1,121 @@
+"""Tests for core/furniture, with no family: a plain legged piece put together from it alone, and each rule on it.
+Run with plain Python:
+
+    make test-pure T=tests/pure_furniture.py
+
+What holds the parts and their meshes over many seeds is in tests/pure_seats.py.
+"""
+import unittest
+from dataclasses import replace
+
+from core.furniture.members import SHAPES, board, leg, rail, slats_across, stretchers
+from core.furniture.parts import Bar, Shape, Slab, rests
+from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem,
+                                  twist_problem)
+from core.furniture.solids import joined, part_mesh
+from core.furniture.weight import weight
+from core.mesh import bounds, signed_volume
+from core.rules import Problem
+
+HIGH, THICK, LEG = 0.74, 0.03, 0.06         # of the piece, m
+OUTLINE = ((-0.6, -0.4), (0.6, -0.4), (0.6, 0.4), (-0.6, 0.4))
+
+
+def piece() -> list[Shape]:
+    """A board on four legs, with rails under it and stretchers between them."""
+    corners = {"leg front left": (-0.5, -0.3), "leg front right": (0.5, -0.3), "leg rear left": (-0.5, 0.3),
+               "leg rear right": (0.5, 0.3)}
+    under = HIGH - THICK
+    legs = [leg(name, (x, y, 0.0), (x, y, under), LEG, SHAPES["square"], (), True) for name, (x, y) in corners.items()]
+    pairs = (("front", 0, 1), ("rear", 2, 3), ("left", 0, 2), ("right", 1, 3))
+    rails = [rail(f"rail {side}", (*legs[a].path[0][:2], under - 0.04), (*legs[b].path[0][:2], under - 0.04),
+                  (legs[a].name, legs[b].name), LEG, 0.022, 0.08) for side, a, b in pairs]
+    top = board(OUTLINE, HIGH, THICK, tuple(rests(p.name) for p in (*legs, *rails)), 0.004, role="top", name="top")
+    return [*legs, *rails, *stretchers("h", legs, 0.15, 0.03, 0.03, False), top]
+
+
+def problem(parts: list[Shape], load: tuple[float, float] = (0.0, 0.0)) -> Problem | None:
+    """The first rule that some parts break, called as a family calls them."""
+    solids = {p.name: part_mesh(p) for p in parts}
+    return (twist_problem(parts) or fold_problem(parts, solids) or joint_problem(parts, "table") or crossing_problem(parts)
+            or ground_problem(parts, solids) or tip_problem("table", feet(solids), load, 0.03, "its load falls"))
+
+
+class PieceTests(unittest.TestCase):
+    def setUp(self):
+        self.parts = piece()
+
+    def _with(self, name: str, **changes) -> Problem | None:
+        return problem([replace(p, **changes) if p.name == name else p for p in self.parts])
+
+    def test_a_good_piece_passes(self):
+        self.assertIsNone(problem(self.parts))
+
+    def test_each_rule_names_the_part(self):
+        first = self.parts[0].path
+        for name, changes, rule in (("top", {"origin": (0.0, 0.0, HIGH - THICK + 0.01)}, "floats"),
+                                    ("top", {"origin": (0.0, 0.0, HIGH - THICK - 0.01)}, "goes too far into what holds it"),
+                                    ("top", {"joins": ()}, "floats"),
+                                    ("leg front left", {"path": ((*first[0][:2], 0.01), *first[1:])}, "off the ground"),
+                                    ("leg front left", {"path": ((*first[0][:2], -0.01), *first[1:])}, "below the ground")):
+            self.assertEqual(self._with(name, **changes)[:2], (name, rule))
+        rod = Bar("rod", "frame", ((0.2, 0.2, 0.0), (0.2, 0.2, 0.9)), 0.01, 0.01, (0.0, 1.0, 0.0))
+        self.assertEqual(problem([*self.parts, rod])[1], "crosses another part")
+
+    def test_what_is_of_no_part_is_said_of_the_piece(self):
+        self.assertEqual(problem([*self.parts, self.parts[0]])[:2], ("table", "two parts of one name"))
+        self.assertIsNone(problem(self.parts, (0.45, 0.25)))
+        self.assertEqual(str(problem(self.parts, (0.51, 0.0))), "table: tips over: its load falls 20 mm inside its feet")
+        self.assertEqual(tip_problem("table", [(0.0, 0.0), (1.0, 0.0)], (0.5, 0.0), 0.03, "its load falls")[1], "tips over")
+
+    def test_a_runner_lies_on_the_floor(self):
+        """A closed bar has no end to look at: the caller names the ones that stand."""
+        loop = Bar("side", "frame", ((0.0, -0.3, 0.02), (0.0, 0.3, 0.02), (0.0, 0.3, 0.5), (0.0, -0.3, 0.5)), 0.02, 0.02,
+                   (1.0, 0.0, 0.0), closed=True)
+        solids = {"side": part_mesh(loop)}
+        self.assertIsNone(ground_problem([loop], solids))
+        self.assertEqual(ground_problem([loop], solids, ["side"])[:2], ("side", "off the ground"))
+
+    def test_slats_are_named_after_their_role(self):
+        rails = {p.name: p for p in self.parts if p.name in ("rail left", "rail right")}
+        slats = slats_across(rails, -0.3, 0.3, lambda y: 0.55, HIGH - THICK, 0.02, 5, 0.01, role="top")
+        self.assertEqual([s.name for s in slats], [f"top slat {k}" for k in range(5)])
+        self.assertTrue(all({j.to for j in s.joins} == set(rails) for s in slats))
+
+    def test_weight(self):
+        """A solid board of wood weighs its volume, and lies over its middle."""
+        top = self.parts[-1]
+        solids = {"top": part_mesh(top)}
+        kg, x, y = weight([top], solids, {"top": "wood"})
+        self.assertAlmostEqual(kg, 1.2 * 0.8 * THICK * 650.0, delta=0.1)
+        self.assertAlmostEqual(x, 0.0)
+        self.assertAlmostEqual(y, 0.0)
+
+    def test_joined_meshes_keep_all_they_had(self):
+        meshes = [m for p in self.parts for m in part_mesh(p)]
+        one = joined(meshes)
+        self.assertEqual((len(one.faces), len(one.uvs)), (sum(len(m.faces) for m in meshes),) * 2)
+        self.assertEqual(bounds([one]), bounds(meshes))
+        self.assertAlmostEqual(signed_volume(one), sum(map(signed_volume, meshes)))
+
+
+class PartTests(unittest.TestCase):
+    def test_depth_of_a_bar(self):
+        bar = Bar("a", "frame", ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)), 0.04, 0.04, (0.0, 1.0, 0.0))
+        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.5)), 0.02)
+        self.assertAlmostEqual(bar.depth((0.03, 0.0, 0.5)), -0.01)
+        self.assertAlmostEqual(bar.depth((0.0, 0.0, 1.1)), -0.1)
+        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.005)), 0.005)
+        square = replace(bar, round=False)
+        self.assertAlmostEqual(square.depth((0.019, 0.019, 0.5)), 0.001)
+
+    def test_depth_of_a_curved_slab(self):
+        outline = ((-0.2, -0.1), (0.2, -0.1), (0.2, 0.1), (-0.2, 0.1))
+        slab = Slab("a", "seat", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), outline, 0.02, curve=(-0.03, 0.0))
+        self.assertAlmostEqual(slab.depth((0.0, 0.0, -0.02)), 0.01)
+        self.assertLess(slab.depth((0.0, 0.0, 0.01)), 0.0)
+        self.assertAlmostEqual(slab.depth((0.15, 0.0, 0.0 - 0.03 * (1 - 0.75 ** 2) + 0.005)), 0.005)
+
+
+if __name__ == "__main__":
+    unittest.main()

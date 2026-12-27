@@ -22,9 +22,9 @@ A **design** is a row of `kinds.py`: a build in one style at one place, with the
 that go together there, and their odds. The seed picks a place, a style, a design, and then from its lists. A new look is a new
 row.
 
-**Styles** (`styles.py`) are `bistro`, `farmhouse`, `mid_century`, `industrial`, `modern` and `traditional`: what each is made of
+**Styles** (`core/furniture/styles.py`) are `bistro`, `farmhouse`, `mid_century`, `industrial`, `modern` and `traditional`: what each is made of
 and the colours it comes in. **Places** are `indoor` and `outdoor`: outdoors nothing is upholstered, and all is wood, paint,
-metal, varnished cane (`rattan`) or woven plastic (`wicker`). Nothing in that module is about chairs, so that tables can share it.
+metal, varnished cane (`rattan`) or woven plastic (`wicker`). Nothing in that module is about chairs, so that every piece of furniture shares it.
 
 **Sets match by `--color-seed`**: a surface's colours depend on the style, the place, the surface and the colour seed alone, so
 pieces that share those four match in every surface they both have. Which surface a frame or a top is of comes from the seed.
@@ -75,9 +75,10 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 
 ## The rules
 
-`rules.py`, held on every plan by the sweep and by the command line:
+`rules.py`, held on every plan by the sweep and by the command line. The rules any piece of furniture keeps are functions of
+`core/furniture/rules.py`; what is a seat's own is the person it is tried with and the measured spans:
 
-- **Joints.** A part names what holds it (`Joint` in `parts.py`): an end sunk whole in another part, or resting on it. The rule
+- **Joints.** A part names what holds it (`Joint` in `core/furniture/parts.py`): an end sunk whole in another part, or resting on it. The rule
   looks for the contact, and for how far it goes in. A part that no chain of joints ties to the ground floats.
 - **Crossings.** No two parts without a joint go into each other by more than 0.8 mm.
 - **Folds.** No board or pad is laid over itself: its rounded edge goes in by less than its corners are round, and all of its
@@ -87,22 +88,23 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 - **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair.
 
 They read the parts, not the meshes: `Bar.depth` and `Slab.depth` say how far inside a part a point is.
-`tests/pure_seats.py` holds the meshes to the parts.
+`tests/pure_seats.py` holds the meshes to the parts, `tests/pure_furniture.py` the shared rules to a plain piece.
 
-**Stacking is tried, not declared** (`stacking.py`): a second chair is let down over the first until a part of it would cross one,
+**Stacking is tried, not declared** (`core/furniture/stacking.py`): a second chair is let down over the first until a part of it would cross one,
 and lifted off again. Four-legged tube chairs stack where their legs stand far enough outside their seat, most without arms. No
 other build is tried.
 
 ## Files
 
+What knows nothing of a chair is in `core/furniture/`: the parts and their joints, their meshes, legs, rails, stretchers, boards
+and slats, lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
+Here:
+
 - `REFERENCES.md` the chairs measured, and the sources
-- `styles.py` styles, places, surfaces and colours, with nothing of a chair in it
 - `kinds.py` builds, designs and odds, as data; `spec.py` `SeatSpec`, validated on construction
 - `structure.py` the choices a seed makes, and the leading sizes
-- `parts.py` what a seat is made of, as data: `Bar`, `Slab`, `Weave`, `Rush`, and their joints
-- `recipes/` a module per build; `base.py` legs, rails, stretchers, boards; `back.py` the back's surface and what fills it;
-  `arms.py`; `lines.py` bends, curves and outlines
-- `solids.py` the parts' meshes, the only pure module that takes a `Detail`
+- `recipes/` a module per build; `base.py` the seats that are not a plain board (cut round the posts, woven, of cord); `back.py`
+  the back's surface and what fills it; `arms.py`
 - `plan.py` all of it in order, the measures, the colours and the sidecar
-- `measured.py`, `rules.py`, `stacking.py` what a plan is held to and tried for
+- `measured.py`, `rules.py` what a plan is held to
 - `build.py` the Blender objects and materials; the only module that needs Blender
