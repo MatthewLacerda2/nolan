@@ -223,7 +223,7 @@ def _boxed(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
                 out.append(leg(f"foot {i} {k}", (x + splay * side, y + (splay * (1 if y > 0 else -1) if i < 2 else 0.0), 0.0), (x, y, low + 0.03), thick, FEET[feet], (sunk("deck", LAST),),
                                feet not in ROUND))
     if v.feet == "skirt":
-        out.append(_skirt((-hx - past, y0, hx + past, y1), low + 0.10, [p.name for p in out]))
+        out.append(_skirt((-hx - past, y0, hx + past, y1), s.deck - 0.016, [p.name for p in out]))
     if v.frame == "storage":
         out += _drawers(v, s, seeded, low, lean)
     return out + _behind(v, s, seeded, hx + past)
@@ -279,7 +279,7 @@ def _drawers(v: Variants, s: Sizes, seeded: Streams, low: float, share: float) -
 
 
 def _skirt(box: tuple[float, float, float, float], top: float, near: list[str]) -> Wrap:
-    """A sheet of cloth round three sides and the head of a box, down to a finger over the floor, in shallow pleats."""
+    """A sheet of cloth all round a box, from under the mattress down to a finger over the floor, in shallow pleats."""
     x0, y0, x1, y1 = box
     corners = ((x0, y0), (x1, y0), (x1, y1 - 0.02), (x0, y1 - 0.02))
     line: list[Vec2] = []
