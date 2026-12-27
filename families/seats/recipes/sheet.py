@@ -6,28 +6,27 @@ from ..base import board
 from ..lines import at_height, rounded
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
-from .stance import stance
 
 THICK = 0.006           # of a leg's face, m
-INSET = 0.007           # and how far under the seat's edge it is
+INSET = 0.006           # and how far under the seat's edge it is
 
 
 def sheet(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     size = seeded("sheet")
-    r, more, dish = size.draw((0.018, 0.0235)), size.draw((0.024, 0.036)), size.draw((0.003, 0.008))
+    r, slant, dish = size.draw((0.015, 0.020)), size.draw((0.078, 0.092)), size.draw((0.003, 0.008))
     x, y = s.width / 2, s.depth / 2
     outline = rounded(((-x, -y), (x, -y), (x, y), (-x, y)), (r,) * 4, 0.04)
     thick = 0.026
     parts: list[Shape] = [board(outline, s.seat, thick, (), 0.007, dish)]
     top, off = s.seat - dish - 0.45 * thick, INSET + THICK / 2
     foot, parts_of = 0.52, {}
-    spread = [stance(h, s.seat) + more - h for h in (x, y)]
+    spread = slant * top                # of the feet past the seat, which takes them out to where they have to stand, too
     for ky, end in ((-1, "front"), (1, "rear")):
         for kx, side in ((-1, "left"), (1, "right")):
             for name, along_x in ((f"leg {end} {side}", True), (f"side {end} {side}", False)):
                 path = []
                 for z, size_ in ((0.0, foot), (top, 1.0)):
-                    out = [h + more_ * (1.0 - z / top) for h, more_ in zip((x, y), spread)]     # where the corner is
+                    out = [h + spread * (1.0 - z / top) for h in (x, y)]      # where the corner is
                     # the face in front goes out to the corner, and the one at the side ends against it
                     back = INSET + (0.0 if along_x else (1.0 + size_) / 2 * THICK) + size_ * s.leg / 2
                     a, b = (out[0] - back, out[1] - off) if along_x else (out[0] - off, out[1] - back)

@@ -173,7 +173,7 @@ def finish(spec: SeatSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, F
     """What each role of the seat is of, by its variants, and its colours, by `color_seed`. Parts of one surface match."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     woven = {"woven": "cane" if v.place == "indoor" else "wicker", "rush": "cord"}
-    of = {"frame": v.frame, "seat": woven.get(v.seat, v.top), "back": woven["woven"] if v.back == "woven" else v.frame,
+    of = {"frame": v.frame, "swivel": v.frame, "seat": woven.get(v.seat, v.top), "back": woven["woven"] if v.back == "woven" else v.frame,
           "pad": v.pad, "feet": "rubber"}
     if solid_back(v.build, v.frame, v.back):
         of["back"] = v.top

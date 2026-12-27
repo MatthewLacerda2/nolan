@@ -139,11 +139,12 @@ def _strap(v: Variants, s: Sizes, form: tuple, side: str, x: float, line: tuple,
     rim = deep / 2
     if arm:
         root = at_height([p for p in path if p[2] > corner[2]], z)
-        corners = (root, (x, ys[0], z), (x, ys[0], rim), (x, ys[1], rim), end)
+        corners = (root, (x, ys[0], z), (x, ys[0] - 0.015, rim), (x, ys[1], rim), end)
     else:
-        corners = (_at_depth(path, ys[0]), (x, ys[0], rim), (x, ys[1], rim), end)
+        corners = (_at_depth(path, ys[0]), (x, ys[0] - 0.015, rim), (x, ys[1], rim), end)
     joins = (sunk(f"side {side}", FIRST, 1.5), sunk(f"side {side}", LAST, 1.5))         # its front goes past the seat's edge too
-    parts.append(Bar(f"leg {side}", "frame", bent(corners, 0.035 + 0.03 * form[3], 6), deep, broad, ACROSS, joins, False, edge=0.002))
+    name = f"arm {side}" if arm else f"leg {side}"          # one strap is both
+    parts.append(Bar(name, "frame", bent(corners, 0.035 + 0.03 * form[3], 6), deep, broad, ACROSS, joins, False, edge=0.002))
     return parts
 
 

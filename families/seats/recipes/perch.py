@@ -41,7 +41,8 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         cover = tuple((u, w + y) for u, w in oval(0.98 * s.width, 0.98 * s.depth * (1.0 + share) / 2, OUTLINES[v.outline]))
         parts.append(board(cover, s.seat, soft, (rests("seat", 0.004),), min(0.016, 0.4 * soft), -0.008, "pad", "pad", y=y))
     if v.back != "none":
-        parts += back_of(v, s, seeded, f, post, outline, 0.0 if rise else hollow, thick)
+        back = back_of(v, s, seeded, f, post, outline, 0.0 if rise else hollow, thick)
+        parts += [replace(p, role="swivel") if v.swivels and p.role == "frame" else p for p in back]
     return parts
 
 
