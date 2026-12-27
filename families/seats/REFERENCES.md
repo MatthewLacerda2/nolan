@@ -1,6 +1,6 @@
-# Chairs: measured sizes
+# Seats: measured sizes
 
-What the numbers of `kinds.py` come from. The spans a chair is held to are `SPANS` in `measured.py`. This is the only file
+What the numbers of `kinds.py` come from. The spans a seat is held to are `SPANS` in `measured.py`. This is the only file
 that names a product; no maker's design is copied, only the type it is of.
 
 The figures were read from the extracts a search engine gives of these pages, as the pages themselves could not be opened from
@@ -50,7 +50,8 @@ What the generator draws: seats 44 to 47.5 cm high and 40 to 50 wide, backs up t
 - **Seats**, in guides: 40.6 to 50.8 cm wide and 38 to 45.7 deep [21]; 45.7 wide at the front, 39.4 at the back and 40.6 to 42
   deep [22]. So the back of a wooden seat is about 14 % narrower than its front: 6 to 22 % here, by the build.
 - **Back angle**, off upright: 0 to 5 degrees formal, 10 to 15 casual [21]; 101 to 103 degrees between seat and back [23], and
-  about 105 [24]. The generator draws 7.8 to 16 degrees, and up to a third less the higher the back is.
+  about 105 [24]. The generator draws 7.8 to 16 degrees (13
+  to 17 for a rattan chair), and up to a third less the higher the back is.
 - **Legs of wood**: square stock of 3.8 cm (1 1/2 in) in one plan [25] and 4.4 cm in another [26]; a Windsor's legs are
   turned from 5 cm stock [27]. **Rails** 1.9 cm thick, 3.8 to 5.7 high [25][28]. A ladder back's **slats** 0.8 cm by 6.4 [29].
 - **A Windsor's legs** stand at a slant of 7 degrees both ways on a stool [30]; the angles have no set values [31].
@@ -62,13 +63,72 @@ What the generator draws: seats 44 to 47.5 cm high and 40 to 50 wide, backs up t
 - **A pedestal's foot** is 45 cm across [34]. The generator's is 44 to 56, as its lighter column holds a
   person who leans back.
 
+## Stools, in cm
+
+Read from extracts too.
+
+| Stool | Type | Seat height | Seat | Over all, W x D x H | Source |
+|---|---|---|---|---|---|
+| Round wooden, ring | four legs | 76 | 43 across | 43 x 43 x 76 | [42] |
+| Another, 30 in | four legs | 76 | 36.8 x 36.8 | | [42] |
+| Another, backless | four legs | 76 | | 40.6 x 41.9 x 76 | [42] |
+| Another, swivels, ring | four legs | 75 | | 35.6 x 35.6 x 75 | [42] |
+| Another, small | four legs | 73.9 | | 34 x 34 x 73.9 | [42] |
+| Flash Furniture CH-31320-30 | sheet metal, stacks | 76 | 30.5 x 30.5 | 43 x 43 x 76, 6.8 kg | [43] |
+| AmeriHome loft | sheet metal, stacks | 76 | | 43 x 43 x 76, 5.7 kg | [44] |
+| Uline H-9103 | sheet metal | 76 | 30.5 x 30.5 | about 4.5 kg | [45] |
+| Lancaster double ring | pedestal, swivels, 9 cm pad | 74 | 35.6 across | 40.6 x 40.6 x 74 | [46] |
+| Chrome pedestals, several | pedestal | | | disc of 44.8 | [47] |
+| Low back, saddle | low back | 72.4 | 40.6 x 35.6 | 40.6 x 48.3 x 96.5 | [48] |
+| Iron, saddle, low back | low back | 74.9 | 35.6 x 35.6 | 35.6 x 35.6 x 83.8 | [49] |
+| Counter, low back | low back | 61 | 40.6 x 49.5 | H 81.3 | [50] |
+| Hardwood, three legs | three legs | 45.7 | 34.3 across | | [51] |
+| Elm, three legs | three legs | 45.7 | 33 across | 33 x 33 x 45.7 | [51] |
+| Chinese, three splayed legs | three legs | 45.7 | | 43 x 43 x 45.7 | [51] |
+
+- **Heights**: a counter's 61 to 68.6 and a bar's 71 to 81 in guides [52]. The generator draws 61 to 67 and 73 to 79, and low ones of
+  44 to 48.5; pads and crowns add up to a centimetre.
+- **Footrest**: guides differ, 23 to 30 cm under the seat [53] and 40 to 45 [54]; two 76 cm stools have theirs at 27 and 30 over the
+  floor, so 46 to 49 under the seat [42]. The generator keeps to 25 to 32, as the issue decided.
+- **Low backs** rise 9 to 24 cm over the seat [48][49][50]. The generator's rise 17 to 30.
+
+## Benches, in cm
+
+| Bench | Type | Seat height | Seat depth | Over all, W x D x H | Source |
+|---|---|---|---|---|---|
+| Arcadia | trestle, backless | 45.7 | 33 | 152 x 33 x 45.7 | [55] |
+| Dining, 60 in, several | backless | 45.7 to 48 | 35.6 to 38 | 152 long, 18 to 23 kg | [56] |
+| Saint Thomas | teak, arms | 45.7 | 50.8 | 150 x 53 x 91, arms at 66 | [57] |
+| Arizona | teak, arms | 46 | 49.8 | 120 x 55 x 91, arms at 67 | [57] |
+| Laguna | teak, arms | 43 | 43 | 152 x 58 x 89, arms at 62 | [58] |
+| Castle | teak, arms | 48 | 48 | 122 x 51 x 94, arms at 71 | [57] |
+| Marlboro, cedar | arms 20 over the seat, 4 ft for 2 to 3 | 43 | 43 | | [59] |
+| Coney Island boardwalk, c. 1918 | wood on cast iron | 43 | | 180 x 48 x 80 | [60] |
+| Aluminium, 1950s | park | 43 | | 56 deep | [61] |
+| Cast iron and wood, three | park | 40.6 to 45.7 | | 124 to 140 x 56 to 61 x 76 to 81 | [62] |
+| Fermob Bistro, two seats | folding, metal slats | 46 | | 88 x 50 x 82, 9 kg | [63] |
+| Charles Bentley, two seats | folding, metal slats | 44.5 | | 82 x 45 x 82 | [64] |
+
+- **How many sit on it**: a 152 cm bench is sold for three, or two to three [56]. The generator gives each person 42 to 61 cm: two on 92
+  to 122 cm, three on 135 to 160, four on 168 to 175. Its folding benches start at 92, a little over the two measured.
+- **A park bench** in New York is of one of six types, most from the 1930s [65]; no drawing with sizes was found. What is made here is
+  slats on cast, concrete or strap supports in general, with none of their patterns.
+
+## What tips a seat
+
+EN 1022 (2018), as a test house sums it up, tries a seat with 600 N down and 20 N outward, forwards; its 2006 edition tries a stool so
+in every direction [66][67]. The loads of `STOOL` and `BENCH` in `kinds.py` are those two forces. That they bear 6 cm in from the
+edge was not in the extracts: it is how the test is remembered, and unchecked. One person of 80 kg, 15 cm in from the end of a
+bench, is judged by eye.
+
 ## Judged by eye
 
 No measured figure was found for these: how far a back curves, how round a tube is bent, a turned leg's profile, the spacing of
 spindles and slats, how thick a cane pole is (2.6 to 3.2 cm here), the thickness of a tube's wall (1.2 mm) and of
 pressed sheet (1 mm), the width of a woven strand (1.3 to 1.6 cm here, coarser than cane), the odds of every option, and every
 colour. The largest depth over all, 64 cm, is a little over the deepest found (62.5), for a deep seat with a back that leans.
-The lower ends of the spans of width and depth are a little under the smallest found, too.
+The lower ends of the spans of width and depth are a little under the smallest found, too. For stools and benches: how thick a
+leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and the size of a ring.
 
 ## Sources
 
@@ -116,3 +176,31 @@ The lower ends of the spans of width and depth are a little under the smallest f
 39. https://www.williams-sonoma.com/products/french-bistro-dining-side-chair/pip-print.html
 40. https://www.chairish.com/product/19564252/1970s-vintage-bistro-style-rattan-curled-woven-back-and-seat-arm-chair
 41. Listings found by a search for "galvanized sheet metal stackable cafe chair weight"; which page gave which weight was not recorded
+42. Listings found by a search for "bar stool dimensions seat height 30 inch round seat"; which listing gave which size was not
+    recorded. Among them https://www.overstock.com/Home-Garden/Wooden-Rustic-Round-Bar-Stool-with-Footrest-for-Indoor-and-Outdoor/37030588/product.html
+43. https://www.katom.com/916-CH3132030GN.html and https://www.walmart.com/ip/45025264
+44. https://www.lowes.com/pd/AmeriHome-Loft-Style-30-in-Stackable-Metal-Bar-Stool-in-Black/1002957208
+45. https://www.uline.com/BL_3274/Industrial-Metal-Stools
+46. https://www.webstaurantstore.com/lancaster-table-seating-black-double-ring-barstool-with-3-1-2-thick-seat/164GS605BBLK.html
+47. Listings on https://www.lowes.com, "pedestal bar stool"
+48. https://www.overstock.com/Home-Garden/29-Low-Back-Bar-Height-Bar-Chair-Brown/43030244/product.html
+49. https://www.pier1.com/products/svelte-coastal-contemporary-iron-saddle-seat-low-back-bar-stool-with-foot-rest
+50. A Wayfair counter stool, found by the search of [48]
+51. Listings on https://www.1stdibs.com and https://chairish.com, "three legged stool"
+52. Guides on https://www.wayfair.com, https://www.roomstogo.com and others, "bar stool height"; which gave which was not recorded
+53. A guide found by the search of [52]
+54. https://by-crea.com/pages/footrest-height-importance, or its neighbour in that search
+55. https://www.dutchcrafters.com/Amish-Arcadia-Backless-Trestle-Bench/p/74632
+56. https://www.homedepot.com/p/302018406, https://www.target.com/p/farmhouse-bench-unfinished-international-concepts/-/A-53737808 and
+    others of a search for "backless dining bench 60 inch"
+57. https://www.overstock.com/Home-Garden/Teak-Wood-Saint-Thomas-Outdoor-Bench-5-Foot/31289949/product.html and its neighbours
+58. https://www.westminsterteak.com/new/PID13811PH/Laguna Teak Bench
+59. https://www.walmart.com/ip/Western-Red-Cedar-Marlboro-Garden-Bench/793953835
+60. https://www.brooklynmuseum.org/objects/179900
+61. https://1stdibs.com/furniture/building-garden/garden-furniture/classic-art-deco-style-garden-bench-1939-worlds-fair-centrial-park-nyc/id-f_38733112
+62. Listings on https://www.1stdibs.com, "cast iron park bench wood slats"
+63. https://www.connox.com/products/fermob-bistro-2-seater-folding-bench
+64. https://diy.com/departments/charles-bentley-2-seater-folding-metal-bistro-garden-patio-bench-dark-grey/5014555019528_BQ.prd
+65. A question answered by NYC Parks, found by a search for "New York City parks bench dimensions"; its page was not recorded
+66. https://catas.com/uploads/media/articolo-1022-eng.pdf
+67. https://standards.iteh.ai/catalog/standards/sist/74257970-af7f-449f-9312-1ddb3ecbf253/sist-en-1022-2006

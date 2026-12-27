@@ -9,7 +9,7 @@ Five families so far, each documented in its own folder:
 
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
-- `seats`: chairs in six styles, indoor and outdoor (`families/seats/README.md`)
+- `seats`: chairs, stools and benches in six styles, indoor and outdoor (`families/seats/README.md`)
 - `trees`: street trees by species, the London plane first (`families/trees/README.md`)
 - `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
 
@@ -38,7 +38,7 @@ Five families so far, each documented in its own folder:
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
-  - `seats/` chairs: solid, joined, bentwood, tubular and folding; the styles tables will share
+  - `seats/` chairs, stools from low to bar height, dining, garden and park benches; the styles tables will share
   - `trees/` street trees: the London plane, leafy or bare; generator, street tool and docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
     (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
@@ -265,8 +265,8 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`) says what the part is and the
-surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
+A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`, and `swivel`, what of a frame turns) says what the part is and the
+surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`, `rattan`, `concrete`) which texture it takes;
 its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0`, and `Tree_leaves`, single
@@ -345,6 +345,6 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- Stools and benches (`seats`), and the rest of the furniture: tables, cabinets, sofas, beds.
+- The rest of the furniture: tables, cabinets, sofas, beds.
 - More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
 - An MCP wrapper around the CLI.

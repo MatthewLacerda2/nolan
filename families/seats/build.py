@@ -1,6 +1,6 @@
 """Turns a seat Plan into Blender objects. The only module of the family that needs bpy.
 
-One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad` and `Feet`, each the closed meshes of its parts,
+One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, each the closed meshes of its parts,
 its origin under the seat's middle on z = 0. A material is shared by role and surface (`Seat_frame_wood`,
 `Seat_frame_steel`): the role says what the part is, the surface what it is of. Colours are in `COLOR_0`.
 """

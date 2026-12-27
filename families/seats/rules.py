@@ -15,7 +15,7 @@ GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
 LEVEL = 1e-6            # how near z = 0 a foot is, m
 TWIST = 0.8              # the least two neighbouring sections' ups agree, 1 for wholly
-MARGIN = 0.03           # how far inside its feet a chair's weight falls, m
+MARGIN = 0.03           # how far inside its feet a seat's weight falls, m
 
 
 def seat_problem(plan: Plan) -> Problem | None:
@@ -57,7 +57,7 @@ def _joint_problem(plan: Plan) -> Problem | None:
     """A part off what holds it, or further into it than its joint; or one that nothing holds."""
     parts = named(plan.parts)
     if len(parts) < len(plan.parts):
-        return Problem("chair", "two parts of one name", str(sorted(parts)))
+        return Problem(plan.spec.kind, "two parts of one name", str(sorted(parts)))
     links = {name: set() for name in parts}
     for part in plan.parts:
         for joint in part.joins:
@@ -124,7 +124,7 @@ def hull(points: list[Vec2]) -> list[Vec2]:
 
 
 def _standing_problem(plan: Plan) -> Problem | None:
-    """A leg off the floor, or a chair that tips over, empty or sat on."""
+    """A leg off the floor, or a seat that tips over, empty or sat on."""
     lowest = min((v[2], name) for name, meshes in plan.solids.items() for m in meshes for v in m.verts)
     if lowest[0] < -LEVEL:
         return Problem(lowest[1], "below the ground", f"at z = {lowest[0]:.4f}")
@@ -139,15 +139,15 @@ def _standing_problem(plan: Plan) -> Problem | None:
                 return Problem(part.name, "off the ground", f"its foot is {max(ends) * 1000:.1f} mm over the floor")
     feet = hull([p for some in touching.values() for p in some])
     if len(feet) < 3:
-        return Problem("chair", "tips over", "it stands on a line")
+        return Problem(plan.spec.kind, "tips over", "it stands on a line")
     weight, x, y = plan.weight
     if depth_inside((x, y), feet) < MARGIN:
-        return Problem("chair", "tips over", f"its weight falls {depth_inside((x, y), feet) * 1000:.0f} mm inside its feet")
+        return Problem(plan.spec.kind, "tips over", f"its weight falls {depth_inside((x, y), feet) * 1000:.0f} mm inside its feet")
     for sx, sy, load in plan.loads:
         both = tuple((a * weight + b * load.kg) / (weight + load.kg) for a, b in ((x, sx), (y, sy)))
         inside = depth_inside(both, feet)
         if inside < load.margin:
-            return Problem("chair", "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {inside * 1000:.0f} mm inside its feet")
+            return Problem(plan.spec.kind, "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {inside * 1000:.0f} mm inside its feet")
     return None
 
 
@@ -155,7 +155,7 @@ def _ratio_problem(plan: Plan) -> Problem | None:
     found = ratios(plan)
     for name, (lo, hi) in spans(plan).items():
         if name in found and not lo <= found[name] <= hi:
-            return Problem("chair", "unlike a measured one", f"its {name} is {found[name]:.3f}, not {lo} to {hi}")
+            return Problem(plan.spec.kind, "unlike a measured one", f"its {name} is {found[name]:.3f}, not {lo} to {hi}")
     return None
 
 

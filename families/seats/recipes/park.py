@@ -153,7 +153,8 @@ def _concrete(v: Variants, s: Sizes, form: tuple, side: str, x: float, line: tup
     front, corner, top = line
     thick = 1.9 * s.leg
     fore, aft = front[1] + 0.03 + 0.03 * form[0], corner[1] + (0.05 if v.back != "none" else -0.02)
-    foot = (fore - 0.02 + 0.09 * form[1], aft + (0.02 if v.back != "none" else -0.02 - 0.05 * form[1]))
+    foot = ((fore - 0.02 + 0.09 * form[1], aft + 0.02) if v.back != "none"       # who leans on a bench without a back
+            else (fore - 0.015 - 0.03 * form[1], aft + 0.015 + 0.03 * form[1]))         # is held by a wider foot
     slope = (corner[2] - front[2]) / (corner[1] - front[1])
 
     def head(y: float) -> float:

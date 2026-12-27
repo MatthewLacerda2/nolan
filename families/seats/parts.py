@@ -40,7 +40,7 @@ def rests(to: str, limit: float = TOUCH) -> Joint:
 @dataclass(frozen=True)
 class Part:
     name: str
-    role: str                       # frame | seat | back | pad | feet: its object and its material
+    role: str                       # frame | seat | back | pad | feet | swivel: its object and its material
 
 
 @dataclass(frozen=True)
