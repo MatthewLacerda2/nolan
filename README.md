@@ -11,6 +11,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cars`](families/cars/README.md): traffic cars
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
+- [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter
 - [`vessels`](families/vessels/README.md): cups, pots and vases
 
@@ -198,7 +199,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's parts. A leaf's runs 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's or a table's parts. A leaf's runs 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -271,6 +272,9 @@ A building, material by material (a building has only those its style uses):
 A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`) says what the part is and the
 surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
 its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
+
+A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
+and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing.
