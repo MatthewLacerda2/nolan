@@ -1,4 +1,4 @@
-# Cups and glasses: measured sizes
+# Cups, glasses and planters: measured sizes
 
 What the ranges of `kinds.py` and the spans of `ratios.py` come from. Every size is one the
 maker or seller prints, in mm; nothing was read off a photograph. n is how many products gave
@@ -66,3 +66,56 @@ straight mugs exist and the ten measured have none.
 - Rims: https://madeincookware.com/products/stemless-wine-glasses,
   https://madeincookware.com/blogs/behind-the-design-wine-glasses, https://www.quince.com/home/the-mug?color=amaro
 - Handle openings: https://shura.shu.ac.uk/34748/1/Yoxall-FancyABrew%28VoR%29.pdf
+
+# Planters: measured sizes
+
+What `PLANTERS` in `pots.py` comes from, in mm. These are sizes that sellers and makers print, **read in a
+search engine's extract of each page**, not on the page itself. An inch size is converted. "By eye" says that
+no figure was found.
+
+| Form | Real ones (width x height, then what else is given) | height / rim | foot / rim |
+|---|---|---|---|
+| classic | 110 x 95, 125 x 110, 152 x 133, 165 x 142, 357 x 301; 351 x 295 on 241; 305 on 190; 254 on 165; long ones 170 x 230 on 105, 270 x 360, 280 x 310, 460 x 600 | 0.84 to 1.35 | 0.62 to 0.69 |
+| cylinder | 305 x 305, 406 x 508, 508 x 711; 473 x 476 with a 432 opening; tapered 254 x 508 (216 open), 410 x 765 (368 open) | 1.00 to 2.00 | by eye |
+| bowl | 635 x 425 on 330 (533 open); 360 x 280 on a stand; low ones 1194 x 483 on 457 (1092 open), 356 x 140 on 190, 298 x 159 on 178; bonsai pots 230 x 105, 360 x 90, 410 x 120, 490 x 170, 620 x 200 | 0.25 to 0.78, the median 0.40 | 0.38 to 0.60 |
+| jar | 794 x 635 on 356 (610 open); 95 x 90, 135 x 135; jars 400 x 590, 480 x 810, 457 x 965 at their widest | 0.80 to 2.11 of the widest | 0.45 |
+| urn | 356 x 356 on 197 (305 open), 483 x 489 on 273 (419), 419 x 432 on 203 (305), 229 x 267 on 108 (133), 635 x 425 on 330 (533) | 0.67 to 1.17 | 0.47 to 0.57 |
+| tub | 610 x 610, 648 x 838 with finials, 305 x 445, 305 x 597, 305 x 749; 540 inside with 63 posts under balls | 1.00 to 2.46 | 0.66 of the opening, tapered |
+| trough (length x depth x height) | 610, 914 and 1219 x 297 x 259 (508, 813 and 1118 x 208 inside), 457 to 762 x 146 x 190, 914 x 254 x 229, 610 x 178 x 178, 914 x 203 x 178, 914 x 406 x 610 | 0.87 to 1.50 of the depth | by eye |
+
+- **Openings**: nursery pots 100 to 600, as the issue that asked for planters states; an opening is 0.58 to 0.91 of
+  the outside.
+- **Stands**: pots 290 to 330 wide stand 180 to 310 off the ground.
+- **Woodwork**: posts 63 square, frames 38 thick, slats 16 x 44.
+- **Saucers**: 180 to 200 under a pot 254 wide on 165.
+
+**Judged by eye**: every wall's thickness, the height and depth of a flowerpot's rim and of every other rim, bands,
+grooves, flutes and ribs, how a bellied wall curves, pedestals, legs, feet, how far the soil lies under the brim
+(12 to 55), the width of a jar's belly, and the spans of `pots.py` wherever they are wider than the table.
+
+Sources, by form:
+
+- classic: https://www.lowes.com/pd/4-33-in-W-x-3-74-in-H-Terracotta-Planter/1000712384,
+  https://www.lowes.com/pd/6-5-in-W-x-5-59-in-H-Terracotta-Planter/1000712240,
+  https://www.homedepot.com/p/Vigoro-14-in-Clay-Standard-Pot-GD1819-0121/315184187,
+  https://www.doitbest.com/product/746857/ceramo-5-1-4-in-h-x-6-in-dia-terracotta-clay-standard-flower-pot-746857/,
+  https://www.rhsplants.co.uk/product/_/terracotta-long-tom/classid.2000046531/,
+  https://www.whichfordpottery.com/buy-our-pots/garden-essentials-range/longtom,
+  https://www.harrodhorticultural.com/terracotta-long-tom-pot-small-pid7638.html
+- cylinder: https://www.dwr.com/outdoor-planters-and-pots/solana-concrete-planter/100767539.html and the Concretti
+  Marigold and Aster pages of https://www.globalindustrial.com
+- bowl and stands: https://www.westelm.co.uk/mid-century-turned-wood-leg-planters-gray-d8697,
+  https://www.roomandboard.com/catalog/home-decor/planters/case-study-ceramics-planter-with-wood-stand,
+  https://cdn.shopify.com/s/files/1/0082/6697/3289/files/Contour-Low-Bowl_spec-sheet.pdf,
+  https://www.macys.com/shop/product/bloem-terra-14-bowl-planter?ID=8975801, https://www.walmart.com/ip/35029698, and the
+  round pots 3806, 2331, 7043, 6498 and 6497 of https://www.mistralbonsai.com/tienda/en/bonsai-pots/
+- jar: https://cdn.shopify.com/s/files/1/0316/9543/7956/files/berkeley-large-planter-spec-sheet.pdf, the olive jars of
+  https://www.1stdibs.com, https://WWW.NOTONTHEHIGHSTREET.COM/scaramanga/product/curved-terracotta-plant-pot
+- urn: the Hampstead, Mt. Airy and Sheffield spec sheets under https://cdn.shopify.com/s/files/1/0316/9543/7956/files/ and
+  https://assets.wfcdn.com/dm/document/067c408f-340f-4506-aeb3-c95da9e827a3/williamsburg-low-fretwork-urn_spec-sheet.pdf
+- tub: https://gardentrellis.co.uk/product/wooden-planters/square-versailles-planters,
+  https://www.foreverredwood.com/specs-tapered-planters, https://2modern.com/products/tessellate-square-planter,
+  https://campaniainternational.com/products/moderne-planter
+- trough: https://www.samsclub.com/ip/mayne-nantucket-3-ft-window-box/14999758482,
+  https://www.tractorsupply.com/tsc/product/bloem-dura-cotta-window-box-planter-1121645,
+  https://www.webstaurantstore.com/mayne-nantucket-36-x-16-x-24-espresso-trough-planter/5694847ES.html

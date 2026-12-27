@@ -33,8 +33,8 @@ from families.trees import growth
 from families.trees.kinds import KINDS as TREES
 from families.trees.plan import plan_tree
 from families.trees.spec import TreeSpec
-from families.vessels.kinds import FORMS
-from families.vessels.plan import plan_vessel
+from families.vessels.kinds import KINDS as VESSELS
+from families.vessels.recipes import recipe_of
 from families.vessels.spec import VesselSpec
 from tests.sweep import sweep_problems
 from tools import contract
@@ -52,8 +52,9 @@ def _building(kind, seed):
     plan_building(BuildingSpec(kind, *((24, 28, 16) if tower else (12, 18, 5)), seed))
 
 
-def _vessel(form, seed):
-    plan_vessel(VesselSpec(form=form, seed=seed))
+def _vessel(kind_and_form, seed):
+    spec = VesselSpec(kind_and_form[0], seed, form=kind_and_form[1])
+    recipe_of(spec).plan(spec)
 
 
 def _tree(kind, seed):
@@ -63,7 +64,7 @@ def _tree(kind, seed):
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "vessels": (_vessel, FORMS)}
+            "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 
 # functions that plan the same parts again by design, so each run may open its streams once more
