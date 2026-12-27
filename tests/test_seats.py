@@ -21,7 +21,7 @@ from core.materials import COLOR_ATTR, hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.seats.build import build_seat  # noqa: E402
-from families.seats.kinds import BACKS, KINDS, LEGS, SEATS  # noqa: E402
+from families.seats.kinds import KINDS  # noqa: E402
 from families.seats.plan import plan_seat  # noqa: E402
 from families.seats.rules import size_ranges  # noqa: E402
 from families.seats.spec import SeatSpec  # noqa: E402
@@ -42,14 +42,16 @@ class BuildTests(unittest.TestCase):
     def test_every_option_keeps_the_rules_of_every_asset(self):
         """Closed, painted, on the ground, sized as told and under the ceiling, whatever it is made with. A woven
         seat and back is the heaviest there is: at the ceiling it is to be optimised, never trimmed."""
-        cases = [{name: value} for name, values in (("legs", LEGS), ("back", BACKS), ("seat", SEATS)) for value in values]
+        cases = [{"kind": kind, name: value} for kind, row in KINDS.items()
+                 for name, field in (("legs", "legs"), ("back", "backs"), ("seat", "seats"))
+                 for value in sorted({value for d in row.designs for value in getattr(d, field)})]
         cases += [{"back": "woven", "seat": "woven", "arms": True}, {"legs": "turned", "seat": "rush"}]
         for options in cases:
-            for seed in range(2):
+            for seed in range(2 if options.get("kind", "chair") == "chair" else 1):
                 _fresh_scene()
                 plan = plan_seat(SeatSpec(seed=seed, **options))
                 told = Validation(plan.spec.kind, None, size_ranges(plan))
-                self.assertIsNone(built_problem(build_seat(plan.spec, plan), told, KINDS["chair"].triangle_ceiling),
+                self.assertIsNone(built_problem(build_seat(plan.spec, plan), told, KINDS[plan.spec.kind].triangle_ceiling),
                                   (seed, options))
 
     def test_objects_and_materials(self):
@@ -60,6 +62,12 @@ class BuildTests(unittest.TestCase):
             self.assertEqual([m.name for m in obj.data.materials], [f"Seat_{role}_{finish.surface}"])
             self.assertEqual(tuple(obj.location), (0.0, 0.0, 0.0))
             self.assertEqual((obj["seat_gen_kind"], obj["seat_gen_seed"]), ("chair", 2))
+
+    def test_a_stool_that_turns_has_what_turns_in_its_own_objects(self):
+        plan = next(p for p in (plan_seat(SeatSpec("stool", s, style="modern", legs="pedestal", back="open")) for s in range(20))
+                    if p.variants.swivels)
+        names = {o.name for o in build_seat(plan.spec, plan)}
+        self.assertEqual(names, {"Frame", "Seat", "Pad", "Back", "Swivel"})
 
     def test_a_checked_weave_has_two_colours(self):
         plans = (plan_seat(SeatSpec(seed=s, seat="woven", place="outdoor")) for s in range(50))
@@ -91,11 +99,12 @@ class BuildTests(unittest.TestCase):
 
 
 class PreviewTests(unittest.TestCase):
-    def test_a_chair_previews(self):
-        _fresh_scene()
-        path = os.path.join(OUT, "seat_chair.png")
-        render_preview(path, build_seat(SeatSpec(seed=3)), width=320, height=240, samples=8)
-        self.assertTrue(os.path.exists(path))
+    def test_each_kind_previews(self):
+        for kind in KINDS:
+            _fresh_scene()
+            path = os.path.join(OUT, f"seat_{kind}.png")
+            render_preview(path, build_seat(SeatSpec(kind, seed=3)), width=320, height=240, samples=8)
+            self.assertTrue(os.path.exists(path))
 
 
 if __name__ == "__main__":

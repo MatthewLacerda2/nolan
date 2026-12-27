@@ -6,17 +6,17 @@ from core.furniture.rules import crossing_problem, feet, fold_problem, ground_pr
 from core.rules import Problem, Range
 
 from .measured import ratios, spans
-from .plan import PERSON, Plan, is_leg
+from .plan import Plan, is_leg
 
 MARGIN = 0.03           # how far inside its feet a seat's weight falls, m
-SAT = 0.02              # and with a person's on it
+ROOM = 0.23             # from the middle of one of several people to an arm's near side at least, m
 
 
 def seat_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
     return (twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0])
             or joint_problem(parts, plan.spec.kind) or crossing_problem(parts) or _standing_problem(plan)
-            or _ratio_problem(plan))
+            or _room_problem(plan) or _ratio_problem(plan))
 
 
 def _standing_problem(plan: Plan) -> Problem | None:
@@ -27,10 +27,21 @@ def _standing_problem(plan: Plan) -> Problem | None:
         return problem
     kind, on, (weight, x, y) = plan.spec.kind, feet(plan.solids), plan.weight
     problem = tip_problem(kind, on, (x, y), MARGIN, "its weight falls")
-    for sx, sy in plan.sat_on:
-        both = ((x * weight + sx * PERSON) / (weight + PERSON), (y * weight + sy * PERSON) / (weight + PERSON))
-        problem = problem or tip_problem(kind, on, both, SAT, f"with a person at ({sx:.2f}, {sy:.2f}),")
+    for sx, sy, load in plan.loads:
+        both = ((x * weight + sx * load.kg) / (weight + load.kg), (y * weight + sy * load.kg) / (weight + load.kg))
+        problem = problem or tip_problem(kind, on, both, load.margin, f"with a person at ({sx:.2f}, {sy:.2f}),")
     return problem
+
+
+def _room_problem(plan: Plan) -> Problem | None:
+    """People side by side, one of whom sits against an arm, or has no place between them."""
+    places, walls = plan.sitting, [x for pair in plan.stretches for x in pair]
+    if len(places) != plan.variants.persons:
+        return Problem(plan.spec.kind, "no room", f"{plan.variants.persons} do not sit evenly in {len(plan.stretches)} stretches")
+    near = min(abs(x - wall) for x, _, _ in places for wall in walls)
+    if plan.variants.arms and len(places) > 1 and near < ROOM:
+        return Problem(plan.spec.kind, "no room", f"someone's middle is {near * 100:.1f} cm from an arm, not {ROOM * 100:.0f}")
+    return None
 
 
 def _ratio_problem(plan: Plan) -> Problem | None:
