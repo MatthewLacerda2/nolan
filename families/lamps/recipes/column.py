@@ -200,8 +200,9 @@ def _tripod(v: Variants, s: Sizes, seeded: Streams) -> Made:
     thick = (size.draw((0.029, 0.036)) if tall else size.draw((0.013, 0.017))) * (1.0 if wooden else 0.62)
     role, ways = "body" if wooden else "frame", [math.pi / 2 + 2 * math.pi * k / 3 for k in range(3)]
     if v.form == "crossed":             # each leg leans past the axis, and they meet the head's plate on the far side
-        z, head_out = s.mount - 0.045, 0.42 * out
-        hub = spun("hub", "frame", UP.on(z), [(0.0, head_out + 1.3 * thick), (0.014, head_out + 1.3 * thick), (0.018, 0.024), (0.045, NECK)], sides=32, solid=True)
+        neck = 0.082 if tall else 0.045     # long enough for a wide shade to come down over the plate
+        z, head_out = s.mount - neck, 0.42 * out
+        hub = spun("hub", "frame", UP.on(z), [(0.0, head_out + 1.3 * thick), (0.014, head_out + 1.3 * thick), (0.018, 0.024), (0.045, NECK), (neck, NECK)], sides=32, solid=True)
         turn = math.radians(132.0)
         ends = [((out * math.cos(a), out * math.sin(a), 0.0), (head_out * math.cos(a + turn), head_out * math.sin(a + turn), z + 0.007)) for a in ways]
     else:
