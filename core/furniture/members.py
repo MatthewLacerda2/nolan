@@ -3,8 +3,8 @@ from collections.abc import Sequence
 
 from core.mesh import Vec2, Vec3, lerp
 
-from .lines import Profile, along, at_height, toward
-from .parts import FIRST, LAST, Bar, Joint, Slab, rests, sunk
+from .lines import Profile, along, at_height, rounded, toward
+from .parts import FIRST, LAST, Bar, Basket, Joint, Slab, rests, sunk
 
 # turned legs, from the foot up: (share of the way, thickness), 1 at the thickest
 TURNINGS: dict[str, Profile] = {
@@ -90,3 +90,10 @@ def board(outline: tuple[Vec2, ...], top: float, thick: float, joins: tuple[Join
     """A level board or pad: its top at the height `top`, its middle at `y`."""
     moved = tuple((u, v - y) for u, v in outline)
     return Slab(name, role, (0.0, y, top - thick), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), moved, thick, joins, edge, curve, dish)
+
+
+def basket(name: str, role: str, origin: Vec3, x: Vec3, y: Vec3, size: Vec3, corner: float, joins: tuple[Joint, ...] = (), **more) -> Basket:
+    """A woven box of (width, depth, height) that stands on `origin`, the middle of its foot."""
+    a, b, corner = size[0] / 2, size[1] / 2, min(corner, 0.45 * size[0], 0.45 * size[1])
+    outline = rounded(((-a, -b), (a, -b), (a, b), (-a, b)), (corner,) * 4, 0.3)
+    return Basket(name, role, origin, x, y, outline, size[2], joins, corner=corner, **more)

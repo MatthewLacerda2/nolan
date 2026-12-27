@@ -41,6 +41,9 @@ so that a new kind is written down in one place:
   - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
     hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
     rules on joints, crossings and standing, weight and stacking
+  - `vegetation/` what every plant is made from, without Blender but for its `objects.py`: branches as data, the
+    wood's mesh and its flared feet, leaf shapes and where leaves sit on a shoot, the colours of bark and leaves,
+    the seasons, the rules on wood and leaves
 - `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
@@ -267,9 +270,9 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
 
-A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`) says what the part is and the
-surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
-its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
+A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`, `swivel`, `body`, `cushion`, `pillow`) says what the part is and the
+surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `canvas`, `rubber`) which texture it takes;
+a cushion's creases and cord, its strands and its slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
 A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
 and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.

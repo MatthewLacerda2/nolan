@@ -18,10 +18,11 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.preview import render_preview  # noqa: E402
+from core.vegetation.seasons import SEASONS  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
-from families.trees.kinds import KINDS, SEASONS, SITES  # noqa: E402
+from families.trees.kinds import KINDS, SITES  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 
 # (archetype, width, floors, seed), placed left to right, their fronts on y = 0

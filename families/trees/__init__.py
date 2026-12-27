@@ -15,7 +15,9 @@ OPEN = {"Bark": "each branch is a tube that starts under the bark of the one tha
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the trees options to the family's subparser."""
-    from .kinds import FORMS, KINDS, SEASONS, SITES
+    from core.vegetation.seasons import SEASONS
+
+    from .kinds import FORMS, KINDS, SITES
     parser.add_argument("--kind", default="london_plane", choices=sorted(KINDS), help="the species")
     parser.add_argument("--form", default=None, choices=FORMS,
                         help="one stem to the top, a trunk that forks, several stems from one head, or stems that "

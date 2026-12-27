@@ -1,5 +1,4 @@
-"""The mesh of a tree's leaves: each a stalk and a blade of a few folded triangles, by the species' shape.
-Pure Python."""
+"""The mesh of a plant's leaves: each a stalk and a blade of a few folded triangles, all of one shape. Pure Python."""
 from typing import NamedTuple
 
 from core.mesh import Mesh, Vec3, add, cross, face_area, scale
@@ -66,10 +65,10 @@ class Leaf(NamedTuple):
     along: Vec3         # from there to the blade's tip
     face: Vec3          # its upper side
     width: float
-    tone: float         # 0 the darkest to 1 the lightest of the tree's greens
+    tone: float         # 0 the darkest to 1 the lightest of the plant's greens
 
 
-def leaf_mesh(leaves: tuple[Leaf, ...], shape: Shape) -> Mesh:
+def leaf_mesh(leaves: tuple[Leaf, ...], shape: Shape, role: str = ROLE) -> Mesh:
     """`shape.corners` vertices and `shape.faces` a leaf, in the leaves' order. UVs: U across the blade and V
     along it, 0 to 1."""
     verts, faces = [], []
@@ -82,4 +81,4 @@ def leaf_mesh(leaves: tuple[Leaf, ...], shape: Shape) -> Mesh:
             verts.append(tuple(p + x * a + y * b + z * c
                                for p, a, b, c in zip(leaf.base, across, leaf.along, leaf.face)))
         faces += [tuple(first + i for i in f) for f in shape.faces]
-    return Mesh(tuple(verts), tuple(faces), (ROLE,) * len(faces), shape.uvs * len(leaves))
+    return Mesh(tuple(verts), tuple(faces), (role,) * len(faces), shape.uvs * len(leaves))

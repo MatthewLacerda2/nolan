@@ -8,7 +8,6 @@ Range = tuple[float, float]
 
 FORMS: tuple[str, ...] = ("leader", "fork", "open_head", "vase")
 SITES: tuple[str, ...] = ("street", "park")
-SEASONS: tuple[str, ...] = ("summer", "autumn", "winter")
 
 
 @dataclass(frozen=True)
@@ -80,7 +79,7 @@ class Species:
     orders: tuple[Order, Order, Order]  # branches, branchlets, twigs
     low_limbs: float                    # the load on the lowest limb, times its own wood's: more, and it is thicker
     share: float                        # the exponent of da Vinci's rule: r^share adds up at a fork
-    leaf: str                           # its shape, of leaf.SHAPES
+    leaf: str                           # its shape, of SHAPES in core/vegetation/leaf.py
     leaf_width: Range                   # of the blade, m
     leaf_spacing: float                 # the least metres of twig between two leaves, but in a crown with
     #                                     too few shoots (foliage.leaf_count)
