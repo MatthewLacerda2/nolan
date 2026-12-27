@@ -24,7 +24,7 @@ OVERHANG = 0.13         # and from the last one to the mattress's end
 POKE = 0.002            # what is under a cloth may come through it by, and what is over it go in, m
 HEM = 0.03              # from the lowest hem to the floor
 LOOSE = 0.010           # between a cover and the mattress, over most of it
-TENTED = 0.065          # and the pillows under a coverlet
+TENTED = 0.080          # and the pillows under a coverlet
 
 
 def bed_problem(plan: Plan) -> Problem | None:

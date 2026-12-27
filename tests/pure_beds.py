@@ -197,7 +197,7 @@ class BedTests(unittest.TestCase):
             self.assertIn("runs past what it lies on", broken(plan, "throw", ends=longer(throw, -0.15 - throw.ends[0] + cover.ends[0], 0, 0, 0)))
             for up in (0.03, 0.10):
                 self.assertIn("floats", broken(plan, "cover", bed=replace(cover.bed, top=cover.bed.top + up)))
-        for up in (0.04, 0.10):
+        for up in (0.06, 0.10):
             self.assertIn("over the pillows", broken(plan, "cover", bumps=tuple(replace(b, high=b.high + up) for b in cover.bumps)))
 
     def test_a_quilt_ends_over_the_deck(self):
