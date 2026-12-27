@@ -121,7 +121,7 @@ def plan_pillow(spec: PillowSpec) -> PillowPlan:
     v = PillowVariants(style, place, shape, edge, buttons, dented, pose, seeded("match").pick(MATCHES))
     wide, tall = seeded("size").pick(SIZES[shape])
     body = seeded("body")
-    full, lean = body.draw((0.27, 0.40)), body.draw((14.0, 24.0))
+    full, lean = body.draw((0.32, 0.44)), body.draw((14.0, 24.0))
     thick = tall if shape == "bolster" else full * min(wide, tall) * (1.1 if shape == "oblong" else 0.92)
     s = PillowSizes(wide, tall, thick, 0.0 if pose == "lying" else math.radians(spec.lean if spec.lean is not None else lean))
     parts = (_pillow(v, s, seeded),)
@@ -151,7 +151,7 @@ def _pillow(v: PillowVariants, s: PillowSizes, seeded) -> Soft:
         grid = squared(outline)
     dents, spots = [], _buttons(v.buttons, s)
     if v.dented:                        # its upper edge sinks, and its front below that
-        deep = 0.13 * s.height
+        deep = 0.09 * s.height
         outline = tuple((a, b - deep * math.exp(-(a / (0.17 * s.width)) ** 2) * max(0.0, 2 * b / s.height) ** 3) for a, b in outline)
         dents.append(Dent(0.0, 0.42 * s.height, 0.10 * s.width, 0.24 * s.height, 0.42 * crown))
     dents += [Dent(a, b, 0.05, 0.05, (0.55 if v.buttons == 1 else 0.38) * crown) for a, b in spots]

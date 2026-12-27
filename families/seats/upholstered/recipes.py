@@ -63,6 +63,8 @@ class Run:
     arms: tuple[str, str]
     back: tuple[float, float]               # what the back's body spans
     base: tuple[float, float]
+    sewn: str = ""                          # its end, "left" or "right", that is sewn to another run and stands on that one's legs
+    corner: int = 0                         # the side, -1 or 1, on which its back meets another's
 
 
 def even(a: float, b: float, count: int) -> tuple[tuple[float, float], ...]:
@@ -124,7 +126,7 @@ def _corner(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     under = half + arm if v.whole_base or not arm else half + ov
     first = Run("", spans(seats, side), spans((*even(-half, split, main), (split, half)), side),
                 (v.arms, "none") if side > 0 else ("none", v.arms),
-                spans(((-(half + (arm - 0.006 if v.wide_back and arm else 0.015 if arm else 0.0)), wall),), side)[0], spans(((-under, wall),), side)[0])
+                spans(((-(half + (arm - 0.006 if v.wide_back and arm else 0.015 if arm else 0.0)), wall),), side)[0], spans(((-under, wall),), side)[0], corner=side)
     parts = _run(v, s, seeded, first)
     # the second one: its near end is at the front of the corner; its back runs on to the first one's
     ends = more + arm if v.whole_base or not arm else more + ov
@@ -133,7 +135,7 @@ def _corner(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
                  spans(((near, -more), *even(-more, more, rest)), side),
                  ("none", v.arms) if side > 0 else (v.arms, "none"),
                  spans(((-more - square + 0.004, more + (arm - 0.006 if v.wide_back and arm else 0.015 if arm else 0.0)),), side)[0],
-                 spans(((-more - 0.012, ends),), side)[0])
+                 spans(((-more - 0.012, ends),), side)[0], "left" if side > 0 else "right", -side)
     quarter = 3 if side > 0 else 1
     shift = (side * (half - foot), y0 - more, 0.0)
     names = {p.name for p in parts}
@@ -245,6 +247,8 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
             shape = tuple((x, y - drop * (y / long + 0.5) * (1 - (0.5 + 0.5 * math.cos(math.pi * min(1.0, abs(2 * x / wide)))) ** 0.8)) for x, y in flat)
         if v.back == "wing":            # rounded over at its head
             shape = tuple((x, y - 0.05 * max(0.0, y / long + 0.1) * (2 * x / wide) ** 2) for x, y in flat)
+        if run.corner:                  # both backs lean away from the corner, so each is as much longer the higher
+            shape = tuple((x + run.corner * long * math.sin(s.lean) * (y / long + 0.5) * (run.corner * x / wide + 0.5), y) for x, y in flat)
         soft = v.back in ("camel", "tight", "wing")
         at = add(add(foot, scale(up, long / 2)), scale(behind, s.thick))
         parts = [Soft("back", "body", (middle, *at[1:]), X, up, shape, s.thick, joins, edge=0.022, crown=(0.008, 0.034 if soft else 0.004),
@@ -263,6 +267,15 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
         parts.append(Quilt("quilt", "body", ((x0 + x1) / 2, *at[1:]), X, up, bowed(x1 - x0, tall, 0.02), 0.024,
                            (rests("back", PRESS), *(beside(n, PRESS) for n in arms)), pattern="tufts" if v.back == "tufted" else "channels",
                            pitch=step, deep=0.034, folds=folds(seeded("quilt cloth", run.tag), 0.25)))
+    if rolled:                          # the padding runs on along the inner sides of the arms
+        for name in arms:
+            side = -1 if name == "arm left" else 1
+            x, y0, y1 = (run.backs[0][0] if side < 0 else run.backs[-1][1]), -s.depth / 2 + 0.035, _back_foot(v, s) - 0.030
+            low, high = s.seat - 0.03, s.arm - 0.8 * s.roll
+            step = ((y1 - y0) / max(2, round((y1 - y0) / 0.18)), (high - low) / max(1, round((high - low) / 0.24)) * 0.96)
+            parts.append(Quilt(f"quilt {name}", "body", (x + side * 0.008, (y0 + y1) / 2, (low + high) / 2), (0.0, -side, 0.0), Z, bowed(y1 - y0, high - low, 0.02),
+                               0.012, (rests(name, PRESS), beside("back", PRESS), beside("quilt", PRESS)), pitch=step, deep=0.026,
+                               folds=folds(seeded("arm quilt cloth", run.tag, name), 0.2)))
     if v.back == "wing":
         for name, side in (("wing left", -1), ("wing right", 1)):
             t = math.tan(s.lean)
@@ -348,6 +361,8 @@ def _stand(v: SoftVariants, s: SoftSizes, run: Run, parts: list[Shape], front: f
     if out_r - out_l > 1.5:
         xs.append(("middle", (out_l + out_r) / 2, "base", 0))
     for name, x, holder, way in xs:
+        if name == run.sewn:
+            continue
         for end, y, back in (("front", front + 0.065, -1), ("rear", rear - 0.065 - (0.3 * s.thick if v.wide_back else 0.0), 1)):
             splay = lean if name != "middle" else 0.0
             joins = (sunk(holder, LAST), *((beside("base", 0.06),) if holder != "base" else ()))
@@ -425,7 +440,8 @@ def tub(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     cover = _inside(line, r + room - lift - 0.006)
     cover = about((*_front(cover, y0 - front), *cover), middle)
     cushion = Soft("cushion 0", "cushion", (*middle, deck - 0.002), X, Y, cover, 0.7 * s.cushion, (rests("base", PRESS), beside("shell", PRESS)), edge=0.009,
-                   crown=(0.0, 0.3 * s.cushion + 0.002), blind=("under",), folds=folds(seeded("cushion cloth", "", 0), 0.8, s.share / 2),
+                   crown=(0.0, 0.3 * s.cushion + 0.002), full=0.012, pressed=((1.0, 0.0), (0.0, 1.0), (-1.0, 0.0)), blind=("under",),
+                   folds=folds(seeded("cushion cloth", "", 0), 0.8, s.share / 2),
                    piped=("top",) if piped else ())
     parts: list[Shape] = [base, shell, cushion]
     x, y = 0.62 * a, centre + 0.55 * deep

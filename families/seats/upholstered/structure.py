@@ -59,7 +59,7 @@ def seeded_by(spec) -> Streams:
 def pick(spec: SofaSpec) -> tuple[SoftVariants, Look]:
     seeded, looks, row = seeded_by(spec), spec.looks(), SOFT_KINDS[spec.kind]
     places = {p: 1 for p in ("indoor", "outdoor") if any(p in k.places for k in looks)}
-    place = spec.place or seeded("place").pick(places if len(places) < 2 else {"indoor": 4, "outdoor": 1})
+    place = spec.place or seeded("place").pick(places if len(places) < 2 else {"indoor": 8, "outdoor": 1})
     looks = [k for k in looks if place in k.places]
     named = {k.style for k in looks}
     style = seeded("style").pick({s: r.places[place] for s, r in STYLES.items() if s in named})
@@ -77,10 +77,13 @@ def pick(spec: SofaSpec) -> tuple[SoftVariants, Look]:
     if seat == "two_over_three" and persons != 3:
         seat = "each"
     base = spec.base or seeded("base").pick(look.bases)
+    frame = seeded("frame surface").pick(look.frames)
+    if base == "plinth" and frame == "metal":       # enamel is for legs
+        frame = "wood"
     piped, contrast = seeded("piped").chance(look.piped), seeded("contrast").chance(look.contrast)
     none = {"none": 1}
     return SoftVariants(style, place, look.build, arms, back, seat, base, seeded("legs").pick(look.legs or none),
-                        seeded("fill").pick(look.fills or none), seeded("frame surface").pick(look.frames), seeded("cover").pick(look.covers),
+                        seeded("fill").pick(look.fills or none), frame, seeded("cover").pick(look.covers),
                         "none" if not piped else "contrast" if contrast else "self", seeded("pillowy").chance(0.45),
                         seeded("wide back").chance(0.45), seeded("whole base").chance(0.4), persons, side), look
 
