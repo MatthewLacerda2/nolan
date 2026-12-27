@@ -4,7 +4,7 @@ import math
 from core.furniture.lines import along, oval, spaced
 from core.furniture.members import SHAPES, TURNINGS, board, leg, stretchers
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
-from core.mesh import Vec3, add, scale
+from core.furniture.supports import flared, glides, spun, star, ways
 from core.streams import Streams
 
 from ..arms import short_arms
@@ -13,6 +13,7 @@ from ..base import inside
 from ..kinds import Range
 from ..structure import Sizes, Variants
 
+SIDES = 32              # of what is turned
 OUTLINES = {"shield": (2.7, 0.16), "round": (2.15, 0.03), "square": (5.0, 0.09)}    # squareness, narrower behind
 
 
@@ -62,35 +63,21 @@ def column(legs: str, wide: tuple[float, float, Range], thick: Range, seeded: St
     foot reaches out by a, and b times what is drawn from a range, of `wide`; the column by what is drawn from `thick`."""
     size = seeded("foot")
     reach, r = wide[0] + wide[1] * size.draw(wide[2]), size.draw(thick)
-    head = ((top - 0.035, r), (top - 0.024, 0.09), (top, 0.09))
+    head, joins = ((top - 0.035, r), (top - 0.024, 0.09), (top, 0.09)), (sunk("seat", LAST),)
     if legs == "pedestal":
         flare = size.draw((0.05, 0.16))
         foot = [(0.0, 0.985 * reach), (0.003, reach), (0.008, reach), (0.013, 0.97 * reach)]
-        foot += [(0.014 + flare * t ** 1.7, r + (0.93 * reach - r) * (1 - t) ** 2.2)
-                 for t in (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
-        line = (*foot, *head)
-        return [spun("column", line, reach, ("first",))]
+        foot += flared(0.014, flare, r, 0.93 * reach - r, (1.7, 2.2), (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0))
+        return [spun("column", (*foot, *head), joins, SIDES, (FIRST,))]
     hub = min(0.055 + size.draw((0.0, 0.03)), 0.4 * reach)      # on a small star its arms would be too steep
     line = ((hub - 0.03, 0.9 * r), (hub - 0.026, 1.6 * r), (hub + 0.026, 1.6 * r), (hub + 0.032, r), *head)
     count = seeded("star arms").pick((4, 4, 5))
-    parts: list[Shape] = [spun("column", line, 0.09, ())]
-    for k in range(count):
-        a = 2 * math.pi * k / count + (math.pi / 4 if count == 4 else -math.pi / 2)
-        way: Vec3 = (math.cos(a), math.sin(a), 0.0)
-        tip = add(scale(way, max(1.06 * reach, reach + 0.013)), (0.0, 0.0, 0.022))       # past its glide
-        line = (add(scale(way, 0.022), (0.0, 0.0, hub)), add(scale(way, 0.5 * reach), (0.0, 0.0, 0.55 * hub + 0.012)), tip)
-        parts.append(Bar(f"foot arm {k}", "frame", line,
-                         0.030, 0.022, (0.0, 0.0, 1.0), (sunk("column", FIRST, 0.05),), False, (1.0, 0.95, 0.8), eased=(LAST,)))
-        at = add(scale(way, 1.0 * reach), (0.0, 0.0, 0.0))
-        parts.append(Bar(f"glide {k}", "feet", (at, add(at, (0.0, 0.0, 0.02))), 0.024, 0.024, (0.0, 1.0, 0.0),
-                         (sunk(f"foot arm {k}", LAST),), level=(FIRST,)))
-    return parts
-
-
-def spun(name: str, line: tuple, widest: float, level: tuple[str, ...]) -> Bar:
-    """A round part standing on the axis, from (height, radius) points."""
-    return Bar(name, "frame", tuple((0.0, 0.0, z) for z, _ in line), 2 * widest, 2 * widest, (0.0, 1.0, 0.0),
-               (sunk("seat", LAST),), sizes=tuple(r / widest for _, r in line), sides=32, level=level)
+    out = ways(count, math.pi / 4 if count == 4 else -math.pi / 2)
+    tip = max(1.06 * reach, reach + 0.013)                      # past its glide
+    arms = star("foot arm", out, ((0.022, hub), (0.5 * reach, 0.55 * hub + 0.012), (tip, 0.022)), (0.030, 0.022), (1.0, 0.95, 0.8),
+                sunk("column", FIRST, 0.05))
+    feet = glides(arms, out, reach, 0.024, 0.02)
+    return [spun("column", line, joins, SIDES), *(p for pair in zip(arms, feet) for p in pair)]
 
 
 def field_of(v: Variants, s: Sizes, seeded: Streams, outline: tuple, top: float) -> tuple[Field, float]:

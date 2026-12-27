@@ -106,7 +106,7 @@ draws real ones up to tables of their style: it alone knows both families.
 - `REFERENCES.md` the tables measured, and the sources
 - `kinds.py` bases, designs, sizes and odds, as data; `spec.py` `TableSpec`, validated on construction
 - `structure.py` the choices a seed makes, and the leading sizes
-- `recipes/` a module per way of making a base; `tops.py` the tops, their edges and cleats
+- `recipes/` a module per way of making a base, from the parts and supports of `core/furniture/` (`members.py`, `supports.py`); `tops.py` the tops, their edges and cleats
 - `places.py` where the seats go, and the room under the top
 - `plan.py` all of it in order, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to

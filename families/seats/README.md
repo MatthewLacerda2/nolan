@@ -196,7 +196,7 @@ sheet-metal stools as a rule. A build says whether it is tried (`Build.stacks`).
 ## Files
 
 What knows nothing of a chair is in `core/furniture/`: the parts and their joints, their meshes, legs, rails, stretchers, boards
-and slats, lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
+and slats, what is turned, stars, crossed bars and sawhorses (`supports.py`), lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
 Here:
 
 - `REFERENCES.md` the seats measured, and the sources
