@@ -158,7 +158,7 @@ ARMCHAIR = SoftKind(
     corner_persons={},
     spans={"seat height": (0.40, 0.51), "seat depth": (0.45, 0.63), "height": (0.68, 1.15), "width over all": (0.58, 1.02),
            "depth over all": (0.64, 1.04), "arm height": (0.53, 0.84), "back angle": (4.0, 20.0)},
-    triangle_suggestion=9_000,
+    triangle_suggestion=12_000,
     triangle_ceiling=100_000,
 )
 

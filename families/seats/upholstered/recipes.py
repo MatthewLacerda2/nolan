@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass, replace
 
 from core.furniture.lines import Profile, rounded
-from core.furniture.members import SHAPES, board, leg
+from core.furniture.members import SHAPES, leg
 from core.furniture.parts import LAST, Shape, beside, rests, sunk
 from core.furniture.soft import Dent, Quilt, Soft, Wrap, about, bowed, folds, placed, scroll, squared
 from core.mesh import Vec2, Vec3, add, scale
@@ -349,9 +349,8 @@ def _stand(v: SoftVariants, s: SoftSizes, run: Run, parts: list[Shape], front: f
         shape = rounded(((out_l + inset, front + inset), (out_r - inset, front + inset), (out_r - inset, rear - inset), (out_l + inset, rear - inset)),
                         (0.012,) * 4, 0.5)
         middle = (out_l + out_r) / 2
-        slab = board(shape, s.legs + 0.007, s.legs + 0.007, (rests("base", 0.02), *(beside(n, 0.02) for n in arms)), 0.004, role="frame", name="plinth",
-                     y=(front + rear) / 2)
-        return [replace(slab, origin=(middle, *slab.origin[1:]), outline=tuple((u - middle, w) for u, w in slab.outline))]
+        across = (front + rear) / 2
+        return [_plinth(about(shape, (middle, across)), (middle, across), s.legs, (rests("base", 0.02), *(beside(n, 0.02) for n in arms)))]
     legs: list[Shape] = []
     kind = v.base
     t = 0.05 if kind == "skirt" else s.leg
@@ -371,6 +370,11 @@ def _stand(v: SoftVariants, s: SoftSizes, run: Run, parts: list[Shape], front: f
     if kind != "skirt":
         return legs
     return [*legs, _skirt(s, (out_l, front, out_r, rear), [p.name for p in (*parts, *legs) if p.role != "cushion"])]
+
+
+def _plinth(shape: tuple[Vec2, ...], at: Vec2, legs: float, joins: tuple) -> Soft:
+    """A hollow box of boards under the body."""
+    return Soft("plinth", "frame", (*at, 0.0), X, Y, shape, legs + 0.007, joins, edge=0.0035, blind=("under", "top"), filled=90.0)
 
 
 def _skirt(s: SoftSizes, box: tuple[float, float, float, float], near: list[str]) -> Wrap:
@@ -447,8 +451,7 @@ def tub(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     x, y = 0.45 * a, centre + 0.63 * deep
     if v.base == "plinth":
         round_ = tuple((0.80 * u, 0.80 * w) for u, w in shape)
-        parts.append(replace(board(round_, s.legs + 0.007, s.legs + 0.007, (rests("base", 0.02), beside("shell", 0.02)), 0.0035, role="frame", name="plinth"),
-                             origin=(*middle, 0.0)))
+        parts.append(_plinth(round_, middle, s.legs, (rests("base", 0.02), beside("shell", 0.02))))
     else:
         splay = 0.3 * s.legs if v.base in ("round", "tapered") else 0.0
         for name, (u, w), k in (("leg front left", (-0.78 * a, front + 0.06), -1), ("leg front right", (0.78 * a, front + 0.06), -1),

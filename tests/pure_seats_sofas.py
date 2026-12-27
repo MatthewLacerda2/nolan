@@ -221,9 +221,9 @@ class SofaTests(unittest.TestCase):
             self.assertIn("tips over", str(sofa_problem(replace(plan, parts=short))))
 
     def test_a_sofa_weighs_what_one_does(self):
-        weights = sorted(plan_of(SofaSpec(seed=s, persons=3, place="indoor")).weight[0] for s in range(16))
+        weights = sorted(plan_of(SofaSpec(seed=s, persons=3, base=base)).weight[0] for base in BASES for s in range(3))
         self.assertGreater(weights[0], 18.0)
-        self.assertLess(weights[-1], 110.0)
+        self.assertLess(weights[-1], 100.0)
 
     def test_a_bad_spec_raises(self):
         for bad in ({"kind": "throne"}, {"seed": -1}, {"arms": "wide"}, {"persons": 6}, {"persons": 2, "corner": "left"}, {"back": "camel", "corner": "left"},
