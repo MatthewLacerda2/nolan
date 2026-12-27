@@ -6,8 +6,9 @@ from core.mesh import Mesh, cross, dot, face_area
 from .parts import Bar, Shape
 
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
-           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "canvas": 120.0, "concrete": 2300.0,
-           "stone": 2700.0, "glass": 2500.0, "brass": 8500.0}        # kg/m3
+           "wicker": 900.0, "plastic": 900.0, "mesh": 180.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "canvas": 120.0, "concrete": 2300.0,
+           "stone": 2700.0, "glass": 2500.0, "brass": 8500.0}        # kg/m3; of plastic, with the
+#                                                                        ribs and hollows a moulded part has
 METALS = ("metal", "steel", "brass")
 WALL = 0.0012           # of a metal tube, m
 SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
