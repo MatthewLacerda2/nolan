@@ -14,7 +14,7 @@ its leaf, its colours and its two triangle counts. Species share the recipe whil
 |------|------------|-------|--------|-------|
 | `london_plane` | New York's large street tree: a stout trunk in patches of cream, olive and brown, a high wide crown, broad lobed leaves | 0.35-0.9 m | about 14-29 m | about 9-26 m wide |
 | `honey_locust` | open and feathery: several stems or a crooked one, spreading tiers with sky between, leaves of many leaflets | 0.2-0.6 m | about 9-19 m | about 7-20 m wide |
-| `pin_oak` | a round-topped pyramid on a straight leader, its low limbs drooping, the middle ones level, the high ones rising; leaves cut into pointed lobes | 0.3-0.8 m | about 8-23 m | about 6-19 m wide |
+| `pin_oak` | a round-topped pyramid on a straight leader, its low limbs drooping, the middle ones level, the high ones rising; leaves cut into pointed lobes | 0.3-0.8 m | about 8-21 m | about 5-16 m wide |
 | `ginkgo` | narrow, sparse and spiky: a few stiff limbs at a steep angle, studded with spurs, fan leaves in clusters on them | 0.25-0.65 m | about 11-19 m | about 5-14 m wide |
 | `american_elm` | a vase: the trunk divides low into stems that rise, arch over and hang at their ends | 0.4-1.1 m | about 15-28 m | about 13-28 m wide |
 
@@ -37,7 +37,7 @@ What a seed picks first is structure, from what its species has:
 - how many limbs, where each leaves and where on the crown's edge it ends.
 
 It is a street tree: its low branches are pruned to clear people and traffic. The lowest
-branch hangs 2.4 to 6 m up, 3.2 to 4.3 at the median, by the species (`dimensions.crown_base` in the sidecar). It stands on the
+branch hangs 2.4 to 6 m up, 2.9 to 4.3 at the median, by the species (`dimensions.crown_base` in the sidecar). It stands on the
 ground with a flared foot; no root, tree pit or guard.
 
 ## Headless generation
@@ -83,7 +83,7 @@ This is the full level of detail, for a tree a few steps away.
 |---|---|---|---|---|---|---|
 | `london_plane` | 81,000 | 228,000 | 422,000 | 15 MB (29) | 250,000 | 1,000,000 |
 | `honey_locust` | 108,000 | 473,000 | 828,000 | 48 MB (83) | 475,000 | 2,000,000 |
-| `pin_oak` | 95,000 | 323,000 | 605,000 | 28 MB (54) | 325,000 | 2,000,000 |
+| `pin_oak` | 87,000 | 264,000 | 516,000 | 23 MB (46) | 275,000 | 2,000,000 |
 | `ginkgo` | 108,000 | 256,000 | 428,000 | 18 MB (31) | 250,000 | 1,500,000 |
 | `american_elm` | 278,000 | 534,000 | 918,000 | 38 MB (67) | 550,000 | 2,500,000 |
 
@@ -101,7 +101,8 @@ places on the crown's envelope, so that together they fill it; branches, branchl
 to either side at the species' spacings and angles. The radii come last, by da Vinci's rule, from the
 length of wood each point carries, so nothing is thicker than what holds it. A branch that would run into a
 stem it does not grow on is then pruned, with all it carries. The leaves are as many as
-give the crown its measured leaf area. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
+give the crown its measured leaf area, or as its shoots have room for; where those are too few, the
+leaves stand closer, so that no crown looks bare. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
 make geometry from it.
 
 ## Files
