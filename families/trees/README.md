@@ -86,7 +86,7 @@ One trunk without branches and a crown of fronds. They are data in `palms/kinds.
 - **trunk**, how it stands: `upright`, `leaning`, `bowed` (leaning hard at the foot, then up) or `crooked` for a coconut; `upright` or
   `leaning` for a date; those and `curved` for a fan;
 - **crown**: `full`, `open` or `blown` to one side by the wind; `globe`, `lifted` or `cut` to a feather duster; `globe`, `open` or `tuft`;
-- **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk, down to a metre from the ground at most;
+- **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk, down to about 0.9 m from the ground at most;
 - **fruit** (`--fruit yes|no`): coconuts, green to brown by the bunch, or strands of dates; a fan palm has none.
 
 Fronds leave the top by the golden angle, the newest upright, and come down as they age; each bends by its own weight and has its
