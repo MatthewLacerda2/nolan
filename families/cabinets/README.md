@@ -70,10 +70,16 @@ The sidecar (`plan_to_dict` in `plan.py`), x to the right as seen from the front
 - the spec, `style`, the `variants` the seed chose, `weight_kg` (empty), `materials`; `dimensions` over all.
 - `hangs`: false, as every piece stands. `fixed_to_wall`: true for one that would tip (*The rules*); the engine need do nothing, but should put its back to a wall.
 - `fronts`, one per door and drawer: `kind` (`door`, `drawer`, `sliding door`), `front` (how it is made), its rectangle `x` and `z`, `y` of its face,
-  `hinge` (`left` or `right` as seen from the front, or null), and `pulls`, where a hand takes it.
-- `shelves`, one per open cell, on which things can be put: `x`, `y` and `z` of its floor, `width`, `depth` and `clear_height` (null under the open sky: the
-  counter of a hutch, a step of a stair). A shelf low between legs is not among them.
-- `top`: the same for the highest board. It includes what a gallery stands on.
+  `hinge` (`left` or `right` as seen from the front, or null), and `pulls`, where a hand takes it. **`y` is the foremost of a front at the middle of its
+  width**: the frame of a framed one, whose panel lies deeper; a bowed one falls back from there, or slopes, to its sides.
+  A pull lies on the handle, in the hole of a `cutout`, at the front's upper edge under the gap of a `channel`, and on the face of a front with none of them.
+- `shelves`, the surfaces on which things can be put: every open cell, the counter of a hutch (`counter`), the steps of a stair (`on 1`, by its first
+  column), the shelf low between the legs of a bedside table (`low shelf`). Each has `x`, `y` and `z`, `width`, `depth` and `clear_height` up to what is over
+  any of it (null for the open air).
+- `top`: the same for the highest surface, a cornice's lid or all the highest columns of a stair, in the open air.
+
+A surface is in one of the two, once. Its rectangle lies wholly on it: what a bowed top has before its corners, and what a gallery stands on, is outside. Over a
+post, a shelf of two bays has a strip that is in neither. `tests/cabinets_told.py` holds all of this against the meshes.
 
 ## Weight
 
@@ -87,7 +93,7 @@ Seeds 0 to 47, on a cloud machine:
 | `sideboard` | 2,860 (7,028) | 137 KB (319) | 0.2 (0.4) | 5,000 | 60,000 |
 | `wardrobe` | 2,810 (8,852) | 142 KB (475) | 0.3 (0.6) | 5,000 | 60,000 |
 
-The heaviest are dressers with reeded fronts, 18,420 the most of 10,000 seeds of each kind.
+The heaviest are dressers with reeded fronts, 18,448 the most of 5,000 seeds of each kind.
 
 ## The rules
 
@@ -97,6 +103,7 @@ The heaviest are dressers with reeded fronts, 18,420 the most of 10,000 seeds of
 - **Fronts** lie inside the case, over no other, with 2 to 4 mm round each (20 over one that is opened by its `channel`), and are of a size that such a door
   or drawer has.
 - **Shelves**: an open cell is at least 18 cm wide and 9 high, and no shelf goes further free than 42 times its thickness, or it would sag.
+- **The back** of a case is there, at its rear, behind every cell.
 - **Standing**: closed and empty, its weight falls 2 cm inside its feet. From 68.6 cm of height, it is also tried as the standard for clothing storage tries one
   (`standing.py`): every door open and every drawer out by two thirds and full, and a pull of 44 N at its head. One that tips is not refused: it is
   `fixed_to_wall`, as real ones are.
