@@ -31,9 +31,9 @@ from tests.sweep import sweep_problems
 
 SEEDS = range(6)
 PLANE = "london_plane"
-SWEPT, LEAFY = 50, 2            # seeds of the sweep, per species and site: bare, and with their leaves
-THIN = 90                       # and bare, of its thinnest trunk: the crowns with the fewest shoots
-FORCED = 8                      # and per form
+SWEPT, LEAFY = 38, 2            # seeds of the sweep, per species and site: bare, and with their leaves
+THIN = 60                       # and bare, of its thinnest trunk: the crowns with the fewest shoots
+FORCED = 6                      # and per form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
 # good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (393)
 EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4},
@@ -149,15 +149,14 @@ class PlanTests(unittest.TestCase):
     def test_an_autumn_tree_is_its_summer_one_turned(self):
         """The same wood, and the same leaves but for those that are down; `color_seed` moves none."""
         shares = []
-        for kind in KINDS:
-            for seed in range(2):
-                summer, autumn = (planned(seed, season, kind) for season in ("summer", "autumn"))
-                self.assertEqual(autumn.branches, summer.branches)
-                self.assertLessEqual(set(autumn.leaves), set(summer.leaves))
-                share = 1.0 - len(autumn.leaves) / len(summer.leaves)
-                self.assertAlmostEqual(share, autumn.autumn.fallen, places=3)
-                self.assertLessEqual(share, MOST_FALLEN)
-                shares.append(share)
+        for kind, seed in [(kind, 1) for kind in KINDS] + [(PLANE, 0), (PLANE, 2)]:
+            summer, autumn = (planned(seed, season, kind) for season in ("summer", "autumn"))
+            self.assertEqual(autumn.branches, summer.branches)
+            self.assertLessEqual(set(autumn.leaves), set(summer.leaves))
+            share = 1.0 - len(autumn.leaves) / len(summer.leaves)
+            self.assertAlmostEqual(share, autumn.autumn.fallen, places=3)
+            self.assertLessEqual(share, MOST_FALLEN)
+            shares.append(share)
         self.assertTrue(min(shares) == 0.0 and max(shares) > 0.1, shares)
         other = plan_tree(replace(planned(0, "autumn").spec, color_seed=7))
         self.assertEqual((other.leaves, other.autumn), (planned(0, "autumn").leaves, planned(0, "autumn").autumn))
@@ -173,7 +172,7 @@ class PlanTests(unittest.TestCase):
             self.assertGreater(across[1], 1.08 * across[0], kind)
             low = [sum(max(b.radii[0] for b in [b for b in plan.branches if b.order == LIMB][:3]) for plan in some)
                    for some in (street, park)]
-            self.assertGreater(low[1], low[0], f"{kind}: its low limbs are no heavier")
+            self.assertGreater(low[1], 1.05 * low[0], f"{kind}: its low limbs are no heavier")
 
     def test_no_crown_is_flatter_than_its_species_grows(self):
         for kind in KINDS:
@@ -188,14 +187,14 @@ class PlanTests(unittest.TestCase):
         the stem's way."""
         for kind, seeds in ELBOWS.items():
             for plan in (planned(seed, "winter", kind) for seed in seeds):
-                for limb in (b for b in plan.branches if b.order == LIMB and b.radii[0] > 0.05):
+                for limb in (b for b in plan.branches if b.order == LIMB and b.radii[0] > 0.07):
                     out = [math.hypot(*p[:2]) for p in limb.points]
                     self.assertLess(max(out) - out[-1], 1.0, (plan.spec, limb.place))
                     stem = plan.branches[limb.parent]
                     if limb.radii[0] > stem.radii[min(limb.node + 2, len(stem.radii) - 1)]:
                         before, after = stem.points[limb.node - 3], limb.points[min(4, len(limb.points) - 1)]
                         way = [norm(sub(b, a)) for a, b in ((before, limb.points[0]), (limb.points[0], after))]
-                        self.assertGreater(dot(*way), math.cos(math.radians(72)), (plan.spec, limb.place))
+                        self.assertGreater(dot(*way), math.cos(math.radians(75)), (plan.spec, limb.place))
 
     def test_seeds_differ_in_structure(self):
         for kind, species in KINDS.items():

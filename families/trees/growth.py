@@ -396,6 +396,9 @@ def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Bra
         line, load = lines[index], carried[index]
         for k in range(len(load) - 2, -1, -1):
             load[k] += load[k + 1] + math.dist(line.points[k], line.points[k + 1])
+        if line.order == LIMB:          # one that has had light all its life, low on the tree, is the heavier for it
+            low = max(0.0, 1.0 - (line.points[0][2] - frame.fork) / (0.4 * (frame.crown.top - frame.fork)))
+            load[:] = [(1.0 + (species.low_limbs - 1.0) * min(1.0, low)) * c for c in load]
         if line.parent >= 0:
             carried[line.parent][line.node] += load[0]
     whole, r = carried[0][0], frame.dbh / 2

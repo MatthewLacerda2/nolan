@@ -78,6 +78,7 @@ class Species:
     steps: Range                        # metres between two points of a stem's line, and of a limb's: a branch
     #                                     leaves from one, so its spacing is no less
     orders: tuple[Order, Order, Order]  # branches, branchlets, twigs
+    low_limbs: float                    # the load on the lowest limb, times its own wood's: more, and it is thicker
     share: float                        # the exponent of da Vinci's rule: r^share adds up at a fork
     leaf: str                           # its shape, of leaf.SHAPES
     leaf_width: Range                   # of the blade, m
@@ -126,6 +127,7 @@ LONDON_PLANE = Species(
     orders=(Order(0.14, (0.4, 0.75), (35.0, 60.0), 0.68, (0.5, 1.0), 0.2, 0.45, 0.4),
             Order(0.12, (0.27, 0.42), (35.0, 65.0), 0.5, (0.3, 0.65), 0.24, 0.35, 0.36),
             Order(0.1, (0.12, 0.22), (35.0, 68.0), 0.25, (0.28, 0.52), 0.2, 0.25, 0.4)),
+    low_limbs=1.0,
     share=2.3,
     leaf="palmate",
     leaf_width=(0.19, 0.25),
@@ -168,6 +170,7 @@ HONEY_LOCUST = Species(
     orders=(Order(0.2, (0.38, 0.65), (40.0, 65.0), 0.62, (0.6, 1.1), 0.2, 0.15, 0.3),
             Order(0.15, (0.26, 0.42), (40.0, 70.0), 0.5, (0.4, 0.8), 0.2, 0.05, 0.2),
             Order(0.1, (0.17, 0.3), (40.0, 70.0), 0.25, (0.28, 0.5), 0.22, 0.0, 0.3)),
+    low_limbs=1.0,
     share=2.3,
     leaf="pinnate",
     leaf_width=(0.085, 0.1),
@@ -210,6 +213,7 @@ PIN_OAK = Species(
     orders=(Order(0.14, (0.24, 0.4), (40.0, 65.0), 0.5, (0.45, 0.8), 0.14, 0.0, 0.24),
             Order(0.12, (0.2, 0.32), (40.0, 70.0), 0.45, (0.3, 0.55), 0.16, 0.0, 0.17),
             Order(0.1, (0.12, 0.2), (45.0, 75.0), 0.2, (0.2, 0.38), 0.18, 0.05, 0.3)),
+    low_limbs=1.0,
     share=2.2,
     leaf="lobed",
     leaf_width=(0.09, 0.11),
@@ -252,6 +256,7 @@ GINKGO = Species(
     orders=(Order(0.12, (0.15, 0.3), (32.0, 55.0), 0.3, (0.3, 0.75), 0.08, 0.35, 0.13),
             Order(0.1, (0.11, 0.18), (40.0, 62.0), 0.36, (0.28, 0.55), 0.08, 0.25, 0.055),
             Order(0.06, (0.04, 0.065), (60.0, 90.0), 0.0, (0.02, 0.045), 0.0, 0.0, 0.4)),
+    low_limbs=1.0,
     share=2.2,
     leaf="fan",
     leaf_width=(0.08, 0.1),
@@ -294,6 +299,7 @@ AMERICAN_ELM = Species(
     orders=(Order(0.2, (0.42, 0.7), (30.0, 55.0), 0.62, (0.6, 1.1), 0.16, -0.55, 0.32),
             Order(0.12, (0.27, 0.42), (35.0, 60.0), 0.5, (0.4, 0.8), 0.16, -0.7, 0.2),
             Order(0.08, (0.15, 0.26), (40.0, 65.0), 0.25, (0.3, 0.55), 0.16, -0.6, 0.3)),
+    low_limbs=1.0,
     share=2.4,
     leaf="oval",
     leaf_width=(0.065, 0.08),
@@ -316,6 +322,7 @@ KINDS: dict[str, Species] = {"london_plane": LONDON_PLANE, "honey_locust": HONEY
 PARK: dict[str, Species] = {
     "london_plane": replace(
         LONDON_PLANE,
+        low_limbs=1.8,
         height=Allometry(0.741, 0.55053, 0.14),
         crown_width=Allometry(-0.178, 0.7523, 0.19),
         crown_length=Allometry(0.2, 0.655, 0.20),
@@ -328,6 +335,7 @@ PARK: dict[str, Species] = {
         triangle_suggestion=275_000),
     "honey_locust": replace(
         HONEY_LOCUST,
+        low_limbs=1.8,
         height=Allometry(0.575, 0.55, 0.15),
         crown_width=Allometry(0.077, 0.7, 0.2),
         crown_length=Allometry(-0.15, 0.69, 0.2),
@@ -340,6 +348,7 @@ PARK: dict[str, Species] = {
         limb_goal=((0.06, 0.3), (0.1, 0.3))),
     "pin_oak": replace(
         PIN_OAK,
+        low_limbs=1.8,
         crown_width=Allometry(-1.124, 0.9, 0.2),
         crown_length=Allometry(-0.9, 0.88, 0.2),
         clear=(0.4, 1.1),
@@ -351,6 +360,7 @@ PARK: dict[str, Species] = {
         triangle_suggestion=350_000),
     "ginkgo": replace(
         GINKGO,
+        low_limbs=1.8,
         height=Allometry(0.974, 0.45, 0.15),
         crown_width=Allometry(-0.026, 0.65, 0.2),
         crown_length=Allometry(0.6, 0.52, 0.2),
@@ -365,6 +375,7 @@ PARK: dict[str, Species] = {
         triangle_suggestion=425_000),
     "american_elm": replace(
         AMERICAN_ELM,
+        low_limbs=1.8,
         height=Allometry(1.13, 0.42, 0.15),
         crown_width=Allometry(0.95, 0.5, 0.2),
         crown_length=Allometry(0.73, 0.48, 0.2),
