@@ -2,7 +2,7 @@
 ones have bearers under the seat, from the front rail to the rear one."""
 import math
 
-from core.furniture.lines import along, at_height, bent, toward
+from core.furniture.lines import along, at_height, bent, rounded, toward
 from core.furniture.members import SHAPES, TURNINGS, board, leg, rail, slats_across, stretchers
 from core.furniture.parts import FIRST, LAST, Bar, Shape, named, rests, sunk
 from core.streams import Streams

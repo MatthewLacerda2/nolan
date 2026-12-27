@@ -1,7 +1,7 @@
 """Bent metal tube: legs and seat rails in one bend on each side, a hoop for the back, where there is one."""
 import math
 
-from core.furniture.lines import bent, rounded
+from core.furniture.lines import at_height, bent, rounded
 from core.furniture.members import board, slats_across
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec3, cross, norm, scale, sub
