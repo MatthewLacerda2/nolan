@@ -1,4 +1,4 @@
-"""Two ends that stand by themselves, and a beam between them: posts on a foot, one or a pair, crossed bars, or legs that
+"""Two ends that stand by themselves, and a beam or a rod between them: posts on a foot, one or a pair, crossed bars, or legs that
 lean together as a sawhorse's do."""
 from core.furniture.lines import at_height
 from core.furniture.members import leg
@@ -32,8 +32,7 @@ def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
     make = {"post": _posts, "pair": _posts, "crossed": _crossed, "sawhorse": _sawhorse}[v.form]
     for k, side in SIDES:
         parts += make(v, s, OWN[v.form], side, k * at, t, foot, half, top - tall)
-    if v.stretchers == "beam":
-        parts.append(_beam(v, s, seeded, at, t, foot, half, top - tall))
+    parts.append(_tie(v, s, seeded, at, t, foot, half, top - tall))
     return parts, on
 
 
@@ -82,14 +81,18 @@ def _sawhorse(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, 
                        (sunk(legs[0].name, FIRST), sunk(legs[1].name, LAST)), False)]
 
 
-def _beam(v: Variants, s: Sizes, seeded: Streams, at: float, t: float, foot: float, half: float, z: float) -> Bar:
+def _tie(v: Variants, s: Sizes, seeded: Streams, at: float, t: float, foot: float, half: float, z: float) -> Bar:
+    """What keeps the two ends from racking: a beam on edge, or a round rod."""
     holder = {"post": "post {} 0", "pair": "tie {}", "crossed": "cross {} {}", "sawhorse": "tie {}"}[v.form]
     h = {"post": seeded("beam height").draw((0.28, 0.55)) * s.height, "pair": 0.42 * s.height, "sawhorse": 0.30 * s.height}.get(v.form)
+    rod = v.stretchers == "rod"
     thin, tall = 0.42 * t, 1.25 * t if v.form == "post" else 0.62 * t
+    if rod:
+        thin = tall = 0.016 if v.frame in METALS else 0.42 * t
     if v.form == "crossed":             # through the crossing, into the nearer bar of each end
         h = (z + 0.5 * _head(v)) * foot / (foot + _far(half, t))
         at -= 0.2 * t
         ends = "cross left 1", "cross right 0"
     else:
         ends = holder.format("left"), holder.format("right")
-    return Bar("beam", "frame", ((-at, 0.0, h), (at, 0.0, h)), thin, tall, ACROSS, (sunk(ends[0], FIRST), sunk(ends[1], LAST)), False)
+    return Bar(v.stretchers, "frame", ((-at, 0.0, h), (at, 0.0, h)), thin, tall, ACROSS, (sunk(ends[0], FIRST), sunk(ends[1], LAST)), rod)

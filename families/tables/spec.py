@@ -52,4 +52,4 @@ class TableSpec:
         kind = KINDS[self.kind]
         return tuple((base, shape, top) for base in design.bases for shape in design.shapes for top in design.tops
                      if self.base in (None, base) and self.shape in (None, shape) and self.top in (None, top[0])
-                     and self.surface in (None, top[1]) and fits(base, shape, top, kind))
+                     and self.surface in (None, top[1]) and fits(base, shape, top, kind, design.frames))

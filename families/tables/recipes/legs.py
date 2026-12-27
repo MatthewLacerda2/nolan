@@ -59,5 +59,6 @@ def legs(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[S
             parts.append(bar)
             on.append(bar)
     low = seeded("stretcher height").draw((0.16, 0.26)) * s.height
-    parts += stretchers(v.stretchers, legs_, low, 0.45 * t, (0.45 if round_ else 0.7) * t, round_)
+    tied = stretchers("none" if v.stretchers == "none" else "h", legs_, low, 0.45 * t, (0.45 if round_ else 0.7) * t, round_)
+    parts += tied if v.stretchers == "h" else [p for p in tied if p.name != "stretcher middle"]
     return parts, on

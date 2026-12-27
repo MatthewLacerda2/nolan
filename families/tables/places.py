@@ -56,11 +56,11 @@ class Room:
 
     def blocked(self, out: Vec2, along: float) -> float:
         """How far out the front of a seat stands at least, for what it has on the floor to clear the base."""
-        s, shins = self.sitter, self.edge(out, along) - SHINS
+        s, edge = self.sitter, self.edge(out, along)
         least = -9.0
         for w, u, z in self._turned(out)[0]:
             u = abs(u - along)
-            if u < LAP and w > shins and z > ANKLE:
+            if u < LAP and _stops_shins(w, z, edge):
                 return math.inf
             if u < s.half + GAP:
                 least = max(least, w + (s.middle if u < s.core + GAP else s.sides) + GAP)
@@ -78,6 +78,12 @@ class Room:
             return None
         widest = max(self.edge(out, along + u * self.sitter.half / 3) for u in range(-3, 4))
         return Place(out, along, front, max(front, widest + self.sitter.arms + GAP))
+
+
+def _stops_shins(w: float, z: float, edge: float) -> bool:
+    """Whether what is so far out and so high stands where the shins of who sits there go: near the edge, and higher
+    than their feet are lifted."""
+    return w > edge - SHINS and z > ANKLE
 
 
 def apart(a: Place, b: Place, s: Sitter) -> bool:
@@ -181,8 +187,9 @@ def knee_room(parts: Sequence[Shape], outline: Sequence[Vec2], places: Sequence[
 
 
 def clear_width(parts: Sequence[Shape], outline: Sequence[Vec2], out: Vec2, sitter: Sitter) -> float | None:
-    """How wide the room is between what stands within the knees' reach of the edge at one side; None where nothing does."""
+    """How wide the room for legs is in the middle of one side, between what would stop their shins (`Room.blocked`); None
+    where nothing there does, 0 where a stretcher or a post stands in the middle."""
     room = Room(parts, outline, sitter)
     edge = room.edge(out, 0.0)
-    near = [abs(u) for w, u, _ in room._turned(out)[0] if w > edge - KNEES]
+    near = [abs(u) for w, u, z in room._turned(out)[0] if _stops_shins(w, z, edge)]
     return 2 * min(near) if near else None

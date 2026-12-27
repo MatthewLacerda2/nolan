@@ -34,7 +34,9 @@ def folding(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
         parts.append(Bar(f"pin {side}", "frame", ((k * (a - 1.5 * thin - 0.003), 0.0, middle), (k * (a + 0.5 * thin + 0.003), 0.0, middle)),
                          0.45 * deep, 0.45 * deep, (0.0, 0.0, 1.0), (rests(f"leg {side} 0", 0.03), rests(f"leg {side} 1", 0.03)),
                          eased=(FIRST, LAST), sides=10, solid=True))
-    low = size.draw((0.08, 0.16))
+    # low enough to put a foot over, or on the floor, where the two legs and the bar are one loop
+    low = size.draw((0.07, 0.112))
+    low = 0.25 * deep if v.form == "looped" else low
     for n, name in enumerate(("front", "rear")):
         parts.append(Bar(f"stretcher {name}", "frame", (at_height(lines[-1, n], low), at_height(lines[1, n], low)), 0.5 * deep, 0.5 * deep,
                          (0.0, 0.0, 1.0), (sunk(f"leg left {n}", FIRST), sunk(f"leg right {n}", LAST)), sides=10, solid=True))

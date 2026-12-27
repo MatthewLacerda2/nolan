@@ -14,14 +14,15 @@ from dataclasses import replace
 from unittest import mock
 
 from core.furniture import styles
+from core.furniture.lines import reach_at
 from core.furniture.parts import Bar, Shape, Slab, meet, surface_problem
 from core.mesh import Detail, Vec3, bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
-from families.tables.kinds import BASES, EDGES, KINDS, MAKES, SHAPES, STRETCHERS, TOPS
+from families.tables.kinds import BASES, EDGES, FRAMES, KINDS, MAKES, METALS, SHAPES, STRETCHERS, TOPS, forms_for
 from families.tables.measured import SPANS, ratios
-from families.tables.places import apart
+from families.tables.places import ANKLE, LAP, SHINS, apart
 from families.tables.plan import Plan, plan_table, plan_to_dict
 from families.tables.rules import size_ranges, table_problem
 from families.tables.spec import TableSpec
@@ -57,9 +58,57 @@ def _variant_problem(plan: Plan) -> str | None:
            "run": (v.run == "none") == (v.top == "slab"),
            "band": ("band" in names) == (v.edge == "band") == (v.band != "none") and v.band == (of["band"].surface if "band" in of else "none"),
            "surface": of["top"].surface == v.surface, "frame": of["frame"].surface == v.frame,
-           "h": ("stretcher middle" in names) == (v.stretchers == "h"), "beam": ("beam" in names) == (v.stretchers == "beam")}
+           "h": ("stretcher middle" in names) == (v.stretchers == "h"), "beam": ("beam" in names) == (v.stretchers == "beam"),
+           "rod": ("rod" in names) == (v.stretchers == "rod"),
+           "ends": BASES[v.base].recipe != "legs" or ("stretcher left" in names) == (v.stretchers in ("h", "ends"))}
     wrong = [name for name, right in has.items() if not right]
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
+
+
+SIDES = {"width": (0.0, -1.0), "end_width": (1.0, 0.0)}
+
+
+def _within(points: list[Vec3], axis: int, least: float) -> list[Vec3]:
+    """What of a flat outline without hollows lies past a value of one coordinate."""
+    out = []
+    for p, q in zip(points, (*points[1:], points[0])):
+        one, two = p[axis] - least, q[axis] - least
+        if one >= 0:
+            out.append(p)
+        if one * two < 0:
+            out.append(tuple(a + (b - a) * one / (one - two) for a, b in zip(p, q)))
+    return out
+
+
+def _left(plan: Plan, out: tuple[float, float], slack: float) -> float:
+    """How far from the middle of a side the nearest face is that stands where shins go, between the ankle and the seat and
+    near the edge; `slack` metres more of the room are looked at."""
+    (ox, oy), sitter, nearest = out, plan.kind.sitter, math.inf
+    edge = reach_at([(x * ox + y * oy, y * ox - x * oy) for x, y in plan.outline], 0.0)
+    for mesh in (m for p in plan.parts if p.role in ("frame", "feet") for m in plan.solids[p.name]):
+        seen = [(x * ox + y * oy, y * ox - x * oy, -z) for x, y, z in mesh.verts]
+        if max(w for w, _, _ in seen) <= edge - SHINS - slack:
+            continue
+        for face in mesh.faces:
+            points = _within([seen[i] for i in face], 0, edge - SHINS - slack)
+            points = [(w, u, -z) for w, u, z in _within(points, 2, -sitter.seat_height[1])] if points else []
+            across = [u for _, u, _ in _within(points, 2, ANKLE - slack)] if points else []
+            if across:
+                nearest = min(nearest, max(0.0, min(across), -max(across)))
+    return nearest
+
+
+def _room_problem(plan: Plan) -> str | None:
+    """A width of the sidecar's `room_under` that is not what the meshes leave, or that is less than who sits there takes."""
+    told = plan_to_dict(plan)["room_under"]
+    for name, out in SIDES.items():
+        value = math.inf if told[name] is None else told[name]
+        low, high = (2 * _left(plan, out, slack) for slack in (0.004, -0.004))
+        if not low - 0.025 <= value <= high + 0.025:       # the parts are sampled, the meshes are not
+            return f"its {name} is {value}, and its meshes leave {low:.3f} to {high:.3f}"
+        if value < 2 * LAP - 1e-3 and any(p.out == out for p in plan.places):
+            return f"its {name} is {value}, and someone sits there"
+    return None
 
 
 def _problem(run: tuple[dict, str | None]) -> str | None:
@@ -67,7 +116,7 @@ def _problem(run: tuple[dict, str | None]) -> str | None:
     options, end = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
         plan = plan_table(TableSpec(**options))
-    problem = table_problem(plan) or _variant_problem(plan)
+    problem = table_problem(plan) or _variant_problem(plan) or _room_problem(plan)
     if problem:
         return str(problem)
     for name, value in options.items():
@@ -150,6 +199,35 @@ class PlanTests(unittest.TestCase):
                 self.assertLess(max(seen.values()), 0.75 * len(picked), (name, option))
             shapes = Counter((v.base, v.form, v.shape, v.top, v.edge, v.stretchers) for v in picked[:48])
             self.assertGreater(len(shapes), 28, name)           # of a sheet of 48
+
+    def test_few_tables_of_a_sheet_are_built_alike(self):
+        """Of 48 outdoor tables at most three share a structure, and as many are round, slatted and folding."""
+        for name in ("dining", "bar", "cafe"):
+            picked = [pick_variants(TableSpec(kind=name, place="outdoor", seed=s))[0] for s in range(48)]
+            alike = Counter((v.base, v.form, v.shape, v.top, v.stretchers) for v in picked
+                            if name != "cafe" or (v.base, v.shape, v.top) == ("folding", "round", "slats"))
+            self.assertLessEqual(max(alike.values()), 3, (name, alike.most_common(3)))
+
+    def test_a_base_is_of_what_it_can_be_made_of(self):
+        """In every row of every kind, whatever is picked: a plate, a cast foot, a tulip and a sled are of metal."""
+        for form in BASES["sled"].forms:
+            self.assertFalse(set(BASES["sled"].forms[form].of) - set(METALS), form)
+        cast = {("disc", "plain"), ("cast", "plain"), ("tulip", "plain"), ("twin", "cast"), *(("sled", f) for f in BASES["sled"].forms)}
+        for name, kind in KINDS.items():
+            for d in kind.designs:
+                self.assertLessEqual(set(d.frames), set(FRAMES))
+                used = set()
+                for base, shape, (make, _) in TableSpec(kind=name).choices(d):
+                    frames = {f: forms_for(base, f, shape, make) for f in d.frames}
+                    used |= {f for f, forms in frames.items() if forms}
+                    self.assertTrue(any(frames.values()), (name, d, base))
+                    for frame, forms in frames.items():
+                        for form in forms:
+                            self.assertTrue(frame in METALS or (base, form) not in cast, (name, d.style, base, form, frame))
+                self.assertEqual(used, set(d.frames), (name, d))
+            for seed in range(1500):
+                v = pick_variants(TableSpec(kind=name, seed=seed))[0]
+                self.assertTrue(v.frame in METALS or (v.base, v.form) not in cast, (name, seed, v))
 
     def test_every_design_can_be_made(self):
         """What a design names exists, and none of its bases, shapes and tops is one that no other of its row goes with."""
@@ -343,6 +421,21 @@ class RuleTests(unittest.TestCase):
             low = [replace(rails[side], name=f"low {side}", path=((-x, y, z), (x, y, z)), height=0.03) for side, y in (("front", -d), ("rear", d))]
             problem = table_problem(replace(self.plan, parts=(*self.plan.parts, *low)))
             self.assertEqual(problem and problem.rule, rule)
+
+    def test_two_ends_with_nothing_between_them(self):
+        for base, ties in (("trestle", ("beam", "rod")), ("sled", ("rail front", "rail rear", "beam"))):
+            for seed in range(12):
+                plan = planned(seed, kind="bar", base=base)
+                loose = replace(plan, parts=tuple(p for p in plan.parts if p.name not in ties))
+                problem = table_problem(loose)
+                self.assertEqual(problem and problem.rule, "racks", plan.variants)
+
+    def test_a_plate_on_the_floor_takes_no_room(self):
+        """Feet go over it: the room under a table on a column is told as open at its edge."""
+        for base in ("disc", "cast", "tulip"):
+            for seed in range(8):
+                room = plan_to_dict(planned(seed, base=base))["room_under"]
+                self.assertEqual((room["width"], room["end_width"]), (None, None), (base, seed))
 
     def test_a_table_unlike_a_measured_one(self):
         sizes = replace(self.plan.sizes, height=0.95)

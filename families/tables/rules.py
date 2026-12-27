@@ -11,13 +11,36 @@ from .plan import Plan
 
 MARGIN = 0.03           # how far inside its feet a table's weight falls, m
 LEANT = 0.005           # and with someone leaning on it
+BROAD = 0.15            # an end that nothing ties to the other stands on a foot this broad both ways, m
 ELBOW = 0.05            # how far in from the edge they lean
 
 
 def table_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
     return (twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0]) or joint_problem(parts, "table")
-            or crossing_problem(parts) or _standing_problem(plan) or _seat_problem(plan) or _ratio_problem(plan))
+            or crossing_problem(parts) or _rack_problem(plan) or _standing_problem(plan) or _seat_problem(plan) or _ratio_problem(plan))
+
+
+def _rack_problem(plan: Plan) -> Problem | None:
+    """Two ends with only the top between them, each on a foot so narrow that the table would sway along its length."""
+    base = {p.name: p for p in plan.parts if p.role in ("frame", "feet")}
+    links = {name: {j.to for j in p.joins if j.to in base} for name, p in base.items()}
+    for name, to in list(links.items()):
+        for other in to:
+            links[other].add(name)
+    left = list(base)
+    while left:
+        new, end = [left[0]], set()
+        while new:
+            name = new.pop()
+            if name not in end:
+                end.add(name)
+                new += sorted(links[name] - end)
+        left = [name for name in left if name not in end]
+        on = [v for name in sorted(end) for m in plan.solids[name] for v in m.verts if v[2] < 1e-4]
+        if on and min(max(p[k] for p in on) - min(p[k] for p in on) for k in (0, 1)) < BROAD:
+            return Problem(sorted(end)[0], "racks", "nothing but the top ties this end to the other, and its foot is narrow")
+    return None
 
 
 def _standing_problem(plan: Plan) -> Problem | None:

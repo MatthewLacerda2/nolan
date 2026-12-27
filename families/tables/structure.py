@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from core.furniture.styles import PLACES, STYLES
 from core.streams import Streams, streams
 
-from .kinds import BASES, KINDS, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind
+from .kinds import BASES, KINDS, LEANING, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind, forms_for
 from .spec import TableSpec
 
 SPARE = 0.012           # more room than a seat takes between two legs, m
@@ -65,27 +65,24 @@ def pick_variants(spec: TableSpec) -> tuple[Variants, Design]:
         edge = "band" if shape == "round" and top == "slats" else "eased"
     elif surface == "glass" and edge == "band":
         edge = "eased"
-    frame = seeded("frame surface").pick(d.frames)
+    frame = seeded("frame surface").pick({f: n for f, n in d.frames.items() if forms_for(base, f, shape, top)})
     band = seeded("band surface").pick(d.bands)
     band = "none" if edge != "band" else band if top == "slab" else frame if frame in METALS else "metal"
-    form = seeded("form").pick(BASES[base].forms)
-    if base == "sled" and top in PLANKED:       # a frame bent sharply reaches the outermost board
-        form = "flat"
-    if base == "claws":                     # three hold a small round of stone, as on the old café tables
-        form = "three" if shape == "round" and surface == "stone" and kind.persons[0] == 2 and frame == "metal" else "four"
+    form = seeded("form").pick(forms_for(base, frame, shape, top))
+    if base == "claws" and shape == "round" and surface == "stone" and kind.persons[0] == 2 and frame == "metal":
+        form = "three"                      # they hold a small round of stone, as on the old café tables
     run = "none" if top not in PLANKED else "across" if base == "folding" else "along"
     if run == "along" and base in ("square", "tapered", "turned") and seeded("run").chance(0.35):
         run = "across"
-    return Variants(style, place, base, form, shape, top, surface, edge, band, run, _stretchers(kind, d, base, form, shape, seeded), frame), d
+    return Variants(style, place, base, form, shape, top, surface, edge, band, run, _stretchers(kind, d, base, shape, seeded), frame), d
 
 
-def _stretchers(kind: Kind, d: Design, base: str, form: str, shape: str, seeded: Streams) -> str:
+def _stretchers(kind: Kind, d: Design, base: str, shape: str, seeded: Streams) -> str:
     if BASES[base].recipe == "legs":
         tied = seeded("stretchers").pick(d.stretchers)
-        # those of an H keep the seats at the two ends out, so a table for four has them only where two sit at a side
+        # those at the ends keep the seats at the two ends out, so a table for four has them only where two sit at a side
         return tied if kind.persons[0] <= 2 or shape == "rectangular" else "none"
-    beam = {"trestle": 0.8, "twin": 0.35}.get(base, 0.0)
-    return "beam" if beam and seeded("beam").chance(beam) else "none"
+    return seeded("stretchers").pick(BASES[base].ties or {"none": 1})
 
 
 def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
@@ -96,6 +93,8 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     if v.base in PLATES and v.shape != "oval":      # a plate that holds it, and the seat's feet before that
         plate = 0.24 if v.shape == "square" else 0.19
         width = max(width, 2 * (plate + kind.sitter.middle + kind.sitter.under + 2 * SPARE))
+    if v.form in LEANING:                   # its frames come in as they rise, or as they go down
+        width = max(width, base.least[v.shape] + 0.28)
     if v.base in ("cross", "claws", "folding"):     # light ones are held by feet that reach further
         width = max(width, (0.71 if metal or v.base != "folding" else 0.78) if v.shape == "square" else 0.60 if v.base == "folding" and metal else 0.64 if metal else 0.75)
     height, thick = size.draw(kind.height), size.draw(THICK[v.top, v.surface])
@@ -117,7 +116,7 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     paired = 2 * (side + s.half + SPARE)
     if v.shape == "rectangular":
         depth += more
-        if v.stretchers == "h" or width > paired - 0.25:        # long enough for two at a side, or nearly
+        if v.stretchers in ("h", "ends") or width > paired - 0.25:        # long enough for two at a side, or nearly
             width = max(width, paired)
         else:                                   # one at each side
             depth = max(depth, 2 * side)
