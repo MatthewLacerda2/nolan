@@ -19,6 +19,7 @@ Millimetres and degrees; **an empty cell was not found**. Nothing was estimated 
 
 - **CE**: carexpert.com.au, **CS**: carsales.com.au, **CG**: carsguide.com.au, quoted from makers' data, unaudited.
   Read through a search engine's extract, not on the page: the session that added them could not open the sites.
+  So were the rows of the very long Sprinter, the short Ducato, the long and the jumbo Transit and the Crafter, whatever their site.
 
 A tyre's diameter is computed from the base size printed: rim x 25.4 + 2 x width x aspect.
 
