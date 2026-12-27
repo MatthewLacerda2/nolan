@@ -55,6 +55,15 @@ class OutlinePoint:
     sharp: bool
 
 
+def radius_at(pts, z: float) -> float:
+    """The radius of polyline `pts` (running up) at height `z`, extended at its ends."""
+    for a, b in zip(pts, pts[1:]):
+        if a[1] <= z <= b[1] and b[1] > a[1]:
+            return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1])
+    a, b = (pts[0], pts[1]) if z < pts[0][1] else (pts[-2], pts[-1])
+    return a[0] + (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) if b[1] != a[1] else a[0]
+
+
 @dataclass(frozen=True)
 class Line:
     """One side of a made profile, read at any height: what lies between two of its points counts as they
@@ -81,6 +90,10 @@ class Line:
 
     def narrowest(self, low: float, high: float | None = None) -> float:
         return min(r for r, _ in self.within(low, low if high is None else high))
+
+    def at(self, z: float) -> float:
+        """The radius at `z` of a line that runs up; past its ends it goes on as it ends."""
+        return radius_at(self.points, z)
 
 
 @dataclass(frozen=True)

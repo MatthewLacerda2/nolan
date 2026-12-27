@@ -21,10 +21,10 @@ from core.mesh import FULL, Detail, Mesh
 from core.mesh import triangles as count
 
 from .body import Body, capacity, plan_body
-from .handle import SHRINK, Handle, plan_handle
+from .handle import SHRINK, Handle, Held, plan_handle
 from .join import cup_mesh
 from .kinds import FORMS, MATERIALS
-from .profile import Point, Profile, curve, solid
+from .profile import Line, Point, Profile, curve, solid
 from .ratios import SPANS
 from .relief import Cut
 from .spec import VesselSpec
@@ -162,13 +162,19 @@ def clearance(handle: Handle, saucer: Saucer) -> float:
                - surface_height(saucer.profile, x) for x, z in handle.path)
 
 
+def _held(v: Variants, body: Body) -> Held:
+    form, mat = FORMS[v.form], MATERIALS[v.material]
+    return Held(Line(body.wall), body.height, body.clear, body.rim_radius, form.handle_half, form.handle_past,
+                SPANS[v.form].get("handle past the rim / rim", (0.0, 1.0)), form.opening, mat.handle_section)
+
+
 def _fit_above(v: Variants, body: Body, spec: VesselSpec, saucer: Saucer) -> Handle:
     """The largest handle of the seed's shape that clears the saucer by
     SAUCER_CLEARANCE: its bottom raised first, then the handle shrunk (SHRINK)."""
     for shrink in SHRINK:
         lowest = 0.0
         for _ in range(6):
-            handle = plan_handle(v, body, spec, lowest, shrink)
+            handle = plan_handle(v.handle, _held(v, body), spec, lowest, shrink)
             gap = clearance(handle, saucer)
             if gap >= SAUCER_CLEARANCE:
                 return handle
@@ -194,10 +200,10 @@ def _furnished(v: Variants, body: Body, spec: VesselSpec) -> tuple[Body, Handle 
     if saucer and v.handle != "none":
         handle = _fit_above(v, body, spec, saucer)
     else:
-        handle = plan_handle(v, body, spec)
+        handle = plan_handle(v.handle, _held(v, body), spec)
     if handle:
         body = plan_body(v, spec, body.scale, tuple(z for ends in handle.joints() for z in ends))
-        handle = replace(handle, wall=body.wall)
+        handle = replace(handle, wall=Line(body.wall))
     return body, handle, saucer
 
 

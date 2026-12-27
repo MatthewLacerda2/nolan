@@ -1,6 +1,6 @@
 """Turns a seat Plan into Blender objects. The only module of the family that needs bpy.
 
-One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad` and `Feet`, each the closed meshes of its parts,
+One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, each the closed meshes of its parts,
 its origin under the seat's middle on z = 0. A material is shared by role and surface (`Seat_frame_wood`,
 `Seat_frame_steel`): the role says what the part is, the surface what it is of. Colours are in `COLOR_0`.
 """
@@ -8,13 +8,13 @@ import math
 
 import bpy
 
+from core.furniture.styles import SURFACES
 from core.materials import COLOR_ATTR, hex_to_linear, role_material
 from core.mesh import Mesh
 from core.objects import mesh_object, stamp
 
 from .plan import Finish, Plan, plan_seat
 from .spec import SeatSpec
-from .styles import SURFACES
 
 PREFIX: str = "Seat_"
 TAG: str = "seat_gen"           # custom property set on every generated object

@@ -1,4 +1,4 @@
-# Cups, glasses and planters: measured sizes
+# Cups, glasses, planters and vases: measured sizes
 
 What the ranges of `kinds.py` and the spans of `ratios.py` come from. Every size is one the
 maker or seller prints, in mm; nothing was read off a photograph. n is how many products gave
@@ -119,3 +119,49 @@ Sources, by form:
 - trough: https://www.samsclub.com/ip/mayne-nantucket-3-ft-window-box/14999758482,
   https://www.tractorsupply.com/tsc/product/bloem-dura-cotta-window-box-planter-1121645,
   https://www.webstaurantstore.com/mayne-nantucket-36-x-16-x-24-espresso-trough-planter/5694847ES.html
+
+# Vases: measured sizes
+
+What `VASES` in `vases.py` comes from, in mm, **read in a search engine's extract of each page**, not on the page
+itself. An inch size is converted. Width is the widest; a dash says that the figure was not found.
+
+| Form | Real ones (height x width, mouth, foot) | height / widest | mouth / widest | foot / widest |
+|---|---|---|---|---|
+| bottle | 190 x 135, 30, 60 (glass); 335 x 216, 80; 230 x 89, 43; 318 x 127, 44, 76; 356 x 211, 25; 260 x 170; 321 x 206; 362 x 191; 298 tall, mouth 76 | 1.41 to 2.58 | 0.12 to 0.48 | 0.44, 0.60 |
+| cylinder | 254 x 102 (glass); 254 x 127 square (glass); 305 x 114, 95, 114; 222 x 171, 140, 140; 485 x 178; 324 x 127 | 1.30 to 2.72 | 0.82, 0.83 | 0.82, 1.00 |
+| trumpet | 502 x 152, 152, 140; 600 x 115, 110, 115; 610 tall, mouth 114, foot 133; 140 tall, mouth 119, foot 86; 245 x 89 | 1.18 to 5.2 | 0.96, 1.00 | 0.72 to 1.00 |
+| bellied | meiping 224 x 126, 330 x 192; jars 278 x 230, 265 x 219, 127 x 108, 368 x 238; 226 x 140, 114; 162 x 108 | 1.18 to 1.78 | 0.81 | - |
+| jug | 213 x 152 and 191 with its handle, 102; 220 x 140 and 180; 225 x 170 and 240; 260 x 170 and 230; 320 x 160 | 1.32 to 2.00 | 0.67 | - |
+| bud | 95 x 80, 19; 114 x 102, 19; 140 x 64; 159 x 127; double gourds 141 tall with a mouth of 22, 217 x 112, 184 x 171, 105 x 68 | 1.08 to 2.19 | 0.19, 0.24 | - |
+| footed | 305 x 203; 203 x 235; 203 x 318; 171 x 248 | 0.64 to 1.50 | 0.97 | - |
+
+- **Handles** stand 39, 40, 60 and 70 past the belly: 0.26 to 0.41 of its width.
+- **Glass** is 4 to 4.8 thick in a square vase, 4.8 in a tall trumpet.
+
+**Judged by eye**: every other wall, the base's thickness, how a wall curves, necks, pedestals, and the spans of
+`vases.py` wherever they are wider than the table. A trumpet's foot comes out down to 0.46 of its rim, narrower than those found.
+
+Sources, by form:
+
+- bottle: https://www.walmart.com/ip/Serene-Spaces-Living-Clear-Bottleneck-Bulb-Glass-Vase-5-3-Dia-7-48-Tall/684397012,
+  https://www.hobbylobby.com/Floral-Wedding/Vases-Containers/Vases/Bottle-Vase/p/NN83477 and its Matte Bottle Vase CURVY153,
+  https://www.chairish.com/product/26335213/mid-century-ridged-bottle-neck-japanese-vase,
+  https://www.lowes.com/pd/Grayson-Lane-14-In-x-8-In-Transitional-Vase-White-Stoneware/5013464713,
+  https://collections.lacma.org/node/170865, and yuhuchunping listed on https://www.chairish.com
+- cylinder: https://www.wholesaleflowersandsupplies.com/10-x-4-glass-cylinder-vase.html,
+  https://vasemarket.com/10-inch-tall-5-inch-square-glass-vase, matt ceramic ones of https://www.wayfair.com
+- trumpet: https://vasemarket.com/24-inch-tall-centerpiece-trumpet-glass-vase, https://www.faire.com,
+  https://www.wayfair.com/-/pdp/-W112249015.html,
+  https://www.hobbylobby.com/Home-Decor-Frames/Decor-Pillows/Jars-Vases/Trumpet-Glass-Vase/p/TRPTV23
+- bellied: https://www.metmuseum.org/art/collection/search/42740 and 46507, https://data.fitzmuseum.cam.ac.uk (C.696-1991,
+  C.710-1991), https://collections.vam.ac.uk/item/O144004/ginger-jar-jar-unknown, https://collections.lacma.org/node/249216,
+  https://www.clevelandart.org/print/art/2020.179, https://www.jossandmain.com/decor-pillows/pdp/birch-lane-j111112869.html
+- jug: https://www.chairish.com/product/35340213/vintage-hand-painted-italian-blue-white-ceramic-pitcher-mediterranean-farmhouse-artisanal-pottery-v,
+  the Dibor jugs of https://www.diy.com, https://artemest.com/products/avenue-large-pitcher-with-handle,
+  https://artemest.com/en-ca/products/prospero-pitcher-by-andrea-pellicani
+- bud: https://thelocalproject.com.au/marketplace/bud-vase-by-heath-ceramics/,
+  https://www.hobbylobby.com/Floral-Wedding/Vases-Containers/Vases/Ridged-Bud-Vase/p/42418,
+  https://www.thebrick.com/products/6-25-ceramic-rose-bud-vase-white,
+  https://hoppmuseum.hu/en/collection/double-gourd-vase-with-floral-design/98337,
+  https://www.metmuseum.org/art/collection/search/48359, https://www.brooklynmuseum.org/opencollection/objects/65910
+- footed: compotes and urns on https://www.chairish.com (35207199, 3521862), https://www.wayfair.com

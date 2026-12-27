@@ -45,7 +45,7 @@ from tools import contract
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
 # but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw
 FEWER = {"trees": 6}
-SHARE = 6           # a seed moves one in so many of its streams, so each is moved a few times
+SHARE = 4           # a seed moves one in so many of its streams, so each is moved a few times
 
 
 def _car(kind, seed):
@@ -81,6 +81,7 @@ FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "bui
 # functions that plan the same parts again by design, so each run may open its streams once more
 REPLANNED = {
     "plan_body": "vessels: the same body at another scale, to bring its capacity into range",
+    "plan_section": "vessels: the same section again, with rows of points where a handle meets it",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
     "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",

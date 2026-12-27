@@ -5,13 +5,14 @@ assets in headless Blender 5.2 at development time; the game ships the baked res
 Output is a GLB file plus a JSON sidecar that the engine's texture program reads.
 The same generator, parameters and seed always give the same files.
 
-Five families so far, each documented in its own folder:
+The families, each documented in its own folder. Its README says which kinds it makes; this file does not,
+so that a new kind is written down in one place:
 
-- `buildings`: NYC-style buildings (`families/buildings/README.md`)
-- `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
-- `seats`: chairs in six styles, indoor and outdoor (`families/seats/README.md`)
-- `trees`: street and park trees of five species, in summer, autumn and winter (`families/trees/README.md`)
-- `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
+- [`buildings`](families/buildings/README.md): NYC-style buildings
+- [`cars`](families/cars/README.md): traffic cars
+- [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
+- [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter
+- [`vessels`](families/vessels/README.md): cups, pots and vases
 
 ## Layout
 
@@ -35,13 +36,10 @@ Five families so far, each documented in its own folder:
   - `shapes.py` axis-aligned boxes built into a BMesh, only the sides asked for
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
     random numbers
-- `families/` one subpackage per family
-  - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
-  - `cars/` traffic cars: generator, contact-sheet tool and docs
-  - `seats/` chairs: solid, joined, bentwood, tubular and folding; the styles tables will share
-  - `trees/` street and park trees of five species, in leaf, in autumn colours or bare; generator, street and species tools, docs
-  - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
-    (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
+  - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
+    hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
+    rules on joints, crossings and standing, weight and stacking
+- `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
@@ -347,6 +345,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- Stools and benches (`seats`), and the rest of the furniture: tables, cabinets, sofas, beds.
-- More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
+- More families and kinds: the open issues say which.
 - An MCP wrapper around the CLI.

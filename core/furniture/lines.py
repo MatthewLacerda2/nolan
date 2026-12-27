@@ -72,7 +72,7 @@ def toward(a: Vec3, b: Vec3, distance: float) -> Vec3:
 
 
 def oval(width: float, depth: float, squareness: float, narrower: float = 0.0, count: int = 48) -> tuple[Vec2, ...]:
-    """A seat's outline between round (2) and square; its back `narrower` than its front by that share."""
+    """An outline between round (2) and square; its back `narrower` than its front by that share."""
     out, e = [], 2.0 / squareness
     for k in range(count):
         a = 2 * math.pi * k / count
@@ -97,6 +97,29 @@ def rounded(corners: Sequence[Vec2], radii: Sequence[float], longest: float = 0.
         steps = max(1, math.ceil(math.dist(p, q) / longest))
         fine += [(p[0] + (q[0] - p[0]) * i / steps, p[1] + (q[1] - p[1]) * i / steps) for i in range(steps)]
     return tuple(fine)
+
+
+def banded(outline: Sequence[Vec2], low: float, high: float) -> tuple[Vec2, ...]:
+    """What of an outline without hollows lies between two values of its second coordinate."""
+    for keep, at in ((1, low), (-1, high)):
+        out = []
+        for p, q in zip(outline, (*outline[1:], outline[0])):
+            one, two = keep * (p[1] - at), keep * (q[1] - at)
+            if one >= 0:
+                out.append(p)
+            if one * two < 0:
+                out.append((p[0] + (q[0] - p[0]) * one / (one - two), at))
+        outline = out
+    return tuple(outline)
+
+
+def spaced(outline: Sequence[Vec2], least: float) -> tuple[Vec2, ...]:
+    """An outline without the points that stand too close to the one before for an edge to be rounded there."""
+    out = [outline[0]]
+    for p in outline[1:]:
+        if min(math.dist(p, out[-1]), math.dist(p, out[0])) > least:
+            out.append(p)
+    return tuple(out)
 
 
 def reach_at(outline: Sequence[Vec2], y: float) -> float:

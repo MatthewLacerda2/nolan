@@ -6,11 +6,11 @@ or what is under and over it.
 import math
 from dataclasses import dataclass
 
+from core.furniture.lines import curved, rounded
+from core.furniture.parts import FIRST, LAST, Bar, Joint, Shape, Slab, Weave, rests, sunk
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
-from .lines import curved, rounded
-from .parts import FIRST, LAST, Bar, Joint, Shape, Slab, Weave, rests, sunk
 from .structure import Variants
 
 X: Vec3 = (1.0, 0.0, 0.0)
@@ -114,8 +114,24 @@ def sheet(f: Field, v0: float, v1: float, thick: float, joins: tuple[Joint, ...]
                                       **(weave or {}))
 
 
-def crossed(f: Field, v0: float, v1: float, width: float, thick: float, left: str, right: str) -> list[Bar]:
-    """An X from post to post, one leg of it before the other."""
+def crossed(f: Field, v0: float, v1: float, width: float, thick: float, left: str, right: str, bays: int = 1, low: str = "",
+            high: str = "", over: float = 0.0) -> list[Bar]:
+    """An X from post to post, one leg of it before the other. Of several `bays` each has one, between posts of its own
+    that go from the rail `low` to the rail `high`, each `over` past the X."""
+    if bays > 1:
+        out, square = [], 1.25 * width
+        at = [f.half(0.0) * (2 * k / bays - 1) for k in range(1, bays)]
+        out += [Bar(f"mid post {k}", "back", (f.at(u, v0 - over), f.at(u, v1 + over)), square, 3.2 * thick, scale(f.behind, -1.0),
+                    (sunk(low, FIRST), sunk(high, LAST)), round=False) for k, u in enumerate(at)]
+        names = (left, *(p.name for p in out), right)
+        for n in range(bays):
+            for k, (a, b) in enumerate(((v0, v1), (v1, v0))):
+                off = (k - 0.5) * thick
+                joins = (sunk(names[n], FIRST), sunk(names[n + 1], LAST)) + ((rests(f"cross {n} 0"),) if k else ())
+                line = tuple(f.at(at[m - 1] if 0 < m < bays else math.copysign(f.half(w), m - 0.5), w, off)
+                             for m, w in ((n, a), (n + 1, b)))
+                out.append(Bar(f"cross {n} {k}", "back", line, width, thick, scale(f.behind, -1.0), joins, round=False, edge=0.002))
+        return out
     out = []
     for k, (a, b) in enumerate(((v0, v1), (v1, v0))):
         off = (k - 0.5) * thick
@@ -189,6 +205,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     tall = 0.048 + 0.05 * share if v.back != "open" else 0.075 + 0.07 * share
     if v.back in ("panel", "woven"):
         tall, arch = 0.75 * tall, 0.0
+    if v.back == "cross" and v.persons > 1:         # posts of one height end in the crest
+        arch = 0.0
     arch = min(arch, 0.28 * tall)           # what ends in the crest's middle line stays in it
     parts: list[Shape] = []
     top = f.top - (h.post if h.high else tall) / 2
@@ -230,7 +248,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
         _, at = low_rail(h.low, 0.04)
         wide = min(0.026 + 0.010 * share, 1.8 * h.taper * h.post)       # its ends go into a slim post whole
         gap = 0.62 * wide + 0.004
-        parts += crossed(f, at + 0.02 + gap, top - edge - gap, wide, 0.28 * h.rail, h.left, h.right)
+        parts += crossed(f, at + 0.02 + gap, top - edge - gap, wide, 0.28 * h.rail, h.left, h.right, v.persons, "low rail", high,
+                         gap + 0.012)
         return parts
     # a panel or a woven sheet in a frame
     held = (rests(h.left, 0.014), rests(h.right, 0.014), rests(high, 0.03))

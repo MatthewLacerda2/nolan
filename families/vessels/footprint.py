@@ -14,7 +14,8 @@ from core.mesh import FULL, Detail, Mesh, revolve
 from .profile import Profile
 
 SAG: float = 0.00022        # a round's chord lies at most this far inside it, m
-ACROSS: int = 6             # points across a flute or a rib
+ACROSS: int = 6             # points across a flute or a rib, at most and by default
+FLAT: float = 0.0003        # `points_across` leaves its middle at most this far off, m
 CORNER_STEPS: int = 4       # of a corner's round
 LAND: float = 0.10          # the flat between two flutes / their pitch
 
@@ -28,6 +29,7 @@ class Waves:
     low: float
     high: float
     end: float
+    across: int = ACROSS    # points across one, even
 
     def reach(self, z: float) -> float:
         """The share of its depth that a wave has at height z."""
@@ -42,6 +44,11 @@ class Waves:
         if self.shape == "ribs":
             return 1.0 - math.sqrt(max(0.0, 1.0 - 0.92 * bow * bow))
         return max(0.0, 1.0 - (bow / (1 - LAND)) ** 2)
+
+
+def points_across(depth: float) -> int:
+    """How many points a flute or a rib of `depth` takes for its curve to look round."""
+    return min(ACROSS, 2 * math.ceil(math.sqrt(depth / FLAT) / 2))
 
 
 @dataclass(frozen=True)
@@ -90,7 +97,7 @@ class Footprint:
 
     def _round(self, radius: float, detail: Detail, waves: Waves | None) -> list[Station]:
         if waves:
-            across = 2 * detail.steps(ACROSS // 2)
+            across = 2 * detail.steps(waves.across // 2)
             count = waves.count * across
         else:
             across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8))
@@ -144,7 +151,7 @@ def _along(side: float, corner: float, waves: Waves | None, count: int, detail: 
     near = min(0.2, max(0.4 * corner, 0.002) / side)
     if not waves or count < 1:
         return [(near, 0.0, False), (1 - near, 0.0, False)]
-    margin, across = max(near, 0.25 / (count + 0.5)), 2 * detail.steps(ACROSS // 2)
+    margin, across = max(near, 0.25 / (count + 0.5)), 2 * detail.steps(waves.across // 2)
     out = [(near / 2, 0.0, False)]
     for k in range(count * across + 1):
         end = k in (0, count * across)

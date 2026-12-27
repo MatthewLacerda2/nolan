@@ -1,4 +1,4 @@
-"""Vessels family: cups, spun around an axis, and planters, round or square. See README.md here.
+"""Vessels family: cups, spun around an axis, and planters and vases, round or square. See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.vessels.plan` works outside Blender.
@@ -6,8 +6,9 @@ inside `generate`, so `import families.vessels.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = ("Vessels: cups (mug, teacup, espresso, tumbler, goblet, beaker) and planters "
-               "(flowerpot, cylinder, bowl, jar, urn, tub, trough)")
+DESCRIPTION = ("Vessels: cups (mug, teacup, espresso, tumbler, goblet, beaker), planters "
+               "(flowerpot, cylinder, bowl, jar, urn, tub, trough) and vases (bottle, cylinder, trumpet, "
+               "bellied, jug, bud vase, footed)")
 
 # a cup's rim close by shows its own inside in the glaze, and EEVEE breaks that off in steps
 PREVIEW_CYCLES = ("close-up",)
@@ -18,7 +19,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from .kinds import FEATURES, HANDLES, KINDS, SURFACES
     forms = [form for kind in KINDS.values() for form in kind.rows]
     parser.add_argument("--kind", default="cup", choices=sorted(KINDS))
-    parser.add_argument("--form", default=None, choices=sorted(forms),
+    parser.add_argument("--form", default=None, choices=sorted(set(forms)),
                         help="the form of the kind (default: the seed's)")
     parser.add_argument("--material", default=None, choices=sorted(SURFACES),
                         help="default: the seed's, among those the form comes in")

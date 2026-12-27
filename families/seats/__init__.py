@@ -1,4 +1,4 @@
-"""Seats family: chairs, piloted on the dining and café chair, indoor and outdoor. See README.md here.
+"""Seats family: chairs, stools and benches, indoor and outdoor. See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.seats.plan` works outside Blender.
@@ -6,13 +6,13 @@ inside `generate`, so `import families.seats.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = "Chairs in six styles, indoor and outdoor: solid, joined, bentwood, tubular and folding"
+DESCRIPTION = "Chairs, stools and benches in six styles, indoor and outdoor"
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the seats options to the family's subparser."""
     from .kinds import BACKS, KINDS, LEGS, SEATS
-    from .styles import PLACES, STYLES
+    from core.furniture.styles import PLACES, STYLES
     parser.add_argument("--kind", default="chair", choices=sorted(KINDS))
     parser.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the seed's")
     parser.add_argument("--place", default=None, choices=PLACES,
@@ -21,6 +21,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--back", default=None, choices=BACKS, help="default: the seed's, among the design's")
     parser.add_argument("--seat", default=None, choices=SEATS, help="default: the seed's, among the design's")
     parser.add_argument("--arms", default=None, choices=("yes", "no"), help="default: the seed's, where a design has them")
+    parser.add_argument("--height", default=None, choices=sorted({h for kind in KINDS.values() for h in kind.heights}),
+                        help="a stool's (default: the seed's)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -35,7 +37,8 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import SeatSpec
     return SeatSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, style=args.style, place=args.place,
-                    legs=args.legs, back=args.back, seat=args.seat, arms=None if args.arms is None else args.arms == "yes")
+                    legs=args.legs, back=args.back, seat=args.seat, arms=None if args.arms is None else args.arms == "yes",
+                    height=args.height)
 
 
 @functools.lru_cache(maxsize=1)

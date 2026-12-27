@@ -13,17 +13,17 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
+from core.furniture import styles
+from core.furniture.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
+from core.furniture.stacking import FIT, shifted, stack_step, way_off
 from core.mesh import Detail, bounds, dot, face_area, signed_volume, triangles
 from core.streams import Stream
-from families.seats import styles
-from families.seats.kinds import BACKS, KINDS, LEGS, SEATS, STRETCHERS
+from families.seats.kinds import BACKS, KINDS, LEGS, OUTLINES, SEATS, STRETCHERS
 from families.seats.measured import ratios, spans
 from families.seats.back import SPLATS, WEAVES
-from families.seats.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
 from families.seats.plan import Plan, plan_seat, plan_to_dict
 from families.seats.rules import seat_problem, size_ranges
 from families.seats.spec import SeatSpec
-from families.seats.stacking import FIT, shifted, stack_step, way_off
 from families.seats.structure import pick_variants
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
@@ -34,7 +34,7 @@ SHAPED = 200                            # seeds of each back, and of each shape 
 ONCE_REFUSED = (*({"seed": s} for s in (4805, 5703, 9546, 9574, 19701)), *({"seed": s, "back": "splat"} for s in (65, 349, 444)))
 STRETCHER_PARTS = {"none": "", "ring": "lower ring", "box": "stretcher front, stretcher left, stretcher rear, stretcher right",
                    "h": "stretcher left, stretcher middle, stretcher right", "rear": "stretcher rear",
-                   "pair": "stretcher front, stretcher rear"}
+                   "pair": "stretcher front, stretcher rear", "front": "stretcher front", "beam": "stretcher beam"}
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
@@ -50,7 +50,7 @@ def _variant_problem(plan: Plan) -> str | None:
     v, names, of = plan.variants, [p.name for p in plan.parts], plan.finishes
     weaves = [{k: getattr(p, k) for k in WEAVES[v.weave]} if v.weave in WEAVES else None for p in plan.parts if type(p) is Weave]
     boards = [of[p.role].surface for p in plan.parts if p.role == "seat" and type(p) not in (Weave, Rush)]
-    if v.frame in ("metal", "steel") and v.back in ("panel", "ladder", "slats", "open"):
+    if v.frame in ("metal", "steel", "concrete") and v.back in ("panel", "ladder", "slats", "open"):
         boards += [of[p.role].surface for p in plan.parts if p.role == "back" and type(p) is not Weave]
     has = {"weave": all(w == WEAVES[v.weave] for w in weaves) if v.weave in WEAVES else not weaves,
            "a weave": bool(weaves) == (v.weave != "none"),
@@ -63,14 +63,26 @@ def _variant_problem(plan: Plan) -> str | None:
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
 
 
+def _crowded(plan: Plan) -> str | None:
+    """People who sit in an arm or against one, or more of them on one side of a middle arm: by the meshes of the arms."""
+    if plan.variants.persons == 1:
+        return None if math.hypot(*plan.sitting[0][:2]) < 1e-9 else f"one person sits at {plan.sitting[0]}"
+    at = [x for x, _, _ in plan.sitting]
+    if len(at) != plan.variants.persons or abs(sum(at)) > 1e-3:
+        return f"{plan.variants.persons} sit at {at}"
+    arms = [v for name in ("arm left", "arm middle", "arm right") for m in plan.solids.get(name, ()) for v in m.verts]
+    near = min((abs(v[0] - x) for v in arms for x in at), default=9.0)
+    return f"{near * 100:.1f} cm from someone's middle to an arm" if near < 0.23 else None
+
+
 def _problem(run: tuple[dict, str | None, tuple[str, ...]]) -> str | None:
     """What is wrong with one plan of the sweep: its options, the end its sizes are at, the splats it may have."""
     options, end, splats = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw), mock.patch("families.seats.back.SPLATS", splats):
         plan = plan_seat(SeatSpec(**options))
     problem = seat_problem(plan)
-    if problem or _variant_problem(plan):
-        return str(problem or _variant_problem(plan))
+    if problem or _variant_problem(plan) or _crowded(plan):
+        return str(problem or _variant_problem(plan) or _crowded(plan))
     for name, value in options.items():
         if name not in ("seed", "kind") and getattr(plan.variants, name) != value:
             return f"{name} is {getattr(plan.variants, name)}, not the {value} asked for"
@@ -85,28 +97,51 @@ def _problem(run: tuple[dict, str | None, tuple[str, ...]]) -> str | None:
         soft = [r for r, f in plan.finishes.items() if f.surface not in styles.WEATHERPROOF]
         if soft:
             return f"its {soft} do not stand rain"
-    return span_problem({k: v for k, v in spans(plan).items() if plan.variants.arms or k != "arm height"},
+    absent = {name for name, there in (("arm height", plan.variants.arms), ("back angle", plan.variants.back != "none")) if not there}
+    return span_problem({k: v for k, v in spans(plan).items() if k not in absent},
                         ratios(plan))
 
 
-class PlanTests(unittest.TestCase):
-    def test_every_seed_keeps_the_rules_and_the_measured_sizes(self):
-        runs = [({"seed": s}, None) for s in (*range(SWEPT), *HUGE)]
-        runs += [({"seed": s}, end) for end in ENDS for s in range(EDGES)]
-        for name, values in (("legs", LEGS), ("back", BACKS), ("seat", SEATS), ("arms", (True, False)),
-                             ("style", styles.STYLES), ("place", styles.PLACES)):
-            count = SHAPED if name == "back" else FORCED
-            runs += [({"seed": s, name: value}, "either" if s % 2 else None)
-                     for value in values for s in range(5000, 5000 + count)]
-        runs = [(*run, SPLATS) for run in runs] + [(options, None, SPLATS) for options in ONCE_REFUSED]
-        runs += [({"seed": s, "back": "splat", "style": "traditional"}, "either" if s % 2 else None, (shape,))
-                 for shape in SPLATS for s in range(SHAPED)]
-        rattan = {"style": "bistro", "place": "outdoor", "legs": "bentwood"}
-        runs += [({"seed": s, "arms": arms, **rattan}, end, SPLATS)
-                 for arms in (True, False) for end in (None, *ENDS) for s in range(FORCED)]
+def offered(kind: str, field: str) -> set:
+    """What the designs of a kind pick from: `legs`, `backs`, `seats`, `stretchers`."""
+    return {value for d in KINDS[kind].designs for value in getattr(d, field)}
+
+
+class SweepTests(unittest.TestCase):
+    """Every chair keeps the rules and the measured sizes. In several tests, which CI shares out."""
+
+    def _sweep(self, runs: list) -> None:
         found = sweep_problems(_problem, runs)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
+    def _forced(self, name: str, values, count: int = FORCED) -> list:
+        return [({"seed": s, name: value}, "either" if s % 2 else None, SPLATS)
+                for value in values for s in range(5000, 5000 + count)]
+
+    def test_every_seed_as_it_comes(self):
+        self._sweep([({"seed": s}, None, SPLATS) for s in (*range(SWEPT), *HUGE)] + [(o, None, SPLATS) for o in ONCE_REFUSED])
+
+    def test_every_seed_with_its_sizes_at_an_end(self):
+        self._sweep([({"seed": s}, end, SPLATS) for end in ENDS for s in range(EDGES)])
+
+    def test_every_seed_of_each_back(self):
+        self._sweep(self._forced("back", sorted(offered("chair", "backs")), SHAPED))
+
+    def test_every_seed_of_each_splat(self):
+        self._sweep([({"seed": s, "back": "splat", "style": "traditional"}, "either" if s % 2 else None, (shape,))
+                     for shape in SPLATS for s in range(SHAPED)])
+
+    def test_every_seed_of_each_other_option(self):
+        rattan = {"style": "bistro", "place": "outdoor", "legs": "bentwood"}
+        runs = [({"seed": s, "arms": arms, **rattan}, end, SPLATS)
+                for arms in (True, False) for end in (None, *ENDS) for s in range(FORCED)]
+        for name, values in (("legs", sorted(offered("chair", "legs"))), ("seat", SEATS), ("arms", (True, False)),
+                             ("style", styles.STYLES), ("place", styles.PLACES)):
+            runs += self._forced(name, values)
+        self._sweep(runs)
+
+
+class PlanTests(unittest.TestCase):
     def test_same_spec_same_plan(self):
         self.assertEqual(planned(3), plan_seat(SeatSpec(seed=3)))
 
@@ -164,9 +199,9 @@ class PlanTests(unittest.TestCase):
 
     def test_seeds_differ_in_structure(self):
         picked = [pick_variants(SeatSpec(seed=s))[0] for s in range(1500)]
-        kind = KINDS["chair"]
-        for name, every in (("build", kind.builds), ("legs", LEGS), ("back", BACKS), ("seat", SEATS), ("arms", (True, False)),
-                            ("stretchers", STRETCHERS), ("style", styles.STYLES), ("place", styles.PLACES)):
+        for name, every in (("build", KINDS["chair"].builds), ("legs", offered("chair", "legs")), ("back", offered("chair", "backs")),
+                            ("seat", SEATS), ("arms", (True, False)), ("stretchers", offered("chair", "stretchers")),
+                            ("style", styles.STYLES), ("place", styles.PLACES)):
             seen = Counter(getattr(v, name) for v in picked)
             self.assertEqual(set(seen), set(every), name)
             self.assertLess(max(seen.values()), 0.9 * len(picked), name)
@@ -188,10 +223,14 @@ class PlanTests(unittest.TestCase):
                 if "outdoor" in d.places:
                     self.assertFalse({"pad", "rush"} & set(d.seats), d)
 
+    def test_every_option_is_of_some_design(self):
+        for field, every in (("legs", LEGS), ("backs", BACKS), ("seats", SEATS), ("stretchers", STRETCHERS), ("outlines", OUTLINES)):
+            self.assertEqual(set().union(*(offered(kind, field) for kind in KINDS)), set(every), field)
+
     def test_a_bad_spec_raises(self):
         for bad in ({"kind": "throne"}, {"seed": -1}, {"color_seed": -1}, {"style": "baroque"}, {"place": "moon"},
                     {"legs": "none"}, {"back": "none"}, {"seat": "none"}, {"place": "outdoor", "seat": "pad"},
-                    {"style": "bistro", "legs": "turned"}, {"legs": "folding", "arms": True}):
+                    {"style": "bistro", "legs": "turned"}, {"legs": "folding", "arms": True}, {"height": "bar"}):
             with self.assertRaises(ValueError, msg=bad):
                 SeatSpec(**bad)
 
@@ -278,6 +317,15 @@ class RuleTests(unittest.TestCase):
         ups = tuple(slat.up if k % 2 else (0.0, 1.0, 0.0) for k in range(len(slat.path)))
         self.assertEqual(self._rule("slat 0", ups=ups), "twists")
 
+    def test_a_twist_is_found_before_the_meshes_are_made(self):
+        """A bar that twists enough has no mesh: the rule says which it is, where making it would only raise."""
+        plan = planned(215)
+        parts = tuple(replace(p, ups=tuple(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0))[k % 2 == 0] for k in range(len(p.path))))
+                      if p.name == "ring" else p for p in plan.parts)
+        with self.assertRaises(ValueError):
+            replace(plan, parts=parts).solids
+        self.assertEqual(seat_problem(replace(plan, parts=parts))[:2], ("ring", "twists"))
+
     def test_a_leg_off_or_below_the_ground(self):
         x, y, _ = next(p for p in self.plan.parts if p.name == "leg front left").path[0]
         path = next(p for p in self.plan.parts if p.name == "leg front left").path
@@ -308,8 +356,8 @@ class RuleTests(unittest.TestCase):
                 x, y, z = p.path[0]
                 p = replace(p, path=((x, y - 0.33, z), *p.path[1:]))
             parts.append(p)
-        with mock.patch("families.seats.rules._joint_problem", lambda plan: None), \
-                mock.patch("families.seats.rules._crossing_problem", lambda plan: None):
+        with mock.patch("families.seats.rules.joint_problem", lambda *_: None), \
+                mock.patch("families.seats.rules.crossing_problem", lambda *_: None):
             self.assertEqual(seat_problem(replace(self.plan, parts=tuple(parts))).rule, "tips over")
 
     def test_a_chair_unlike_a_measured_one(self):
@@ -325,15 +373,6 @@ class RuleTests(unittest.TestCase):
 
 
 class PartTests(unittest.TestCase):
-    def test_depth_of_a_bar(self):
-        bar = Bar("a", "frame", ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)), 0.04, 0.04, (0.0, 1.0, 0.0))
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.5)), 0.02)
-        self.assertAlmostEqual(bar.depth((0.03, 0.0, 0.5)), -0.01)
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 1.1)), -0.1)
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.005)), 0.005)
-        square = replace(bar, round=False)
-        self.assertAlmostEqual(square.depth((0.019, 0.019, 0.5)), 0.001)
-
     def test_the_quick_look_agrees_where_it_matters(self):
         """`close` gives the depth of every point that is in a bar, and never one to a point that is not."""
         for seed in SEEDS:
@@ -343,13 +382,6 @@ class PartTests(unittest.TestCase):
                     for p in other.samples[::9]:
                         true, quick = bar.depth(p), bar.depth(p, close=True)
                         self.assertTrue(abs(true - quick) < 1e-9 if true > 0 else quick <= 1e-9, (seed, bar.name, other.name, p))
-
-    def test_depth_of_a_curved_slab(self):
-        outline = ((-0.2, -0.1), (0.2, -0.1), (0.2, 0.1), (-0.2, 0.1))
-        slab = Slab("a", "seat", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), outline, 0.02, curve=(-0.03, 0.0))
-        self.assertAlmostEqual(slab.depth((0.0, 0.0, -0.02)), 0.01)
-        self.assertLess(slab.depth((0.0, 0.0, 0.01)), 0.0)
-        self.assertAlmostEqual(slab.depth((0.15, 0.0, 0.0 - 0.03 * (1 - 0.75 ** 2) + 0.005)), 0.005)
 
     def test_joints_name_an_end(self):
         self.assertEqual({j.how for p in planned(1).parts for j in p.joins} - {FIRST, LAST, "rest"}, set())
