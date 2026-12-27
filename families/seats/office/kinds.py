@@ -90,14 +90,14 @@ WHEEL: Range = (0.025, 0.031)       # the radius of one
 
 SPANS: dict[str, dict[str, Range]] = {
     "task": {"seat height": (0.45, 0.53), "seat depth": (0.37, 0.51), "seat width": (0.45, 0.53), "height": (0.88, 1.32), "width over all": (0.58, 0.75),
-             "depth over all": (0.56, 0.78), "arm height": (0.62, 0.79)},
+             "depth over all": (0.56, 0.80), "arm height": (0.62, 0.79)},
     "executive": {"seat height": (0.45, 0.54), "seat depth": (0.40, 0.53), "seat width": (0.48, 0.57), "height": (1.09, 1.33), "width over all": (0.61, 0.76),
-                  "depth over all": (0.62, 0.80), "arm height": (0.64, 0.79)},
+                  "depth over all": (0.62, 0.82), "arm height": (0.64, 0.79)},
     "conference": {"seat height": (0.44, 0.53), "seat depth": (0.36, 0.49), "seat width": (0.45, 0.55), "height": (0.77, 1.02), "width over all": (0.54, 0.75),
-                   "depth over all": (0.56, 0.77), "arm height": (0.61, 0.76)},
+                   "depth over all": (0.56, 0.79), "arm height": (0.61, 0.76)},
     "drafting": {"seat height": (0.68, 0.79), "seat depth": (0.35, 0.47), "seat width": (0.42, 0.53), "height": (1.02, 1.28), "width over all": (0.58, 0.75),
-                 "depth over all": (0.60, 0.74), "arm height": (0.86, 1.04), "footrest under the seat": (0.36, 0.48)},
-    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.38, 0.49), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.72),
+                 "depth over all": (0.60, 0.77), "arm height": (0.86, 1.04), "footrest under the seat": (0.36, 0.48)},
+    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.38, 0.49), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.75),
                "depth over all": (0.56, 0.75), "arm height": (0.62, 0.72)},
 }
 EDGE, DOWN, OUT = 0.06, 600.0 / GRAVITY, 20.0       # who sits on an edge: how far in from it, kg, and the newtons they push outward with
