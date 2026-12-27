@@ -181,6 +181,18 @@ class PlanTests(unittest.TestCase):
             found.append(foot.weight[0])
         self.assertTrue(9.0 < min(found) and max(found) < 27.0, found)
 
+    def test_a_pair_of_pedestals_are_alike(self):
+        """Each part of the left one has its twin on the right."""
+        for seed in range(12):
+            plan = planned(seed, kind="dining", base="twin")
+            parts = {p.name: p for p in plan.parts}
+            lefts = [n for n in parts if n.endswith(" left")]
+            self.assertGreater(len(lefts), 5)
+            for name in lefts:
+                (lo, hi), (lo2, hi2) = parts[name].box, parts[name.replace(" left", " right")].box
+                for k in range(3):
+                    self.assertAlmostEqual(hi[k] - lo[k], hi2[k] - lo2[k], places=9, msg=(seed, name))
+
     def test_sidecar(self):
         for kind in KINDS:
             for seed in range(16):

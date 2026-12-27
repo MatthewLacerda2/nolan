@@ -170,7 +170,7 @@ def knee_room(parts: Sequence[Shape], outline: Sequence[Vec2], places: Sequence[
     room = Room((), outline, sitter)
     for part in parts:
         (lx, ly, z), (hx, hy, top) = part.box
-        lies = top - z < max(hx - lx, hy - ly)      # the block over a turned leg stands beside them
+        lies = 2 * (top - z) < max(hx - lx, hy - ly)      # the block over a turned leg stands beside them
         if lies and part.role != "top" and sitter.seat_height[1] < z < low:
             for p in places:
                 (ox, oy), edge = p.out, room.edge(p.out, p.along)

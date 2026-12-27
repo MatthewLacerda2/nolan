@@ -14,6 +14,7 @@ from .structure import Sizes, Variants
 
 GAPS = {"boards": 0.0012, "slats": 0.008}
 CLEAT = 0.026           # how tall what lies under loose boards is, m
+TWIN_CLEAT = 0.13        # how far to either side of each of two pedestals its cleats lie
 SAMPLED = 0.045         # between two samples of a top, m
 BLUNT = 0.012           # how broad the end of the outermost slat of a round top is, m
 ROUND = 72              # sides of a round top
@@ -81,10 +82,15 @@ def _cleats(v: Variants, s: Sizes, on: Sequence[Shape]) -> list[Shape]:
 
 def cleat_places(v: Variants, s: Sizes) -> tuple[float, ...]:
     if v.base == "twin":
-        return tuple(x * twin_at(s) + d for x in (-1, 1) for d in (-0.13, 0.13))
+        return tuple(x * twin_at(s) + d for x in (-1, 1) for d in (-TWIN_CLEAT, TWIN_CLEAT))
     if v.base == "splayed":
         return tuple(x * s.width for x in ((-0.3, 0.3) if s.width < 1.3 else (-0.34, 0.0, 0.34)))
     return -0.19 * s.width, 0.19 * s.width
+
+
+def cleat_reach(v: Variants, s: Sizes) -> float:
+    """How far along the table a pedestal's arms go to pass under its cleats."""
+    return (TWIN_CLEAT if v.base == "twin" else max(cleat_places(v, s))) + 0.018
 
 
 def twin_at(s: Sizes) -> float:
