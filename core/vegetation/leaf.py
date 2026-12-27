@@ -9,14 +9,17 @@ STALK = 0.004           # half as wide as a stalk is at its twig, m
 
 class Shape:
     """A blade, as shares of its width: `points` are across, along, and how far over its middle, the first
-    where the stalk ends; `faces` count them from 0. One whose stalk is too short to see has none drawn."""
+    where the stalk ends; `faces` count them from 0. One whose stalk is too short to see has none drawn. A piece of
+    several leaves, a spray, gives the UVs of its points itself, so that each of its leaves has a blade's."""
 
-    def __init__(self, points: tuple[Vec3, ...], faces: tuple[tuple[int, int, int], ...], stalk: bool = True) -> None:
+    def __init__(self, points: tuple[Vec3, ...], faces: tuple[tuple[int, int, int], ...], stalk: bool = True,
+                 uvs: tuple[tuple[float, float], ...] = ()) -> None:
         self.points, self.stalk = points, stalk
         first = 2 if stalk else 0       # the stalk's two points on the twig come before the blade's
         self.faces = (((0, 1, 2),) if stalk else ()) + tuple(tuple(first + i for i in face) for face in faces)
         self.reach = max(y for _, y, _ in points)
-        uvs = ((0.5, 0.0),) * first + tuple((round(0.5 + x, 4), round(max(0.0, y) / self.reach, 4)) for x, y, _ in points)
+        uvs = ((0.5, 0.0),) * first + (uvs or tuple((round(0.5 + x, 4), round(max(0.0, y) / self.reach, 4))
+                                                    for x, y, _ in points))
         self.uvs = tuple(tuple(uvs[i] for i in face) for face in self.faces)
         self.corners = first + len(points)
         corners = [scale(p, 1.0) for p in points]
@@ -66,6 +69,12 @@ class Leaf(NamedTuple):
     face: Vec3          # its upper side
     width: float
     tone: float         # 0 the darkest to 1 the lightest of the plant's greens
+
+
+def lowest(leaf: Leaf, corners: tuple[Vec3, ...]) -> float:
+    """The height of the lowest corner of a leaf's blade; `corners` are its shape's `points`."""
+    across = leaf.along[0] * leaf.face[1] - leaf.along[1] * leaf.face[0]        # how far up its breadth goes
+    return leaf.base[2] + leaf.width * min(x * across + y * leaf.along[2] + z * leaf.face[2] for x, y, z in corners)
 
 
 def leaf_mesh(leaves: tuple[Leaf, ...], shape: Shape, role: str = ROLE) -> Mesh:

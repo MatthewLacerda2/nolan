@@ -29,9 +29,15 @@ from families.buildings.plan import plan_building
 from families.buildings.spec import BuildingSpec
 from families.buildings.styles import STYLES
 from families.buildings.tower_top import UNIT_PITCH, _plant
+from families.cabinets.kinds import KINDS as CABINETS
+from families.cabinets.plan import plan_cabinet
+from families.cabinets.spec import CabinetSpec
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.plants.kinds import KINDS as PLANTS
+from families.plants.plan import plan_plant
+from families.plants.spec import PlantSpec
 from families.seats.makers import MAKERS as SEATS
 from families.seats.makers import plan_of, spec_of
 from families.tables.kinds import KINDS as TABLES
@@ -51,10 +57,14 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw; and the seats, whose
-# plans are quick and whose many builds have streams that few seeds open
-OWN = {"trees": 6, "seats": 96}
+# but for the trees, whose plans take seconds, and the bushes: their species are data, so another kind reaches no other draw; and
+# the seats, whose plans are quick and whose many builds have streams that few seeds open
+OWN = {"trees": 6, "plants": 8, "seats": 96}
 SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
+
+
+def _cabinet(kind, seed):
+    plan_cabinet(CabinetSpec(kind, seed))
 
 
 def _car(kind, seed):
@@ -80,6 +90,10 @@ def _tree(kind, seed):
     plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0], site=("street", "park")[seed % 2], season="autumn"))
 
 
+def _plant_of(kind, seed):
+    plan_plant(PlantSpec(kind, seed, season="autumn"))
+
+
 def _seat(kind, seed):
     plan_of(spec_of(kind, seed=seed))
 
@@ -95,7 +109,8 @@ def _table(kind, seed):
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "seats": (_seat, SEATS), "tables": (_table, TABLES), "beds": (_bed, BEDS),
+            "plants": (_plant_of, PLANTS), "seats": (_seat, SEATS), "tables": (_table, TABLES), "cabinets": (_cabinet, CABINETS),
+            "beds": (_bed, BEDS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 

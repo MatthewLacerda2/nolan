@@ -2,7 +2,7 @@
 import math
 from dataclasses import dataclass
 
-from core.mesh import Vec3, add, dot, scale, sub
+from core.mesh import Vec3, add, dot, lerp, scale, sub
 
 STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
 
@@ -65,6 +65,28 @@ class Stems:
                     if over > -near:
                         return index, over
         return None
+
+
+def crossing(one: Branch, two: Branch, foot: float) -> float:
+    """How far the surfaces of two stems overlap where both are higher than `foot`, m; 0 where they do not."""
+    first, second = ([(*_over(a, b, foot), r) for a, b, r in zip(stem.points, stem.points[1:], stem.radii) if max(a[2], b[2]) > foot]
+                     for stem in (one, two))
+    most = 0.0
+    for a, b, wide in first:
+        for c, d, r in second:
+            near = wide + r
+            if any(min(a[k], b[k]) - near > max(c[k], d[k]) or max(a[k], b[k]) + near < min(c[k], d[k]) for k in range(3)):
+                continue
+            most = max(most, near - _apart(a, b, c, d))
+    return most
+
+
+def _over(a: Vec3, b: Vec3, foot: float) -> tuple[Vec3, Vec3]:
+    """What of a piece of line, one of whose ends is higher than `foot`, is over that height."""
+    if min(a[2], b[2]) >= foot:
+        return a, b
+    cut = lerp(a, b, (foot - a[2]) / (b[2] - a[2]))
+    return (cut, b) if a[2] < foot else (a, cut)
 
 
 def _apart(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
