@@ -27,7 +27,7 @@ regressions are published ones; the other four species' are drawn through a few 
 A species is data. Where one grows unlike the plane it is by a property that any may have: how far over its start a
 limb ends (`limb_goal`; a negative one hangs), how late a stem bends to its end and how far it arches over it (`pull`,
 `arch`), how evenly the limbs fill the crown (`limb_reach`), twigs that turn down (`Order.rise`) or are spurs
-(`cluster`), the leaf's shape (`leaf.SHAPES`), whether the bark flakes, how much heavier its low limbs are (`low_limbs`), how flat a crown may be (`squattest`) and what its leaves turn to (`autumn`).
+(`cluster`), the leaf's shape (`SHAPES` in `core/vegetation/leaf.py`), whether the bark flakes, how much heavier its low limbs are (`low_limbs`), how flat a crown may be (`squattest`) and what its leaves turn to (`autumn`).
 
 What a seed picks first is structure, from what its species has:
 
@@ -64,8 +64,8 @@ same trunk; its crown starts lower, spreads wider for its height, and its low li
 - `summer`, the default: green.
 - `autumn`: the leaves turned from green to the species' colour and on to its browner one: ginkgo and honey locust yellow, pin oak
   russet to red, elm yellow, plane yellow-brown. How far the season has come differs from tree to tree and from patch to patch of a
-  crown (`paint.turned_colors`), and on about half of the trees some of the leaves are down, half of them at most, by patches
-  (`foliage.thinned`).
+  crown (`turned_colors` in `core/vegetation/paint.py`), and on about half of the trees some of the leaves are down, half of them at most, by patches
+  (`thinned` in `core/vegetation/foliage.py`; the patches' sizes are `TURNS` and `FALLS` in `plan.py`).
 - `winter`: no leaves.
 
 The wood is the same in every season, and an autumn tree's leaves are its summer ones, less the fallen.
@@ -141,9 +141,12 @@ length of wood each point carries, so nothing is thicker than what holds it. A b
 stem it does not grow on is then pruned, with all it carries. The leaves are as many as
 give the crown its measured leaf area, or as its shoots have room for; where those are too few, the
 leaves stand closer, or more to a spur, so that no summer crown looks bare. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
-make geometry from it.
+of `core/vegetation` make geometry from it.
 
 ## Files
+
+The wood's and the leaves' meshes, where on a shoot a leaf sits, their colours, autumn, and the rules on them are not a tree's alone:
+they are in `core/vegetation/`, whose `__init__.py` says how a plant is grown from them. Here is what knows of a tree:
 
 - `REFERENCES.md` the trees measured, what photographs show of their branching, and the sources
 - `kinds.py` species as data
@@ -151,8 +154,8 @@ make geometry from it.
 - `structure.py` the choices a seed makes, and the sizes that follow from the trunk
 - `crown.py` the crown's envelope
 - `growth.py` the skeleton: every branch's line and radii
-- `foliage.py` where the leaves sit, how they are turned to the light, and which are down in autumn
-- `wood.py`, `leaf.py` the meshes, the latter with each species' leaf shape; `paint.py` their colours, in summer and in autumn
+- `foliage.py` which branches bear leaves, and how many a tree has
+- `paint.py` the bark: a plane's flakes, or the shared furrows
 - `plan.py` all of it in order, the measures and the sidecar
 - `measured.py` a tree's sizes against measured ones, and the spans they are held to
 - `rules.py` what every plan is held to, in the sweep and on each one the command line makes

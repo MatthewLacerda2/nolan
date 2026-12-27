@@ -40,6 +40,9 @@ so that a new kind is written down in one place:
   - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
     hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
     rules on joints, crossings and standing, weight and stacking
+  - `vegetation/` what every plant is made from, without Blender but for its `objects.py`: branches as data, the
+    wood's mesh and its flared feet, leaf shapes and where leaves sit on a shoot, the colours of bark and leaves,
+    the seasons, the rules on wood and leaves
 - `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that

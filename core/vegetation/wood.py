@@ -1,4 +1,4 @@
-"""The mesh of a tree's wood: a tube along every branch, the trunk's flare into the ground, and the
+"""The mesh of a plant's wood: a tube along every branch, a stem's flare into the ground, and the
 way each branch grows out of the one that carries it. Pure Python.
 
 Where a branch leaves another, both tubes are drawn onto one surface, the smooth union of the two
@@ -11,8 +11,7 @@ from typing import NamedTuple
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, face_normal, lerp, norm, scale, sub
 
-from .growth import Branch
-from .structure import Root
+from .branches import Branch, Root
 
 ROLE = "bark"
 SIDES = ((0.2, 32), (0.09, 16), (0.028, 8), (0.009, 4), (0.0, 3))    # radius over -> sides, halving
@@ -207,7 +206,7 @@ def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL) -
         tube = Tube(branch, detail)
         tubes.append(tube)
         if branch.parent < 0:
-            rings.append(_trunk(wood, tube, root, detail))
+            rings.append(_trunk(wood, tube, root, detail, index * APART))
             continue
         parent = tubes[branch.parent]
         rings.append(_branch(wood, tube, parent, parent.nodes[branch.node], rings[branch.parent], detail, index * APART))
@@ -270,10 +269,10 @@ class _Run:
         self.wood.tip(self.last, end, self.walk, self.walk + math.dist(self.middle, end), self.girth, self.start)
 
 
-def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail) -> list[_Ring]:
-    """The first branch from the ground up, its foot flared into a few buttresses."""
+def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail, start: float = 0.0) -> list[_Ring]:
+    """A branch that nothing carries, from the ground up, its foot flared into a few buttresses; its grain begins at `start`."""
     points, n = tube.points, _sides(detail, tube.radii[0])
-    run = _Run(wood, (1.0, 0.0, 0.0), n, 2 * math.pi * tube.radii[0], detail)
+    run = _Run(wood, (1.0, 0.0, 0.0), n, 2 * math.pi * tube.radii[0], detail, start)
     for z in (share * root.top for share in FLARE_RINGS):
         k = max(1, next(i for i, p in enumerate(points) if p[2] >= z - 1e-9))
         a, b = points[k - 1], points[k]

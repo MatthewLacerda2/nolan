@@ -15,17 +15,22 @@ from collections import Counter
 from dataclasses import replace
 
 from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, norm, sub, triangles
-from families.trees.foliage import leaf_count, thinned
-from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG, Branch, _toward
+from core.vegetation.branches import BRANCH, LIMB, STEM, TWIG, Branch
+from core.vegetation.foliage import thinned
+from core.vegetation.leaf import SHAPES, leaf_mesh
+from core.vegetation.paint import leaf_colors, turned_colors
+from core.vegetation.rules import COIL
+from core.vegetation.seasons import MOST_FALLEN
+from core.vegetation.wood import Tube, Wood, _trunk, wood_mesh
+from families.trees.foliage import leaf_count
+from families.trees.growth import OVER, _toward
 from families.trees.kinds import KINDS, PARK, SITES
-from families.trees.leaf import SHAPES, Leaf, leaf_mesh
 from families.trees.measured import AREA, SPANS, ratios, spans
-from families.trees.paint import bark_colors, leaf_colors, turned_colors
-from families.trees.plan import Plan, plan_to_dict, plan_tree
-from families.trees.rules import COIL, _crown_problem, size_ranges, tree_problem
+from families.trees.paint import bark_colors
+from families.trees.plan import FALLS, TURNS, Plan, plan_to_dict, plan_tree
+from families.trees.rules import _crown_problem, size_ranges, tree_problem
 from families.trees.spec import TreeSpec
-from families.trees.structure import MOST_FALLEN, STEMS, pick_variants, plan_frame, seeded_by
-from families.trees.wood import Tube, Wood, _trunk, wood_mesh
+from families.trees.structure import STEMS, pick_variants, plan_frame, seeded_by
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
@@ -527,30 +532,25 @@ class MeshTests(unittest.TestCase):
         for kind, species in KINDS.items():
             plan = planned(1, "autumn", kind)
             green = leaf_colors(plan.leaves, plan.colors.green)
-            now = turned_colors(plan.leaves, plan.colors.green, plan.colors.autumn, 0.6, 5)
+            now = turned_colors(plan.leaves, plan.colors.green, plan.colors.autumn, 0.6, 5, TURNS)
             self.assertIn(plan.colors.autumn, species.autumn)
             self.assertTrue(all(0.0 <= c <= 1.0 for rgb in now for c in rgb), kind)
             ratio = [sorted(r / g for r, g, _ in colors) for colors in (green, now)]
             self.assertGreater(ratio[1][len(now) // 2], 1.3 * ratio[0][-1], kind)
             self.assertGreater(ratio[1][-1 - len(now) // 20], 1.2 * ratio[1][len(now) // 20], kind)
 
+    def test_the_brightest_autumn_leaf_is_a_colour(self):
+        """The lit edge of this ginkgo's crown is as bright as a leaf gets."""
+        colors = planned(700202, "autumn", "ginkgo", "park").foliage()[1]
+        self.assertEqual(max(c for rgb in colors for c in rgb), 1.0)
+
     def test_leaves_come_down_whole_patches_first(self):
         leaves = planned(1).leaves
-        self.assertEqual(thinned(leaves, 0.0, 3), leaves)
-        left = thinned(leaves, 0.4, 3)
+        self.assertEqual(thinned(leaves, 0.0, 3, FALLS), leaves)
+        left = thinned(leaves, 0.4, 3, FALLS)
         self.assertEqual(len(left), len(leaves) - round(0.4 * len(leaves)))
         kept = set(left)
         self.assertEqual([leaf for leaf in leaves if leaf in kept], list(left))
-
-    def test_a_leaf_is_whole_and_faces_one_way(self):
-        """Every shape: no face without area, every one seen from above, and UVs from 0 to 1."""
-        for name, shape in SHAPES.items():
-            leaf = Leaf(0, (0.0, -0.5, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.0, 0.0)
-            mesh = leaf_mesh((leaf,), shape)
-            for face in mesh.faces:
-                self.assertGreater(face_area(mesh, face), 1e-3, name)
-                self.assertGreater(face_normal(mesh, face)[2], 0.0, name)
-            self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), name)
 
 
 if __name__ == "__main__":

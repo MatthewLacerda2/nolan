@@ -8,10 +8,10 @@ each with a clump of branches at its end; and they kink where a branch leaves th
 rule: at a fork, r to the power `share` adds up), so nothing is thicker than what holds it.
 """
 import math
-from dataclasses import dataclass
 
 from core.mesh import Vec3, add, cross, dot, lerp, norm, scale, sub
 from core.streams import Stream, Streams
+from core.vegetation.branches import BRANCH, BRANCHLET, LIMB, STEM, TWIG, Branch, Stems
 
 from .crown import Crown
 from .kinds import Species
@@ -33,17 +33,6 @@ NARROW = 0.74                           # of its envelope's width: a crown's lim
 WIDER = (1.0, 1.15, 1.3)                # reach further, by these
 HEIR = 1.5                              # a limb this many times as long as what is left of its stem takes its place:
 HEIR_ANGLE = math.radians(42)           # it leaves at no more than this
-STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
-
-
-@dataclass(frozen=True)
-class Branch:
-    order: int                          # STEM to TWIG
-    parent: int                         # its index in the skeleton, -1 for the trunk
-    node: int                           # the point of the parent it leaves from
-    points: tuple[Vec3, ...]            # the first is that point
-    radii: tuple[float, ...]
-    place: tuple[int, ...]              # where it stands, for the names of its streams
 
 
 class _Line:
@@ -344,49 +333,6 @@ def _without(lines: list[_Line], pruned: set[int]) -> list[_Line]:
             now[index] = len(kept)
             kept.append(_Line(line.order, now[line.parent], line.node, line.points, line.place))
     return kept
-
-
-class Stems:
-    """A tree's stems, to ask what else runs into them."""
-
-    def __init__(self, branches: tuple[Branch, ...]) -> None:
-        self.thickest = max(branch.radii[0] for branch in branches)
-        self.floors: dict[int, list] = {}           # a metre of height -> the pieces of stem in it
-        for index, stem in enumerate(branches):
-            if stem.order == STEM:
-                for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
-                    box = (min(a[0], b[0]) - wide, max(a[0], b[0]) + wide, min(a[1], b[1]) - wide, max(a[1], b[1]) + wide)
-                    for floor in range(math.floor(min(a[2], b[2])), math.floor(max(a[2], b[2])) + 1):
-                        self.floors.setdefault(floor, []).append((index, *box, a, b, wide))
-
-    def hit(self, branch: Branch, near: float = 0.0) -> tuple[int, float] | None:
-        """A stem that a branch does not grow on and that it runs into, or comes nearer to than `near`,
-        and how far their surfaces overlap there, m."""
-        (x0, x1), (y0, y1), (z0, z1) = ((min(line), max(line)) for line in zip(*branch.points))
-        thick = branch.radii[0] + near
-        reach = self.thickest + thick
-        x0, x1, y0, y1 = x0 - thick, x1 + thick, y0 - thick, y1 + thick
-        for floor in range(math.floor(z0 - reach), math.floor(z1 + reach) + 1):
-            for index, left, right, front, back, a, b, wide in self.floors.get(floor, ()):
-                if index == branch.parent or right < x0 or left > x1 or back < y0 or front > y1:
-                    continue
-                for c, d, r in zip(branch.points, branch.points[1:], branch.radii):
-                    over = wide + r - _apart(a, b, c, d)
-                    if over > -near:
-                        return index, over
-        return None
-
-
-def _apart(a: Vec3, b: Vec3, c: Vec3, d: Vec3) -> float:
-    """The least distance between two pieces of line, a to b and c to d."""
-    one, two, gap = sub(b, a), sub(d, c), sub(a, c)
-    aa, bb, ab = dot(one, one), dot(two, two), dot(one, two)
-    ag, bg = dot(one, gap), dot(two, gap)
-    square = aa * bb - ab * ab
-    s = min(1.0, max(0.0, (ab * bg - bb * ag) / square)) if square > 1e-12 else 0.0
-    t = min(1.0, max(0.0, (ab * s + bg) / bb))
-    s = min(1.0, max(0.0, (ab * t - ag) / aa))
-    return math.dist(add(a, scale(one, s)), add(c, scale(two, t)))
 
 
 def _with_radii(lines: list[_Line], frame: Frame, species: Species) -> tuple[Branch, ...]:

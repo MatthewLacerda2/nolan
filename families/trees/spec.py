@@ -1,7 +1,9 @@
 """User-facing parameters for one tree."""
 from dataclasses import dataclass
 
-from .kinds import KINDS, PARK, SEASONS, SITES, Species
+from core.vegetation.seasons import SEASONS
+
+from .kinds import KINDS, PARK, SITES, Species
 
 
 @dataclass(frozen=True)
