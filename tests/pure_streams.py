@@ -39,6 +39,9 @@ from families.tables.plan import plan_table
 from families.tables.spec import TableSpec
 from families.trees import growth
 from families.trees.kinds import KINDS as TREES
+from families.trees.palms.kinds import PALMS
+from families.trees.palms.plan import plan_palm
+from families.trees.palms.spec import PalmSpec
 from families.trees.plan import plan_tree
 from families.trees.spec import TreeSpec
 from families.vessels.kinds import KINDS as VESSELS
@@ -69,6 +72,10 @@ def _vessel(kind_and_form, seed):
 
 
 def _tree(kind, seed):
+    palm = PALMS.get(kind)
+    if palm:                # one that bears fruit and has a skirt, where its kind does
+        plan_palm(PalmSpec(kind, seed, fruit=True if palm.fruit else None, dead="skirt" if "skirt" in palm.dead else None))
+        return
     # the thinnest: the same parts, fewer of each; in autumn, whose draws are a summer tree's and its own
     plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0], site=("street", "park")[seed % 2], season="autumn"))
 
@@ -87,7 +94,7 @@ def _table(kind, seed):
 
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
-FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "buildings": (_building, STYLES),
+FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
             "seats": (_seat, SEATS), "tables": (_table, TABLES), "beds": (_bed, BEDS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 

@@ -1,8 +1,11 @@
 """The kinds of tree, each a species, as data: its measured sizes, how it branches, its leaf, its
-colours. Pure Python. Where each number comes from is in REFERENCES.md.
+colours. Pure Python. Where each number comes from is in REFERENCES.md. The palms' are in palms/kinds.py;
+`RECIPES` has every kind, and what makes it.
 """
 import math
 from dataclasses import dataclass, replace
+
+from .palms.kinds import PALMS
 
 Range = tuple[float, float]
 
@@ -316,6 +319,9 @@ AMERICAN_ELM = Species(
 
 KINDS: dict[str, Species] = {"london_plane": LONDON_PLANE, "honey_locust": HONEY_LOCUST, "pin_oak": PIN_OAK,
                             "ginkgo": GINKGO, "american_elm": AMERICAN_ELM}
+
+# every kind of the family -> the recipe that grows it (recipes.py)
+RECIPES: dict[str, str] = {**dict.fromkeys(KINDS, "branching"), **dict.fromkeys(PALMS, "palm")}
 
 # The same species grown in the open, where nothing shades or prunes them: lower, wider and a little shorter.
 PARK: dict[str, Species] = {
