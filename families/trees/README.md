@@ -27,7 +27,7 @@ regressions are published ones; the other four species' are drawn through a few 
 A species is data. Where one grows unlike the plane it is by a property that any may have: how far over its start a
 limb ends (`limb_goal`; a negative one hangs), how late a stem bends to its end and how far it arches over it (`pull`,
 `arch`), how evenly the limbs fill the crown (`limb_reach`), twigs that turn down (`Order.rise`) or are spurs
-(`cluster`), the leaf's shape (`leaf.SHAPES`) whether the bark flakes, how flat a crown may be (`squattest`) and what its leaves turn to (`autumn`).
+(`cluster`), the leaf's shape (`leaf.SHAPES`), whether the bark flakes, how much heavier its low limbs are (`low_limbs`), how flat a crown may be (`squattest`) and what its leaves turn to (`autumn`).
 
 What a seed picks first is structure, from what its species has:
 

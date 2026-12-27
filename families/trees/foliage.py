@@ -63,9 +63,10 @@ def leaf_count(branches: tuple[Branch, ...], species: Species, seeded: Streams) 
 
 
 def thinned(leaves: tuple[Leaf, ...], share: float, salt: int) -> tuple[Leaf, ...]:
-    """The leaves that are left once a share of them is down: whole patches go first, those at the crown's edge soonest."""
-    order = sorted(range(len(leaves)), key=lambda k: (noise(leaves[k].base, 1.4, salt) + 0.7 * noise(leaves[k].base, 0.02, salt + 1)
-                                                      + 0.3 * leaves[k].tone, k))
+    """The leaves that are left once a share of them is down: whole patches go first, those at the
+    crown's edge soonest."""
+    loose = [noise(leaf.base, 1.4, salt) + 0.7 * noise(leaf.base, 0.02, salt + 1) + 0.3 * leaf.tone for leaf in leaves]
+    order = sorted(range(len(leaves)), key=lambda k: (loose[k], k))
     return tuple(leaves[k] for k in sorted(order[:len(leaves) - round(share * len(leaves))]))
 
 
