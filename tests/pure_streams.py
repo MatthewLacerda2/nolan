@@ -22,6 +22,9 @@ from unittest import mock
 
 from core import streams as module
 from core.streams import Stream, streams
+from families.beds.kinds import KINDS as BEDS
+from families.beds.plan import plan_bed
+from families.beds.spec import BedSpec
 from families.buildings.plan import plan_building
 from families.buildings.spec import BuildingSpec
 from families.buildings.styles import STYLES
@@ -99,15 +102,26 @@ def _seat(kind, seed):
     plan_of(spec_of(kind, seed=seed))
 
 
+def _bed(kind, seed):
+    plan_bed(BedSpec(kind, seed))
+
+
 def _table(kind, seed):
     plan_table(TableSpec(kind, seed))
 
 
-# family: (what plans one seed of a kind, its kinds)
-# the slowest first, the elm of the trees, so that no process is left with it at the end
-FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "plants": (_plant_of, PLANTS), "seats": (_seat, SEATS), "tables": (_table, TABLES), "cabinets": (_cabinet, CABINETS),
-            "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
+# family: (what plans one seed of a kind, its kinds), one family a line; each has its test in FamilyTests
+FAMILIES = {
+    "beds": (_bed, BEDS),
+    "buildings": (_building, STYLES),
+    "cabinets": (_cabinet, CABINETS),
+    "cars": (_car, CARS),
+    "plants": (_plant_of, PLANTS),
+    "seats": (_seat, SEATS),
+    "tables": (_table, TABLES),
+    "trees": (_tree, (*reversed(TREES), *PALMS)),   # the slowest first, the elm, so that no process is left with it at the end
+    "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows]),
+}
 
 
 # functions that plan the same parts again by design, so each run may open its streams once more
@@ -227,12 +241,49 @@ def _kind_problems(job):
 
 
 class FamilyTests(unittest.TestCase):
-    def test_every_part_draws_from_its_own_stream(self):
+    """Every part draws from its own stream: a test for each family, written out, so that CI deals
+    them out over its parts (tools/run_tests.py)."""
+
+    def check(self, family):
+        found = sweep_problems(_kind_problems, [(family, kind) for kind in FAMILIES[family][1]], chunk=1)
+        self.assertFalse(found, "\n".join(f"{job}: {p}" for job, problems in found for p in problems[:5]))
+
+    def test_no_family_is_left_out(self):
         self.assertEqual(sorted(FAMILIES), sorted(contract.families()),
                          "add the new family to FAMILIES: what plans one seed of a kind, and its kinds")
-        jobs = [(family, kind) for family, (_, kinds) in FAMILIES.items() for kind in kinds]
-        found = sweep_problems(_kind_problems, jobs, chunk=1)
-        self.assertFalse(found, "\n".join(f"{job}: {p}" for job, problems in found for p in problems[:5]))
+        for family in FAMILIES:
+            with mock.patch.object(self, "check") as check:
+                getattr(self, f"test_streams_of_{family}", lambda: None)()
+            self.assertEqual(check.mock_calls, [mock.call(family)],
+                             f"add test_streams_of_{family} to FamilyTests, which calls self.check({family!r})")
+
+    def test_streams_of_beds(self):
+        self.check("beds")
+
+    def test_streams_of_buildings(self):
+        self.check("buildings")
+
+    def test_streams_of_cabinets(self):
+        self.check("cabinets")
+
+    def test_streams_of_cars(self):
+        self.check("cars")
+
+    def test_streams_of_plants(self):
+        self.check("plants")
+
+    def test_streams_of_seats(self):
+        self.check("seats")
+
+    def test_streams_of_tables(self):
+        self.check("tables")
+
+    def test_streams_of_trees(self):
+        self.check("trees")
+
+    def test_streams_of_vessels(self):
+        self.check("vessels")
+
 
 class PlaceTests(unittest.TestCase):
     """A part that repeats hangs on its own place, not on how many are drawn before it: with

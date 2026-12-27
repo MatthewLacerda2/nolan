@@ -5,21 +5,33 @@ or inside Blender):
     python3 tools/run_tests.py -- tests/pure_cars.py 2/8      # the second of eight parts
     blender -b -P tools/run_tests.py -- tests/test_cars.py 2/8
 
-CI runs each part on a machine of its own (`make gates PART=2/8`). `share` is the rule that cuts
-a file: its tests are dealt out in turn like cards, so a new test or a new file needs no entry
-in any list, and the parts together hold every test once. The seed sweeps, `test_every_seed_*`,
-which every family has (`make contract`) and which take most of the time, are dealt out by
-themselves, one file going on where the last one stopped: no part gets a pile of them.
+CI runs each part on a machine of its own (`make gates PART=2/8`). `deal` is the rule that cuts
+the tests, of all the files at once: the longest first, each to the part with the least so far, by
+the seconds in tests/seconds.txt. Each part works out the whole deal by itself, from the names it
+reads in the files, so a new test or a new file needs no entry in any list: one that the seconds do
+not know takes a default. They only level the parts: whatever they say, every test is in one part.
+
+A run ends with a `took` line for each test, the seconds that `make seconds` renews the file from.
 """
+import ast
+import functools
 import glob
 import importlib
 import os
 import re
+import statistics
 import sys
 import unittest
 import zlib
 
 SWEEP = "test_every_seed_"
+SECONDS = "seconds.txt"     # beside the tests
+HEAD = """# The processor seconds of each test in CI, its worker processes' too, by which tools/run_tests.py
+# deals the tests out over CI's parts. `make seconds` renews it from CI's logs; no test needs a line.
+"""
+# A processor second inside Blender holds a machine twice as long: the Makefile runs two of those
+# files at once (JOBS), and four of the others (PURE_JOBS), whose sweeps take four processes each.
+IN_BLENDER = 2
 
 
 def read_part(text: str) -> tuple[int, int]:
@@ -31,26 +43,56 @@ def read_part(text: str) -> tuple[int, int]:
     return part, parts
 
 
-def sweeps_before(file: str) -> int:
-    """How many seed sweeps the files before this one in its folder hold. Read, not imported: half
-    of the files need Blender."""
-    count = 0
-    for other in sorted(glob.glob(os.path.join(os.path.dirname(file), "*.py"))):
-        if os.path.basename(other) < os.path.basename(file):
-            with open(other, encoding="utf-8") as f:
-                count += len(re.findall(rf"^    def {SWEEP}", f.read(), re.MULTILINE))
-    return count
+@functools.cache
+def tests_in(folder: str) -> tuple[tuple[str, str], ...]:
+    """(file, "Class.test") of every test in a folder. Read, not imported: half of the files need Blender."""
+    found = set()
+    for path in glob.glob(os.path.join(folder, "pure_*.py")) + glob.glob(os.path.join(folder, "test_*.py")):
+        with open(path, encoding="utf-8") as f:
+            body = ast.parse(f.read()).body
+        found |= {(os.path.basename(path), f"{c.name}.{d.name}") for c in body if isinstance(c, ast.ClassDef)
+                  for d in c.body if isinstance(d, ast.FunctionDef) and d.name.startswith("test")}
+    return tuple(sorted(found))
+
+
+def is_sweep(test: str) -> bool:
+    return test.rpartition(".")[2].startswith(SWEEP)
+
+
+def seconds_in(folder: str) -> dict[tuple[str, str], float]:
+    """What each test took, by file and name; empty without a file."""
+    path = os.path.join(folder, SECONDS)
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        lines = [line.split() for line in f if not line.startswith("#")]
+    return {(os.path.basename(file), test): float(seconds) for file, test, seconds in lines}
+
+
+def deal(tests: tuple[tuple[str, str], ...], took: dict[tuple[str, str], float], parts: int) -> dict[tuple[str, str], int]:
+    """The part, from 1, of each (file, test). One that `took` does not know counts as long as the
+    middle one of its sort: the seed sweeps, `test_every_seed_*`, take most of the time."""
+    usual = {sweep: statistics.median([s for (_, test), s in took.items() if is_sweep(test) == sweep] or [1.0])
+             for sweep in (True, False)}
+
+    def cost(key: tuple[str, str]) -> float:
+        return took.get(key, usual[is_sweep(key[1])]) * (IN_BLENDER if key[0].startswith("test_") else 1)
+
+    held, dealt = [0.0] * parts, {}
+    for key in sorted(tests, key=lambda key: (-cost(key), key)):
+        part = held.index(min(held))
+        held[part] += cost(key)
+        dealt[key] = part + 1
+    return dealt
 
 
 def share(names: list[str], file: str, part: int, parts: int) -> list[int]:
-    """Which of the tests of `file` belong to a part, by their place in `names`. The two numbers a
-    deal starts at only level the parts: whatever they are, every test is dealt once."""
-    sweeps = [i for i, name in enumerate(names) if name.startswith(SWEEP)]
-    others = [i for i, name in enumerate(names) if not name.startswith(SWEEP)]
-    # from the file's name, or the first parts would get every short file
-    first = zlib.crc32(os.path.basename(file).encode())
-    return sorted(i for deal, start in ((sweeps, sweeps_before(file)), (others, first))
-                  for turn, i in enumerate(deal, start) if turn % parts == part - 1)
+    """Which of the tests of `file` belong to a part, by their place in `names`."""
+    folder, file = os.path.split(file)
+    dealt = deal(tests_in(folder), seconds_in(folder), parts)
+    # a test that the source does not show (inherited, or made by code) goes by its name
+    return [i for i, test in enumerate(names)
+            if dealt.get((file, test), zlib.crc32(test.encode()) % parts + 1) == part]
 
 
 def load(file: str) -> list[unittest.TestCase]:
@@ -67,7 +109,25 @@ def load(file: str) -> list[unittest.TestCase]:
 
 
 def name(test: unittest.TestCase) -> str:
-    return test.id().rpartition(".")[2]
+    """"Class.test", also of a file that failed to import."""
+    return ".".join(test.id().rsplit(".", 2)[1:])
+
+
+class Timed(unittest.TextTestResult):
+    """Notes the processor seconds of each test, its worker processes' too. The clock's would say more
+    of what ran beside it."""
+
+    def __init__(self, *args, **options):
+        super().__init__(*args, **options)
+        self.took = []
+
+    def startTest(self, test):
+        super().startTest(test)
+        self.before = sum(os.times()[:4])
+
+    def stopTest(self, test):
+        super().stopTest(test)
+        self.took.append((name(test), sum(os.times()[:4]) - self.before))
 
 
 def main(file: str, part: str = "1/1") -> int:
@@ -79,7 +139,9 @@ def main(file: str, part: str = "1/1") -> int:
     if not mine:        # a file with fewer tests than there are parts; unittest calls this a failure
         print("Ran 0 tests in 0.000s\n\nOK")
         return 0
-    result = unittest.TextTestRunner(verbosity=2, durations=5).run(unittest.TestSuite(mine))
+    result = unittest.TextTestRunner(verbosity=2, durations=5, resultclass=Timed).run(unittest.TestSuite(mine))
+    # in one go and on lines of their own, whatever Blender has half printed
+    print("\n" + "".join(f"took {seconds:.1f} {file} {test}\n" for test, seconds in result.took), flush=True)
     return 0 if result.wasSuccessful() else 1
 
 
