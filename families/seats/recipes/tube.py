@@ -104,7 +104,8 @@ def _seat(v: Variants, s: Sizes, parts: list[Shape], x: float, y0: float, y1: fl
     if v.seat == "woven":
         y0, y1 = front.path[0][1], rear.path[0][1]
         outline = rounded(((-x, y0), (x, y0), (x, y1), (-x, y1)), (0,) * 4, 0.03)
-        return [woven_seat(outline, z + 0.4 * r, tuple(rests(n, 2 * r) for n in (*dict.fromkeys(sides), front.name, rear.name)), WEAVES[v.weave], (y0 + y1) / 2)]
+        on = tuple(rests(n, 2 * r) for n in (*dict.fromkeys(sides), front.name, rear.name))
+        return [woven_seat(outline, z + 0.4 * r, on, WEAVES[v.weave], (y0 + y1) / 2)]
     half = x + 0.3 * r                      # inside the legs, which stand outside the next seat down in a stack
     if v.seat == "slatted":
         rails = {p.name: p for p in parts if p.name in sides}

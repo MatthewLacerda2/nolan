@@ -132,7 +132,7 @@ CHAIR = Kind(
     ),
     arm_height=(0.17, 0.20),
     triangle_suggestion=9_000,
-    triangle_ceiling=80_000,
+    triangle_ceiling=150_000,
 )
 
 KINDS: dict[str, Kind] = {"chair": CHAIR}

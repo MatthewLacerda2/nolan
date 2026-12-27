@@ -10,14 +10,13 @@ from functools import cached_property
 from core.mesh import FULL, Detail, Mesh, bounds, cross, dot
 from core.streams import streams
 
-from .kinds import KINDS
 from .parts import Bar, Shape
 from .recipes import RECIPES
 from .solids import part_mesh
 from .spec import SeatSpec
 from .stacking import stack_step
 from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by
-from .styles import STYLES, colours
+from .styles import colours
 
 PLAN_VERSION: int = 1
 RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
@@ -188,8 +187,6 @@ def plan_to_dict(plan: Plan) -> dict:
         "materials": {role: {"surface": f.surface, "color": f.colours[0],
                              **({"second_color": f.colours[1]} if _two(plan, role) else {})}
                       for role, f in plan.finishes.items()},
-        "style_label": STYLES[v.style].label,
-        "kind_label": KINDS[plan.spec.kind].label,
     }
 
 
