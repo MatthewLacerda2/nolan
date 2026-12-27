@@ -4,7 +4,7 @@ its width. Pure Python.
 """
 import math
 
-from core.mesh import Vec3, add, cross, norm, scale
+from core.mesh import Vec3, add, cross, norm, scale, sub
 from core.vegetation.leaf import Shape
 
 RIB = 0.012             # half as wide as a spray's twig is, of the spray's width
@@ -36,6 +36,15 @@ class _Pieces:
 
     def twig(self, start: float, end: float, half: float) -> None:
         self._put([(-half, start, 0.0), (half, start, 0.0), (0.0, end, 0.0)], [(0.45, 0.0), (0.55, 0.0), (0.5, 1.0)], ((0, 1, 2),))
+
+    def leaf(self, points: tuple[Vec3, ...], faces: tuple, foot: Vec3, along: Vec3, up: Vec3, size: float) -> None:
+        """A leaf with an outline of its own, as shares of its width: across, along and over its middle."""
+        along = norm(along)
+        across = norm(cross(along, up))
+        up = cross(across, along)
+        low, high = min(y for _, y, _ in points), max(y for _, y, _ in points)
+        self._put([add(foot, scale(add(add(scale(across, x), scale(along, y)), scale(up, z)), size)) for x, y, z in points],
+                  [(0.5 + 0.8 * x, (y - low) / (high - low)) for x, y, _ in points], faces)
 
     def shape(self) -> Shape:
         return Shape(tuple(self.points), tuple(self.faces), stalk=False, uvs=tuple(self.uvs))
@@ -94,7 +103,60 @@ def _floret() -> Shape:
     return p.shape()
 
 
+# an ivy's: three lobes, the middle one the longest, and the heart's two corners by the stalk
+IVY = (((0.0, 0.0, 0.0), (0.34, -0.14, -0.05), (0.52, 0.36, -0.1), (0.22, 0.46, 0.03), (0.0, 1.02, -0.12), (-0.22, 0.46, 0.03),
+        (-0.52, 0.36, -0.1), (-0.34, -0.14, -0.05)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5), (0, 5, 6), (0, 6, 7)))
+
+
+def _ivy_spray(leaves: tuple[tuple[float, float, float, float], ...]) -> Shape:
+    """Ivy leaves that hang from a twig one under the other, each with its foot under the one before: (across, along, turn, size) of each."""
+    p = _Pieces()
+    p.twig(0.0, 1.2, 0.03)
+    for k, (x, y, turn, size) in enumerate(leaves):
+        p.leaf(*IVY, (x, y, 0.4 - 0.07 * k), (math.sin(turn), math.cos(turn), -0.22 + 0.1 * (k % 3)), (0.12 * x, 0.0, 1.0), size)
+    return p.shape()
+
+
+def _creeper() -> Shape:
+    """A Boston ivy's leaf: broad, three lobes that point forward, folded a little along the rib of each."""
+    edge = ((0.3, -0.16, -0.05), (0.5, 0.22, -0.08), (0.45, 0.68, -0.14), (0.21, 0.6, 0.02))
+    points = ((0.0, 0.0, 0.0), (0.0, 0.5, 0.05), (0.0, 1.0, -0.12), *edge, *((-x, y, z) for x, y, z in edge))
+    return Shape(points, ((0, 3, 4), (0, 4, 1), (4, 5, 6), (4, 6, 1), (1, 6, 2), (0, 8, 7), (0, 1, 8), (8, 10, 9), (8, 1, 10), (1, 2, 10)),
+                 uvs=tuple((0.5 + 0.8 * x, (y + 0.16) / 1.16) for x, y, _ in points))
+
+
+def _oval_spray(pairs: int = 3) -> Shape:
+    """A bougainvillea's leaves: pointed ovals by turns along a twig; the unit is a leaf's length."""
+    p = _Pieces()
+    p.twig(0.0, 0.3 * pairs + 0.3, 0.02)
+    for k in range(2 * pairs):
+        side = 1.0 if k % 2 else -1.0
+        p.blade((0.0, 0.17 * k, 0.03 * (k % 3)), (0.95 * side, 0.8, 0.22 - 0.2 * (k % 3)), (0.2 * side, 0.0, 1.0), 1.0 - 0.05 * k, 0.62, 0.12)
+    p.blade((0.0, 0.17 * 2 * pairs, 0.04), (0.08, 1.0, 0.1), (0.0, 0.0, 1.0), 0.8, 0.5, 0.12)
+    return p.shape()
+
+
+def _bracts() -> Shape:
+    """Three flowers of a bougainvillea, each three papery bracts that stand round it; the unit is a bract's length."""
+    p = _Pieces()
+    for k in range(3):
+        way = 2.0 * math.pi * k / 3 + 0.4
+        out = (math.cos(way), math.sin(way), 0.0)
+        axis = norm(add(out, (0.0, 0.0, 1.1)))
+        one = norm(cross(axis, (0.31, 0.95, 0.05)))
+        two, foot = cross(axis, one), add(scale(out, 0.42), (0.0, 0.0, 0.1))
+        for j in range(3):
+            turn = 2.0 * math.pi * j / 3 + way
+            side = add(scale(one, math.cos(turn)), scale(two, math.sin(turn)))
+            p.blade(foot, add(side, scale(axis, 0.85)), sub(axis, side), 1.0, 0.74, 0.14)
+    return p.shape()
+
+
 SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale": _scale_spray(), "broad": _broad(),
                             "floret": _floret(),
+                            "ivy": _ivy_spray(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92),
+                                               (-0.04, 1.2, -0.05, 0.85))),
+                            "ivy young": _ivy_spray(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))),
+                            "creeper": _creeper(), "oval spray": _oval_spray(), "bracts": _bracts(),
                             # what has grown since the last clipping, on a twig that reaches further in
                             "box shoot": _box_spray(6, 1.3 / 0.55 * INSIDE), "yew shoot": _needle_spray(9, 1.3 / 0.55 * INSIDE)}
