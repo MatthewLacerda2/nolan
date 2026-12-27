@@ -53,20 +53,33 @@ def _ways(outline: tuple[Vec2, ...]) -> list[Vec2]:
     return out
 
 
+def _inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
+    """An outline drawn in by a distance, square to its sides."""
+    out, n = [], len(outline)
+    for (u, v), (a, b), k in zip(outline, _ways(outline), range(n)):
+        c, d = outline[(k + 1) % n]
+        size = math.dist((u, v), (c, d))
+        reach = by / max(0.5, (a * (d - v) - b * (c - u)) / size)
+        out.append((u - reach * a, v - reach * b))
+    return out
+
+
 def _cushion(part: Soft, detail: Detail) -> Mesh:
     outline, ways, count = part.outline, _ways(part.outline), len(part.outline)
     e, n = min(part.edge, 0.45 * part.thick), detail.steps(3)
     mb, uvs = MeshBuilder(), []
-    rim = [(u - e * a, v - e * b) for (u, v), (a, b) in zip(outline, ways)]
+    inset = _inset(outline, 1.0)            # square to the sides, so further at a corner
+    ins = [(u - x, v - y) for (u, v), (x, y) in zip(outline, inset)]
+    rim = [(u - e * a, v - e * b) for (u, v), (a, b) in zip(outline, ins)]
     ends = [part.faces_at(u, v) for u, v in rim]
 
-    def ring(inset: float, up: float, off: float) -> list[int]:
+    def ring(drawn: float, up: float, off: float) -> list[int]:
         """Round the wall, at a share of its height between its two rounded edges and `off` from that."""
         ids = []
-        for (u, v), way, (low, high) in zip(outline, ways, ends):
+        for (u, v), way, corner, (low, high) in zip(outline, ways, ins, ends):
             w = low + e + up * (high - low - 2 * e) + off
-            swell = part.bulge(way, up if 0 < up < 1 else 0.0) - inset
-            ids.append(mb.vert(part.place(u + swell * way[0], v + swell * way[1], w)))
+            swell = part.bulge(way, up if 0 < up < 1 else 0.0)
+            ids.append(mb.vert(part.place(u + swell * way[0] - drawn * corner[0], v + swell * way[1] - drawn * corner[1], w)))
         return ids
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
     walls = [ring(e * (1 - math.sin(a)), 0.0, -e * math.cos(a)) for a in turns]

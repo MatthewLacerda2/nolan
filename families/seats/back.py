@@ -185,7 +185,8 @@ class Holders:
 
 
 WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
-                           "open": {"pitch": 0.013, "strand": 0.55}}
+                           "open": {"pitch": 0.013, "strand": 0.55},
+                           "broad": {"pitch": 0.032, "strand": 0.93}}      # of a sofa, whose cushions hide most of it
 SPLATS = ("vase", "fiddle", "plain")
 STRIPS = 4                      # across a splat, which bends that way
 SPLAT_EDGE = 0.003              # the rounding of a splat's rim, m
@@ -252,7 +253,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
                          gap + 0.012)
         return parts
     # a panel or a woven sheet in a frame
-    held = (rests(h.left, 0.014), rests(h.right, 0.014), rests(high, 0.03))
+    side = max(0.014, 0.5 * h.post)
+    held = (rests(h.left, side), rests(h.right, side), rests(high, 0.03))
     if round_rails:
         (low, at), half = low_rail(h.low, h.rail), h.rail / 2
     else:

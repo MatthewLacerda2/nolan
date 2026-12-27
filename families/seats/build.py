@@ -1,6 +1,6 @@
 """Turns a seat Plan into Blender objects. The only module of the family that needs bpy.
 
-One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, each the closed meshes of its parts,
+One object per role that the seat has, `Frame`, `Seat`, `Back`, `Pad`, `Feet`, `Swivel`, `Body`, `Cushion` and `Pillow`, each the closed meshes of its parts,
 its origin under the seat's middle on z = 0. A material is shared by role and surface (`Seat_frame_wood`,
 `Seat_frame_steel`): the role says what the part is, the surface what it is of. Colours are in `COLOR_0`.
 """
@@ -13,8 +13,8 @@ from core.materials import COLOR_ATTR, hex_to_linear, role_material
 from core.mesh import Mesh
 from core.objects import mesh_object, stamp
 
-from .plan import Finish, Plan, plan_seat
-from .spec import SeatSpec
+from .makers import plan_of
+from .piece import Finish, Piece
 
 PREFIX: str = "Seat_"
 TAG: str = "seat_gen"           # custom property set on every generated object
@@ -44,10 +44,10 @@ def _object(role: str, mesh: Mesh, finish: Finish, collection) -> bpy.types.Obje
     return obj
 
 
-def build_seat(spec: SeatSpec, plan: Plan | None = None,
+def build_seat(spec, plan: Piece | None = None,
                collection: bpy.types.Collection | None = None) -> list[bpy.types.Object]:
     """Build the seat into `collection` (the scene's by default). Returns its objects."""
-    plan = plan or plan_seat(spec)
+    plan = plan or plan_of(spec)
     collection = collection or bpy.context.scene.collection
     objects = [_object(role, mesh, plan.finishes[role], collection) for role, mesh in plan.meshes().items()]
     for obj in objects:
