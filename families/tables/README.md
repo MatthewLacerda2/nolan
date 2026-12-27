@@ -42,7 +42,7 @@ rear; a `hole` for cables; a low row of `pigeonholes` on the top, a secretary's;
 table, at its side or its rear; a nest has no drawers and no shelf. Nothing has drawers under slats, through which one would see that they are fronts alone. A base says which it takes, a kind how common each is, and a style how fronts and handles are made (`looks.py`). `--fitting` asks for one.
 
 **What a base is of** (`Form.of` in `bases.py`): a sled, a loop, a lift, a disc, a cast foot, a tulip and a hairpin are of metal, a plinth
-of stone or concrete too, the others of wood, paint or metal. The seed picks a
+of stone or concrete too, a waterfall of what its top is of, the others of wood, paint or metal. The seed picks a
 base that some material of its design can make, then the material, then a form made of it.
 
 A **top** is a `slab` (wood, paint, stone, metal, steel, glass, concrete), `boards` or `slats`. A slab's edge is square, eased, a bullnose
@@ -109,7 +109,7 @@ The sidecar (`plan_to_dict` in `plan.py`):
   at its one place, and no `end_width`.
 - `variants.drawers`: how many are built under the top, which is fewer than the seed asked for where they would be too narrow.
 - of a coffee table, no places and no `room_under`, and:
-  - `low_table`, the other of a nest: its middle, shape and sizes, `free_share`, how much of its top the higher one does not cover, and `free`, the largest rectangle there.
+  - `low_table`, the other of a nest: its middle, shape and sizes, `free_share`, how much of its top the higher one does not cover, and `free`, a rectangle there that nothing covers, not always the largest.
   - `distance_to_sofa`: the least from the frontmost edge of the whole piece, its lower table and its handles included, to the sofa, for the legs between.
     That edge is at y = `front_edge`, so the sofa's front goes no nearer than y = `front_edge` - `distance_to_sofa`.
 
