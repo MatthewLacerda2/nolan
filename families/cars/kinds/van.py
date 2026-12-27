@@ -144,7 +144,7 @@ DESIGNS = {
         {"length": (4.963, 6.945), "width": (1.974, 2.05), "height": (2.254, 2.93), "wheelbase": (3.0, 4.325),
          "height / width": (1.1, 1.47), "wheelbase / length": (0.586, 0.638)},
         design=Design(
-            wheelbase=(3.15, 4.12), tall=(0.955, 0.985), raised=(0.36, 0.82), cowl=(-0.26, 0.03), belt=(0.59, 0.61),
+            wheelbase=(3.15, 4.12), tall=(0.965, 0.98), raised=(0.42, 0.7), cowl=(-0.26, 0.03), belt=(0.596, 0.606),
             width=(1.975, 2.045), overhangs=(0.59, 0.65), front_share=(0.42, 0.45), clearance=(0.17, 0.195),
             wheel=(0.352, 0.37), tyre=(0.3, 0.328), bonnet=(0.78, 0.88), screen=(43, 49), tumblehome=(5, 7)),
         cowl_rise=(0.04, 0.07), nose=(0.2, 0.28), nose_drop=(0.07, 0.1), nose_lean=(0.25, 0.4), nose_bow=(0.1, 0.14),
