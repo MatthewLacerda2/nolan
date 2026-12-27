@@ -40,18 +40,18 @@ class BuildTests(unittest.TestCase):
         _fresh_scene()
 
     def test_the_heaviest_trees_keep_the_rules_of_every_asset(self):
-        """The thickest trunk of every species and form: whole, sized as told, and under the ceiling. Reaching the
+        """The thickest trunk of every species and form, in the park and the street by turns: whole, sized as told, and under the ceiling. Reaching the
         ceiling means optimising, never trimming the shape."""
         for kind, species in KINDS.items():
-            for form in species.forms:
+            for k, form in enumerate(species.forms):
                 _fresh_scene()
-                plan = plan_tree(TreeSpec(kind, 5, form=form, dbh=species.dbh[1]))
+                plan = plan_tree(TreeSpec(kind, 5, form=form, dbh=species.dbh[1], site=("park", "street")[k % 2]))
                 objects = build_tree(plan.spec, plan)
                 told = Validation(kind, None, size_ranges(plan), OPEN)
                 self.assertIsNone(built_problem(objects, told, species.triangle_ceiling), (kind, form))
 
     def test_objects_and_materials(self):
-        leafy, bare = build_tree(TreeSpec(seed=1)), build_tree(TreeSpec(seed=2, foliage="bare"))
+        leafy, bare = build_tree(TreeSpec(seed=1, season="autumn")), build_tree(TreeSpec(seed=2, season="winter"))
         self.assertEqual([[m.name for m in o.data.materials] for o in leafy], [["Tree_bark"], ["Tree_leaves"]])
         self.assertEqual([m.name for m in bare[0].data.materials], ["Tree_bark"])
         self.assertEqual(len(bare), 1)
@@ -61,7 +61,7 @@ class BuildTests(unittest.TestCase):
 
     def test_a_blend_has_the_normals_of_its_surface(self):
         """They reach the mesh, and every other point keeps those of its faces."""
-        plan = plan_tree(TreeSpec(seed=1, foliage="bare"))
+        plan = plan_tree(TreeSpec(seed=1, season="winter"))
         _, _, normals = plan.wood()
         bark = build_tree(plan.spec, plan)[0]
         off = 0

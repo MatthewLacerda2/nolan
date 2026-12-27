@@ -1,4 +1,4 @@
-"""The colours of a tree's bark and leaves, one per vertex. Pure Python.
+"""The colours of bark and leaves, one per vertex. Pure Python.
 
 A plane sheds its bark in flakes: pale where it is fresh, olive, then grey-brown where it is old. The other
 species' is furrowed: ridges that run along the branch. Both are larger than any tiling texture, so they are in the
@@ -95,3 +95,22 @@ def leaf_colors(leaves: tuple[Leaf, ...], green: str) -> list[Vec3]:
     """One colour a leaf, darker inside the crown and lighter at its edge."""
     r, g, b = linear(green)
     return [(r * (0.6 + 0.75 * t), g * (0.65 + 0.6 * t), b * (0.7 + 0.35 * t)) for t in (leaf.tone for leaf in leaves)]
+
+
+def turned_colors(leaves: tuple[Leaf, ...], green: str, autumn: tuple[str, str], turned: float, salt: int) -> list[Vec3]:
+    """One colour a leaf in autumn: patches of the crown and its lit edge turn first, from `green` to the one colour of
+    `autumn` and on to the other. `turned` is how far the season has come, 0 to 1."""
+    fresh, bright, late = linear(green), *map(linear, autumn)
+    out = []
+    for leaf in leaves:
+        x = 1.6 * turned - 0.3 + 1.1 * (noise(leaf.base, 1.7, salt) - 0.5) + 0.3 * (leaf.tone - 0.5) + _speck(leaf, salt)
+        color = lerp(fresh, bright, min(1.0, max(0.0, 1.8 * x)))
+        color = lerp(color, late, min(1.0, max(0.0, 1.5 * (x - 0.7))))
+        shade = 0.62 + 0.65 * leaf.tone
+        out.append(tuple(shade * c for c in color))
+    return out
+
+
+def _speck(leaf: Leaf, salt: int) -> float:
+    """A little of its own for each leaf."""
+    return 0.5 * (noise(leaf.base, 0.02, salt + 1) - 0.5)
