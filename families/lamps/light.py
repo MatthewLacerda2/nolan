@@ -271,9 +271,9 @@ def _gallery(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
                    0.0012, (rests(cup.name),), outline_of("round", 24))
     shell = make_shell("shade" + tag, s, way.on(thick), neck, False, (rests(cup.name),))
     parts: list[Shape] = [cup, collar, shell]
-    seen = s.cover != "milk" or shell.line[-1][1] > 0
+    seen = s.cover == "clear" or shell.line[-1][1] > 0
     short = SHORT if bulb == "mini" else HOLDER
-    if seen:                    # nobody sees what is in a closed milk glass
+    if seen:                    # nobody sees what is in a closed glass but a clear one
         inner = spun("socket" + tag, "frame", way.on(thick), [(0.0, SOCKET), (short, SOCKET)], (rests(cup.name),), sides=16)
         parts += [inner, bulb_bar("bulb" + tag, bulb, way.on(thick + short), inner.name)]
     return parts, _light(way, thick + short, bulb, "around", shell)
@@ -327,7 +327,7 @@ def _cage(tag: str, s: Shade, bulb: str, way: Way, on: str) -> Head:
     rings = rings[:1] if rings[0][1] == rings[1][1] else rings
     if s.cut == "lantern":
         rings.append(("ring upper", line[len(line) // 3]))
-    turns = [2 * math.pi * k / (4 * count) for k in range(4 * count)]
+    turns = [2 * math.pi * k / (8 * count) for k in range(8 * count)]
     for name, (h, q) in rings:
         path = [way.point(h, (q - thick + 0.0003) * math.cos(a), (q - thick + 0.0003) * math.sin(a)) for a in turns]
         parts.append(wire(name + tag, path, thick, (), "shade", up=way.along, closed=True))

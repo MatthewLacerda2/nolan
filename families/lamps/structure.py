@@ -148,7 +148,7 @@ def plan_sizes(spec: LampSpec, v: Variants) -> tuple[Sizes, str]:
     def between(share: float, lo: float, hi: float) -> float:
         return lo + (hi - lo) * share
     if table and v.shade not in CLOTH:                  # a glass or a metal shade is on a lower lamp
-        height = max(0.36, over(shade, bulb, v.holder) + 0.17, min(height, 1.9 * shade.wide + 0.10, 0.62))
+        height = max(0.36, over(shade, bulb, v.holder) + 0.20, min(height, 1.9 * shade.wide + 0.10, 0.62))
     mount = height - over(shade, bulb, v.holder)
     drop = max(seeded_by(spec)("drop").draw(KINDS[spec.kind].drop), BASES[v.base].least_drop)
     drop = drop if spec.drop is None else spec.drop
