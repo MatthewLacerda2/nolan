@@ -9,7 +9,7 @@ from core.furniture.lines import reach_at
 from core.furniture.parts import Shape
 from core.mesh import Vec2, Vec3
 
-from .kinds import Sitter
+from .bases import Sitter
 
 TUCK = 0.10             # how far under the edge a seat's front goes where nothing is in its way, m
 GAP = 0.006             # between a seat and the base, and between two seats
@@ -106,6 +106,30 @@ def seats(parts: Sequence[Shape], outline: Sequence[Vec2], round_: bool, sitter:
     """The places at a table, the first at its front."""
     room = Room(parts, outline, sitter)
     return _ring(room, most) if round_ else _sides(room, most)
+
+
+def one_seat(parts: Sequence[Shape], outline: Sequence[Vec2], sitter: Sitter) -> tuple[Place, ...]:
+    """The one at the front of a desk: in the middle of the widest stretch that nothing stands in, clear of a return."""
+    room, out, half = Room(parts, outline, sitter), (0.0, -1.0), max(x for x, _ in outline)
+    need = 2 * (sitter.half + GAP)
+    edge = min(room.edge(out, k * half / 10) for k in range(-9, 10))       # of the long top; a return comes further out
+    for tuck in (TUCK, TUCK / 2, sitter.under):
+        closed = [u for w, u, _ in room._turned(out)[0] if w + sitter.sides + GAP > edge - tuck] + [x for x, y in outline if -y > edge + 1e-6]
+        ends = sorted({-half, half, *(max(-half, min(half, u)) for u in closed)})
+        wide, middle = max((b - a, (a + b) / 2) for a, b in zip(ends, ends[1:]))
+        found = room.place(out, middle) if wide >= need else None
+        if found:
+            return (found,)
+    return ()
+
+
+def legroom(parts: Sequence[Shape], place: Place, outline: Sequence[Vec2], sitter: Sitter) -> float:
+    """How deep it is free under a top for the knees and the shins of who sits at a place."""
+    room, top = Room((), outline, sitter), sitter.seat_height[1] + sitter.thigh
+    (ox, oy), edge = place.out, room.edge(place.out, place.along)
+    there = [x * ox + y * oy for p in parts if p.role != "top" for x, y, z in p.samples if ANKLE < z < top and abs(y * ox - x * oy - place.along) < LAP]
+    rear = -room.edge((-ox, -oy), -place.along)
+    return edge - max(there, default=rear)
 
 
 def _ring(room: Room, most: int) -> tuple[Place, ...]:

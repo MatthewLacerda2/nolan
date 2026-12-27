@@ -3,6 +3,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import replace
 
+from core.furniture.boards import shaped
 from core.furniture.lines import banded, oval, rounded
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests
 from core.furniture.solids import inset
@@ -30,7 +31,20 @@ def under(v: Variants, s: Sizes) -> float:
     return s.height - s.thick - (CLEAT if needs_cleats(v) else 0.0)
 
 
-def outline_of(v: Variants, width: float, depth: float, corner: float) -> tuple[Vec2, ...]:
+def outline_of(v: Variants, s: Sizes, corner: float = 0.0, by: float = 0.0) -> tuple[Vec2, ...]:
+    """The top's from above, drawn in `by` so much, its corners rounded."""
+    width, depth = s.width - 2 * by, s.depth - 2 * by
+    if v.shape == "free":                       # it swells twice and three times round
+        a, p, b, q = s.wave
+        turns = [2 * math.pi * k / ROUND for k in range(ROUND)]
+        line = [(r * math.cos(t), r * math.sin(t)) for t in turns for r in (1 + a * math.cos(2 * t + p) + b * math.cos(3 * t + q),)]
+        (lx, ly), (hx, hy) = (tuple(f(c) for c in zip(*line)) for f in (min, max))
+        return tuple(((x - (lx + hx) / 2) * width / (hx - lx), (y - (ly + hy) / 2) * depth / (hy - ly)) for x, y in line)
+    if v.shape == "corner":
+        k, main, run = s.turn
+        x, y, inner, front = width / 2, depth / 2, k * (s.width / 2 - run + by), s.depth / 2 - main + by
+        line = ((-k * x, front), (inner, front), (inner, -y), (k * x, -y), (k * x, y), (-k * x, y))
+        return line if k > 0 else line[::-1]
     if v.shape in ("round", "oval"):
         return oval(width, depth, 2.0 if v.shape == "round" else 2.25, count=ROUND)
     x, y = width / 2, depth / 2
@@ -54,12 +68,27 @@ def _slab(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list[S
     wide = seeded("band").draw((0.003, 0.0045)) if v.edge == "band" else 0.0
     corner = size.draw((0.012, 0.045))
     edge = {"square": 0.0015, "eased": min(0.28 * t, 0.007), "bullnose": 0.47 * t, "band": 0.001}[v.edge]
-    outline = outline_of(v, s.width - 2 * wide, s.depth - 2 * wide, max(corner, edge + 0.004))
+    if v.shape == "corner":
+        return _two(s, z, t, edge, on)
+    outline = outline_of(v, s, max(corner, edge + 0.004), wide)
     parts: list[Shape] = [Slab("top", "top", (0.0, 0.0, z), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), outline, t,
                                tuple(rests(p.name) for p in on if carries(p, outline, z)), edge, grain="x", grid=SAMPLED)]
     if v.edge == "band":            # a strip of metal bent round it, a hair taller
         parts.append(_hoop(outline, -wide / 2 + 0.0004, wide, z + t / 2, t + 0.0012, ("top",)))
     return parts
+
+
+def _two(s: Sizes, z: float, t: float, edge: float, on: Sequence[Shape]) -> list[Shape]:
+    """The tops of an L: the long one, and its return against the front of that."""
+    k, main, run = s.turn
+    x, y, front = s.width / 2, s.depth / 2, s.depth / 2 - main
+    a, b = sorted((k * x, k * (x - run)))
+    out: list[Shape] = []
+    for name, lo, hi, grain in (("top", (-x, front), (x, y), "x"), ("top return", (a, -y), (b, front), "y")):
+        area = (lo, (hi[0], lo[1]), hi, (lo[0], hi[1]))
+        joins = (*(rests(p.name) for p in on if carries(p, area, z)), *(rests(p.name) for p in out))
+        out.append(shaped(name, "top", "z", z, z + t, rounded(area, (edge + 0.006,) * 4, 9.0), edge, grain, 3, joins))
+    return out
 
 
 def _hoop(outline: Sequence[Vec2], by: float, wide: float, z: float, tall: float, on: Sequence[str]) -> Bar:
@@ -111,7 +140,7 @@ def _planks(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list
     wide = size.draw((0.095, 0.165) if v.top == "boards" else (0.033, 0.045) if metal else (0.045, 0.068))
     hoop = size.draw((0.007, 0.012)) if v.edge == "band" else 0.0
     ends = size.draw((0.08, 0.12)) if v.top == "boards" and v.shape == "rectangular" and v.run == "along" and seeded("board ends").chance(0.4) else 0.0
-    whole = outline_of(v, s.width, s.depth, 0.0)
+    whole = outline_of(v, s)
     area = tuple(inset(whole, hoop - 0.0005)) if hoop else tuple((x * (1 - 2 * ends / s.width) if ends else x, y) for x, y in whole)
     parts: list[Shape] = []
     flat = area if v.run == "along" else tuple((y, x) for x, y in area)       # (along the boards, across them)

@@ -10,7 +10,8 @@ from core.furniture.supports import flared, glides, spun, star, ways
 from core.mesh import add, scale
 from core.streams import Streams
 
-from ..kinds import METALS, PLATES, Sitter
+from ..bases import METALS, PLATES, Sitter
+from ..made import Made
 from ..structure import SPARE, Sizes, Variants
 from ..tops import cleat_reach, needs_cleats, twin_at, under
 
@@ -18,12 +19,12 @@ Line = list[tuple[float, float]]        # (height, radius)
 CORNERS, REAR = math.pi / 4, math.pi / 2                # which way the first of four arms points, and of three
 
 
-def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
+def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     twin = v.base == "twin"
     foot = v.form if twin else v.base
     parts, on = _one(v, s, seeded, foot, _reach(v, foot, s, seeded, sitter))
     if not twin:
-        return parts, on
+        return Made(parts, on)
     held, names = {p.name for p in on}, [" left", " right"]
     pair = [_moved(p, side, x * twin_at(s)) for x, side in zip((-1, 1), names) for p in parts]
     on = [p for p in pair if any(p.name == name + side for name in held for side in names)]
@@ -31,7 +32,7 @@ def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[li
         z, metal = 0.42 * s.height, v.frame in METALS
         pair.append(Bar("beam", "frame", ((-twin_at(s), 0.0, z), (twin_at(s), 0.0, z)), 0.022 if metal else 0.026, 0.030 if metal else 0.07,
                         (0.0, 0.0, 1.0), (sunk("column left", FIRST), sunk("column right", LAST)), False))
-    return pair, on
+    return Made(pair, on)
 
 
 def _moved(part: Shape, side: str, x: float) -> Shape:

@@ -1,13 +1,16 @@
 """What a seed picks for a table before any part: its variants, and the sizes that lead. Pure Python."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, replace
 
 from core.furniture.styles import PLACES, STYLES
 from core.streams import Streams, streams
 
-from .kinds import BASES, KINDS, LEANING, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind, forms_for
+from .bases import (BASES, FITTINGS, INSTEAD, LEANING, LEGS, METALS, PLANKED, PLATES, SPLAY, THICK, Design, Kind, forms_for, least_width, offered)
+from .kinds import KINDS
+from .looks import look_for
 from .spec import TableSpec
 
+LEAST = {"cases": {"pair": 1.36, "board": 1.14, "posts": 1.16}, "horses": {"depth": 0.70}}       # of a desk by base: its width in a form, its depth
 SPARE = 0.012           # more room than a seat takes between two legs, m
 
 
@@ -27,6 +30,23 @@ class Variants:
     run: str            # which way its boards run: along (the table) | across | none
     stretchers: str
     frame: str          # what the base is of
+    # what only a desk or a coffee table has, a row of `FITTINGS` each
+    drawers: str = "none"
+    stack: str = "none"
+    panel: str = "none"
+    hole: str = "none"
+    pigeonholes: str = "none"
+    shelf: str = "none"
+    nest: str = "none"
+    front: str = "none"         # how its drawers are made, a look of core/furniture/fronts.py
+    fit: str = "none"           # let in between the boards round them, or laid over: inset | overlay
+    handle: str = "none"
+    body: str = "none"          # what its boards are of: a stack, a tray, a panel
+    front_of: str = "none"
+    handle_of: str = "none"
+
+
+MORE = tuple(f.name for f in fields(Variants) if f.default == "none")      # the variants that a table people sit round lacks
 
 
 @dataclass(frozen=True)
@@ -40,6 +60,8 @@ class Sizes:
     leg: float          # a leg's thickness
     inset: float        # how far in from the top's edge the feet of four legs stand
     splay: float
+    wave: tuple[float, ...] = ()        # how a free shape swells: (by how much, from where) twice and three times round
+    turn: tuple[float, float, float] = ()       # of an L: the side its return is at, -1 or 1, how deep its long top is, how wide the return
 
 
 def seeded_by(spec: TableSpec) -> Streams:
@@ -63,6 +85,8 @@ def pick_variants(spec: TableSpec) -> tuple[Variants, Design]:
     edge = seeded("edge").pick(d.edges)
     if top in PLANKED:                      # a round of slats has a hoop that they end in
         edge = "band" if shape == "round" and top == "slats" else "eased"
+    elif shape == "corner" and edge == "band":      # its two tops meet
+        edge = "square"
     elif surface == "glass" and edge == "band":
         edge = "eased"
     frame = seeded("frame surface").pick({f: n for f, n in d.frames.items() if forms_for(base, f, shape, top)})
@@ -74,7 +98,30 @@ def pick_variants(spec: TableSpec) -> tuple[Variants, Design]:
     run = "none" if top not in PLANKED else "across" if base == "folding" else "along"
     if run == "along" and base in ("square", "tapered", "turned") and seeded("run").chance(0.35):
         run = "across"
-    return Variants(style, place, base, form, shape, top, surface, edge, band, run, _stretchers(kind, d, base, shape, seeded), frame), d
+    tied = _stretchers(kind, d, base, shape, seeded)
+    more = _fittings(spec, kind, d, base, form, shape, (top, surface), frame, seeded) if kind.fittings else {}
+    if more.get("shelf", "none") != "none":         # it lies on rails of its own
+        tied = "none"
+    return Variants(style, place, base, form, shape, top, surface, edge, band, run, tied, frame, **more), d
+
+
+def _fittings(spec: TableSpec, kind: Kind, d: Design, base: str, form: str, shape: str, top: tuple[str, str], frame: str, seeded: Streams) -> dict[str, str]:
+    """What a desk or a coffee table has besides its base and its top, and how that is made."""
+    out = dict.fromkeys(FITTINGS, "none")
+    for name in kind.fittings:
+        odds = offered(name, base, shape, top, kind, d)
+        if spec.fitting == name:
+            odds = {t: n for t, n in odds.items() if t != "none"}
+        out[name] = seeded(f"fitting {name}").pick(odds)
+    for name, other in INSTEAD.items():
+        if out[name] != "none" != out[other]:
+            out[other if spec.fitting == name else name] = "none"
+    look = look_for(d.style, base, form, frame, top[1], seeded)
+    if all(out[name] in ("none", "niche", "open") for name in ("drawers", "stack", "pigeonholes")):
+        look |= dict.fromkeys(("front", "fit", "handle", "front_of", "handle_of"), "none")
+    if any(out[name] != "none" for name in ("drawers", "stack", "panel", "pigeonholes", "shelf")) or BASES[base].recipe in ("ends", "box"):
+        return out | look
+    return out | look | {"body": "none"}
 
 
 def _stretchers(kind: Kind, d: Design, base: str, shape: str, seeded: Streams) -> str:
@@ -88,21 +135,24 @@ def _stretchers(kind: Kind, d: Design, base: str, shape: str, seeded: Streams) -
 def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     kind, size = KINDS[spec.kind], seeded_by(spec)("size")
     row, metal, base = kind.sizes[v.shape], v.frame in METALS, BASES[v.base]
-    width = min(max(size.draw(row.width), base.least.get(v.shape, 0.0)), base.longest)
+    width = min(max(size.draw(row.width), least_width(v.base, v.shape, kind)), base.longest)
     more = size.draw((-row.spread, row.spread))
     if v.base in PLATES and v.shape != "oval":      # a plate that holds it, and the seat's feet before that
         plate = 0.24 if v.shape == "square" else 0.19
         width = max(width, 2 * (plate + kind.sitter.middle + kind.sitter.under + 2 * SPARE))
     if v.form in LEANING:                   # its frames come in as they rise, or as they go down
-        width = max(width, base.least[v.shape] + 0.28)
+        width = max(width, least_width(v.base, v.shape, kind) + 0.28)
     if v.base in ("cross", "claws", "folding"):     # light ones are held by feet that reach further
         width = max(width, (0.71 if metal or v.base != "folding" else 0.78) if v.shape == "square" else 0.60 if v.base == "folding" and metal else 0.64 if metal else 0.75)
     height, thick = size.draw(kind.height), size.draw(THICK[v.top, v.surface])
     if v.surface in ("wood", "paint") and v.top != "slats":      # a long one is thicker, or it would sag
         thick *= 1.0 + 0.08 * max(0.0, width - 1.0)
     if base.recipe != "legs":
-        depth = row.at + row.share * width + (more if v.shape in ("rectangular", "oval") else 0.0)
-        return Sizes(width, depth, height, thick, 0.0, 0.0, 0.0)
+        depth = row.at + row.share * width + (more if v.shape not in ("round", "square") else 0.0)
+        if v.base in LEAST:                 # what stands beside the knees, or a tie behind them
+            width, depth = max(width, LEAST[v.base].get(v.form, 0.0)), max(depth, LEAST[v.base].get("depth", 0.0))
+        plain = Sizes(width, depth, height, thick, 0.0, 0.0, 0.0)
+        return replace(plain, **_outline(spec, v)) if v.shape in ("free", "corner") else plain
     legs = seeded_by(spec)("leg size")
     share = legs.draw(LEGS[v.base, metal]) * kind.leg
     inset = legs.draw((0.0, 0.010) if metal and v.base != "splayed" else (0.012, 0.030))
@@ -114,7 +164,10 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
         return _round_legs(v, row, width, more, height, thick, share, inset, splay, side - inset)
     depth = row.at + row.share * width
     paired = 2 * (side + s.half + SPARE)
-    if v.shape == "rectangular":
+    if v.shape == "rectangular" and kind.persons[1] <= 1:       # one at the front, or nobody
+        depth += more
+        width = max(width, 2 * side)
+    elif v.shape == "rectangular":
         depth += more
         if v.stretchers in ("h", "ends") or width > paired - 0.25:        # long enough for two at a side, or nearly
             width = max(width, paired)
@@ -125,6 +178,15 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
         width = depth = max(width, 2 * side)
     leg = share * math.sqrt((width + depth) / 2)
     return Sizes(width, depth, height, thick, leg, inset, splay)
+
+
+def _outline(spec: TableSpec, v: Variants) -> dict[str, tuple[float, ...]]:
+    """What a free shape and an L have besides a width and a depth."""
+    draws = seeded_by(spec)("outline")
+    a, b, c, d = (draws.share() for _ in range(4))
+    if v.shape == "corner":
+        return {"turn": (-1.0 if a < 0.5 else 1.0, 0.60 + 0.12 * b, 0.44 + 0.10 * c)}
+    return {"wave": (0.03 + 0.07 * a, 2 * math.pi * b, 0.05 + 0.06 * c, 2 * math.pi * d)}
 
 
 def _round_legs(v: Variants, row, width: float, more: float, height: float, thick: float, share: float, inset: float,
