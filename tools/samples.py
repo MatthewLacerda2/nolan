@@ -82,6 +82,8 @@ def heaviest_first(found: dict) -> list[str]:
 
 def draw_family(name: str, folder: str) -> None:
     """Build and draw the pictures of one family into `folder`, in this Blender."""
+    import bpy
+
     from core.preview import world_corners
     from core.rules import FLOOR, box_of
     from core.sheet import load_asset, render_sheet, save_asset
@@ -102,6 +104,7 @@ def draw_family(name: str, folder: str) -> None:
             while made < wanted:
                 try:
                     objs, _doc, side = build_asset(family, args)
+                    bpy.context.view_layer.update()     # where the objects are is read from their matrices
                     low, high = box_of(world_corners(objs))
                     asset = Asset(math.dist(low, high), kind, args.seed)
                     if (side.axis, side.way) != (FLOOR.axis, FLOOR.way):

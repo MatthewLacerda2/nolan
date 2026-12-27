@@ -11,6 +11,8 @@ family's `add_arguments` never declares one of them; `generate(args)` still read
 makes, from its plan alone: it runs without Blender (`check_validate`). The tool refuses an asset
 that breaks one of its rules, or one of core/built.py on the finished meshes.
 
+The option that picks the kind lists every kind in its `choices` (`check_kinds`): `make samples` draws each.
+
 Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without Blender
 (`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
 and holds the family's own rules on each (`check_sweep`).

@@ -38,8 +38,8 @@ The limits are CLAUDE.md's; the reasons are here, so they are kept, not re-argue
   nothing heavy.
 - **Cloud or local.** A branch goes to the cloud unless it needs what only the operator's
   machine has: the graphics card (EEVEE itself, how it draws), a timing on this machine, a
-  file of the operator's (rusty's checkout, for one), or a big set of renders for the
-  operator to judge. A cloud session draws with Cycles on the CPU, which is enough to look
+  file of the operator's (rusty's checkout, for one), or the pictures the operator
+  judges by (`make samples`). A cloud session draws with Cycles on the CPU, which is enough to look
   at a shape.
 - **Who runs on what.** The orchestrator runs on whatever model the operator picked;
   everything that writes or judges code runs on the model its definition pins: `coder`
