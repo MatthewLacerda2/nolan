@@ -105,7 +105,7 @@ Colours are in `COLOR_0`, one to a piece: darker inside and low down, paler for 
 across it and V along it, 0 to 1, each leaf of a spray by itself; on wood in metres.
 
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `species`, `season`, `variants`, `dimensions` (height, spread, and `clear_radius`, for the engine's collider:
-nine tenths of the foliage stand within it of the foot, or of a hedge's middle line; `below`, how far under z = 0 it reaches), `opening` of a potted one, `outline` of a clipped one (length, width, height, and `joins`: which
+nine tenths of the foliage stand within it of the foot, or of a hedge's middle line; and of a potted one `below`, how far under z = 0 it reaches), `opening` of a potted one, `outline` of a clipped one (length, width, height, and `joins`: which
 of its ends, `left` or `right`, go on), `stems`, `leaf_pieces`, `flower_heads`, `autumn` and the colours.
 
 ## Weight

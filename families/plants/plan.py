@@ -223,7 +223,7 @@ def plan_to_dict(plan: Plan) -> dict:
         "species": plan.spec.species.label,
         "season": plan.spec.season,
         "variants": asdict(growth.variants),
-        "dimensions": {k: round(x, 3) for k, x in asdict(plan.dims).items()},
+        "dimensions": {k: round(x, 3) for k, x in asdict(plan.dims).items() if potted or k != "below"},
         "outline": outline and {"length": round(2 * outline.half[0], 3), "width": round(2 * outline.half[1], 3),
                                 "height": round(outline.top, 3),
                                 "joins": [name for name, on in zip(("left", "right"), outline.joins) if on]},
