@@ -22,6 +22,9 @@ from unittest import mock
 
 from core import streams as module
 from core.streams import Stream, streams
+from families.beds.kinds import KINDS as BEDS
+from families.beds.plan import plan_bed
+from families.beds.spec import BedSpec
 from families.buildings.plan import plan_building
 from families.buildings.spec import BuildingSpec
 from families.buildings.styles import STYLES
@@ -98,6 +101,10 @@ def _seat(kind, seed):
     plan_of(spec_of(kind, seed=seed))
 
 
+def _bed(kind, seed):
+    plan_bed(BedSpec(kind, seed))
+
+
 def _table(kind, seed):
     plan_table(TableSpec(kind, seed))
 
@@ -111,6 +118,7 @@ def _lamp(kind, seed):
 FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
             "plants": (_plant_of, PLANTS), "seats": (_seat, SEATS), "tables": (_table, TABLES), "cabinets": (_cabinet, CABINETS),
             "lamps": (_lamp, LAMPS),
+            "beds": (_bed, BEDS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 
