@@ -12,13 +12,16 @@ A **kind** is what a game asks for: `cafe` (round or square, 60 to 92 cm, for tw
 
 | base | What it is | Shapes of top |
 |------|------------|---------------|
-| `turned`, `square`, `tapered`, `splayed` | four legs and an apron, some with stretchers in an H | square, rectangular, oval; round from 1.10 m |
+| `turned`, `square`, `tapered`, `splayed` | four legs and an apron, some with stretchers at the two ends or in an H | square, rectangular, oval; round from 1.10 m |
 | `disc`, `cast`, `cross`, `claws` | a column on a plate, a cast foot, four arms, or three or four claws | round, square |
 | `tulip` | one line from the floor to the top | round, square, oval |
 | `twin` | two columns, each on a cast foot, a cross or claws | rectangular, oval |
-| `trestle` | two ends (a post, a pair, crossed bars, a sawhorse), some with a beam | rectangular, oval |
-| `sled` | two closed metal frames on the floor | rectangular; square on a café or bar table |
-| `folding` | crossed legs, café tables only | round, square |
+| `trestle` | two ends (a post, a pair, crossed bars, a sawhorse) and a beam or a rod between them | rectangular, oval |
+| `sled` | two closed metal frames on the floor: of tube, of flat bar, with a rail along the front and rear, with a bar up the middle of each, or leaning out or in; some with a bar between them | rectangular; square on a café or bar table |
+| `folding` | crossed legs, a bar low between them or on the floor, café tables only | round, square |
+
+**What a base is of** (`Form.of` in `kinds.py`): a sled, a disc, a cast foot and a tulip are of metal, the others of wood, paint or metal. The seed picks a
+base that some material of its design can make, then the material, then a form made of it.
 
 A **top** is a `slab` (wood, paint, stone, metal, steel, glass, concrete), `boards` or `slats`. A slab's edge is square, eased, a bullnose
 or a band of brass or steel; round slatted tops end in a hoop. Loose boards lie on the apron, or on cleats where the base has no rail that reaches them.
@@ -58,8 +61,9 @@ The sidecar (`plan_to_dict` in `plan.py`):
 
 - the spec, `style`, `place`, the `variants` the seed chose, `folds`, `weight_kg`, `materials`; `dimensions` over all.
 - `top`: its shape, width, depth, height and thickness.
-- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, between what stands near the edge of the front and
-  of an end, null where nothing does.
+- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, the room for legs in the middle of the front and of
+  an end, between what would stop shins there: what stands within 12 cm of the edge, from 13 cm up to the seat. A plate or a runner on the floor
+  takes none, as feet go over it. Null where nothing stands there; 0 where a stretcher or a post is in the middle, and nobody sits.
 - `seat` (`chair` or `stool`) and `seat_height`, the lowest and the highest it is made for; `seats`, how many; `arms_under`, the height of the
   highest arms that go under.
 - `places`, one per seat, in metres and degrees:
@@ -75,11 +79,11 @@ Seeds 0 to 47, on a cloud machine:
 
 | kind | triangles, median (largest) | GLB, median (largest) | seconds to plan and build | suggestion | ceiling |
 |------|------|------|------|------|------|
-| `cafe` | 3,030 (7,220) | 109 KB (254) | 0.06 (0.18) | 5,000 | 60,000 |
-| `dining` | 2,470 (7,640) | 95 KB (272) | 0.08 (0.23) | 6,000 | 80,000 |
-| `bar` | 2,310 (7,350) | 90 KB (249) | 0.06 (0.16) | 6,000 | 60,000 |
+| `cafe` | 3,110 (7,220) | 115 KB (260) | 0.02 (0.05) | 5,000 | 60,000 |
+| `dining` | 2,260 (7,680) | 92 KB (281) | 0.03 (0.06) | 6,000 | 80,000 |
+| `bar` | 2,310 (7,350) | 95 KB (255) | 0.02 (0.06) | 6,000 | 60,000 |
 
-The heaviest are slatted, as each slat has its own rounded edge: 10,240 triangles is the most of 20,000 seeds of each kind.
+The heaviest is a pair of pedestals on claws, 10,196 triangles, the most of 5,000 seeds of each kind.
 
 ## The rules
 
@@ -89,6 +93,7 @@ The heaviest are slatted, as each slat has its own rounded edge: 10,240 triangle
 - **Standing.** Its weight falls 3 cm inside its feet, and still 5 mm inside with someone leaning on the top, 5 cm in from the edge, all the way
   round: 15 kg on a café or bar table, 25 on a dining table.
 - **Seats.** Two at least find room at a café or bar table, four at a dining table, with 13 cm for a thigh over the highest seat.
+- **Racking.** Two ends that only the top ties together each stand on a foot at least 15 cm broad both ways, as a pair of pedestals does.
 - **Measured spans** (`measured.py`).
 
 **Places are found, not declared** (`places.py`). A `Sitter` (`kinds.py`) is what a seat takes: how far its feet, its arms and its back reach from the
