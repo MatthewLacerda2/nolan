@@ -6,9 +6,10 @@ from core.furniture.lines import oval, rounded
 from core.furniture.parts import FIRST, rests
 from core.furniture.supports import spun
 from core.mesh import Vec2
+from core.rules import depth_inside
 from core.streams import Streams
 
-from ..bases import METALS, Sitter
+from ..bases import METALS, WITHIN, Sitter
 from ..made import Made, block
 from ..structure import Sizes, Variants
 from ..tops import outline_of, under
@@ -47,6 +48,8 @@ def blocks(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     wide, deep = (0.17 + 0.09 * a) * s.width, (0.55 + 0.20 * b) * s.depth
     if c < 0.4:                         # two round ones
         wide = deep = min(0.9 * wide + 0.08, deep)
+    while depth_inside((0.27 * s.width + wide / 2, deep / 2), outline_of(v, s)) < WITHIN:       # an oval has turned in there
+        deep -= 0.004
     outline = oval(wide, deep, 2.0) if c < 0.4 else _rect(wide, deep, 0.008 if c < 0.7 else 0.035)
     pair = [block(f"body {side}", "frame", outline, 0.0, z, v.frame, at=(k * 0.27 * s.width, 0.0)) for k, side in ((-1, "left"), (1, "right"))]
     return Made(pair, pair)

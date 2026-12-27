@@ -195,6 +195,11 @@ class SweepTests(unittest.TestCase):
     def test_every_seed_of_a_coffee_table_keeps_them_with_each_option_forced(self):
         self._forced(("coffee",))
 
+    def test_every_seed_of_a_nest_keeps_them_with_its_sizes_at_their_ends(self):
+        """The two tables of a nest on each base that has one; and a pair of blocks as near as they come to the edge of an oval."""
+        self._sweep([({"kind": "coffee", "seed": s, "base": base, "fitting": "nest"}, end) for base, row in BASES.items() if "nest" in row.takes
+                     for end in (None, *ENDS) for s in range(8000, 8004)] + [({"kind": "coffee", "seed": 6237}, None)])
+
     def _forced(self, kinds) -> None:
         ends = (None, *ENDS)
         self._sweep([({"kind": kind, "seed": s, name: value}, ends[s % 4]) for kind in kinds for name, values in OPTIONS.items()
