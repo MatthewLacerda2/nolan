@@ -22,4 +22,4 @@ MINE: dict[str, tuple[str, ...]] = {
 def colours_of(style: str, surfaces: Iterable[str], color_seed: int) -> dict[str, tuple[str, str]]:
     """The colour of each surface, that of all furniture of the style where it has that surface; and a second one."""
     paint = streams("cabinets", "any", color_seed)
-    return {surface: (paint("colour", surface).pick(MINE[surface]),) * 2 if surface in MINE else finish_colours(style, "indoor", surface, color_seed) for surface in surfaces}
+    return {surface: (paint("own colour", surface).pick(MINE[surface]),) * 2 if surface in MINE else finish_colours(style, "indoor", surface, color_seed) for surface in surfaces}

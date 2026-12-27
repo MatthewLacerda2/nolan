@@ -16,7 +16,7 @@ from .structure import SAG
 MARGIN = 0.02           # how far inside its feet a cabinet's weight falls, m
 GAP: Range = (0.002, 0.004)             # round a front
 # what a front measures, m: (width from, to), (height from, to)
-FRONT_SIZES: dict[str, tuple[Range, Range]] = {"drawer": ((0.20, 1.35), (0.085, 0.45)), "door": ((0.18, 0.66), (0.20, 2.15)),
+FRONT_SIZES: dict[str, tuple[Range, Range]] = {"drawer": ((0.20, 1.35), (0.085, 0.45)), "door": ((0.18, 0.66), (0.18, 2.15)),
                                                "sliding": ((0.45, 1.05), (0.22, 2.15)), "blank": ((0.20, 1.35), (0.085, 0.45))}
 SHELF: tuple[float, float] = (0.18, 0.090)      # the narrowest and the lowest open cell
 SLACK = 1e-6

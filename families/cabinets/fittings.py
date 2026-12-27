@@ -34,7 +34,8 @@ def _frame(f: Front) -> float:
 
 
 def _places(asm: Assembly, f: Front, aside: bool) -> list[tuple[float, float]]:
-    """The middles of its holders: over each handle, under it where the frame leaves no room, or in the corner of a flat front."""
+    """The middles of its holders: over each handle, under it where the frame leaves no room, or in the corner of a flat front.
+    None where there is no room for one."""
     x0, x1, z0, z1 = f.rect
     wide, tall = HOLDER
     if aside and not _frame(f):
@@ -44,7 +45,9 @@ def _places(asm: Assembly, f: Front, aside: bool) -> list[tuple[float, float]]:
     if not boxes:
         return [((x0 + x1) / 2, z1 - 0.080)]
     high, low = max(b[1][2] for b in boxes) + OFF + tall / 2, min(b[0][2] for b in boxes) - OFF - tall / 2
-    return [(p[0], high if high + tall / 2 < z1 - _frame(f) - 0.006 else low) for p in f.pulls]
+    if high + tall / 2 > z1 - _frame(f) - 0.006:
+        high = low
+    return [(p[0], high) for p in f.pulls if high - tall / 2 > z0 + 1.2 * _frame(f) + 0.006]
 
 
 def _label(asm: Assembly, f: Front, name: str, x: float, z: float) -> None:

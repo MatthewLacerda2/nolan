@@ -6,7 +6,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from core.furniture.boards import EDGE, Assembly, Shelf, board, chamfered, shaped
+from core.furniture.boards import EDGE, Assembly, Shelf, board, chamfered, corners, shaped
 from core.furniture.fronts import Front
 from core.furniture.lines import bent, rounded
 from core.furniture.parts import FIRST, Bar, Shape, Slab, Tub, inset, rests, sunk
@@ -28,6 +28,7 @@ APRON = 0.225           # how high the front of an apron sink is, below the work
 BOWL_FRONT, BOWL_REAR = 0.085, 0.125        # from the fronts to a bowl, and from it to the wall
 SPLASH = 0.10           # a low upstand
 LIP = 0.013
+CORNICE = 0.09          # what two cornices take between them
 UP = (0.0, 0.0, 1.0)
 Column = str            # the cells of a unit, as layout.py reads them
 
@@ -157,11 +158,10 @@ def _tall(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form, mad
     doors = "pair" if t.width > 0.54 else "door"
     text = seeded("tall unit").pick({f"0.9: {doors} / 1.25: {doors}": 3, f"1.1: {doors} / 0.35: drawer / 0.35: drawer / 0.35: drawer": 1.5,
                                      f"0.62: {doors} / 0.45: open / 0.95: {doors}": 1.5, f"0.7: {doors} / 0.45: open / 0.32: drawer / 0.32: drawer / 0.32: drawer": 1})
-    left = t.x0 < 0
     foot = (t.x0, t.x1, -s.depth, 0.0)
     _case(asm, replace(v, layout=text), s, form, made, foot, s.base, roof, text, "tall ")
     _kick(asm, s, foot, "tall ")
-    _lid(asm, v, s, made, "tall ", foot, roof, (1.0, 0.0) if left else (0.0, 1.0), tops)
+    _lid(asm, v, s, made, "tall ", foot, roof, (1.0, 0.0) if v.run.tall == "left" else (0.0, 1.0), tops)
 
 
 def _lid(asm: Assembly, v: Variants, s: Sizes, made: _Made, prefix: str, foot: Rect, roof: float, ends: Vec2, tops: list[Shelf]) -> None:
@@ -198,14 +198,12 @@ def _worktop(asm: Assembly, v: Variants, edge: str, s: Sizes, seeded: Streams, m
             elif beside is None:
                 x += way * past
             ends.append(x)
-        n = len(surfaces)
         wet = next((t for t in stretch if t.what == "sink"), None)
         bowl = _bowl(asm, v, s, made, wet) if wet else None
         name = f"worktop {first.place}"
         surfaces.extend(_board(asm, v, edge, name, ends, front, z, tall, bowl))
         if bowl:
             sink = _sink(asm, v, s, seeded, name, bowl, z + tall)
-        assert len(surfaces) > n
         if v.run.upstand != "none":
             head = z + tall + SPLASH if v.run.upstand == "low" else WALL_FROM
             asm.house(board(f"upstand {first.place}", "top", (ends[0], -0.018, z + tall), (ends[1], 0.0, head), "y", 0.002, rim=2))
@@ -247,7 +245,7 @@ def _board(asm: Assembly, v: Variants, edge: str, name: str, ends: Sequence[floa
     slab = shaped(name, "top", "z", z, top, chamfered(line, EDGE if e < 0.003 else e), e, rim=1 if e < 0.003 else 3)
     if hole:
         slab = replace(slab, hole=tuple((u - slab.origin[0], w - slab.origin[1]) for u, w in hole))
-    asm.house(slab)
+    asm.house(slab, [p for p in asm.parts if isinstance(p, Slab) and abs(corners(p)[1][2] - z) < 0.002])       # what it lies on
     if not bowl:
         return [Shelf(name, x0, x1, front, 0.0, top, None)]
     more = LIP if v.run.sink == "drop_in" else 0.0
@@ -286,7 +284,7 @@ def _sink(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, on: str, bowl: 
         at = ((left + right) / 2, y + 0.04, floor)
         asm.add(Bar(f"drain {n}", "tap", (at, (*at[:2], floor + 0.0025), (*at[:2], floor + 0.004)), 0.088, 0.088, (0.0, 1.0, 0.0), (rests("sink"),), True, (1.0, 1.0, 0.92),
                     sides=20, solid=True))
-        keep = 0.026
+        keep = 0.034                    # off the round corners
         bowls.append(Shelf(f"bowl {n + 1}", left + keep, right - keep, c + wall + keep, d - wall - keep, floor, None))
     stem, outlet = _tap(asm, v.run.tap, on, x, d + 0.056, top, tap)
     return Sink(tuple(bowls), rim, stem, outlet)
@@ -316,8 +314,8 @@ def _tap(asm: Assembly, form: str, on: str, x: float, y: float, z: float, share:
         foot = z + 0.055
         asm.parts[:] = [p for p in asm.parts if p.name != "tap foot"]
     high = drop + (0.10 if form == "square" else 0.135 + 0.02 * share)
-    corners = ((x, y, foot), (x, y, high), (x, y - reach, high), (x, y - reach, drop))
-    line = bent(corners, 0.030 if form == "square" else 0.5 * reach - 0.001, 8)
+    turns = ((x, y, foot), (x, y, high), (x, y - reach, high), (x, y - reach, drop))
+    line = bent(turns, 0.030 if form == "square" else 0.5 * reach - 0.001, 8)
     asm.add(Bar("tap", "tap", line, t, t, (1.0, 0.0, 0.0), tuple(joins), form != "square", sides=14, edge=0.003, solid=True, eased=("last",)))
     if form != "bridge":                            # one lever at its side
         level = z + 0.075
@@ -370,8 +368,8 @@ def _wall(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form, mad
 
 
 def _meets(floor: Sequence[Slot], x: float, way: int) -> bool:
-    """Whether a tall unit stands against a place."""
-    return any(t.what == "tall" and abs((t.x1 if way < 0 else t.x0) - x) < 1e-6 for t in floor)
+    """Whether a tall unit stands against a place, or so near it that there is no room for a cornice."""
+    return any(t.what == "tall" and abs((t.x1 if way < 0 else t.x0) - x) < CORNICE for t in floor)
 
 
 def _stands(floor: Sequence[Slot], row: Sequence[Slot], x: float, way: int) -> bool:

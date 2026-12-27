@@ -104,7 +104,8 @@ def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None
     ends = seeded("ends").pick({"plain": 3, "panel": 2, "waterfall": 1.5 if top_of in ("stone", "wood") else 0.0})
     cooker = seeded("cooker").pick({"range": 3, "under": 1}) if "cooker" in has else "none"
     floor = _floor(seeded, length, has, side, wet, cooker, ends)
-    kinds = {"undermount": 3, "apron": 3 if fit == "inset" else 0.0} if top_of in ("stone", "steel") else {"drop_in": 3, "apron": 3 if fit == "inset" and top_of == "wood" else 0.0}
+    apron = fit == "inset" and any(_bears((s.what, s.width, s.place)) and s.what not in ("sink", *BEARS[:2]) for s in floor)        # or nothing would be left of the worktop
+    kinds = {"undermount": 3, "apron": 3 if apron else 0.0} if top_of in ("stone", "steel") else {"drop_in": 3, "apron": 3 if apron and top_of == "wood" else 0.0}
     sink = seeded("sink").pick(kinds) if wet else "none"
     unit = next((s.width for s in floor if s.what == "sink"), 0.0)
     bowls = seeded("bowls").pick((1, 2)) if unit > 0.80 else int(wet)

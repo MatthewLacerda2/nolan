@@ -10,7 +10,7 @@ so that a new kind is written down in one place:
 
 - [`beds`](families/beds/README.md): beds for one and for two, with their bedding
 - [`buildings`](families/buildings/README.md): NYC-style buildings
-- [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
+- [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves, and whole kitchens
 - [`cars`](families/cars/README.md): traffic cars
 - [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
 - [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
@@ -286,8 +286,9 @@ and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are 
 A bed's are `Bed_<role>_<surface>`: `frame`, `panel` (`cane`: its strands are modelled), `slats`, `handle` and `body` as a seat's, and of `fabric` the `spring`, `mattress`,
 `sheet`, `pillow`, `cover` and `throw`. Folds, creases and stitching are modelled, so cloth wants a fine weave, or the pattern printed on it: the UVs of a cover are those of the cloth laid flat.
 
-A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
-modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Reeds, slats, grooves and panels are modelled.
+A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `upper`, `sink`, `tap`, `label`, `feet`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
+modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Beside the surfaces above it has `enamel` (painted steel), `laminate` (its pattern is a texture),
+`ceramic` and `card` (none needed). Reeds, slats, grooves and panels are modelled.
 
 A lamp's are `Lamp_<role>_<surface>`: the roles `frame`, `body`, `shade`, `sleeve`, `cord`, `bulb` and `feet`, and beside a seat's and a table's surfaces `ceramic` and `blown` (none needed;
 reflections), `linen` (a fine weave), `milk`, `tinted`, `clear`, `sleeve` and `bulb` (none). `Lamp_shade_clear` is the one glass to keep blended, not opaque; what glows is in the sidecar.

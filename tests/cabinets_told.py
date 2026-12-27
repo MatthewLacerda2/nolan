@@ -16,7 +16,7 @@ IN_GAP = 0.010          # over a front that is opened by the gap over it, m
 
 def told_problem(plan: Plan, told: dict) -> str | None:
     """What the sidecar `told` says that the meshes of its plan do not, or the other way round."""
-    return _surface_problem(plan, told) or _front_problem(plan, told)
+    return _surface_problem(plan, told) or _front_problem(plan, told) or (_run_problem(plan, told) if plan.made.run else None)
 
 
 def _surface_problem(plan: Plan, told: dict) -> str | None:
@@ -62,6 +62,33 @@ def _surface_problem(plan: Plan, told: dict) -> str | None:
     return None
 
 
+def _run_problem(plan: Plan, told: dict) -> str | None:
+    """A gap that something stands in, or that is higher than told; a bowl whose floor is elsewhere, or that is covered."""
+    looks = []
+    for g in told["gaps"]:
+        (x0, x1), (y0, y1), (low, high) = g["x"], g["y"], g["z"]
+        points = [(x0 + (x1 - x0) * i / 6 + 0.0003, y0 + (y1 - y0) * j / 4 + 0.0003) for i in range(1, 6) for j in range(1, 4)]
+        looks.append((g["what"], points, low, high))
+    sink = told["sink"]
+    for b in sink["bowls"] if sink else ():
+        looks.append(("bowl", [(b["x"][0] + (b["x"][1] - b["x"][0]) * i / 4, b["y"][0] + (b["y"][1] - b["y"][0]) * j / 4) for i in (0, 1, 3, 4) for j in (0, 1, 4)], b["z"], sink["rim"]))
+    hits = hits_of(plan, [p for look in looks for p in look[1]], 2)
+    for what, points, low, high in looks:
+        for p in points:
+            over = [h for h in hits[p] if h.at > low + NEAR]
+            if what == "bowl" and not any(abs(h.at - low) <= NEAR and h.out > 0.5 for h in hits[p]):
+                return f"{what}: no floor at {p}, told at {low}"
+            if over and (high is None or over[0].at < high - NEAR):
+                return f"{what}: the {over[0].part} is in it at {p}, z = {over[0].at:.3f}"
+        if what not in ("bowl", "hood") and high is not None and not any(abs(h.at - high) <= NEAR for p in points for h in hits[p]):
+            return f"{what}: nothing is over it at {high}"
+    if sink:
+        x, y, z = sink["outlet"]
+        if not any(b["x"][0] - 0.07 < x < b["x"][1] + 0.07 and b["y"][0] < y < b["y"][1] for b in sink["bowls"]) or z < sink["rim"]:
+            return f"the water at {sink['outlet']} does not fall into a bowl"
+    return None
+
+
 def _shut(plan: Plan, p: Vec2, z: float) -> bool:
     return any(c.closed and c.x0 - SHUT < p[0] < c.x1 + SHUT and c.z0 - SHUT < z < c.z1 + SHUT and p[1] > plan.made.depths[c.name][0] - SHUT
                for c in plan.made.cells)
@@ -97,7 +124,7 @@ def _front_problem(plan: Plan, told: dict) -> str | None:
             elif handle == "cutout" and front.look != "glass":
                 right = first.at > y + BEHIND and bool(own(front, (x, z - 0.025) if front.drawer else (x + aside, z)))
             elif handle in ("channel", "none", "cutout"):
-                right = first.part in {q.name for q in front.parts} and abs(first.at - y) <= NEAR
+                right = first.part in {q.name for q in front.parts} and abs(first.at - y) <= (BEHIND if front.look == "slatted" else NEAR)     # or between two slats
             else:
                 grip = [h.at for h in hits[x, z] if h.role == "handle"]
                 right = first.role == "handle" and grip[0] - NEAR <= y <= grip[-1] + NEAR

@@ -1,6 +1,6 @@
 # Cabinets
 
-What stands against a wall and holds things: a case with doors, drawers and open shelves, put together from boards as real ones are. This is
+What stands against a wall and holds things, or hangs on it: a case with doors, drawers and open shelves, put together from boards as real ones are. This is
 the `cabinets` family of Nolan (see the top-level `README.md`); it follows the same rules as the others
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders. Commands below run from the
 repository root.
@@ -14,6 +14,8 @@ A **kind** is what a game asks for. Each comes in **forms**, shapes with sizes o
 | `bedside` | `chest`, `table` (a box on tall legs with a shelf low between them), `perched` (a box on thin legs) |
 | `bookcase` | `tall`, `low`, `cubes` (square cells), `hutch` (a shallower case on a deeper one), `frame` (posts and shelves, some with drawers low down), `ladder` (the same, less deep as it rises), `stairs` (columns of cubes of different heights) |
 | `dresser` | `low`, `chest`, `tall`, `narrow`, `bow` (its front curved) |
+| `filing` | `vertical` (2 to 5 drawers), `lateral` (wide and shallow; some with a shelf or doors over them), `mobile` (low, on castors, under any desk of `families/tables`) |
+| `kitchen` | `both`, `base`, `wall`: which part of it is made (*Kitchens*) |
 | `sideboard` | `low`, `buffet`, `long` (under a television), `highboard`, `hutch` (a glazed or open case on a closed one) |
 | `wardrobe` | `hinged`, `sliding`, `armoire` (always with a cornice) |
 
@@ -22,7 +24,8 @@ drawers over two rows of one. A cell is a `drawer`, a `door`, a `pair` of doors,
 `books`, as many open shelves as fit. `//` stands between the upper and the lower case of a hutch.
 
 **Every case is one function** (`recipes/case.py`): sides, bottom, top, a back let in between them, whole boards beside open cells and a front in
-every closed one. Open frames and stairs have recipes of their own. A new form or layout is a row of `kinds.py`.
+every closed one. Open frames, stairs and kitchens have recipes of their own; a kitchen's
+cases are this one, side by side. A new form or layout is a row of `kinds.py`.
 
 ## What the seed picks
 
@@ -32,13 +35,34 @@ A style, a form, a layout, and then from the style's **look** (`LOOKS`) what goe
 |---|---|
 | `front` | `flat`, `framed`, `raised` (a framed panel whose middle stands out), `boarded` (grooves), `reeded`, `slatted`, `louvred`, `cane`, `glass`; `none` on an open piece. Low drawers beside framed doors are flat, and so are drawers beside boarded, louvred, cane and glass ones |
 | `fit` | `inset` (let in between the boards), `framed` (let into a face frame), `overlay` (laid over the case's edges) |
-| `base` | `floor`, `plinth`, `skirting`, `bracket`, legs (`square`, `tapered`, `splayed`, `turned`, `bun`), of metal (`metal`, `hairpin`, `sled`); `posts` for an open frame |
+| `base` | `floor`, `plinth`, `skirting`, `bracket`, legs (`square`, `tapered`, `splayed`, `turned`, `bun`), of metal (`metal`, `hairpin`, `sled`), `castors`; `posts` for an open frame; of a kitchen `kick`, or `wall` where it hangs |
 | `top` | `flush`, `over` (it overhangs), `moulded` (with a small moulding under it), `gallery` (boards standing along its back), `cornice` |
 | `handle` | `knob`, `bar`, `cup`, `bail` (a bent rod on two studs), `ring`, `cutout`, `channel` (a gap over the front), `recess` (in a sliding door), `none`. Doors beside drawers with cups or bails have knobs |
-| `body` | `wood`, `paint`, `metal` |
+| `body` | `wood`, `paint`, `metal`, `enamel` (an office's steel: grey, putty, black, white, charcoal or olive) |
 
 **Sets match by `--color-seed`**, as in `families/seats` and `families/tables`: pieces of one `--style` and `--color-seed` have one colour in every
 surface that both have. All of it is indoor.
+
+**A filing cabinet** has a holder with a card on its drawers for files, where there is room for one, and one lock. Its looks are `FILING_LOOKS`: steel in the
+three newer styles, some with fronts and a top of wood, and wood in the older ones.
+
+## Kitchens
+
+A **run** along one wall, one asset (`runs.py`, in the sizes of the United States): base units on a kick under a worktop, wall units over it, a sink, and room
+left for what is not built here, a cooker, a dishwasher, a fridge and a hood. There is no corner run.
+
+- **Its origin is on the floor against the wall**: y = 0 is the wall, x = 0 the middle of the run. **`--part base` and `--part wall` of one seed and the same
+  options are the two halves of `--part both`**, part for part: put them at one place. `--part` is another name of `--form`.
+- `--length` from 0.6 to 4.8 m, the units as wide as it needs; by itself a seed takes 1.5 to 4.5. A worktop that ends free goes up to 2 cm past it, a cornice 4.
+- `--gaps cooker dishwasher fridge`, any of them or none (`--gaps` alone). `--tall none|left|right`. What does not go into the length is refused.
+- `--worktop wood|stone|laminate|steel`, one piece over the units and the dishwasher. **The cooker is a range**, as in most American kitchens: it stands between two
+  pieces of worktop. Of one in four the worktop goes on over the gap (`variants.cooker` is `under`), for an oven below and a hob on it.
+- **One look for the whole run** (`KITCHEN_LOOKS`). `--tone two` gives the wall units a colour of their own, another of the same paint or wood, or wood over
+  paint and the other way round (`upper_of`); by itself one in three has it.
+- The seed picks besides: the units (doors, drawers, open shelves), the sink (`undermount`, `drop_in`, `apron`) with one or two bowls, the tap (`arc`, `square`, `bridge`), what
+  ends the run (`ends`: `plain`, `panel`, `waterfall`), the `upstand` (`none`, `low`, `full`), and over it `uppers` (`cupboards`, `mixed` with glass and open ones, `shelves`), a
+  window's place over the sink, a unit over the hood or none.
+- `variants.top` is what the wall units and a tall one end in, `top_of` what the worktop is of, `layout` the row on the floor `//` the one on the wall.
 
 ## Headless generation
 
@@ -47,17 +71,21 @@ blender -b --factory-startup -P tools/generate.py -- cabinets --kind sideboard -
     --out out/cabinets/sideboard_3.glb --preview out/cabinets/sideboard_3.png
 blender -b --factory-startup -P tools/generate.py -- cabinets --kind bookcase --form ladder --style industrial \
     --count 12 --out-dir out/cabinets/ladders
+blender -b --factory-startup -P tools/generate.py -- cabinets --kind kitchen --length 3.6 --gaps cooker dishwasher fridge --style farmhouse \
+    --out out/cabinets/kitchen.glb
 ```
 
-Options after `cabinets`: `--kind`, `--style`, `--form`, `--base`, `--top`, `--front`, `--fit`, `--handle`, `--body`, `--color-seed`, plus the options
-common to every family. The seed picks among the pieces that have all that is asked for; what no piece has together is refused. In Python:
-`CabinetSpec(kind, seed, color_seed=None, style=None, form=None, base=None, top=None, front=None, fit=None, handle=None, body=None)`.
+Options after `cabinets`: `--kind`, `--style`, `--form`, `--base`, `--top`, `--front`, `--fit`, `--handle`, `--body`, `--color-seed`, of a
+kitchen alone `--length`, `--gaps`, `--tall`, `--tone` and `--worktop`, plus the options common to every family. The seed picks among the pieces that have all that is asked for; what no piece has together is refused. In Python:
+`CabinetSpec(kind, seed, color_seed=None, style=None, form=None, base=None, top=None, front=None, fit=None, handle=None, body=None, length=None,
+gaps=None, tall=None, tone=None, worktop=None)`; `gaps=()` leaves none.
 
 ## Output
 
-Metres, Z up, the middle of the case over the origin, standing on z = 0, its front to -Y. Doors and drawers are closed.
+Metres, Z up, the middle of the case over the origin, standing on z = 0, its front to -Y; of a kitchen, the wall is at y = 0 (*Kitchens*). Doors and drawers are closed.
 
-Objects, those that the cabinet has: `Frame` (what it stands on), `Body`, `Front`, `Panel` (cane or glass), `Top`, `Handle` and `Inside`, with the
+Objects, those that the cabinet has: `Frame` (what it stands on), `Body`, `Front`, `Panel` (cane or glass), `Top`, `Handle` and `Inside`, `Upper` (the wall units
+of two tones), `Sink`, `Tap`, `Label` and `Feet` (the wheels of castors), with the
 materials `Cabinet_<role>_<surface>` (`Cabinet_front_wood`). Each is a set of closed meshes, one per part. Colours are in `COLOR_0`. UVs are in metres,
 V along the grain. Glass is opaque. **Cane is flat**: its weave is for a texture. Every object carries `cabinet_gen`, `cabinet_gen_kind`,
 `cabinet_gen_style` and `cabinet_gen_seed` custom properties.
@@ -68,15 +96,22 @@ modelled, only weighed. Keep it dark and without a texture.
 The sidecar (`plan_to_dict` in `plan.py`), x to the right as seen from the front:
 
 - the spec, `style`, the `variants` the seed chose, `weight_kg` (empty), `materials`; `dimensions` over all.
-- `hangs`: false, as every piece stands. `fixed_to_wall`: true for one that would tip (*The rules*); the engine need do nothing, but should put its back to a wall.
+- `hangs`: true for the wall units of a kitchen made alone, false for all else. `fixed_to_wall`: true for a kitchen, and for one that would tip (*The rules*); the engine need do nothing, but should put its back to a wall.
 - `fronts`, one per door and drawer: `kind` (`door`, `drawer`, `sliding door`), `front` (how it is made), its rectangle `x` and `z`, `y` of its face,
   `hinge` (`left` or `right` as seen from the front, or null), and `pulls`, where a hand takes it. **`y` is the foremost of a front at the middle of its
   width**: the frame of a framed one, whose panel lies deeper; a bowed one falls back from there, or slopes, to its sides.
-  A pull lies on the handle, in the hole of a `cutout`, at the front's upper edge under the gap of a `channel`, and on the face of a front with none of them.
+  A pull lies on the handle, in the hole of a `cutout`, at the front's upper edge under the gap of a `channel`, and on the face of a front with none of them. The front before a
+  sink, which does not open, is not told.
 - `shelves`, the surfaces on which things can be put: every open cell, the counter of a hutch (`counter`), the steps of a stair (`on 1`, by its first
   column), the shelf low between the legs of a bedside table (`low shelf`). Each has `x`, `y` and `z`, `width`, `depth` and `clear_height` up to what is over
-  any of it (null for the open air).
+  any of it, a low shelf's up to the front rail before it (null for the open air). Of a kitchen also the worktop beside and before the sink (`worktop ...`), and the tops of its wall units.
 - `top`: the same for the highest surface, a cornice's lid or all the highest columns of a stair, in the open air.
+
+- of a kitchen:
+  - `length`, along the wall, as asked for.
+  - `gaps`: `what` (`cooker`, `dishwasher`, `fridge`, `hood`), and the clear room there, `x`, `y` and `z` from and to, `width`, `depth`, `height`; null where nothing is over it.
+    Over a cooker the hood and the unit behind it are less deep than the gap. A fridge's stands between two panels.
+  - `sink`, or null: `bowls`, the floor of each as a rectangle and its `z`, `rim`, `tap`, where that stands, and `outlet`, where water would come out.
 
 A surface is in one of the two, once. Its rectangle lies wholly on it: what a bowed top has before its corners, and what a gallery stands on, is outside. Over a
 post, a shelf of two bays has a strip that is in neither. `tests/cabinets_told.py` holds all of this against the meshes.
@@ -102,11 +137,12 @@ The heaviest are dressers with reeded fronts, 18,448 the most of 5,000 seeds of 
 
 - **Fronts** lie inside the case, over no other, with 2 to 4 mm round each (20 over one that is opened by its `channel`), and are of a size that such a door
   or drawer has.
+- **A kitchen** has nothing behind y = 0; its wall units are held by the wall and the rest by the floor, and it is not tried for tipping, as it is screwed on.
 - **Shelves**: an open cell is at least 18 cm wide and 9 high, and no shelf goes further free than 42 times its thickness, or it would sag.
 - **The back** of a case is there, at its rear, behind every cell.
 - **Standing**: closed and empty, its weight falls 2 cm inside its feet. From 68.6 cm of height, it is also tried as the standard for clothing storage tries one
   (`standing.py`): every door open and every drawer out by two thirds and full, and a pull of 44 N at its head. One that tips is not refused: it is
-  `fixed_to_wall`, as real ones are.
+  `fixed_to_wall`, as real ones are. The drawers of a filing cabinet lock each other, so of those one at a time is out, full of paper.
 - **Measured spans** (`measured.py`).
 
 ## Files
@@ -114,7 +150,8 @@ The heaviest are dressers with reeded fronts, 18,448 the most of 5,000 seeds of 
 - `REFERENCES.md` the cabinets measured, and the sources
 - `kinds.py` forms, layouts, looks and odds, as data; `layout.py` the text of a layout and the rectangles it comes to
 - `spec.py` `CabinetSpec`, validated on construction; `structure.py` the choices a seed makes, and the leading sizes
-- `recipes/` cases, open frames, stairs; `bases.py`, `tops.py` what they are made with, beside `boards.py`, `fronts.py` and `handles.py` of `core/furniture/`
+- `runs.py` how a kitchen is divided, the gaps and their sizes; `fittings.py` labels and locks; `finishes.py` surfaces and colours that only cabinets have
+- `recipes/` cases, open frames, stairs, kitchens; `bases.py`, `tops.py` what they are made with, beside `boards.py`, `fronts.py` and `handles.py` of `core/furniture/`
 - `standing.py` what is weighed and not built, and what tips a piece
 - `plan.py` all of it in order, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to
