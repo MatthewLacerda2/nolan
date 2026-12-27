@@ -85,9 +85,14 @@ and `Feet` stand.
 
 ## Weight
 
-Over seeds 0 to 47: 2,700 triangles for the smallest, 5,450 for the median, 41,500 for the largest. The GLB of the median is
+Of the chairs, over seeds 0 to 47: 2,700 triangles for the smallest, 5,450 for the median, 41,500 for the largest. The GLB of the median is
 185 KB (96 KB to 1.5 MB). A chair without a weave takes 2,700 to 7,500, one with a weave 12,000 to 42,000, as each strand
 is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's suggestion is 9,000 and its ceiling 150,000.
+
+| over seeds 0 to 47 | smallest | median | largest | GLB, median | suggestion | ceiling |
+|---|---|---|---|---|---|---|
+| `stool` | 1,100 | 2,700 | 23,400, woven | 96 KB | 6,000 | 100,000 |
+| `bench` | 1,600 | 3,250 | 6,650 | 116 KB | 8,000 | 100,000 |
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
 million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.

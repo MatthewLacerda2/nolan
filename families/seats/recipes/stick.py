@@ -2,11 +2,12 @@
 import math
 
 from core.mesh import Vec3, add, scale
-from core.streams import Stream, Streams
+from core.streams import Streams
 
 from ..arms import short_arms
 from ..back import Field, Holders, fill
 from ..base import SHAPES, TURNINGS, board, inside, leg, stretchers
+from ..kinds import Range
 from ..lines import along, oval
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
@@ -25,9 +26,7 @@ def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     parts: list[Shape] = [board(outline, top, thick, (), min(0.45 * thick, 0.012), dish)]
     sunk_to = top - dish - 0.45 * (thick - dish)           # where a leg ends, well inside
     if v.legs in ("star", "pedestal"):
-        size = seeded("foot")
-        reach, r = s.width * size.draw((0.52, 0.58)), size.draw((0.019, 0.025))
-        parts += column(v.legs, size, reach, r, seeded, sunk_to)
+        parts += column(v.legs, (0.0, s.width, (0.52, 0.58)), (0.019, 0.025), seeded, sunk_to)
     else:
         parts += _legs(v, s, seeded, sunk_to, f.y - 0.55 * post)
     if pad:
@@ -66,9 +65,11 @@ def _legs(v: Variants, s: Sizes, seeded: Streams, top: float, behind: float) -> 
     return legs + stretchers(v.stretchers, legs, low, 0.58 * s.leg, 0.58 * s.leg, True)
 
 
-def column(legs: str, size: Stream, reach: float, r: float, seeded: Streams, top: float) -> list[Shape]:
-    """One foot in the middle, `reach` wide to each side: a round plate that runs up into its column, `r` thick to each
-    side, or a column on a star of four or five."""
+def column(legs: str, wide: tuple[float, float, Range], thick: Range, seeded: Streams, top: float) -> list[Shape]:
+    """One foot in the middle: a round plate that runs up into its column, or a column on a star of four or five. The
+    foot reaches out by a, and b times what is drawn from a range, of `wide`; the column by what is drawn from `thick`."""
+    size = seeded("foot")
+    reach, r = wide[0] + wide[1] * size.draw(wide[2]), size.draw(thick)
     head = ((top - 0.035, r), (top - 0.024, 0.09), (top, 0.09))
     if legs == "pedestal":
         flare = size.draw((0.05, 0.16))

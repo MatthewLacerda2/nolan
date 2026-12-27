@@ -33,8 +33,8 @@ def sheet(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
                     path.append((kx * a, ky * b, z))
                 up = (0.0, float(ky), 0.0) if along_x else (float(kx), 0.0, 0.0)
                 parts_of[name] = Bar(name, "frame", tuple(path), s.leg, THICK, up,
-                                     (sunk("seat", LAST), *(() if along_x else (rests(f"leg {end} {side}"),))), False, (foot, 1.0), (FIRST,),
-                                     edge=0.002)
+                                     (sunk("seat", LAST), *(() if along_x else (rests(f"leg {end} {side}"),))), False,
+                                     (foot, 1.0), (FIRST,), edge=0.002)
     parts += parts_of.values()
     if v.stretchers == "none":
         return parts

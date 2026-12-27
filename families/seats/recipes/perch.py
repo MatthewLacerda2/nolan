@@ -20,7 +20,7 @@ METALS = ("metal", "steel")
 
 
 def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
-    soft = seeded("stool pad").draw((0.034, 0.062)) if v.seat == "pad" else 0.0
+    soft = seeded("stool pad").draw((0.034, 0.062)) * (v.seat == "pad")
     top, thick = s.seat - (soft - 0.002 if soft else 0.0), s.board if not soft else min(s.board, 0.024)
     hollow = 0.0 if soft else seeded("dish").draw((0.004, 0.009))
     # a saddle rises to its sides, and is not hollowed as well
@@ -112,11 +112,11 @@ def _hoop(radius: float, z: float, thin: float, joins: tuple) -> Bar:
 
 def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
     """A column on a disc or a star, and a ring round it for the feet."""
-    size = seeded("foot")
-    least, more, r = stance(max(s.width, s.depth) / 2, s.seat), size.draw((0.0, 1.0)), size.draw((0.021, 0.031))
+    least = stance(max(s.width, s.depth) / 2, s.seat)
     # the outline of a star goes in between its arms
-    reach = 1.42 * least + 0.012 * more if v.legs == "star" else least + 0.035 + 0.025 * more
-    parts = column(v.legs, size, reach, r, seeded, top)
+    wide = (1.42 * least, 1.0, (0.0, 0.012)) if v.legs == "star" else (least, 1.0, (0.035, 0.060))
+    parts = column(v.legs, wide, (0.021, 0.031), seeded, top)
+    r = parts[0].width / 2 * min(parts[0].sizes)
     if v.stretchers == "ring":
         ring, thin = seeded("column ring"), 0.018
         radius, spokes, z = ring.draw((0.135, 0.18)), ring.pick((2, 3, 4)), s.footrest - thin / 2

@@ -43,7 +43,7 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-SHARE = 6           # a seed moves one in so many of its streams, so each is moved a few times
+SHARE = 4           # a seed moves one in so many of its streams, so each is moved a few times
 
 
 def _car(kind, seed):

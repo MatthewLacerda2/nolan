@@ -108,7 +108,7 @@ def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     width = size.draw(b.width)
     depth = width * size.draw(b.depth)
     back_width = width * (1.0 - size.draw(b.narrower))
-    seat, leg, splay = size.draw(level.seat if level else b.seat_height), width * size.draw(b.leg[v.frame]), math.radians(size.draw(b.splay))
+    seat, leg, splay = size.draw(level.seat if level else b.seat_height), width * size.draw(b.leg[v.frame]), size.draw(b.splay)
     height = back.draw(b.height)
     # a high back leans less, or it would reach far behind the seat
     upright = 1.0 - 0.35 * (height - b.height[0]) / max(1e-9, b.height[1] - b.height[0])
@@ -119,7 +119,7 @@ def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     if v.arms:
         width, back_width = width + 0.02, back_width + 0.02
     return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),
-                 leg, splay, back.draw(b.arm_height), seeded_by(spec)("board").draw(design.board),
+                 leg, math.radians(splay), back.draw(b.arm_height), seeded_by(spec)("board").draw(design.board),
                  seeded_by(spec)("arms over all").draw(b.arms_wide) if b.arms_wide else None,
                  depth * seeded_by(spec)("rake").draw(b.rake),
                  seat - seeded_by(spec)("footrest").draw(level.footrest) if level and level.footrest else None)
