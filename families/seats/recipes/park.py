@@ -1,11 +1,12 @@
 """A park bench: long slats on supports, two or three of them, of cast iron, of concrete or of bent steel strap."""
 import math
+from dataclasses import replace
 
+from core.furniture.lines import at_height, bent, curved, rounded
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from core.mesh import Vec3, add, cross, lerp, norm, scale, sub
 from core.streams import Streams
 
-from ..lines import at_height, bent, curved, rounded
-from ..parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from ..structure import Sizes, Variants
 
 BITE = 0.0015           # how far a slat is let into what it lies on, m
@@ -38,7 +39,8 @@ def park(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     shape = seeded("support")
     form = tuple(shape.share() for _ in range(6))
     for side, x in places:
-        parts += make(v, s, form, side, x, (front, corner, top), v.arms and (side != "middle" or divided))
+        made = make(v, s, form, side, x, (front, corner, top), v.arms and (side != "middle" or divided))
+        parts += [replace(p, solid=v.legs != "concrete") for p in made]         # cast iron, or a thick flat bar
     some = seeded("slats")
     gap, broad = some.draw((0.010, 0.022)), some.draw((0.085, 0.125) if v.legs == "concrete" else (0.045, 0.085))
     parts += _slats("seat slat", "seat", s, front, corner, [(start, s.depth - 0.050)], gap, broad, thick,

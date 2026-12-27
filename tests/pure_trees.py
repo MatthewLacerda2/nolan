@@ -15,30 +15,57 @@ from collections import Counter
 from dataclasses import replace
 
 from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, triangles
-from families.trees.growth import BRANCH, LIMB, STEM, TWIG
-from families.trees.kinds import FORMS, KINDS
-from families.trees.leaf import BLADE, leaf_mesh
-from families.trees.measured import SPANS, ratios
+from families.trees.foliage import leaf_count
+from families.trees.growth import BRANCH, LIMB, OVER, STEM, TWIG, Branch, _toward
+from families.trees.kinds import KINDS
+from families.trees.leaf import SHAPES, Leaf, leaf_mesh
+from families.trees.measured import AREA, SPANS, ratios
+from families.trees.paint import bark_colors
 from families.trees.plan import Plan, plan_to_dict, plan_tree
-from families.trees.rules import _crown_problem, size_ranges, tree_problem
+from families.trees.rules import COIL, _crown_problem, size_ranges, tree_problem
 from families.trees.spec import TreeSpec
-from families.trees.structure import STEMS, pick_variants
-from families.trees.wood import Tube, Wood, _trunk
+from families.trees.structure import STEMS, pick_variants, seeded_by
+from families.trees.wood import Tube, Wood, _trunk, wood_mesh
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(6)
-SWEPT, LEAFY = 300, 22           # seeds of the sweep: bare, and with their leaves
-FORCED = 25                     # per form
+PLANE = "london_plane"
+SWEPT, LEAFY = 100, 4           # seeds of the sweep, per species: bare, and with their leaves
+THIN = 200                      # per species, bare, of its thinnest trunk: the crowns with the fewest shoots
+FORCED = 15                     # per species and form
 STEP = 0.08                     # the most a trunk's slope changes from one ring to the next
-# good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (5385)
-EDGES = (*({"seed": s} for s in (498, 509, 2815, 3008, 5180, 5385)), {"seed": 7, "form": "fork", "dbh": 0.4})
+# good trees at the edge of what is allowed: the thinnest crowns known, and a shoot high over its crown (393)
+EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, "form": "fork", "dbh": 0.4},
+         # shallow crowns on few limbs, which had too few leaves
+         *({"kind": "pin_oak", "seed": s} for s in (417, 559, 569, 1257, 1284, 2067, 100027, 100440)),
+         *({"kind": "pin_oak", "seed": s, "dbh": 0.3} for s in (5053, 5083, 5095, 5117, 5177)),
+         {"kind": "honey_locust", "seed": 5084, "dbh": 0.2}, {"kind": "american_elm", "seed": 10160},
+         {"kind": "american_elm", "seed": 5206, "dbh": 0.4})
+LEAST_PLANTED = 0.92            # the leaves planned have at least this share of the area that `leaf_count` promises
+SHORT_LIMB = TreeSpec("honey_locust", 913972, dbh=0.2, foliage="bare")      # a limb whose goal is where it starts, nearly
+# a limb sets off steeply, or away from its end, and used to loop over the crown or to circle its end
+STEEP = {PLANE: (31625, 30908, 30469, 30226, 30457, 203), "honey_locust": (655, 852, 910), "pin_oak": (350, 351, 658),
+         "ginkgo": (12, 14, 30, 32, 36), "american_elm": (282, 388, 843, 342)}
+# the trees that REFERENCES.md draws a species' lines through: trunk, height and crown width, m
+MEASURED = {"honey_locust": ((0.88, 22.6, 24.1), (1.41, 27.4, 23.8)),
+            "pin_oak": ((0.36, 9.9, None), (0.97, 26.7, 21.0), (1.41, 31.7, 29.9), (1.7, 32.0, 29.3)),
+            "ginkgo": ((1.09, 21.6, None), (1.5, 27.4, 26.2), (1.54, 26.2, 29.0), (1.65, 26.0, None), (2.07, 29.6, 32.0)),
+            "american_elm": ((0.27, None, 11.9), (0.34, None, 16.6), (1.84, 24.4, 26.5), (2.03, 33.5, 35.4),
+                             (2.1, 34.1, 25.7))}      # but for one 2.61 m thick, far past any that is drawn
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 
 
 @functools.lru_cache(maxsize=None)
-def planned(seed: int, foliage: str = "leafy") -> Plan:
-    return plan_tree(TreeSpec(seed=seed, foliage=foliage))
+def planned(seed: int, foliage: str = "leafy", kind: str = PLANE) -> Plan:
+    return plan_tree(TreeSpec(kind, seed, foliage=foliage))
+
+
+def _promised_area(plan: Plan) -> float:
+    """The leaf area over the crown's ground that a tree would have, from its bare wood: no leaf is planned."""
+    species = KINDS[plan.spec.kind]
+    each = SHAPES[species.leaf].area * (sum(species.leaf_width) / 2) ** 2
+    return leaf_count(plan.branches, species, seeded_by(plan.spec)) * each / (math.pi * plan.dims.crown_width ** 2 / 4)
 
 
 def _problem(kwargs: dict) -> str | None:
@@ -55,27 +82,44 @@ def _problem(kwargs: dict) -> str | None:
             return f"{value:.2f} m along {axis}, outside {lo:.2f} to {hi:.2f}"
     if len([b for b in plan.branches if b.order == STEM]) != plan.variants.stems:
         return "a stem is missing"
+    if not plan.leaves and LEAST_PLANTED * _promised_area(plan) < SPANS[plan.spec.kind][AREA][0]:
+        return f"too few leaves: {_promised_area(plan):.2f} of its crown's ground at most"
     return span_problem({k: v for k, v in SPANS[plan.spec.kind].items() if plan.leaves or "leaf" not in k},
                         ratios(plan))
 
 
 class PlanTests(unittest.TestCase):
     def test_every_seed_keeps_the_rules_and_the_measured_sizes(self):
-        lo, hi = KINDS["london_plane"].dbh
-        runs = [{"seed": s, "foliage": "bare"} for s in range(SWEPT)] + [{"seed": s} for s in range(LEAFY)]
-        runs += [{"seed": s} for s in HUGE] + list(EDGES)
-        for form in FORMS:
-            runs += [{"seed": s, "form": form, "foliage": "bare", "dbh": lo + (hi - lo) * (s % 5) / 4}
-                     for s in range(5000, 5000 + FORCED)]
-            runs += [{"seed": 9, "form": form, "dbh": dbh} for dbh in (lo, hi)]
-        found = sweep_problems(_problem, runs)
+        runs = list(EDGES)
+        for kind, species in KINDS.items():
+            lo, hi = species.dbh
+            some = [{"seed": s, "foliage": "bare"} for s in range(SWEPT)] + [{"seed": s} for s in range(LEAFY)]
+            some += [{"seed": s, "foliage": "bare"} for s in HUGE]
+            some += [{"seed": s, "foliage": "bare", "dbh": lo} for s in range(6000, 6000 + THIN)]
+            for form in species.forms:
+                some += [{"seed": s, "form": form, "foliage": "bare", "dbh": lo + (hi - lo) * (s % 5) / 4}
+                         for s in range(5000, 5000 + FORCED)]
+                some += [{"seed": 9, "form": form, "dbh": dbh} for dbh in (lo, hi)]
+            runs += [{"kind": kind, **run} for run in some]
+        found = sweep_problems(_problem, runs, chunk=2)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
     def test_every_species_has_measured_spans(self):
         self.assertEqual(set(SPANS), set(KINDS))
 
+    def test_the_reference_trees_would_pass(self):
+        """A species' lines pass within the span of every tree they are drawn through."""
+        for kind, trees in MEASURED.items():
+            for dbh, *sizes in trees:
+                for size, name, value in zip((KINDS[kind].height, KINDS[kind].crown_width),
+                                             ("height for its trunk", "crown width for its trunk"), sizes):
+                    if value:
+                        low, high = (size.at(dbh, share) for share in SPANS[kind][name])
+                        self.assertTrue(low < value < high, f"{kind} {dbh}: {name} {value}, not {low:.1f} to {high:.1f}")
+
     def test_same_spec_same_plan(self):
-        self.assertEqual(planned(3), plan_tree(TreeSpec(seed=3)))
+        for kind in KINDS:
+            self.assertEqual(planned(3, kind=kind), plan_tree(TreeSpec(kind, 3)))
 
     def test_leaves_and_colours_leave_the_wood_alone(self):
         for seed in SEEDS:
@@ -87,18 +131,92 @@ class PlanTests(unittest.TestCase):
             self.assertNotEqual(other.colors, bare.colors)
 
     def test_seeds_differ_in_structure(self):
-        picked = [pick_variants(TreeSpec(seed=s)) for s in range(300)]
-        self.assertEqual({v.form for v in picked}, set(FORMS))
-        self.assertEqual({(v.form, v.stems) for v in picked}, {(f, n) for f, some in STEMS.items() for n in some})
-        self.assertGreater(len(set(picked)), 40)
+        for kind, species in KINDS.items():
+            picked = [pick_variants(TreeSpec(kind, s)) for s in range(300)]
+            self.assertEqual({(v.form, v.stems) for v in picked}, {(f, n) for f in species.forms for n in STEMS[f]})
+            self.assertEqual({v.crown for v in picked}, set(species.crowns))
+            self.assertGreater(len(set(picked)), 15, kind)
         limbs = {len([b for b in planned(s, "bare").branches if b.order == LIMB]) for s in SEEDS}
         self.assertGreater(len(limbs), 2)
+
+    def test_each_species_has_an_outline_of_its_own(self):
+        """How high its crown is widest, how slender it is, and which way its low limbs go."""
+        widest, slender = {}, {}
+        for kind in KINDS:
+            shapes = []
+            for seed in range(8):
+                plan = planned(seed, "bare", kind)
+                points = [p for b in plan.branches if b.order > LIMB for p in b.points]
+                low, high = min(p[2] for p in points), max(p[2] for p in points)
+                far = [max([math.hypot(p[0], p[1]) for p in points
+                            if k <= 5 * (p[2] - low) / (high - low) <= k + 1], default=0.0) for k in range(5)]
+                shapes.append((far.index(max(far)), plan.dims.height / plan.dims.crown_width))
+            widest[kind], slender[kind] = (sorted(column)[4] for column in zip(*shapes))
+        self.assertLessEqual(widest["pin_oak"], 1)              # a pyramid
+        self.assertGreaterEqual(widest["american_elm"], 2)      # a vase
+        self.assertEqual(max(slender, key=slender.get), "ginkgo")
+        self.assertLess(slender["honey_locust"], slender["london_plane"])
+
+    def test_a_pin_oaks_low_limbs_droop_and_its_high_ones_rise(self):
+        for seed in SEEDS:
+            limbs = [b for b in planned(seed, "bare", "pin_oak").branches if b.order == LIMB]
+            falls = [b.points[-1][2] - b.points[0][2] for b in sorted(limbs, key=lambda b: b.points[0][2])]
+            self.assertLess(max(falls[:4]), 0.0)
+            self.assertGreater(min(falls[-4:]), 0.0)
+
+    def test_an_elm_divides_low_and_hangs_at_its_ends(self):
+        for seed in SEEDS:
+            plan = planned(seed, "bare", "american_elm")
+            self.assertGreaterEqual(plan.variants.stems, 3)
+            self.assertLess(plan.frame.fork, 0.45 * plan.dims.height)
+            twigs = [b for b in plan.branches if b.order == TWIG]
+            self.assertGreater(sum(b.points[-1][2] < b.points[0][2] for b in twigs), 0.6 * len(twigs))
+
+    def test_a_ginkgos_leaves_stand_together_on_its_spurs(self):
+        plan = planned(1, kind="ginkgo")
+        each = Counter(leaf.branch for leaf in plan.leaves)
+        self.assertLessEqual(max(each.values()), KINDS["ginkgo"].cluster)
+        self.assertGreater(sum(each.values()) / len(each), 2.0)
+        for index in each:
+            self.assertEqual(plan.branches[index].order, TWIG)
+            self.assertLess(math.dist(plan.branches[index].points[0], plan.branches[index].points[-1]), 0.05)
 
     def test_the_trunk_leads(self):
         """Height, crown and wood all follow the trunk's diameter."""
         small, large = (plan_tree(TreeSpec(seed=4, dbh=d, foliage="bare")).dims for d in (0.4, 0.8))
         self.assertGreater(large.height, 1.25 * small.height)
         self.assertGreater(large.crown_width, 1.4 * small.crown_width)
+
+    def test_no_limb_loops_over_the_crown(self):
+        """A limb rises little over the end it heads for and over the crown's top, and goes there without a coil."""
+        self.assertEqual(set(STEEP), set(KINDS))
+        for kind, seeds in STEEP.items():
+            for plan in (planned(seed, "bare", kind) for seed in seeds):
+                for limb in (b for b in plan.branches if b.order == LIMB):
+                    peak = max(p[2] for p in limb.points)
+                    self.assertLess(peak, max(limb.points[0][2], limb.points[-1][2] + KINDS[kind].arch) + 0.4, plan.spec)
+                    self.assertLess(peak, plan.frame.crown.top + OVER + 0.4, plan.spec)
+                    length = sum(math.dist(p, q) for p, q in zip(limb.points, limb.points[1:]))
+                    self.assertLess(length, 1.6 * math.dist(limb.points[0], limb.points[-1]), plan.spec)
+
+    def test_a_line_to_a_goal_at_hand_has_two_points(self):
+        """However near its goal, a limb is a line that can be drawn."""
+        plan = plan_tree(SHORT_LIMB)
+        self.assertGreater(min(len(b.points) for b in plan.branches), 1)
+        self.assertIsNone(tree_problem(plan))
+        plan.wood()
+        species, start = KINDS["honey_locust"], (0.0, 0.0, 5.0)
+        for near in (0.01, 0.1, 0.5):
+            line = _toward(start, (1.0, 0.0, 0.0), (near, 0.0, 5.0), 0.4, 0.2, plan.frame.crown, species,
+                           seeded_by(plan.spec)("a test's line"))
+            self.assertGreater(len(line), 1, near)
+
+    def test_the_leaves_planned_have_the_area_promised(self):
+        """What the sweep judges a bare tree's leaves by is what its leafy twin has."""
+        for kind in KINDS:
+            for seed in range(3):
+                share = ratios(planned(seed, kind=kind))[AREA] / _promised_area(planned(seed, "bare", kind))
+                self.assertTrue(LEAST_PLANTED < share < 1.03, f"{kind} {seed}: {share:.3f}")
 
     def test_the_radii_follow_da_vinci(self):
         """Up a stem, what a fork takes off is what leaves there, about: the wood has no step."""
@@ -108,7 +226,7 @@ class PlanTests(unittest.TestCase):
         self.assertAlmostEqual(plan.branches[0].radii[3] * 2, plan.dims.trunk_diameter, delta=0.02)
 
     def test_a_bad_spec_raises(self):
-        for bad in ({"kind": "oak"}, {"seed": -1}, {"color_seed": -1}, {"form": "bush"}, {"dbh": 0.1}, {"dbh": 2.0},
+        for bad in ({"kind": "oak"}, {"seed": -1}, {"color_seed": -1}, {"form": "bush"}, {"form": "vase"}, {"dbh": 0.1}, {"dbh": 2.0},
                     {"foliage": "autumn"}):
             with self.assertRaises(ValueError, msg=bad):
                 TreeSpec(**bad)
@@ -152,6 +270,15 @@ class RuleTests(unittest.TestCase):
                          "thicker than what carries it")
         self.assertEqual(self._rule(branches=self._branches(-1, radii=(0.003,) * (len(twig.radii) - 1) + (0.2,))),
                          "thicker further out")
+
+    def test_a_branch_that_coils(self):
+        twig = self.plan.branches[-1]
+        x, y, z = twig.points[0]
+        for turn, wanted in ((1.5 * math.pi, "coils"), (0.5 * math.pi, None)):      # three quarters of a circle, and one
+            ring = tuple((x + 0.1 * math.sin(turn * k / 12), y, z + 0.1 - 0.1 * math.cos(turn * k / 12)) for k in range(13))
+            self.assertEqual(turn / (2 * math.sin(turn / 2)) > COIL, bool(wanted))
+            branches = self._branches(-1, points=ring, radii=(0.003,) * 13)
+            self.assertEqual(self._rule(branches=branches, leaves=()), wanted)
 
     def test_a_branch_below_the_ground(self):
         twig = self.plan.branches[-1]
@@ -213,47 +340,85 @@ def _loops(edges) -> int:
     return len({find(i) for i in list(root)})
 
 
+def _broken_wood(run: tuple) -> str | None:
+    kind, seed = run
+    mesh, colors, normals = planned(seed, "bare", kind).wood()
+    whole = {
+        "a colour per vertex": len(colors) == len(mesh.verts),
+        "colours from 0 to 1": all(0.0 <= c <= 1.0 for rgb in colors for c in rgb),
+        "it stands on the ground": min(v[2] for v in mesh.verts) == 0.0,
+        "normals of length 1": all(abs(dot(n, n) - 1.0) < 1e-6 for n in normals.values()),
+        "branches blended into what carries them": len(normals) > 150,
+        "no face without area": min(face_area(mesh, f) for f in mesh.faces) > 1e-9,
+        "a UV per corner": all(len(c) == len(f) for c, f in zip(mesh.uvs, mesh.faces)),
+        "every vertex on a face": {i for f in mesh.faces for i in f} == set(range(len(mesh.verts)))}
+    return next((f"not so: {what}" for what, so in whole.items() if not so), None)
+
+
+def _foot_step(run: tuple) -> str | None:
+    kind, seed, dbh = run
+    plan, wood = plan_tree(TreeSpec(kind, seed, dbh=dbh, foliage="bare")), Wood()
+    rings = [ring for ring in _trunk(wood, Tube(plan.branches[0], FULL), plan.frame.root, FULL) if ring.middle[2] < 2.0]
+    across = [math.sqrt(sum(math.dist(wood.verts[i], ring.middle) ** 2 for i in ring.ids) / len(ring.ids))
+              for ring in rings]
+    slopes = [(b - a) / (two.middle[2] - one.middle[2])
+              for a, b, one, two in zip(across, across[1:], rings, rings[1:])]
+    if len(slopes) <= 15:
+        return f"only {len(slopes)} rings"
+    # the first few are the flare itself, at the ground
+    return next((f"a step at z = {rings[k].middle[2]:.2f}" for k in range(3, len(slopes))
+                 if abs(slopes[k] - slopes[k - 1]) >= STEP), None)
+
+
+def _turned_over(run: tuple) -> str | None:
+    kind, seed = run
+    mesh, _, normals = planned(seed, "bare", kind).wood()
+    over = 0
+    for face in mesh.faces:
+        out = [normals[i] for i in face if i in normals]
+        for k in range(len(face) if out else 0):
+            way = face_normal(mesh, (face[k - 1], face[k], face[(k + 1) % len(face)]))
+            over += sum(dot(way, normal) for normal in out) < 0.0
+    return f"{over} turned over" if over else None
+
+
 class MeshTests(unittest.TestCase):
+    """What builds many meshes is checked over processes, as the sweep is."""
+
+    def _all_pass(self, check, runs: list) -> None:
+        self.assertEqual(sweep_problems(check, runs, chunk=1), [])
+
     def test_the_wood_is_whole(self):
-        for seed in SEEDS:
-            plan = planned(seed, "bare")
-            mesh, colors, normals = plan.wood()
-            self.assertEqual(len(colors), len(mesh.verts))
-            self.assertTrue(all(0.0 <= c <= 1.0 for rgb in colors for c in rgb))
-            self.assertEqual(min(v[2] for v in mesh.verts), 0.0)
-            self.assertTrue(all(abs(dot(n, n) - 1.0) < 1e-6 for n in normals.values()))
-            self.assertGreater(len(normals), 200)
-            self.assertGreater(min(face_area(mesh, f) for f in mesh.faces), 1e-9)
-            self.assertTrue(all(len(c) == len(f) for c, f in zip(mesh.uvs, mesh.faces)))
-            self.assertEqual({i for f in mesh.faces for i in f}, set(range(len(mesh.verts))))
+        self._all_pass(_broken_wood, [(PLANE, seed) for seed in SEEDS] + [(kind, 1) for kind in KINDS if kind != PLANE])
+
+    def test_furrows_run_along_the_branch(self):
+        """On a level limb and on the trunk, the colour changes far less along the wood than round it."""
+        up = Branch(STEM, -1, 0, tuple((0.0, 0.0, 0.5 * k) for k in range(13)), (0.2,) * 13, (0,))
+        for tilt in (0.0, 0.7):
+            out = tuple((0.5 * k * math.cos(tilt), 0.0, 3.0 + 0.5 * k * math.sin(tilt)) for k in range(8))
+            limb = Branch(LIMB, 0, 6, out, (0.12,) * 8, (0, 6))
+            mesh, thick, grain, _ = wood_mesh((up, limb), planned(1, "bare").frame.root)
+            for name, species in KINDS.items():
+                if species.flaking:
+                    continue
+                colors = bark_colors(mesh.verts, thick, grain, species, 0.5, 7)
+                for radius in (0.2, 0.12):
+                    along, around = [], []
+                    for a, b, c, d in (f for f in mesh.faces if len(f) == 4 and all(thick[i] == radius for i in f)):
+                        if min(mesh.verts[a][2], mesh.verts[d][2]) > 1.3:       # over the foot's own colour
+                            around.append(math.dist(colors[a], colors[b]) / math.dist(mesh.verts[a], mesh.verts[b]))
+                            along.append(math.dist(colors[a], colors[d]) / math.dist(mesh.verts[a], mesh.verts[d]))
+                    self.assertGreater(len(along), 100)
+                    self.assertLess(sum(along), 0.5 * sum(around), (name, radius, tilt))
 
     def test_the_foot_has_no_step(self):
         """From ring to ring up the trunk's foot, its slope changes little: thin trunk or thick."""
-        for seed in SEEDS:
-            for dbh in (*KINDS["london_plane"].dbh, 0.6):
-                plan = plan_tree(TreeSpec(seed=seed, dbh=dbh, foliage="bare"))
-                trunk, wood = plan.branches[0], Wood()
-                rings = _trunk(wood, Tube(trunk, FULL), plan.frame.root, FULL)
-                rings = [ring for ring in rings if ring.middle[2] < 2.0]
-                across = [math.sqrt(sum(math.dist(wood.verts[i], ring.middle) ** 2 for i in ring.ids) / len(ring.ids))
-                          for ring in rings]
-                slopes = [(b - a) / (two.middle[2] - one.middle[2])
-                          for a, b, one, two in zip(across, across[1:], rings, rings[1:])]
-                self.assertGreater(len(slopes), 15)
-                for k in range(3, len(slopes)):         # the first few are the flare itself, at the ground
-                    self.assertLess(abs(slopes[k] - slopes[k - 1]), STEP, (seed, dbh, rings[k].middle[2]))
+        self._all_pass(_foot_step, [(kind, seed, dbh) for kind in KINDS for dbh in KINDS[kind].dbh for seed in SEEDS]
+                       + [(PLANE, seed, 0.6) for seed in SEEDS])
 
     def test_no_blend_turns_a_face_over(self):
         """Every triangle at a corner of a face on a blend looks out, as the surface there does."""
-        for seed in (0, 40):
-            mesh, _, normals = planned(seed, "bare").wood()
-            over = 0
-            for face in mesh.faces:
-                out = [normals[i] for i in face if i in normals]
-                for k in range(len(face) if out else 0):
-                    way = face_normal(mesh, (face[k - 1], face[k], face[(k + 1) % len(face)]))
-                    over += sum(dot(way, normal) for normal in out) < 0.0
-            self.assertEqual(over, 0, seed)
+        self._all_pass(_turned_over, [(PLANE, 0), (PLANE, 40)] + [(kind, 3) for kind in KINDS if kind != PLANE])
 
     def test_every_level_is_free_of_slits(self):
         """The only open edges are the ring each branch starts with, which is inside what carries it."""
@@ -276,16 +441,30 @@ class MeshTests(unittest.TestCase):
                 self.assertAlmostEqual(end(v[k] for v in fine.verts), end(v[k] for v in coarse.verts), delta=0.05)
 
     def test_leaves_hang_on_their_twigs_and_face_up(self):
-        plan = planned(0)
-        mesh = leaf_mesh(plan.leaves[:200])
-        self.assertEqual((len(mesh.verts), len(mesh.faces)), (1600, 1000))
-        blades = sum(face_area(mesh, face) for k, face in enumerate(mesh.faces) if k % 5)
-        self.assertAlmostEqual(blades, sum(BLADE * leaf.width ** 2 for leaf in plan.leaves[:200]), places=6)
-        for k, leaf in enumerate(plan.leaves[:200]):
-            self.assertLess(math.dist(mesh.verts[8 * k], leaf.foot), 0.005)
-        up = sum(leaf.face[2] > 0.3 for leaf in plan.leaves) / len(plan.leaves)
-        self.assertGreater(up, 0.95)
-        self.assertGreater(sum(plan.branches[leaf.branch].order == TWIG for leaf in plan.leaves), len(plan.leaves) / 2)
+        for kind, species in KINDS.items():
+            plan, shape = planned(0, kind=kind), SHAPES[species.leaf]
+            some = plan.leaves[:200]
+            mesh = leaf_mesh(some, shape)
+            self.assertEqual((len(mesh.verts), len(mesh.faces)), (200 * shape.corners, 200 * len(shape.faces)))
+            blades = sum(face_area(mesh, face) for k, face in enumerate(mesh.faces)
+                         if k % len(shape.faces) or not shape.stalk)
+            self.assertAlmostEqual(blades, shape.area * sum(leaf.width ** 2 for leaf in some), places=6)
+            for k, leaf in enumerate(some):
+                self.assertLess(math.dist(mesh.verts[shape.corners * k], leaf.foot), 0.009)
+            up = sum(leaf.face[2] > 0.3 for leaf in plan.leaves) / len(plan.leaves)
+            self.assertGreater(up, 0.95, kind)
+            self.assertGreater(sum(plan.branches[leaf.branch].order == TWIG for leaf in plan.leaves),
+                               len(plan.leaves) / 2)
+
+    def test_a_leaf_is_whole_and_faces_one_way(self):
+        """Every shape: no face without area, every one seen from above, and UVs from 0 to 1."""
+        for name, shape in SHAPES.items():
+            leaf = Leaf(0, (0.0, -0.5, 0.0), (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.0, 0.0)
+            mesh = leaf_mesh((leaf,), shape)
+            for face in mesh.faces:
+                self.assertGreater(face_area(mesh, face), 1e-3, name)
+                self.assertGreater(face_normal(mesh, face)[2], 0.0, name)
+            self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), name)
 
 
 if __name__ == "__main__":

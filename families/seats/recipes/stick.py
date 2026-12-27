@@ -1,15 +1,16 @@
 """A solid seat that holds everything: legs sunk in it from below, the back's posts and spindles from above."""
 import math
 
+from core.furniture.lines import along, oval, spaced
+from core.furniture.members import SHAPES, TURNINGS, board, leg, stretchers
+from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
 from ..arms import short_arms
 from ..back import Field, Holders, fill
-from ..base import SHAPES, TURNINGS, board, inside, leg, stretchers
+from ..base import inside
 from ..kinds import Range
-from ..lines import along, oval, spaced
-from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
 
 OUTLINES = {"shield": (2.7, 0.16), "round": (2.15, 0.03), "square": (5.0, 0.09)}    # squareness, narrower behind

@@ -1,8 +1,9 @@
 """User-facing parameters for one seat."""
 from dataclasses import dataclass
 
+from core.furniture.styles import PLACES, STYLES
+
 from .kinds import BACKS, KINDS, LEGS, SEATS, Design
-from .styles import PLACES, STYLES
 
 
 @dataclass(frozen=True)

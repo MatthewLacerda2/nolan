@@ -1,10 +1,10 @@
 """A plank on two ends: pairs of legs that lean together as a sawhorse's do, crossed legs, or upright boards; and a
 beam between the ends."""
+from core.furniture.lines import at_height, rounded
+from core.furniture.members import board, leg, stretchers
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from core.streams import Streams
 
-from ..base import board, leg, stretchers
-from ..lines import at_height, rounded
-from ..parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from ..structure import Sizes, Variants
 from .stance import stance
 

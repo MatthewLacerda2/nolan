@@ -25,6 +25,18 @@ def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
     return [_slab(part, detail)]
 
 
+def joined(meshes: list[Mesh]) -> Mesh:
+    """Several meshes as one, UVs with them."""
+    verts, faces, roles, uvs = [], [], [], []
+    for m in meshes:
+        base = len(verts)
+        verts += m.verts
+        faces += [tuple(i + base for i in f) for f in m.faces]
+        roles += m.roles
+        uvs += m.uvs
+    return Mesh(tuple(verts), tuple(faces), tuple(roles), tuple(uvs))
+
+
 # ---------- bars --------------------------------------------------------------
 
 def square(width: float, height: float, edge: float, detail: Detail) -> list[Vec2]:

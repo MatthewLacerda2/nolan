@@ -12,7 +12,7 @@ DESCRIPTION = "Chairs, stools and benches in six styles, indoor and outdoor"
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the seats options to the family's subparser."""
     from .kinds import BACKS, KINDS, LEGS, SEATS
-    from .styles import PLACES, STYLES
+    from core.furniture.styles import PLACES, STYLES
     parser.add_argument("--kind", default="chair", choices=sorted(KINDS))
     parser.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the seed's")
     parser.add_argument("--place", default=None, choices=PLACES,

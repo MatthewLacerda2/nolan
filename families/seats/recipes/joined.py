@@ -2,12 +2,13 @@
 ones have bearers under the seat, from the front rail to the rear one."""
 import math
 
+from core.furniture.lines import along, at_height, bent, toward
+from core.furniture.members import SHAPES, TURNINGS, board, leg, rail, slats_across, stretchers
+from core.furniture.parts import FIRST, LAST, Bar, Shape, named, rests, sunk
 from core.streams import Streams
 
 from ..back import Field, Holders, fill
-from ..base import SHAPES, TURNINGS, board, leg, notched, rail, rush_seat, slats_across, stretchers
-from ..lines import along, at_height, bent, rounded, toward
-from ..parts import FIRST, LAST, Bar, Shape, named, rests, sunk
+from ..base import notched, rush_seat
 from ..structure import Sizes, Variants
 
 SEAT = {"solid": 0.020, "slatted": 0.016, "pad": 0.042, "rush": 0.032}      # how thick each is

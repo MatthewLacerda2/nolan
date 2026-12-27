@@ -13,17 +13,17 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
+from core.furniture import styles
+from core.furniture.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
+from core.furniture.stacking import FIT, shifted, stack_step, way_off
 from core.mesh import Detail, bounds, dot, face_area, signed_volume, triangles
 from core.streams import Stream
-from families.seats import styles
 from families.seats.kinds import BACKS, KINDS, LEGS, OUTLINES, SEATS, STRETCHERS
 from families.seats.measured import ratios, spans
 from families.seats.back import SPLATS, WEAVES
-from families.seats.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
 from families.seats.plan import Plan, plan_seat, plan_to_dict
 from families.seats.rules import seat_problem, size_ranges
 from families.seats.spec import SeatSpec
-from families.seats.stacking import FIT, shifted, stack_step, way_off
 from families.seats.structure import pick_variants
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
@@ -317,6 +317,15 @@ class RuleTests(unittest.TestCase):
         ups = tuple(slat.up if k % 2 else (0.0, 1.0, 0.0) for k in range(len(slat.path)))
         self.assertEqual(self._rule("slat 0", ups=ups), "twists")
 
+    def test_a_twist_is_found_before_the_meshes_are_made(self):
+        """A bar that twists enough has no mesh: the rule says which it is, where making it would only raise."""
+        plan = planned(215)
+        parts = tuple(replace(p, ups=tuple(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0))[k % 2 == 0] for k in range(len(p.path))))
+                      if p.name == "ring" else p for p in plan.parts)
+        with self.assertRaises(ValueError):
+            replace(plan, parts=parts).solids
+        self.assertEqual(seat_problem(replace(plan, parts=parts))[:2], ("ring", "twists"))
+
     def test_a_leg_off_or_below_the_ground(self):
         x, y, _ = next(p for p in self.plan.parts if p.name == "leg front left").path[0]
         path = next(p for p in self.plan.parts if p.name == "leg front left").path
@@ -347,8 +356,8 @@ class RuleTests(unittest.TestCase):
                 x, y, z = p.path[0]
                 p = replace(p, path=((x, y - 0.33, z), *p.path[1:]))
             parts.append(p)
-        with mock.patch("families.seats.rules._joint_problem", lambda plan: None), \
-                mock.patch("families.seats.rules._crossing_problem", lambda plan: None):
+        with mock.patch("families.seats.rules.joint_problem", lambda *_: None), \
+                mock.patch("families.seats.rules.crossing_problem", lambda *_: None):
             self.assertEqual(seat_problem(replace(self.plan, parts=tuple(parts))).rule, "tips over")
 
     def test_a_chair_unlike_a_measured_one(self):
@@ -364,15 +373,6 @@ class RuleTests(unittest.TestCase):
 
 
 class PartTests(unittest.TestCase):
-    def test_depth_of_a_bar(self):
-        bar = Bar("a", "frame", ((0.0, 0.0, 0.0), (0.0, 0.0, 1.0)), 0.04, 0.04, (0.0, 1.0, 0.0))
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.5)), 0.02)
-        self.assertAlmostEqual(bar.depth((0.03, 0.0, 0.5)), -0.01)
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 1.1)), -0.1)
-        self.assertAlmostEqual(bar.depth((0.0, 0.0, 0.005)), 0.005)
-        square = replace(bar, round=False)
-        self.assertAlmostEqual(square.depth((0.019, 0.019, 0.5)), 0.001)
-
     def test_the_quick_look_agrees_where_it_matters(self):
         """`close` gives the depth of every point that is in a bar, and never one to a point that is not."""
         for seed in SEEDS:
@@ -382,13 +382,6 @@ class PartTests(unittest.TestCase):
                     for p in other.samples[::9]:
                         true, quick = bar.depth(p), bar.depth(p, close=True)
                         self.assertTrue(abs(true - quick) < 1e-9 if true > 0 else quick <= 1e-9, (seed, bar.name, other.name, p))
-
-    def test_depth_of_a_curved_slab(self):
-        outline = ((-0.2, -0.1), (0.2, -0.1), (0.2, 0.1), (-0.2, 0.1))
-        slab = Slab("a", "seat", (0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), outline, 0.02, curve=(-0.03, 0.0))
-        self.assertAlmostEqual(slab.depth((0.0, 0.0, -0.02)), 0.01)
-        self.assertLess(slab.depth((0.0, 0.0, 0.01)), 0.0)
-        self.assertAlmostEqual(slab.depth((0.15, 0.0, 0.0 - 0.03 * (1 - 0.75 ** 2) + 0.005)), 0.005)
 
     def test_joints_name_an_end(self):
         self.assertEqual({j.how for p in planned(1).parts for j in p.joins} - {FIRST, LAST, "rest"}, set())

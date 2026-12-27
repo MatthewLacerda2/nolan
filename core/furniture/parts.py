@@ -1,4 +1,4 @@
-"""What a seat is put together from, as data: bars, slabs and woven surfaces, each with the joints that
+"""What a piece of furniture is put together from, as data: bars, slabs and woven surfaces, each with the joints that
 hold it. Pure Python; `solids.py` makes their meshes.
 
 A part answers two questions that the rules (`rules.py`) ask: `depth(p)`, how far inside it a point lies
@@ -6,7 +6,7 @@ A part answers two questions that the rules (`rules.py`) ask: `depth(p)`, how fa
 """
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 
 from core.mesh import Vec2, Vec3, add, cross, dot, lerp, norm, scale, sub
@@ -40,7 +40,8 @@ def rests(to: str, limit: float = TOUCH) -> Joint:
 @dataclass(frozen=True)
 class Part:
     name: str
-    role: str                       # frame | seat | back | pad | feet | swivel: its object and its material
+    role: str                       # its object and its material: `frame` for what holds it up, a family's own for the rest
+    solid: bool = field(default=False, kw_only=True)    # cast or forged: metal all through, not tube or sheet
 
 
 @dataclass(frozen=True)

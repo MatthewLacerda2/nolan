@@ -11,11 +11,11 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
+from core.furniture import styles
+from core.furniture.parts import Bar, Slab
 from core.mesh import bounds, face_area, signed_volume
-from families.seats import styles
 from families.seats.back import SPLATS
 from families.seats.kinds import KINDS
-from families.seats.parts import Bar, Slab
 from families.seats.plan import Plan, plan_seat, plan_to_dict
 from families.seats.rules import seat_problem
 from families.seats.spec import SeatSpec
@@ -139,8 +139,8 @@ class StoolTests(unittest.TestCase):
         plan = next(p for p in (planned("stool", s, height="bar", legs="round", back="none") for s in SEEDS))
         parts = tuple(replace(p, path=((0.6 * p.path[0][0], 0.6 * p.path[0][1], 0.0), *p.path[1:])) if p.name.startswith("leg ") else p
                       for p in plan.parts)
-        with mock.patch("families.seats.rules._joint_problem", lambda plan: None), \
-                mock.patch("families.seats.rules._crossing_problem", lambda plan: None):
+        with mock.patch("families.seats.rules.joint_problem", lambda *_: None), \
+                mock.patch("families.seats.rules.crossing_problem", lambda *_: None):
             self.assertIsNone(seat_problem(plan))
             self.assertEqual(seat_problem(replace(plan, parts=parts)).rule, "tips over")
 
@@ -167,11 +167,21 @@ class BenchTests(unittest.TestCase):
                 self.assertGreater(b - a, 0.40)
             self.assertLess(places[-1][0], width / 2 - 0.19)
 
+    def test_a_cast_or_strap_support_is_solid(self):
+        """So it weighs what its meshes do, and more than a bench of tube does."""
+        for legs, least in (("cast", 30.0), ("strap", 25.0)):
+            for seed in SEEDS:
+                plan = planned("bench", seed, legs=legs)
+                iron = sum(signed_volume(m) for p in plan.parts if p.role == "frame" for m in plan.solids[p.name]) * 7850
+                self.assertTrue(all(p.solid == (p.role == "frame") for p in plan.parts))
+                self.assertGreater(plan.weight[0], iron)
+                self.assertGreater(plan.weight[0], least, (legs, seed))
+
     def test_one_person_at_its_end_tips_one_whose_legs_stand_far_in(self):
         plan = next(p for p in (planned("bench", s, legs="plank") for s in SEEDS) if p.variants.persons == 3)
         parts = tuple(replace(p, origin=(0.4 * p.origin[0], *p.origin[1:])) if p.name.startswith("end ") else p for p in plan.parts)
-        with mock.patch("families.seats.rules._joint_problem", lambda plan: None), \
-                mock.patch("families.seats.rules._crossing_problem", lambda plan: None):
+        with mock.patch("families.seats.rules.joint_problem", lambda *_: None), \
+                mock.patch("families.seats.rules.crossing_problem", lambda *_: None):
             self.assertEqual(seat_problem(replace(plan, parts=parts)).rule, "tips over")
 
     def test_a_wide_seat_is_held_between_its_ends(self):

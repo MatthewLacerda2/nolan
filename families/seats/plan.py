@@ -7,24 +7,21 @@ meshes are made on demand (solids.py), and `color_seed` changes colours only.
 from dataclasses import asdict, dataclass
 from functools import cached_property
 
-from core.mesh import FULL, Detail, Mesh, bounds, cross, dot, face_area
+from core.furniture.parts import Bar, Shape, Slab
+from core.furniture.solids import joined, part_mesh
+from core.furniture.stacking import stack_step
+from core.furniture.styles import finish_colours
+from core.furniture.weight import weight
+from core.mesh import FULL, Detail, Mesh, bounds
 
 from .kinds import GRAVITY, KINDS, Load
-from .parts import Bar, Shape, Slab
 from .recipes import RECIPES
-from .solids import part_mesh
 from .spec import SeatSpec
-from .stacking import stack_step
 from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by, solid_back
-from .styles import finish_colours
 
 PLAN_VERSION: int = 1
 RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
-DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
-           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "concrete": 2300.0}        # kg/m3
 FOOTRESTS = ("stretcher front", "lower ring")
-WALL = 0.0012           # of a metal tube, m
-SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
 
 
 @dataclass(frozen=True)
@@ -93,17 +90,7 @@ class Plan:
     @cached_property
     def weight(self) -> tuple[float, float, float]:
         """(kg, x, y) of its centre of mass."""
-        total = mx = my = 0.0
-        for p in self.parts:
-            surface = self.finishes[p.role].surface
-            for m in self.solids[p.name]:
-                v, x, y = _moments(m)
-                density = DENSITY[surface]
-                if surface in ("metal", "steel"):       # it is hollow, or one sheet that the mesh gives two faces
-                    wall = SHEET / 2 if p.role != "frame" else WALL if isinstance(p, Bar) and p.round else SHEET
-                    density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
-                total, mx, my = total + density * v, mx + density * x, my + density * y
-        return total, mx / total, my / total
+        return weight(self.parts, self.solids, {role: f.surface for role, f in self.finishes.items()})
 
     @property
     def loads(self) -> tuple[tuple[float, float, Load], ...]:
@@ -145,32 +132,6 @@ def stands(p: Bar) -> bool:
 
 def is_leg(p: Bar) -> bool:
     return stands(p) and p.role == "frame" and p.name != "column" or p.name.startswith("side ")
-
-
-def joined(meshes: list[Mesh]) -> Mesh:
-    """Several meshes as one, UVs with them."""
-    verts, faces, roles, uvs = [], [], [], []
-    for m in meshes:
-        base = len(verts)
-        verts += m.verts
-        faces += [tuple(i + base for i in f) for f in m.faces]
-        roles += m.roles
-        uvs += m.uvs
-    return Mesh(tuple(verts), tuple(faces), tuple(roles), tuple(uvs))
-
-
-def _moments(mesh: Mesh) -> tuple[float, float, float]:
-    """A closed mesh's volume, and that times its middle's x and y."""
-    total = mx = my = 0.0
-    for f in mesh.faces:
-        a = mesh.verts[f[0]]
-        for i, j in zip(f[1:-1], f[2:]):
-            b, c = mesh.verts[i], mesh.verts[j]
-            v = dot(a, cross(b, c)) / 6.0
-            total += v
-            mx += v * (a[0] + b[0] + c[0]) / 4
-            my += v * (a[1] + b[1] + c[1]) / 4
-    return total, mx, my
 
 
 def plan_seat(spec: SeatSpec) -> Plan:

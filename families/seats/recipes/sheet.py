@@ -1,10 +1,10 @@
 """Pressed sheet metal: a square seat with round corners on four legs folded out of sheet, two faces to each that meet
 under a corner and spread to the floor, so that one goes over the next in a stack."""
+from core.furniture.lines import at_height, rounded
+from core.furniture.members import board
+from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.streams import Streams
 
-from ..base import board
-from ..lines import at_height, rounded
-from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
 
 THICK = 0.006           # of a leg's face, m

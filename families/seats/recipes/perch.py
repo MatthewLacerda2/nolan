@@ -2,13 +2,13 @@
 import math
 from dataclasses import replace
 
+from core.furniture.lines import Profile, at_height, banded, oval, spaced
+from core.furniture.members import SHAPES, TURNINGS, board, leg, stretchers
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from core.mesh import Vec3
 from core.rules import depth_inside
 from core.streams import Streams
 
-from ..base import SHAPES, TURNINGS, board, leg, stretchers
-from ..lines import Profile, at_height, banded, oval, spaced
-from ..parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from ..structure import Sizes, Variants
 from .stance import stance
 from .stick import back_of, column, field_of, spun
