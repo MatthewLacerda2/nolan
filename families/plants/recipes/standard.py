@@ -5,12 +5,13 @@ import math
 from dataclasses import dataclass
 
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
-from core.vegetation.branches import BRANCH, LIMB, STEM, Branch, crossing
+from core.vegetation.branches import BRANCH, LIMB, STEM, Branch, Stems, crossing
 from core.vegetation.frond import bent
-from core.vegetation.leaf import Leaf
+from core.vegetation.leaf import Leaf, lowest
 
 from ..growth import Foliage, Growth, Potted, seeded_by
 from ..potted.held import GOLDEN, opening_of, over, toward
+from ..shapes import SHAPES
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
 
@@ -40,6 +41,7 @@ def grow(spec: PlantSpec) -> Growth:
         across = min(max(dice.draw(species.head) * 2 * half, species.across[0]), species.across[1])
         lo, hi = species.trunk
         high, way = min(hi, max(lo, across * dice.draw((1.0, 2.0)))), dice.draw((0.0, 6.2832))
+        trunks = []
         for k in range(2 if v.form == "twin" else 1):
             own = seeded("tree", c, k)
             size = 1.0 if k == 0 else own.draw((0.55, 0.75))
@@ -55,11 +57,16 @@ def grow(spec: PlantSpec) -> Growth:
             trunk = Branch(STEM, -1, 0, tuple(points), tuple(thick * (1.0 - 0.03 * j) for j in range(11)), (c, k))
             if all(crossing(trunk, other, 0.03) <= 0.0 for other in branches if other.order == STEM):
                 branches.append(trunk)
-                _head(spec, v, trunk, len(branches) - 1, wide / 2, branches, leaves, seeded)
+                trunks.append((trunk, len(branches) - 1, wide / 2))
+        solid = Stems(tuple(branches))
+        for trunk, index, radius in trunks:
+            _head(spec, v, trunk, index, radius, solid, branches, leaves, seeded)
+    # a spray that would hang down to the pot is cut off
+    leaves = [leaf for leaf in leaves if lowest(leaf, SHAPES[species.spray].points) > opening.top]
     return Growth(v, STEM_ROOT, 0.03, tuple(branches), (Foliage(species.spray, tuple(leaves), "leaf"),), potted=Potted(opening))
 
 
-def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float, branches: list[Branch], leaves: list[Leaf], seeded) -> None:
+def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float, solid: Stems, branches: list[Branch], leaves: list[Leaf], seeded) -> None:
     """Limbs from the trunk's top, twigs from them to the head's outside, and sprays along the twigs."""
     dice, species = seeded("head size", *trunk.place), spec.species
     tall = {"round": 0.92, "flattened": 0.74, "tall": 1.16}[v.head] * radius
@@ -72,8 +79,10 @@ def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float
         node = 10 if k < 3 else 9
         points = bent(trunk.points[node], way, over(way), (0.95 * tall if k == 0 else 0.72 * radius) * own.draw((0.85, 1.0)), 5, -0.4)[0]
         thick = 0.55 * trunk.radii[node]
-        limbs.append(len(branches))
-        branches.append(Branch(LIMB, index, node, points, tuple(thick * (1.0 - 0.13 * j) for j in range(6)), (*trunk.place, k)))
+        limb = Branch(LIMB, index, node, points, tuple(thick * (1.0 - 0.13 * j) for j in range(6)), (*trunk.place, k))
+        if not solid.hit(limb):
+            limbs.append(len(branches))
+            branches.append(limb)
     count = round(TWIGS * 4.0 * math.pi * radius * radius * (0.72 if v.form == "loose" else 1.0) * min(1.0, 0.2 / radius))
     for k in range(count):
         own = seeded("twig", *trunk.place, k)
@@ -84,12 +93,15 @@ def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float
         limb, node = min(((i, j) for i in limbs for j in range(1, 6)), key=lambda at: math.dist(branches[at[0]].points[at[1]], end)
                          + 0.3 * math.dist(branches[at[0]].points[at[1]], middle))
         start = branches[limb].points[node]
-        if math.dist(start, end) < 0.03:
+        if math.dist(start, end) < 0.045:       # so short a twig would fold back on its own bow
             continue
-        bow = (own.draw((-0.012, 0.012)), own.draw((-0.012, 0.012)), own.draw((0.0, 0.02)))
+        bow = scale((own.draw((-0.1, 0.1)), own.draw((-0.1, 0.1)), own.draw((0.0, 0.16))), math.dist(start, end))
         points = tuple(add(add(start, scale(sub(end, start), t)), scale(bow, math.sin(math.pi * t))) for t in (0.0, 0.25, 0.5, 0.75, 1.0))
         r = min(0.0022, 0.8 * branches[limb].radii[node])
-        branches.append(Branch(BRANCH, limb, node, points, (r, r, 0.9 * r, 0.8 * r, 0.7 * r), (*trunk.place, k)))
+        twig = Branch(BRANCH, limb, node, points, (r, r, 0.9 * r, 0.8 * r, 0.7 * r), (*trunk.place, k))
+        if solid.hit(twig):
+            continue
+        branches.append(twig)
         _sprays(len(branches) - 1, points, middle, radius, species, v, seeded("sprays", *trunk.place, k), leaves)
 
 

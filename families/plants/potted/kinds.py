@@ -106,18 +106,18 @@ POTTED: dict[str, Potted] = {
         greens=("#2f5a2c", "#356332", "#2b5230"), bark=GREEN_BARK, triangle_suggestion=6_000, triangle_ceiling=120_000),
     "rubber_plant": Caned(
         label="Rubber plant", forms={"single": 3, "cluster": 4, "branched": 2}, opening=(0.18, 0.4), takes=(0.14, 0.6),
-        tall=(3.2, 5.6), height=(0.5, 2.0), outline="elliptic", leaf=(0.16, 0.3), broad=(0.44, 0.56), petiole=(0.03, 0.055),
-        internode=(0.03, 0.05), stem=(0.0065, 0.0085), wave=0.0,
+        tall=(3.2, 5.6), height=(0.5, 2.0), outline="elliptic", leaf=(0.18, 0.32), broad=(0.46, 0.58), petiole=(0.03, 0.055),
+        internode=(0.022, 0.038), stem=(0.0065, 0.0085), wave=0.0,
         skins={"": (("#27452a", "#7f8f56"), ("#2b2f26", "#7a4038"), ("#335433", "#93a068"))},
         greens=("#27452a", "#2b2f26", "#335433"), bark=FIG_BARK, triangle_suggestion=9_000, triangle_ceiling=200_000),
     "boston_fern": Fronded(
         label="Boston fern", forms={"mounded": 4, "weeping": 3, "upright": 2}, opening=(0.14, 0.34), takes=(0.12, 0.6), hang=0.7,
-        frond=(1.7, 2.6), length=(0.25, 0.95), fronds=(42, 70), pinna=(0.028, 0.045), pitch=0.0125,
+        frond=(1.8, 2.7), length=(0.3, 0.95), fronds=(56, 90), pinna=(0.028, 0.045), pitch=0.0125,
         skins={"": (("#5c8638", "#86a955"), ("#4f7a34", "#7b9f4c"), ("#699040", "#9ab963"))},
         greens=("#5c8638", "#4f7a34", "#699040"), bark=GREEN_BARK, triangle_suggestion=32_000, triangle_ceiling=700_000),
     "echeveria": Rosettes(
-        label="Echeveria", forms={"single": 3, "offsets": 3, "cluster": 3}, opening=(0.09, 0.24), takes=(0.06, 0.6),
-        leaves=(30, 52), broad=(0.42, 0.6), largest=0.11,
+        label="Echeveria", forms={"single": 3, "offsets": 3, "cluster": 3}, opening=(0.09, 0.22), takes=(0.06, 0.6),
+        leaves=(34, 58), broad=(0.48, 0.66), largest=0.11,
         # a leaf, its tip
         skins={"": (("#8fae9c", "#b9786f"), ("#9db7a8", "#c7cfbf"), ("#7f9c78", "#a3524c"), ("#a89aa8", "#c48f9b"), ("#a5bd86", "#c98a62"))},
         greens=("#8fae9c", "#9db7a8", "#7f9c78", "#a89aa8", "#a5bd86"), bark=GREEN_BARK, triangle_suggestion=9_000, triangle_ceiling=400_000),
@@ -128,12 +128,12 @@ POTTED: dict[str, Potted] = {
         triangle_suggestion=30_000, triangle_ceiling=500_000),
     "fiddle_leaf_fig": Caned(
         label="Fiddle-leaf fig", forms={"single": 3, "cluster": 3, "tree": 4}, opening=(0.22, 0.45), takes=(0.18, 0.6),
-        tall=(3.2, 5.4), height=(0.6, 2.1), outline="fiddle", leaf=(0.2, 0.36), broad=(0.58, 0.72), petiole=(0.02, 0.045),
+        tall=(3.2, 5.4), height=(0.6, 2.1), outline="fiddle", leaf=(0.22, 0.38), broad=(0.6, 0.74), petiole=(0.02, 0.045),
         internode=(0.032, 0.055), stem=(0.0065, 0.009), wave=0.16,
         skins={"": (("#3b6330", "#a9b878"), ("#446c33", "#b4c17f"), ("#345a30", "#9caf70"))},
         greens=("#3b6330", "#446c33", "#345a30"), bark=FIG_BARK, triangle_suggestion=9_000, triangle_ceiling=200_000),
     "cut_flowers": Bunch(
-        label="Cut flowers", forms={"tulips": 3, "roses": 3, "daisies": 3, "eucalyptus": 2, "mixed": 5}, opening=(0.03, 0.14), takes=(0.008, 0.26),
+        label="Cut flowers", forms={"tulips": 3, "roses": 3, "daisies": 3, "eucalyptus": 2, "mixed": 5}, opening=(0.045, 0.15), takes=(0.008, 0.26),
         over=(0.75, 1.25), height=(0.1, 0.48),
         # tulips, roses, daisies: each two shades of the petal
         skins={"tulip": (("#d9433f", "#e9705c"), ("#f0c23d", "#f6da7a"), ("#e58fae", "#f4c3d2"), ("#f2efe4", "#dfe4bd"), ("#7a3f86", "#a06bb0"), ("#ec7f3a", "#f6b05e")),

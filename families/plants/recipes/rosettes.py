@@ -31,21 +31,23 @@ def pick_variants(spec: PlantSpec) -> Variants:
 def _rounds(v: Variants, c: int, half: float, largest: float, seeded: Streams) -> list[Round]:
     """Rosettes side by side in a round of radius `half`: a wide one takes more than a rosette grows to cover."""
     dice, room = seeded("plant", c), half - KEEP - 0.003
-    main = min(room * (dice.draw((0.84, 0.97)) if v.form == "single" else dice.draw((0.5, 0.66))), largest * dice.draw((0.8, 1.0)))
-    off, way = (room - main) * (0.0 if v.form == "single" else dice.draw((0.3, 0.9))), dice.draw((0.0, 6.2832))
+    main = min(room * (dice.draw((0.84, 0.97)) if v.form == "single" else dice.draw((0.6, 0.76) if v.form == "offsets" else (0.48, 0.64))), largest * dice.draw((0.8, 1.0)))
+    off, way = (room - main) * (0.0 if v.form == "single" else dice.draw((0.4, 1.0))), dice.draw((0.0, 6.2832))
     out = [(off * math.cos(way), off * math.sin(way), main)]
     if v.form == "single" and main > 0.6 * room:
         return out
-    small = (0.24, 0.42) if v.form == "offsets" else (0.38, 0.95)
-    for k in range(3 + min(30, round(5 * (room / main) ** 2))):
+    small = (0.34, 0.6) if v.form == "offsets" else (0.45, 0.98)
+    for k in range(6 + min(34, round(7 * (room / main) ** 2))):
         own = seeded("rosette", c, k)
         radius = max(0.013, main * own.draw(small))
+        spots = []
         for _ in range(PLACES):
-            far, way = (room - radius) * math.sqrt(own.share()), own.draw((0.0, 6.2832))
+            far, way = (room - radius) * own.share() ** 0.42, own.draw((0.0, 6.2832))
             x, y = far * math.cos(way), far * math.sin(way)
-            if all(math.hypot(x - a, y - b) > 0.95 * (radius + r) for a, b, r in out):
-                out.append((x, y, radius))
-                break
+            if all(math.hypot(x - a, y - b) > 0.86 * (radius + r) for a, b, r in out):
+                spots.append((x, y, radius))
+        if spots:           # a plant's offsets stand round it; a potful is spread
+            out.append(min(spots, key=lambda spot: math.dist(spot[:2], out[0][:2])) if v.form == "offsets" else spots[0])
     return out
 
 

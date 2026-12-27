@@ -33,8 +33,8 @@ def grow(spec: PlantSpec) -> Growth:
         turn, tall, crowd = dice.draw((0.0, 6.2832)), dice.draw(species.tall[v.form][0]) * 2 * half, dice.share()
         least, most = species.tall[v.form][1]
         tall = min(max(tall, least), most)
-        clumps = max(1, round((0.7 if v.crowd == "sparse" else 1.25) * (0.75 + 0.5 * crowd) * (half / (0.075 if nest else 0.055)) ** 1.5))
-        clumps = min(clumps, 5 if nest else 12)
+        clumps = max(1, round((0.8 if v.crowd == "sparse" else 1.6) * (0.75 + 0.5 * crowd) * (half / (0.07 if nest else 0.048)) ** 1.5))
+        clumps = min(clumps, 6 if nest else 16)
         for k, (way, out) in enumerate(round_spots(clumps, turn)):
             own = seeded("clump", c, k)
             count = round(own.draw(species.leaves[v.form]))

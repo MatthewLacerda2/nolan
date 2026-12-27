@@ -1,0 +1,354 @@
+"""Tests for the potted plants and the cut flowers of the plants family, without Blender. Run with plain Python:
+
+    make test-pure T=tests/pure_plants_potted.py
+
+`FitTests` stands them in the planters and vases of families/vessels and measures them against the walls as those are made; the
+plants family itself knows no more of a pot than its sidecar's `opening`.
+"""
+import functools
+import json
+import math
+import unittest
+from collections import Counter
+from dataclasses import replace
+
+from core.mesh import Vec3, dot, face_area, face_normal
+from core.rules import depth_inside
+from core.vegetation.seasons import SEASONS
+from families.plants import recipes
+from families.plants.measured import ratios, spans
+from families.plants.plan import Plan, plan_plant, plan_to_dict
+from families.plants.potted.broad import OUTLINES, Broad, Sheets, broad
+from families.plants.potted.kinds import POTTED
+from families.plants.potted.opening import Opening, soil_mesh
+from families.plants.rules import plant_problem, size_ranges
+from families.plants.spec import PlantSpec, spec_for
+from families.vessels.pot import PotPlan, plan_pot, pot_to_dict
+from families.vessels.spec import VesselSpec
+from tests.measured import span_problem
+from tests.sweep import sweep_problems
+
+HUGE = (10 ** 9 + 7, 2 ** 63)
+SEEDS = {"olive": 14, "echeveria": 24}      # of each species, by itself; those two take longest
+FIT = 44                # pots tried for each species
+IN_WALL = 0.0006        # what is this deep in a pot's wall is through it, m: rounds are made of chords
+
+
+@functools.lru_cache(maxsize=None)
+def planned(kind: str, seed: int = 1, **options) -> Plan:
+    return plan_plant(PlantSpec(kind, seed, **options))
+
+
+def _problem(run: dict) -> str | None:
+    plan = plan_plant(PlantSpec(**run))
+    problem = plant_problem(plan)
+    if problem:
+        return str(problem)
+    for name, (mesh, colors) in plan.parts.items():
+        if min(face_area(mesh, face) for face in mesh.faces) < 1e-10:
+            return f"{name}: a face without area"
+        if not all(0.0 <= c <= 1.0 for rgb in colors for c in rgb):
+            return f"{name}: a colour that is none"
+        if len(mesh.uvs) != len(mesh.faces) or not len(mesh.verts) % len(colors) == 0:
+            return f"{name}: UVs or colours are missing"
+        if name != "soil" and max(max(abs(p[0]), abs(p[1])) for p in mesh.verts) > size_ranges(plan)[0][1]:
+            return f"{name}: wider than it is told"
+    return span_problem(spans(plan.spec), ratios(plan))
+
+
+def _forced(kind: str) -> list[dict]:
+    """Every form at the least and the greatest opening, square ones too, and rows of plants in long ones."""
+    species, vase = POTTED[kind], kind == "cut_flowers"
+    lo, hi = species.takes
+    runs = [{"form": form, "seed": 300 + k, "opening": size, "opening_shape": shape}
+            for k, form in enumerate(species.forms) for size, shape in ((lo, "round"), (hi, "square"), (math.sqrt(lo * hi), "round"))]
+    if vase:
+        return runs + [{"form": form, "seed": 7, "opening": size, "depth": depth, "neck": neck * size, "neck_height": high * depth}
+                       for form in species.forms for size, depth in ((0.02, 0.1), (0.15, 0.35)) for neck, high in ((0.62, 0.9), (0.3, 0.4))]
+    return runs + [{"seed": 400 + k, "opening": wide, "opening_shape": "long", "opening_depth": deep, "opening_height": 0.12}
+                   for k, (wide, deep) in enumerate(((1.2, max(lo, 0.23)), (0.5, max(lo, 0.12)), (3 * lo, lo)))]
+
+
+# ---------- how a pot is made ----------------------------------------------
+
+class Wall:
+    """What a pot is made of, to ask how deep a point is in it."""
+
+    def __init__(self, pot: PotPlan) -> None:
+        self.pot = pot
+        wood = pot.joinery.thick + pot.joinery.proud if pot.joinery else 0.0
+        profile = pot.section.profile
+        self.outline = [(q.r + wood * (k <= profile.top and q.r > 0.0), q.z) for k, q in enumerate(profile.outline)]
+        self.sides = {"hexagon": 6, "octagon": 8}.get(pot.footprint.shape)
+        self.near: dict[int, list[float]] = {}          # a 5 mm of height -> the least and the greatest radius of the outline near it
+        for a, b in zip(self.outline, self.outline[1:]):
+            for k in range(math.floor(min(a[1], b[1]) / 0.005) - 1, math.floor(max(a[1], b[1]) / 0.005) + 2):
+                self.near.setdefault(k, []).extend((a[0], b[0]))
+        self.near = {k: [min(rs) - 0.001, max(rs) + 0.001] for k, rs in self.near.items()}
+
+    def deep(self, p: Vec3) -> float:
+        """How deep a point is in it, m; negative or 0 out of it."""
+        pot = self.pot
+        x, y, z = abs(p[0]), abs(p[1]), p[2] - pot.rest_height - pot.lift
+        if pot.footprint.shape == "round":
+            r = math.hypot(x, y)
+        elif self.sides:
+            r = max(p[0] * math.cos(a) + p[1] * math.sin(a) for a in (math.pi / 2 + 2 * math.pi * k / self.sides for k in range(self.sides)))
+        else:
+            r = max(x - pot.section.longer, y)
+        least, most = self.near.get(math.floor(z / 0.005), (1.0, 0.0))
+        deep = depth_inside((r, z), self.outline) if least < r < most else -0.001
+        if pot.variants.posts:          # at a tub's corners, up to their finials
+            deep = max(deep, min(x - pot.opening.width / 2 + 0.028, pot.dims.width / 2 - x, y - pot.opening.depth / 2 + 0.028, pot.dims.depth / 2 - y,
+                                   pot.dims.height - p[2]))
+        if pot.handle:
+            thick, wide = pot.handle.section[0] / 2, pot.handle.section[1] / 2
+            near = min(math.dist((p[0], p[2] - pot.rest_height), at) for at in pot.handle.path)
+            deep = max(deep, min(thick - near, wide - y))
+        return deep
+
+
+def _fit_problem(run: tuple[str, int]) -> str | None:
+    """What of a plant goes through the wall of a pot it is sized to by the sidecar alone. A pot it does not grow in is no problem."""
+    kind, seed = run
+    pot = plan_pot(VesselSpec("vase" if kind == "cut_flowers" else "planter", seed))
+    told = pot_to_dict(pot)["opening"]
+    try:
+        spec = spec_for(kind, seed, told)
+    except ValueError:
+        lo, hi = POTTED[kind].takes
+        return None if not lo <= told["depth"] <= hi else f"refuses an opening of {told}"
+    plan = plan_plant(spec)
+    problem = plant_problem(plan)
+    if problem:
+        return str(problem)
+    wall = Wall(pot)
+    up, top, soil = pot.opening.height, pot.dims.height, kind != "cut_flowers"
+    meshes = {role: mesh for role, (mesh, _) in plan.parts.items() if role != "soil"}
+    if plan.growth.branches:
+        meshes["stems"] = plan.wood()[0]
+    for role, mesh in meshes.items():
+        edges = {(min(i, j), max(i, j)) for face in mesh.faces for i, j in zip(face, (*face[1:], face[0]))}
+        for a, b in ((mesh.verts[i], mesh.verts[j]) for i, j in sorted(edges)):
+            if min(a[2], b[2]) + up > top:
+                continue
+            steps = math.ceil(math.dist(a, b) / 0.004)
+            for k in range(steps):
+                p = tuple(s + (t - s) * k / steps for s, t in zip(a, b))
+                if soil and p[2] < 0.0 and plan.growth.potted.opening.out(p) < 0.0:
+                    continue        # rooted
+                p = (p[0], p[1], p[2] + up)
+                if p[2] < 0.0:
+                    return f"{role} through the ground at {p}"
+                if wall.deep(p) > IN_WALL:
+                    return f"{role} {wall.deep(p):.4f} m into the wall at {tuple(round(c, 3) for c in p)}, {pot.variants}"
+    return None
+
+
+class SweepTests(unittest.TestCase):
+    def _sweep(self, runs: list[dict]) -> None:
+        found = sweep_problems(_problem, runs, chunk=2)
+        self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
+
+    def test_every_seed_of_a_potted_plant_keeps_the_rules(self):
+        self._sweep([{"kind": kind, "seed": s} for kind in POTTED for s in (*range(SEEDS.get(kind, 60)), *HUGE)])
+
+    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules(self):
+        self._sweep([{"kind": kind, **run} for kind in POTTED for run in _forced(kind)])
+
+
+class FitTests(unittest.TestCase):
+    def test_every_plant_fits_the_planters_and_the_vases(self):
+        """By the pots' sidecars, over their seeds: nothing goes through a wall, a post, a handle or the ground."""
+        runs = [(kind, s) for kind in POTTED for s in range(FIT * (3 if kind == "cut_flowers" else 1))]
+        found = sweep_problems(_fit_problem, runs, chunk=2)
+        self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
+
+    def test_the_wall_is_found(self):
+        """A point in the wall of each shape of pot, and one beside it on either side."""
+        for form in ("classic", "cylinder", "tub", "trough"):
+            for seed in range(6):
+                pot = plan_pot(VesselSpec("planter", seed, form=form))
+                wall = Wall(pot)
+                half, up = pot.opening.depth / 2, pot.opening.height
+                self.assertGreater(wall.deep((0.0, -half - 0.4 * pot.dims.wall, up)), 0.0, (form, seed))
+                self.assertLess(wall.deep((0.0, -half + 0.004, up)), 0.0, (form, seed))
+                self.assertLess(wall.deep((0.0, -half - 0.2, up)), 0.0, (form, seed))
+
+    def test_a_spec_takes_a_vases_heights_from_its_floor(self):
+        spec = spec_for("cut_flowers", 1, {"shape": "round", "width": 0.08, "depth": 0.08, "height": 0.25, "floor": 0.02, "neck": 0.05, "neck_height": 0.2})
+        self.assertAlmostEqual(spec.depth, 0.23)
+        self.assertAlmostEqual(spec.neck_height, 0.18)
+
+    def test_leaves_end_over_the_ground_the_pot_stands_on(self):
+        size = {"form": "weeping", "opening": 0.3}
+        low, free = (planned("boston_fern", 3, **size, **more).dims.below for more in ({"opening_height": 0.05}, {}))
+        self.assertLess(low, 0.05)
+        self.assertGreater(free, 0.07)
+
+
+class PlanTests(unittest.TestCase):
+    def test_same_spec_same_plan(self):
+        for kind in POTTED:
+            again = plan_plant(PlantSpec(kind, 1))
+            self.assertEqual(again, planned(kind))
+            self.assertEqual(again.parts, planned(kind).parts)
+
+    def test_a_colour_seed_changes_colours_only(self):
+        for kind in POTTED:
+            others = [plan_plant(PlantSpec(kind, 1, color_seed=seed)) for seed in range(2, 8)]
+            self.assertEqual({other.growth == planned(kind).growth for other in others}, {True})
+            self.assertGreater(len({str(other.colors.skins) + other.colors.leaf for other in others}), 1, kind)
+
+    def test_seeds_differ_in_structure(self):
+        for kind, species in POTTED.items():
+            recipe = recipes.RECIPES[type(species)]
+            picked = [recipe.pick_variants(PlantSpec(kind, seed)) for seed in range(400)]
+            self.assertEqual({v.form for v in picked}, set(species.forms))
+            self.assertGreater(len(set(picked)), 11, kind)
+            for name in vars(picked[0]):
+                self.assertGreater(min(Counter(getattr(v, name) for v in picked).values()), 4, (kind, name))
+
+    def test_no_two_leaves_of_a_plant_are_alike(self):
+        for kind in ("snake_plant", "monstera", "rubber_plant", "fiddle_leaf_fig"):
+            leaves = planned(kind).growth.potted.leaves
+            self.assertEqual(len({(round(leaf.length, 5), round(leaf.width, 5), round(leaf.phase, 3)) for leaf in leaves}), len(leaves))
+
+    def test_an_older_monsteras_leaf_is_cut_and_a_small_one_is_not(self):
+        def depth(leaf: Broad) -> int:
+            return sum(len(OUTLINES["monstera"].across) - 1 - cut for pair in leaf.cuts for cut in pair)
+        leaves = [leaf for seed in range(12) for leaf in planned("monstera", seed, opening=0.36).growth.potted.leaves]
+        self.assertGreater(min(depth(leaf) for leaf in leaves if leaf.length > 0.33), 8)
+        small = [leaf for seed in range(12) for leaf in planned("monstera", seed, opening=0.16).growth.potted.leaves if leaf.length < 0.15]
+        self.assertEqual({depth(leaf) for leaf in small}, {0})
+        self.assertTrue(any(hole for leaf in leaves for pair in leaf.holes for hole in pair))
+
+    def test_a_long_opening_has_plants_side_by_side(self):
+        spots = Opening("long", 1.2, 0.25).cells()
+        self.assertEqual(len(spots), 4)
+        self.assertTrue(all(abs(x) + half <= 0.6 + 1e-9 for x, half in spots))
+        one, row = (len(planned("snake_plant", 2, opening=wide, opening_shape=shape, opening_depth=0.25).growth.potted.leaves)
+                    for wide, shape in ((0.25, "square"), (1.2, "long")))
+        self.assertGreater(row, 2 * one)
+
+    def test_every_sort_of_flower_is_in_a_mixed_bunch_somewhere(self):
+        seen = {sort for seed in range(60) for sort in recipes.bunch.pick_variants(PlantSpec("cut_flowers", seed, form="mixed")).sorts}
+        self.assertEqual(seen, {"tulip", "rose", "daisy", "eucalyptus"})
+
+    def test_it_is_the_same_in_every_season(self):
+        for kind in POTTED:
+            plans = [planned(kind, 2, season=season) for season in SEASONS]
+            self.assertEqual({(plan.growth == plans[0].growth, plan.colors == plans[0].colors) for plan in plans}, {(True, True)})
+
+    def test_a_bad_spec_raises(self):
+        fern, vase = {"kind": "boston_fern"}, {"kind": "cut_flowers", "opening": 0.08}
+        for bad in ({"opening": 0.3}, {**fern, "opening": 0.05}, {**fern, "opening_shape": "round"}, {**fern, "opening": 0.3, "opening_shape": "oval"},
+                    {**fern, "opening": 0.3, "opening_shape": "long"}, {**fern, "opening": 0.3, "opening_depth": 0.2},
+                    {**fern, "opening": 0.3, "opening_shape": "long", "opening_depth": 0.4}, {**fern, "opening": 0.3, "depth": 0.2},
+                    {**fern, "opening": 0.3, "opening_height": 0.0}, {**fern, "width": 0.5}, {**fern, "flower": "blue"}, {**vase, "neck": 0.05},
+                    {**vase, "depth": 2.0}, {**vase, "depth": 0.2, "neck": 0.05, "neck_height": 0.3}, {**vase, "depth": 0.2, "neck": 0.09, "neck_height": 0.1},
+                    {**vase, "opening_height": 0.2}, {**vase, "form": "lilies"}):
+            with self.assertRaises(ValueError, msg=bad):
+                PlantSpec(**bad)
+
+    def test_sidecar(self):
+        for kind, species in POTTED.items():
+            doc = json.loads(json.dumps(plan_to_dict(planned(kind))))
+            self.assertEqual((doc["family"], doc["kind"], doc["species"]), ("plants", kind, species.label))
+            self.assertEqual(doc["opening"]["in"], "vase" if kind == "cut_flowers" else "soil")
+            self.assertGreater(doc["leaf_pieces"] + doc["stems"], 0)
+            self.assertGreaterEqual(doc["dimensions"]["below"], 0.0)
+
+
+class SheetTests(unittest.TestCase):
+    """A large leaf by itself."""
+
+    @staticmethod
+    def _flat(outline: str, **more) -> Sheets:
+        sheets = Sheets()
+        sheets.leaf(broad(outline, (0.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.3, 0.2, **more), lambda *_: (0.1, 0.2, 0.1))
+        return sheets
+
+    def test_every_outline_is_one_sheet_seen_from_above(self):
+        cut = {"cuts": ((3, 4), (4, 5), (5, 4), (4, 7), (5, 5), (7, 6)), "holes": ((0, 0), (1, 0), (1, 1), (0, 0), (0, 1), (0, 0))}
+        for outline, more in [(name, {}) for name in OUTLINES] + [("monstera", cut)]:
+            mesh, _ = self._flat(outline, **more).mesh()
+            self.assertGreater(min(face_normal(mesh, face)[2] for face in mesh.faces), 0.0, outline)
+            edges = Counter(pair for face in mesh.faces for pair in zip(face, (*face[1:], face[0])))
+            self.assertEqual(max(edges.values()), 1, outline)
+            self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), outline)
+
+    def test_a_cut_takes_from_the_leaf(self):
+        whole, cut = (sum(face_area(mesh, face) for face in mesh.faces) for mesh in
+                      (self._flat("monstera", **more).mesh()[0] for more in ({}, {"cuts": ((3, 3),) * 6, "holes": ((0, 0),) * 6})))
+        self.assertLess(cut, 0.85 * whole)
+
+    def test_a_plump_leaf_is_closed_but_for_its_foot(self):
+        mesh, _ = self._flat("spatula", plump=0.17).mesh()
+        edges = Counter(frozenset(pair) for face in mesh.faces for pair in zip(face, (*face[1:], face[0])))
+        self.assertEqual({count for edge, count in edges.items() if not all(mesh.verts[i][1] < 1e-9 for i in edge)}, {2})
+        low = [face for face in mesh.faces if face_normal(mesh, face)[2] < 0.0]
+        self.assertGreater(len(low), 0.4 * len(mesh.faces))
+
+    def test_the_soil_reaches_every_wall_and_is_level_there(self):
+        for opening in (Opening("round", 0.3, 0.3), Opening("square", 0.4, 0.4), Opening("long", 1.0, 0.2)):
+            mesh, colors = soil_mesh(opening, 5)
+            xs, ys, zs = zip(*mesh.verts)
+            self.assertAlmostEqual(max(xs) - min(xs), opening.width, places=6)
+            self.assertAlmostEqual(max(ys) - min(ys), opening.depth, places=6)
+            self.assertTrue(0.001 < max(zs) < 0.01)
+            self.assertEqual(len(colors), len(mesh.verts))
+            top = [face_normal(mesh, face) for face in mesh.faces if min(mesh.verts[i][2] for i in face) > -1e-9]
+            self.assertTrue(all(n[2] > 0.5 * math.sqrt(dot(n, n)) for n in top))
+            if opening.shape != "round":
+                self.assertTrue(any(math.dist(p, (opening.width / 2, opening.depth / 2, 0.0)) < 1e-6 for p in mesh.verts))
+
+
+class RuleTests(unittest.TestCase):
+    """Each rule flags the fault it is for, made by hand in a good plan."""
+
+    def _rule(self, plan: Plan, **changes) -> str | None:
+        growth = replace(plan.growth, potted=replace(plan.growth.potted, **changes))
+        problem = plant_problem(replace(plan, growth=growth))
+        return problem and problem.rule
+
+    @staticmethod
+    def _by(leaf: Broad, x: float, z: float) -> Broad:
+        return leaf._replace(stalk=None, line=tuple((p[0] + x, p[1], p[2] + z) for p in leaf.line))
+
+    def test_a_good_plan_passes(self):
+        for kind in POTTED:
+            self.assertIsNone(plant_problem(planned(kind)), kind)
+
+    def test_a_leaf_out_of_place(self):
+        plan = planned("snake_plant", 1, opening=0.3)
+        first, *rest = plan.growth.potted.leaves
+        self.assertEqual(self._rule(plan, leaves=(self._by(first, 0.0, 0.6), *rest)), "floats")
+        self.assertEqual(self._rule(plan, leaves=(self._by(first, 0.35, 0.0), *rest)), "floats")
+        side = 0.147 - first.line[0][0]
+        self.assertEqual(self._rule(plan, leaves=(self._by(first, side, 0.0), *rest)), "through the pot's wall")
+        monstera = planned("monstera")
+        first, *rest = monstera.growth.potted.leaves
+        off = first._replace(line=tuple((x, y, z + 0.05) for x, y, z in first.line))
+        self.assertEqual(self._rule(monstera, leaves=(off, *rest)), "floats")
+
+    def test_a_frond_that_hangs_too_low(self):
+        plan = planned("boston_fern", 3, form="weeping", opening=0.3)
+        low = replace(plan, spec=PlantSpec("boston_fern", 3, form="weeping", opening=0.3, opening_height=0.05))
+        self.assertEqual(plant_problem(low).rule, "hangs too low")
+
+    def test_a_flower_out_of_place(self):
+        plan = planned("cut_flowers", 3, form="roses", opening=0.12, depth=0.25)
+        potted = plan.growth.potted
+        first, *rest = potted.stalks
+        self.assertGreater(len(rest), 1)
+        for x, z, rule in ((0.05, 0.0, "through the vase"), (0.0, -0.1, "through the vase")):
+            moved = first._replace(points=tuple((p[0] + x, p[1], p[2] + z) for p in first.points))
+            self.assertEqual(self._rule(plan, stalks=(moved, *rest), petals=(), leaves=()), rule)
+        self.assertEqual(self._rule(plan, stalks=(first, first, *rest), petals=(), leaves=()), "runs through a stem")
+        petal = potted.petals[0]
+        self.assertEqual(self._rule(plan, petals=(self._by(petal, 0.0, 0.1), *potted.petals[1:])), "floats")
+
+
+if __name__ == "__main__":
+    unittest.main()

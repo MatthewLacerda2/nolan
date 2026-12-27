@@ -26,7 +26,7 @@ def plant_problem(plan: Plan) -> Problem | None:
     growth, species = plan.growth, plan.spec.species
     problem = growth.branches and (wood_problem(growth.branches, growth.root.top) or through_problem(growth.branches, growth.clump)) or None
     if problem is None and growth.potted:
-        problem = potted_problem(plan.spec.species, growth, plan)
+        problem = potted_problem(growth, plan)
     if problem is None and growth.outline:
         problem = _stems_problem(plan) or _skin_problem(plan)
     elif problem is None:

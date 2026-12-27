@@ -70,11 +70,11 @@ def grow(spec: PlantSpec) -> Growth:
     thin = min(1.0, 0.42 * (narrow - CLEAR) / max(STEM[s] for s in v.sorts))
     thick = max(STEM[s] for s in v.sorts) * thin
     # as many as stand side by side at the narrowest, and as the size of the bunch asks for
-    fits = 1 if narrow < 2.6 * thick else max(1, int(0.55 * ((narrow - CLEAR) / thick) ** 2))
+    fits = max(1, int(0.55 * ((narrow - CLEAR) / thick - 1.0) ** 2))
     wide = max(0.75 * opening.width, 0.42 * high)
-    asked = (0.55 + 0.75 * many) * (wide / (1.15 * max(WIDE[s] for s in v.sorts))) ** 2 * (0.5 if v.fill == "few" else 1.0)
+    asked = (0.85 + 0.9 * many) * (wide / (1.15 * max(WIDE[s] for s in v.sorts))) ** 2 * (0.5 if v.fill == "few" else 1.0)
     count = max(1, min(fits, 26, round(asked)))
-    room = max(WIDE[s] for s in v.sorts) * math.sqrt(count) * 1.02 if count > 1 else 0.0
+    room = max(WIDE[s] for s in v.sorts) * math.sqrt(count) * 0.98 if count > 1 else 0.0
     stalks, leaves, petals, discs = [], [], [], []
     for k, (way, out) in enumerate(round_spots(count, 6.2832 * turn)):
         own = seeded("stem", k)
@@ -129,9 +129,9 @@ def _rose(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None
     for row, (count, open_) in enumerate(rows[:4 + (blown > 0.35)]):
         for k in range(count):
             t = row / 4
-            petals.append(_petal("rose", at, axis, turn + 2.0 * math.pi * k / count + 0.7 * row + dice.draw((-0.12, 0.12)), open_ * (0.75 + 0.45 * blown) + 0.22,
+            petals.append(_petal("rose", at, axis, turn + 2.0 * math.pi * k / count + 0.7 * row + dice.draw((-0.12, 0.12)), open_ * (0.5 + 0.42 * blown) + 0.2,
                                  0.0012 + 0.0022 * row, size * (0.86 + 0.16 * t) * dice.draw((0.95, 1.05)), size * (0.7 + 0.42 * t), "rose",
-                                 arch=0.75 - 0.55 * t * (0.6 + blown), curl=-0.55 + 0.45 * t, wave=0.05, phase=dice.draw((0.0, 6.2832)),
+                                 arch=1.0 - 0.75 * t * (0.35 + 0.65 * blown), curl=-0.55 + 0.45 * t, wave=0.05, phase=dice.draw((0.0, 6.2832)),
                                  tone=min(1.0, 0.15 + 0.6 * t + dice.draw((0.0, 0.25)))))
     for k in range(5):
         petals.append(_petal("lance", at, axis, turn + 1.2566 * k, 1.75, 0.002, 0.6 * size, 0.2 * size, "sepal", arch=-0.6, tone=0.4))

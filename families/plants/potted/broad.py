@@ -43,7 +43,7 @@ OUTLINES: dict[str, Outline] = {
     "ray": Outline(((0.0, 0.40, 0.0), (0.5, 1.0, 0.55), (0.82, 0.82, 0.92), (1.0, 0.0, 1.0)), 4, (0.0, 1.0)),
 }
 HOLE, INSIDE = 3, 0.34          # a hole is at this point of a vein, and so wide there, of half a lobe
-PARTED = (0.20, 0.30, 0.50)     # how far a lobe draws back from a cut at its foot, on the way and at the margin, of half a lobe
+PARTED = (0.30, 0.36, 0.56)     # how far a lobe draws back from a cut at its foot, on the way and at the margin, of half a lobe
 REACH = 0.94                    # how far out a lobe's corners reach, of its middle
 
 
@@ -171,7 +171,7 @@ class Sheets:
             spot = add(spot, add(scale(cross(way, up), half * x * cos), scale(up, over)))
             self.verts.append(spot)
             self.colors.append(tint(leaf, math.copysign(out, x) if x else 0.0, min(max(y, 0.0), 1.0)))
-            flat.append((0.5 + x / 2, max(0.0, min(1.0, (y - low) / (1.0 - low)))))
+            flat.append((min(max(0.5 + x / 2, 0.0), 1.0), max(0.0, min(1.0, (y - low) / (1.0 - low)))))
             ids[key] = len(self.verts) - 1
             return ids[key]
 
@@ -181,10 +181,11 @@ class Sheets:
             if outline.quilt:
                 for _, vein in strips[::2]:             # every other line of points is between two veins
                     bulge |= {(round(sign * x, 5), round(y, 5)): math.sin(math.pi * t) for (x, y), t in zip(vein, outline.across)}
-            for one, two in strips:
+            for column, (one, two) in enumerate(strips):
+                ends = column == 0, column == len(strips) - 1       # its foot and its tip, where the two faces of a thick leaf meet too
                 for j in range(len(outline.across) - 1):
-                    ring = [((sign * x, y), i == len(outline.across) - 1 or not 0.0 < y < 1.0)
-                            for i, (x, y) in ((j, one[j]), (j + 1, one[j + 1]), (j + 1, two[j + 1]), (j, two[j]))]
+                    ring = [((sign * x, y), i == len(outline.across) - 1 or end)
+                            for i, end, (x, y) in ((j, ends[0], one[j]), (j + 1, ends[0], one[j + 1]), (j + 1, ends[1], two[j + 1]), (j, ends[1], two[j]))]
                     for under in (0, 1) if leaf.plump else (0,):
                         # the margin is one line, whichever face it is of
                         face = [lay(p, 0 if margin else under, margin) for p, margin in ring]

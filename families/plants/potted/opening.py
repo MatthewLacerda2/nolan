@@ -12,13 +12,15 @@ from core.vegetation.paint import linear, noise
 
 SHAPES: tuple[str, ...] = ("round", "square", "long")
 BRIM = 0.06             # a planter's wall stands at most this far over its soil, m
+POSTS = 0.18            # but for the posts at the corners of a square or a long one, with what they end in
+POST = (0.032, 0.09)    # which stand so far into the opening from its corner, and out of it, m
 OVER = 0.02             # and a vase's over the height its mouth is measured at
 KEEP = 0.004            # what is in the opening keeps this far off the wall, m
 WALL = (0.02, 0.9, 0.135)       # past the opening the wall takes so much, and so much of half its width more, but at most the last, m
 APART = 1.15            # from plant to plant in a long opening, of its depth
 UNEVEN = 0.007          # how high the soil rises in places, m
 SKIRT = 0.012           # and how far it goes down along the wall
-SOIL = ("#3a2a1e", "#5a4433")
+SOIL = ("#2e241c", "#4d3e32")
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,11 @@ class Opening:
     def brim(self) -> float:
         """How high the wall may stand over the origin."""
         return OVER if self.vase else BRIM
+
+    @property
+    def top(self) -> float:
+        """The height over which there is nothing of the pot."""
+        return self.brim if self.shape == "round" or self.vase else POSTS
 
     @property
     def wall(self) -> float:
@@ -57,7 +64,13 @@ class Opening:
 
     def hits(self, p: Vec3) -> bool:
         """Whether a point is where the wall may be."""
-        return p[2] < self.brim and -KEEP < self.out(p) < self.wall
+        return p[2] < self.brim and -KEEP < self.out(p) < self.wall or self.in_post(p)
+
+    def in_post(self, p: Vec3, half: float = 0.0) -> bool:
+        """Whether a point, or a thing `half` as thick about it, is where a corner's post may be."""
+        if self.top == self.brim or p[2] - half >= self.top:
+            return False
+        return all(-POST[0] - half < abs(p[k]) - side / 2 < POST[1] + half for k, side in ((0, self.width), (1, self.depth)))
 
     def struck(self, points: Iterable[Vec3]) -> Vec3 | None:
         """The first of some points that is where the wall may be."""
@@ -65,9 +78,9 @@ class Opening:
 
 
 def edges_near(verts, faces, opening: Opening) -> Iterable[Vec3]:
-    """Points a centimetre apart or less along the edges of a mesh, where they come down to the wall's height."""
+    """Points a centimetre apart or less along the edges of a mesh, where they come down to the pot's height."""
     for face in faces:
-        if min(verts[i][2] for i in face) >= opening.brim:
+        if min(verts[i][2] for i in face) >= opening.top:
             continue
         for i, j in zip(face, (*face[1:], face[0])):
             a, b = verts[i], verts[j]

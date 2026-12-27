@@ -14,6 +14,7 @@ from .opening import KEEP, Opening, edges_near
 
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 ROOTED = 0.012          # a leaf may start this far under the soil, m
+OFF_GROUND = 0.03       # leaves end this far over the ground a pot stands on, m
 TRIES = 8               # a leaf is raised so often to clear the wall, then left out
 
 
@@ -22,6 +23,13 @@ def opening_of(spec: PlantSpec) -> Opening:
     lo, hi = species.opening
     width = spec.opening or lo * (hi / lo) ** seeded_by(spec)("opening").share()
     return Opening(spec.opening_shape or "round", width, spec.opening_depth or width, isinstance(species, Bunch))
+
+
+def hang_of(spec: PlantSpec, opening: Opening) -> float:
+    """How far under the soil's height its leaves may hang outside the pot: as the species does, and not to the ground, where the
+    spec says how high the pot is."""
+    span = spec.species.hang * opening.depth
+    return span if spec.opening_height is None else min(span, max(0.0, spec.opening_height - OFF_GROUND))
 
 
 def toward(azimuth: float, up: float) -> Vec3:
@@ -47,7 +55,7 @@ def tilted(way: Vec3, up: Vec3, by: float) -> Vec3:
 def clears(leaf: Broad, opening: Opening, hang: float) -> bool:
     """Whether a leaf keeps out of the wall and the soil, and hangs no lower than `hang` under it."""
     low = min(p[2] for p in leaf.line) - 0.6 * leaf.width
-    if low > opening.brim:
+    if low > opening.top:
         return leaf.stalk is None or _stalk_clears(leaf.stalk, opening)
     sheets = Sheets()
     sheets.leaf(leaf, lambda *_: (0.0, 0.0, 0.0))
@@ -64,12 +72,12 @@ def _stalk_clears(stalk: Stalk, opening: Opening) -> bool:
 def line_clears(points: tuple[Vec3, ...], half: float, opening: Opening, hang: float = 0.0) -> bool:
     """The same of a thin round thing, `half` its thickness."""
     for a, b in zip(points, points[1:]):
-        if min(a[2], b[2]) - half >= opening.brim:
+        if min(a[2], b[2]) - half >= opening.top:
             continue
         steps = max(1, math.ceil(math.dist(a, b) / 0.008))
         for k in range(steps + 1):
             p = add(a, scale(sub(b, a), k / steps))
-            if p[2] - half < opening.brim and -KEEP - half < opening.out(p) < opening.wall + half or p[2] < (-ROOTED if opening.out(p) <= 0.0 else -hang):
+            if opening.in_post(p, half) or p[2] - half < opening.brim and -KEEP - half < opening.out(p) < opening.wall + half or p[2] < (-ROOTED if opening.out(p) <= 0.0 else -hang):
                 return False
     return True
 

@@ -6,7 +6,7 @@ from core.mesh import add, cross, scale, sub
 from core.vegetation.frond import bent
 
 from ..growth import Frond, Growth, Potted, seeded_by
-from ..potted.held import GOLDEN, TRIES, line_clears, opening_of, over, tilted, toward
+from ..potted.held import GOLDEN, TRIES, hang_of, line_clears, opening_of, over, tilted, toward
 from ..potted.opening import Opening
 from ..spec import PlantSpec
 from ._bare import NO_ROOT
@@ -34,15 +34,15 @@ def _clears(frond: Frond, opening: Opening, hang: float) -> bool:
         edge = []
         for k, (p, up) in enumerate(zip(frond.line, frond.ups)):
             way = sub(frond.line[min(k + 1, STEPS)], frond.line[max(k - 1, 0)])
-            edge.append(add(p, scale(cross(way, up), side * frond.pinna / math.hypot(*way))) if k / STEPS > frond.bare else p)
+            edge.append(add(p, scale(cross(way, up), side * (frond.pinna + 0.003) / math.hypot(*way))) if k / STEPS > frond.bare else p)
         lines.append(tuple(edge))
-    return all(line_clears(line, 0.012, opening, hang) for line in lines[:1]) and all(line_clears(line, 0.008, opening, hang) for line in lines[1:])
+    return all(line_clears(line, 0.012, opening, hang) for line in lines)
 
 
 def grow(spec: PlantSpec) -> Growth:
     seeded, species, v, opening = seeded_by(spec), spec.species, pick_variants(spec), opening_of(spec)
     fronds: list[Frond] = []
-    hang = species.hang * opening.depth
+    hang = hang_of(spec, opening)
     for c, (middle, half) in enumerate(opening.cells()):
         dice = seeded("plant", c)
         long = min(max(dice.draw(species.frond) * 2 * half, species.length[0]), species.length[1])
@@ -54,13 +54,13 @@ def grow(spec: PlantSpec) -> Growth:
             lop = 1.0 + (0.22 * math.cos(way - light) if v.balance == "one_sided" else 0.0)
             length = long * lop * own.draw((0.72, 1.0)) * (1.0 - 0.32 * young)
             rise = {"mounded": 0.62, "weeping": 0.75, "upright": 1.0}[v.form] + 0.62 * young + own.draw((-0.16, 0.16))
-            sag = {"mounded": 1.7, "weeping": 2.7, "upright": 0.75}[v.form] * own.draw((0.75, 1.2)) * (1.0 - 0.35 * young)
-            near, askew, bow = 0.42 * half * (1.0 - 0.8 * young), own.draw((-0.5, 0.5)), own.draw((-0.35, 0.35))
+            sag = {"mounded": 2.7, "weeping": 4.2, "upright": 1.0}[v.form] * own.draw((0.75, 1.2)) * (1.0 - 0.35 * young)
+            near, askew, bow = 0.55 * half * (1.0 - 0.8 * young), own.draw((-0.5, 0.5)), own.draw((-0.35, 0.35))
             foot = (middle + near * math.cos(way), near * math.sin(way), -0.004)
             tone, ripple = 0.2 + 0.5 * young + own.draw((-0.15, 0.3)), own.draw((0.1, 0.3))
             for more in (j / (TRIES - 1) for j in range(TRIES)):
                 on = toward(way, min(1.5, rise + more * (1.5 - min(rise, 1.5))))
-                line, ups = bent(foot, on, tilted(on, over(on), askew), length, STEPS, sag * (1.0 - 0.75 * more), 0.5, bow)
+                line, ups = bent(foot, on, tilted(on, over(on), askew), length, STEPS, sag * (1.0 + 0.25 * more), 0.5 + 1.1 * more, bow)
                 frond = Frond(line, ups, length, pinna * (0.75 + 0.25 * length / long), max(8, round(0.86 * length / species.pitch)), 0.14,
                               ripple, min(1.0, max(0.0, tone)))
                 if _clears(frond, opening, hang):

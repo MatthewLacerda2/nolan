@@ -1,4 +1,5 @@
 """User-facing parameters for one plant."""
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from core.vegetation.seasons import SEASONS
@@ -19,8 +20,8 @@ class PlantSpec:
     species that has them.
 
     A potted plant is sized to its pot's `opening` (its width, along X), of an `opening_shape`, and `opening_depth` along Y where
-    that is not round: `width`, `shape` and `depth` of the `opening` in a planter's or a vase's sidecar. Cut flowers also take
-    the vase's inside: `depth` from the mouth down to its floor, and where it has one the `neck`'s width and `neck_height` over that
+    that is not round: `width`, `shape` and `depth` of the `opening` in a planter's or a vase's sidecar. With `opening_height`,
+    its `height`, leaves that hang over a pot's side end over the ground. Cut flowers also take the vase's inside: `depth` from the mouth down to its floor, and where it has one the `neck`'s width and `neck_height` over that
     floor. What is None the seed draws."""
 
     kind: str = "boxwood"
@@ -36,6 +37,7 @@ class PlantSpec:
     opening: float | None = None
     opening_shape: str | None = None
     opening_depth: float | None = None
+    opening_height: float | None = None
     neck: float | None = None
     neck_height: float | None = None
     depth: float | None = None
@@ -57,7 +59,8 @@ class PlantSpec:
             raise ValueError(f"a {species.label} is one of {sorted(species.forms)}, not {self.form!r}")
         if self.flower is not None and self.flower not in getattr(species, "flowers", ()):
             raise ValueError(f"a {species.label}'s flowers are {sorted(species.flowers)}, not {self.flower!r}"
-                             if isinstance(species, Loose) else f"a {species.label} has no flowers to colour")
+                             if isinstance(species, Loose) else "the colours of cut flowers are the colour seed's" if isinstance(species, Bunch)
+                             else f"a {species.label} has no flowers to colour")
         self._check_opening()
         if not given:
             return
@@ -78,7 +81,7 @@ class PlantSpec:
 
     def _check_opening(self) -> None:
         species = self.species
-        given = [name for name in ("opening", "opening_shape", "opening_depth", "neck", "neck_height", "depth") if getattr(self, name) is not None]
+        given = [name for name in ("opening", "opening_shape", "opening_depth", "opening_height", "neck", "neck_height", "depth") if getattr(self, name) is not None]
         if not given:
             return
         if not isinstance(species, Potted):
@@ -87,6 +90,8 @@ class PlantSpec:
             raise ValueError(f"only cut flowers stand in a vase with a depth and a neck, not a {species.label}")
         if self.opening_shape not in (None, *SHAPES):
             raise ValueError(f"opening_shape must be one of {SHAPES}, not {self.opening_shape!r}")
+        if self.opening_height is not None and (isinstance(species, Bunch) or self.opening_height <= 0.0):
+            raise ValueError("opening_height is how high a planter's soil is over the ground, over 0")
         if self.opening is None:
             raise ValueError(f"say how wide the opening is that has this {given[0]}")
         shape, across = self.opening_shape or "round", self.opening_depth or self.opening
@@ -109,3 +114,16 @@ class PlantSpec:
     @property
     def species(self) -> Species:
         return KINDS[self.kind]
+
+
+def spec_for(kind: str, seed: int, opening: Mapping, **options) -> PlantSpec:
+    """The spec of a plant for a pot, or of cut flowers for a vase, from the `opening` of its sidecar. A vase's heights are over
+    the ground there, and over its floor here. ValueError where the species does not grow in one of that size."""
+    size = {"opening": opening["width"], "opening_shape": opening["shape"], "opening_depth": opening["depth"]}
+    if isinstance(KINDS[kind], Bunch):
+        size["depth"] = opening["height"] - opening["floor"]
+        if opening.get("neck") is not None:
+            size |= {"neck": opening["neck"], "neck_height": opening["neck_height"] - opening["floor"]}
+    else:
+        size["opening_height"] = opening["height"]
+    return PlantSpec(kind, seed, **size, **options)

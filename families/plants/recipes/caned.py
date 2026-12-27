@@ -10,7 +10,7 @@ from core.vegetation.frond import bent
 
 from ..growth import Growth, Potted, seeded_by
 from ..potted.broad import Broad, Stalk, broad
-from ..potted.held import GOLDEN, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.held import GOLDEN, hang_of, opening_of, over, raised, round_spots, tilted, toward
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
 
@@ -99,7 +99,7 @@ def _leaves(spec: PlantSpec, index: int, branch: Branch, bare: float, seeded, op
         axis = norm(sub(branch.points[j + 1], branch.points[j]))
         way, wide, long = turn - GOLDEN * k + dice.draw((-0.25, 0.25)), dice.draw(species.broad), dice.draw(species.leaf)
         length = long * size * (0.55 + 0.45 * min(1.0, k / 4.0))
-        rise = 1.25 - 1.15 * (1.0 - young ** 1.5) - 0.12 * min(k, 3) + dice.draw((-0.2, 0.2))
+        rise = 1.25 - 1.0 * (1.0 - young ** 1.5) - 0.1 * min(k, 3) + dice.draw((-0.2, 0.2))
         petiole, sag, askew = dice.draw(species.petiole), dice.draw((0.15, 0.6)), dice.draw((-0.35, 0.35))
         fold, twist, phase = dice.draw((0.12, 0.34)), dice.draw((-0.25, 0.25)), dice.draw((0.0, 6.2832))
         tone, wave = dice.draw((0.15, 0.75)) + (0.25 if k < 3 else 0.0), species.wave * dice.draw((0.6, 1.2))
@@ -113,7 +113,7 @@ def _leaves(spec: PlantSpec, index: int, branch: Branch, bare: float, seeded, op
             half = 0.0014 + 0.006 * length
             return broad(species.outline, points[-1], on, tilted(on, over(on), askew), length, wide * length, carrier=index,
                          stalk=Stalk(points, (half,) * 4), sag=sag * (1.0 - up), fold=fold, twist=twist, curl=0.06, wave=wave, phase=phase, tone=min(1.0, tone))
-        leaf = raised(made, opening, species.hang * opening.depth)
+        leaf = raised(made, opening, hang_of(spec, opening))
         if leaf:
             out.append(leaf)
     return out

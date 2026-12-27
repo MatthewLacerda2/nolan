@@ -14,7 +14,7 @@ from core.vegetation.frond import bent
 from ..growth import Growth, Potted, seeded_by
 from ..kinds import Species
 from ..potted.broad import OUTLINES, Broad, Stalk, broad
-from ..potted.held import GOLDEN, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.held import GOLDEN, hang_of, opening_of, over, raised, round_spots, tilted, toward
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
 
@@ -66,14 +66,14 @@ def _stems(v: Variants, c: int, middle: float, half: float, reach: float, dice: 
 def _cuts(length: float, v: Variants, leaf: Stream) -> tuple[tuple, tuple]:
     """Where a leaf is cut, and where it has holes, past each of its lobes and on either side."""
     lobes, last = OUTLINES["monstera"].veins, len(OUTLINES["monstera"].across) - 1
-    grown = min(1.0, max(0.0, (length - UNCUT) / 0.2)) * (0.62 if v.age == "young" else 1.0)
+    grown = min(1.0, max(0.0, (length - UNCUT) / 0.11)) * (0.62 if v.age == "young" else 1.0)
     cuts, holes = [], []
     for k in range(1, lobes):
         both = []
         for _ in range(2):
             much, hole = leaf.share(), leaf.share()
             near = 0.35 if k == 1 else 0.6 if k == lobes - 1 else 1.0       # by the stalk and the tip it is hardly cut
-            at = last - round(4.4 * grown * near * (0.55 + 0.6 * much))
+            at = last - round(4.9 * grown * near * (0.55 + 0.6 * much))
             both.append((min(last, max(3, at)), int(grown > 0.75 and at > 3 and 1 < k < lobes - 1 and hole < 0.4)))
         cuts.append(tuple(cut for cut, _ in both))
         holes.append(tuple(hole for _, hole in both))
@@ -129,5 +129,5 @@ def _leaf(spec: PlantSpec, v: Variants, species: Species, seeded: Streams, place
         return broad("monstera", points[-1], down, tilted(down, over(down), turned), length, species.broad * length, carrier=index,
                      stalk=Stalk(points, tuple(half * (1.0 - 0.035 * k) for k in range(8))), sag=sag, twist=twist, turn=turn, fold=fold, curl=curl,
                      wave=wave, phase=phase, tone=min(1.0, max(0.0, tone)), cuts=cuts, holes=holes)
-    leaf = raised(made, opening, species.hang * opening.depth)
+    leaf = raised(made, opening, hang_of(spec, opening))
     return [leaf] if leaf else []

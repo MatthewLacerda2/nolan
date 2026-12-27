@@ -1,4 +1,4 @@
-"""Tests for the plants family, without Blender: its plans, meshes, sidecar and seed sweeps. Run with plain Python:
+"""Tests for the bushes of the plants family, without Blender: their plans, meshes, sidecar and seed sweeps. Run with plain Python:
 
     make test-pure T=tests/pure_plants.py
 
@@ -20,6 +20,7 @@ from core.vegetation.wood import wood_mesh
 from families.plants.kinds import ENDS, KINDS, Clipped, Loose, Spreading
 from families.plants.measured import SPANS, ratios, spans
 from families.plants.plan import Plan, plan_plant, plan_to_dict
+from families.plants.potted.kinds import POTTED
 from families.plants.recipes import clipped, loose, spreading
 from families.plants.rules import BARE, plant_problem, size_ranges
 from families.plants.shapes import SHAPES
@@ -27,6 +28,7 @@ from families.plants.spec import PlantSpec
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
+BUSHES = {kind: species for kind, species in KINDS.items() if kind not in POTTED}       # the rest: tests/pure_plants_potted.py
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = {Clipped: 40, Loose: 150, Spreading: 150}
 FORCED = 3              # seeds of each form, and of each of its least and greatest sizes
@@ -108,16 +110,16 @@ class SweepTests(unittest.TestCase):
 
     def test_every_seed_of_a_loose_plant_keeps_the_rules(self):
         """In every season and form."""
-        self._sweep([kind for kind, species in KINDS.items() if not isinstance(species, Clipped)],
+        self._sweep([kind for kind, species in BUSHES.items() if not isinstance(species, Clipped)],
                     lambda kind: [{"seed": s, "form": form, "season": season} for form in KINDS[kind].forms for season in SEASONS
                                   for s in range(5000, 5000 + 7 * FORCED)])
 
     def test_every_seed_of_a_clipped_plant_keeps_the_rules(self):
-        self._sweep([kind for kind, species in KINDS.items() if isinstance(species, Clipped)], lambda kind: [])
+        self._sweep([kind for kind, species in BUSHES.items() if isinstance(species, Clipped)], lambda kind: [])
 
     def test_every_seed_at_its_least_and_greatest_size_keeps_the_rules(self):
         runs = list(EDGES)
-        for kind, species in KINDS.items():
+        for kind, species in BUSHES.items():
             for form in species.forms if isinstance(species, Clipped) else ():
                 for k, size in enumerate(_sizes(kind, form)):
                     more = {"length": species.sizes[form].length[0]} if form == "hedge" else {}
@@ -132,21 +134,21 @@ class SweepTests(unittest.TestCase):
 
 class PlanTests(unittest.TestCase):
     def test_same_spec_same_plan(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             self.assertEqual(planned(kind), plan_plant(PlantSpec(kind, 1)))
 
     def test_every_species_has_measured_spans(self):
         self.assertEqual(set(SPANS), set(KINDS))
 
     def test_a_colour_seed_changes_colours_only(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             others = [plan_plant(PlantSpec(kind, 1, color_seed=seed)) for seed in range(2, 6)]
             self.assertEqual({other.growth == planned(kind).growth for other in others}, {True})
             self.assertGreater(len({other.colors.leaf for other in others}), 1)
 
     def test_seeds_differ_in_structure(self):
         """Every form and choice is drawn, and no two of 48 are of the same choices and size."""
-        for kind, species in KINDS.items():
+        for kind, species in BUSHES.items():
             recipe = {Clipped: clipped, Loose: loose, Spreading: spreading}[type(species)]
             picked = [recipe.pick_variants(PlantSpec(kind, seed)) for seed in range(400)]
             self.assertEqual({v.form for v in picked}, set(species.forms))
@@ -232,7 +234,7 @@ class PlanTests(unittest.TestCase):
                 PlantSpec(**bad)
 
     def test_sidecar(self):
-        for kind, species in KINDS.items():
+        for kind, species in BUSHES.items():
             doc = json.loads(json.dumps(plan_to_dict(planned(kind))))
             self.assertEqual((doc["family"], doc["kind"], doc["species"], doc["season"]), ("plants", kind, species.label, "summer"))
             self.assertEqual(set(doc["dimensions"]), {"height", "spread", "clear_radius"})
@@ -254,7 +256,7 @@ class MeshTests(unittest.TestCase):
             self.assertTrue(all(0.0 <= c <= 1.0 for uvs in mesh.uvs for uv in uvs for c in uv), name)
 
     def test_colours_are_colours(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             for season in SEASONS:
                 plan = planned(kind, 2, season=season)
                 parts = [plan.wood()[:2]]
@@ -289,7 +291,7 @@ class MeshTests(unittest.TestCase):
         self.assertEqual({planned("juniper", seed).growth.variants.form for seed in (5, 801)}, {"carpet"})
 
     def test_a_coarser_detail_is_lighter(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             full, half = (len(planned(kind).wood(detail)[0].faces) for detail in (Detail(), Detail(0.5)))
             self.assertLess(half, full, kind)
 
@@ -357,7 +359,7 @@ class RuleTests(unittest.TestCase):
         return leaf._replace(foot=(leaf.foot[0] + x, *leaf.foot[1:2], leaf.foot[2] + z), base=(leaf.base[0] + x, leaf.base[1], leaf.base[2] + z))
 
     def test_a_good_plan_passes(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             self.assertIsNone(plant_problem(planned(kind)))
 
     def test_a_piece_out_of_place(self):
@@ -402,7 +404,7 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self._rule(plan, heads=(replace(head, florets=()), *rest)), "bare")
 
     def test_a_plant_unlike_a_real_one(self):
-        for kind in KINDS:
+        for kind in BUSHES:
             plan = planned(kind)
             problem = plant_problem(replace(plan, dims=replace(plan.dims, height=4.0)))
             self.assertEqual(problem.rule, "unlike a real one")

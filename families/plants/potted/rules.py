@@ -7,8 +7,7 @@ from core.vegetation.rules import leaf_problem
 
 from ..growth import Growth
 from ..shapes import SHAPES
-from .held import ROOTED
-from .kinds import Potted as Species
+from .held import ROOTED, hang_of
 from .opening import Opening, edges_near
 
 OFF = 0.004             # a leaf starts at most this far off what carries it, m, over its radius
@@ -16,15 +15,15 @@ NEAR = 1e-6
 SLACK = 0.003           # a mesh may stand this much further out than the line it was planned by, m
 
 
-def potted_problem(species: Species, growth: Growth, plan) -> Problem | None:
+def potted_problem(growth: Growth, plan) -> Problem | None:
     """`plan` gives the meshes: what goes through the wall is looked for on them."""
     potted = growth.potted
     for part in growth.foliage:
         shape = SHAPES[part.shape]
-        problem = leaf_problem(part.pieces, growth.branches, 0.0, shape.reach, shape.points, potted.opening.brim)
+        problem = leaf_problem(part.pieces, growth.branches, 0.0, shape.reach, shape.points, potted.opening.top)
         if problem:
             return problem
-    return _attached_problem(growth) or _petal_problem(growth) or _inside_problem(growth) or _wall_problem(species, growth, plan)
+    return _attached_problem(growth) or _petal_problem(growth) or _inside_problem(growth) or _wall_problem(growth, plan)
 
 
 def _attached_problem(growth: Growth) -> Problem | None:
@@ -95,14 +94,19 @@ def _inside_problem(growth: Growth) -> Problem | None:
     return None
 
 
-def _wall_problem(species: Species, growth: Growth, plan) -> Problem | None:
+def _wall_problem(growth: Growth, plan) -> Problem | None:
     """Anything where the pot's wall may be, or that hangs further than the species does."""
     opening: Opening = growth.potted.opening
+    hang = hang_of(plan.spec, opening)
     parts = {role: mesh for role, (mesh, _) in plan.parts.items() if role != "soil"}
     if growth.branches:
         parts["stems"] = plan.wood()[0]
     for role, mesh in parts.items():
         for p in edges_near(mesh.verts, mesh.faces, opening):
+            if opening.in_post(p, -SLACK):
+                return Problem(role, "through the pot's post", f"at {tuple(round(c, 3) for c in p)}")
+            if p[2] >= opening.brim:
+                continue
             out = opening.out(p)
             if opening.vase and p[2] < 0.0 and out < 0.0:
                 continue        # `_inside_problem`'s
@@ -110,6 +114,6 @@ def _wall_problem(species: Species, growth: Growth, plan) -> Problem | None:
                 return Problem(role, "through the pot's wall", f"at {tuple(round(c, 3) for c in p)}, {out:.3f} m past the opening")
             if out <= 0.0 and p[2] < -0.02:
                 return Problem(role, "in the soil", f"at {tuple(round(c, 3) for c in p)}")
-            if p[2] < -species.hang * opening.depth - 0.01:
+            if p[2] < -hang - 0.01:
                 return Problem(role, "hangs too low", f"it reaches z = {p[2]:.3f}")
     return None
