@@ -12,7 +12,7 @@ from core.mesh import add, bounds, cross, dot, face_area, face_normal, lerp, nor
 from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 
 from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
-from .dress import ROUND
+from .dress import FACING, PRESSINGS
 from .laid import across
 from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach
 from .plan import plan_to_dict
@@ -38,7 +38,9 @@ ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle
           "exhaust"}        # parts every car wears
 OPTION_PARTS = {"roof_rails": "rails", "roof_rack": "rack", "bull_bar": "bull_bar",
                 "spare_wheel": "spare_wheel", "running_boards": "running_board",
-                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "rear_wiper": "wiper_rear"}
+                "arch_flares": "arch_flare", "bed_cover": "bed_cover", "rear_wiper": "wiper_rear",
+                "tool_box": "tool_box", "roll_bar": "roll_bar", "ladder_rack": "ladder_rack", "rail_caps": "rail_caps",
+                "skid_plate": "skid_plate"}
 STANDS_ON = {"rack": "rails"}       # a part that another holds, not the body
 # what may lie over what, on purpose
 LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate may stand before
@@ -46,7 +48,6 @@ LAID_OVER = {("grille", "plate"), ("intake", "plate")}      # pockets a plate ma
 LINE_UNDER = {("rear", "taillight_main"),       # `_bridge_problem` holds the panes apart
               ("bumper_front", "grille")}       # a tall grille hangs over it
 ON_SIDE = {"repeater", "handle", "fuel_filler"}     # parts that a flare must not cover; a strip runs under it
-BOTH_SIDES = {"door_front", "door_rear", "tailgate"}        # lines drawn on the left only
 # objects whose mesh is open on purpose. `_winding_problem` closes the openings of each piece and
 # holds it outward
 _BY_ROLE = ("one role's share of the body, which build.py holds closed after every cut and before it "
@@ -293,7 +294,7 @@ def _footprint_problem(plan, car):
         path = [p for p, _ in line.path]
         closed = math.dist(path[0], path[-1]) < 0.06
         for p, q in zip(path, (*path[1:], path[0]) if closed else path[1:]):
-            for side in (1, -1) if line.name in BOTH_SIDES else (1,):
+            for side in (1, -1) if len(line.sides) == 2 else (1,):     # drawn on the left only
                 ends = [(side * x, y, z) for x, y, z in (p, lerp(p, q, 0.5), q)]
                 drawn.append((line.name, ends, box_of(ends)))
     flared = FLARE if "arch_flares" in plan.variants.options else 0.0     # the flare covers the body too
@@ -344,7 +345,7 @@ def _hull(points):
 
 def _bridge_problem(plan, car):
     """A piece of a tail lamp on both sides of the rear opening's line, or None."""
-    line = next((n for n in plan.lines if n.name in ("rear", "tailgate")))
+    line = next(n for n in plan.lines if n.name == "rear")
     drawn = [p for p, _ in line.path if p[0] > 0]
     drawn += [scale(add(p, q), 0.5) for p, q in zip(drawn, drawn[1:]) if math.dist(p, q) < 0.2]
     for mesh in _halves(car, "taillight"):
@@ -423,12 +424,14 @@ def _built(plan, car):
             shape = "round_pair" if role == "headlight" else "round"
         elif role == "taillight" and len(lights) == 2 and shapes == {"rect"}:
             shape = "split"
+        elif len(lights) == 2 and shapes == {"rect"}:
+            shape = "stack"
         seen[key] = shape
     cups = [n for _, _, n, _, _ in spread["headlight"]]
     seen["headlight_housing"] = "chrome" if "chrome" in floors["headlight"] else "trim"
     bowls, eyes = cups.count(7 * 28 + 1), sum(
         n == 7 * 20 + 1 and "headlight" in roles for _, roles, n, _, _ in spread["headlight"])
-    pair = seen["headlights"] in ROUND
+    pair = seen["headlights"] in FACING
     if pair:
         seen["headlight_units"] = "projector" if eyes else "bowls"
     elif bowls:
@@ -517,6 +520,8 @@ def _built(plan, car):
     seen["exhaust"] = ("twin" if len(pipes) > 1 else
                        "oval" if box[1][0] - box[0][0] > 1.3 * (box[1][2] - box[0][2]) else "round")
     seen["exhaust_side"] = "left" if box[0][0] > 0 else "right"
+    pressed = sum(name == "pressing" for name, _ in car.cutters)
+    seen["pressing"] = next((name for name, count in PRESSINGS.items() if count == pressed), str(pressed))
     return seen
 
 

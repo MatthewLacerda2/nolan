@@ -27,7 +27,7 @@ FLARE_OUT = 0.025           # and a flare, where the car has them
 FLARE = 0.07                # how far a flare covers the body round its arch, m
 COVER = 0.02                # how much deeper a spare wheel's cover is than its tyre is wide, m
 SPARE_OUT = 0.26            # what a spare wheel adds to a car's length, m
-ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09}     # height they add over the roof, m
+ROOF_EXTRA = {"roof_rails": 0.055, "roof_rack": 0.09, "ladder_rack": 0.1}     # height they add over the roof, m
 SPOKES: dict[str, tuple[int, float, float, float, float]] = {
     # count, width at the hub and at the rim; of a pair, how far each stands aside there, radians
     "spoke5": (5, 0.085, 0.062, 0.0, 0.0), "spoke6": (6, 0.072, 0.052, 0.0, 0.0),
@@ -158,11 +158,11 @@ def _formed(mesh: Mesh, form: float) -> Mesh:
                                      for k in (arch_reach(form, math.atan2(z, y)),)))
 
 
-def arch(on: Surface, y: float, z: float, radius: float, form: float, half_span: float) -> Made:
+def arch(on: Surface, y: float, z: float, radius: float, form: float, half_span: float, inner: float | None = None) -> Made:
     """A cylinder along X through the whole car: subtracted, it makes both wheel arches
-    of one axle and the well between them (`well_core` closes its middle)."""
-    cylinder = revolve(((0.0, half_span), (radius, half_span), (radius, -half_span),
-                        (0.0, -half_span)), ARCH_SEGMENTS, "under", on.detail, DOWN)
+    of one axle and the well between them (`well_core` closes its middle). One with an `inner` end is the +X wheel's alone."""
+    end = -half_span if inner is None else inner
+    cylinder = revolve(((0.0, half_span), (radius, half_span), (radius, end), (0.0, end)), ARCH_SEGMENTS, "under", on.detail, DOWN)
     return moved(_formed(turned(cylinder, "x"), form), (0.0, y, z)), []
 
 
@@ -220,29 +220,124 @@ def arch_flare(on: Surface, y: float, z: float, radius: float, form: float, z_lo
         c, s, edge = math.cos(t), math.sin(t), radius * arch_reach(form, t)
         y_in, z_in = y + edge * c, z + edge * s
         y_out, z_out = y + (edge + FLARE) * c, z + (edge + FLARE) * s
-        x = on.side(y + (edge + FLARE / 2) * c, z + (edge + FLARE / 2) * s)
+        hit = on.cast(0, y + (edge + FLARE / 2) * c, z + (edge + FLARE / 2) * s)
+        if hit is None:         # the flare ends where the body does
+            continue
+        x = hit[0]
         rings.append([(x - 0.03, y_in, z_in), (x + FLARE_OUT, y_in, z_in),
                       (x + FLARE_OUT - 0.01, y_out, z_out), (x - 0.03, y_out, z_out)])
     return None, [loft(rings, "trim", fan=True)]
 
 
-def _bed_wall(on: Surface, y0: float, y1: float, top: float) -> float:
-    """Half the width of a pickup bed between its walls, whose upper edge is at `top`."""
-    return on.side(0.5 * (y0 + y1), top - 0.04) - 0.06
+BED_SIDE = 0.07             # how thick a bed's side walls are at their upper edge, m
 
 
-def bed(on: Surface, y0: float, y1: float, floor: float, top: float, over: float) -> Made:
-    """The hollow of a pickup bed, cut from the height `over` down: its walls in the body's
-    colour, its floor black (a bed liner)."""
-    x = _bed_wall(on, y0, y1, top)
-    return box((-x, y0, floor), (x, y1, over),
-               {"-z": "trim", **dict.fromkeys(("+z", "-y", "+x", "+y", "-x"), "body")}), []
+def cab_gap(on: Surface, y0: float, y1: float, z: float, over: float, half: float) -> Made:
+    """What parts a cab from its bed: a slot across the car, from height z up."""
+    return box((-half, y0, z), (half, y1, over), "trim"), []
 
 
-def bed_cover(on: Surface, y0: float, y1: float, top: float) -> Made:
+def bed(on: Surface, x: float, y0: float, y1: float, floor: float, over: float, house: tuple[float, float, float, float]) -> Made:
+    """The hollow of a pickup bed, |x| wide, cut from the height `over` down: its walls in the body's colour, its floor
+    black (a bed liner). A wheel house stands in it on each side: `house` is its inner side, where it starts and ends
+    and its height."""
+    inner, a, b, top = house
+    xs = (-x, -inner, inner, x)
+    ys = tuple(y for y in (y0, a, b, y1) if y0 + 0.03 < y < y1 - 0.03 or y in (y0, y1))
+    zs = (floor, top, over)
+
+    def hollow(i: int, j: int, k: int) -> bool:
+        if not (0 <= i < 3 and 0 <= j < len(ys) - 1 and 0 <= k < 2):
+            return False
+        return k == 1 or i == 1 or not a < (ys[j] + ys[j + 1]) / 2 < b
+    mb, ids = MeshBuilder(), {}
+
+    def corner(*at: int) -> int:
+        if at not in ids:
+            ids[at] = mb.vert((xs[at[0]], ys[at[1]], zs[at[2]]))
+        return ids[at]
+    for cell in ((i, j, k) for i in range(3) for j in range(len(ys) - 1) for k in range(2) if hollow(i, j, k)):
+        for axis in range(3):
+            for side in (0, 1):
+                beside = list(cell)
+                beside[axis] += 2 * side - 1
+                if hollow(*beside):
+                    continue
+                u, v = (axis + 1) % 3, (axis + 2) % 3
+                ring = []
+                for du, dv in ((0, 0), (1, 0), (1, 1), (0, 1)):
+                    at = list(cell)
+                    at[axis] += side
+                    at[u] += du
+                    at[v] += dv
+                    ring.append(corner(*at))
+                mb.face(ring if side else ring[::-1], "trim" if axis == 2 and not side and cell[2] == 0 else "body")
+    return mb.mesh(), []
+
+
+def bed_cover(on: Surface, x: float, y0: float, y1: float, top: float) -> Made:
     """A flat black lid over the bed, in place of the hollow."""
-    x = _bed_wall(on, y0, y1, top)
     return None, [box((-x - 0.03, y0 - 0.02, top - 0.03), (x + 0.03, y1 + 0.02, top + 0.025), "trim")]
+
+
+def tool_box(on: Surface, x: float, y0: float, top: float) -> Made:
+    """A bright chest across the front of the bed, its lid a little over the walls."""
+    lid = [(-x + 0.012, top + 0.02), (x - 0.012, top + 0.02), (x - 0.012, top + 0.055), (x - 0.04, top + 0.07),
+           (-x + 0.04, top + 0.07), (-x + 0.012, top + 0.055)]
+    return None, [box((-x - 0.005, y0 + 0.015, top - 0.3), (x + 0.005, y0 + 0.415, top + 0.024), "chrome"),
+                  extrude([(a, y0, b) for a, b in lid], (0.0, 0.43, 0.0), "chrome"),
+                  *(box((side * 0.6 * x - 0.05, y0 + 0.41, top - 0.05), (side * 0.6 * x + 0.05, y0 + 0.422, top + 0.01), "trim")
+                    for side in (-1, 1))]
+
+
+def roll_bar(on: Surface, x: float, y: float, foot: float, top: float, back: float, role: str, lamps: int) -> Made:
+    """A hoop behind the cab on the bed's walls, a stay back from each side of it, and a row of lamps on top."""
+    lean, radius = 0.12, 0.032
+    hoop = [(-x, y, foot), (-x + lean, y, top - 0.12), (-x + lean + 0.1, y, top - radius),
+            (x - lean - 0.1, y, top - radius), (x - lean, y, top - 0.12), (x, y, foot)]
+    stay = [(x - lean + 0.005, y + 0.01, top - 0.14), (x - 0.01, y + back, foot)]
+    meshes = [rod(hoop, radius, role, on.detail), with_mirror(rod(stay, 0.8 * radius, role, on.detail))]
+    for k in range(lamps):
+        at = ((k - (lamps - 1) / 2) * 0.24, y - 0.05, top - 0.135)
+        pod = revolve(((0.0, 0.07), (0.05, 0.06), (0.075, 0.0), (0.075, -0.012), (0.066, -0.012), (0.062, -0.004), (0.0, -0.01)),
+                      20, ("trim",) * 5 + ("headlight",), on.detail, DOWN)
+        meshes.append(moved(turned(pod, "y"), at))
+    if lamps:
+        meshes.append(rod([(-x + lean - 0.02, y, top - 0.135), (x - lean + 0.02, y, top - 0.135)], 0.02, role, on.detail))
+    return None, meshes
+
+
+def ladder_rack(on: Surface, x: float, y0: float, posts: tuple[float, float], foot: float, top: float) -> Made:
+    """A rack for long loads, from over the cab to the gate: posts on the bed's walls, a rail a side, bars across."""
+    r, z = 0.02, top - 0.02
+    y1 = posts[1] + 0.06
+    side = [rod([(x, y0, z), (x, y1, z)], r, "trim", on.detail)]
+    side += [rod([(x, y, foot), (x, y, z)], r, "trim", on.detail) for y in posts]
+    side.append(rod([(x, posts[1], z - 0.3), (x, posts[1] - 0.3, z)], 0.7 * r, "trim", on.detail))
+    bars = [y0 + 0.05, posts[0], 0.5 * sum(posts), posts[1]]
+    return None, [*map(with_mirror, side), *(rod([(-x - 0.02, y, z), (x + 0.02, y, z)], 0.8 * r, "trim", on.detail) for y in bars)]
+
+
+def step_bumper(on: Surface, z0: float, z1: float, gap: float, half: float, out: float, role: str) -> Made:
+    """A rear bumper to stand on: a black tread all across, over a block a side that leaves `gap` each way from the
+    middle for the plate. Its ends are cut back at the corner."""
+    def ring(x: float, low: float, high: float, short: float) -> list[Vec3]:
+        front = min(on.tail(min(x, half - 0.06), z) for z in (low, high)) - 0.05
+        back = on.tail(0.0, z1) + out - short
+        return [(x, front, low), (x, back - 0.018, low), (x, back, low + 0.018), (x, back, high - 0.006),
+                (x, back - 0.006, high), (x, front, high)]
+    tread, corner = z1 - 0.03, half - 0.13
+    middle = [ring(x, tread, z1, s) for x, s in ((0.0, 0.0), (corner, 0.0), (half, 0.07))]
+    whole = [[(-x, y, z) for x, y, z in r] for r in middle[:0:-1]] + middle
+    block = [ring(x, z0 + up, tread + 0.002, s) for x, up, s in (
+        (gap, 0.05, 0.012), (gap + 0.04, 0.0, 0.004), (corner, 0.0, 0.004), (half - 0.004, 0.03, 0.074))]
+    return None, [loft(whole, "trim", fan=True), with_mirror(loft(block, role, fan=True))]
+
+
+def skid_plate(on: Surface, y: float, z: float, half: float, drop: float) -> Made:
+    """A bright plate that slopes back from the front bumper's lip to under the engine."""
+    line = [(y + 0.03, z + 0.05), (y + 0.06, z - 0.02), (y + 0.38, z - drop), (y + 0.38, z - drop + 0.02), (y + 0.09, z + 0.05)]
+    return None, [loft([[(x, a, b) for a, b in line] for x in (-half, half)], "chrome", fan=True)]
 
 
 # ---------- extras ---------------------------------------------------------

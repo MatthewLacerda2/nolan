@@ -49,6 +49,7 @@ class Roof:
     window_lean: Range = (0.0, 0.0)     # how far the last side window's rear edge leans forward
     pillar: Range = (0.12, 0.24)        # behind the last side glass, with no quarter window, m
     broad: Range = (0.0, 0.0)           # how much sooner the last side glass of a two-door ends than it could, m
+    cab: Range = (0.0, 0.0)     # length of a pickup's roof, from the windscreen's head to the back of the cab, m
     size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 
@@ -185,6 +186,11 @@ class Kind:
     lamp_inner: Range = (0.46, 0.56)
     lamp_tall: Range = (0.8, 1.0)
     lamp_wrap: Range = (0.08, 0.2)      # how far it runs back along the wing, m
+    lamp_most: float = 0.105            # half its height, at most, m
+    # an upright tail lamp: how far it reaches in from the corner, m, and its share of the height over the bumper
+    upright_wide: Range = (0.15, 0.15)
+    upright_tall: Range = (1.0, 1.0)
+    bed_depth: Range = (0.0, 0.0)       # of an open bed, from its walls' upper edge to its floor, m
     # what the lamps, the grille and the doors are made of (lamps.py, fittings.py)
     headlight_units: tuple[str, ...] = ("bowls", "bowls", "projector", "fluted")
     taillight_cells: tuple[str, ...] = ("stacked", "columns", "band", "rounds", "hoop")
@@ -199,6 +205,7 @@ class Kind:
     handle_finishes: tuple[str, ...] = ("body", "chrome", "trim")
     repeaters: tuple[str, ...] = ("wing", "none")
     exhausts: tuple[str, ...] = ("round",)
+    pressings: tuple[str, ...] = ("none",)      # panels pressed into the large plain faces (dress.PRESSINGS)
 
     @property
     def rows(self) -> "dict[str, Kind]":
@@ -243,3 +250,4 @@ class Variants:
     sill: str                   # body | trim: the moulding below the doors
     repeater: str               # wing | none
     exhaust: str                # fittings.TIPS
+    pressing: str               # dress.PRESSINGS

@@ -20,7 +20,7 @@ from core.streams import streams
 
 from . import geometry
 from .body import ROWS, Layout, Surface, glass_ends, row_line
-from .dress import ROUND
+from .dress import FACING
 from .kind import Kind, Variants
 from .kinds import KINDS
 from .lines import Line
@@ -28,6 +28,7 @@ from .spec import CarSpec
 from .structure import Door, Draft, Footprint, Light, Part, Wheel
 
 PLAN_VERSION: int = 1
+ON_BED = {"tool_box", "roll_bar", "ladder_rack", "rail_caps"}       # options of an open bed
 
 ROLES: tuple[str, ...] = ("body", "glass", "trim", "chrome", "headlight", "taillight",
                           "indicator", "reverse", "plate", "under")
@@ -101,6 +102,10 @@ def pick_variants(spec: CarSpec) -> Variants:
             options += ("arch_flares",)     # it runs round the wheels too
     if "spoiler_wing" in options:
         options = tuple(o for o in options if o != "spoiler_lip")
+    if "bed_cover" in options:
+        options = tuple(o for o in options if o not in ON_BED)      # they stand in the open bed
+    if "ladder_rack" in options:
+        options = tuple(o for o in options if o != "roll_bar")      # it stands where the rack does
     rim = {"steel": "steel", "hubcap": "silver"}.get(wheels) or seeded("rim finish").pick(kind.rims)
     units = seeded("headlight units").pick(kind.headlight_units)
     plate = seeded("rear plate place").pick(kind.rear_plates)
@@ -110,8 +115,8 @@ def pick_variants(spec: CarSpec) -> Variants:
     headlights = seeded("headlight shape").pick(kind.headlights)
     taillights = seeded("taillight shape").pick(kind.taillights)
     cells = seeded("taillight cells").pick(kind.taillight_cells)
-    if headlights in ROUND and units != "projector":
-        units = "bowls"             # one round unit is all a round lamp holds
+    if headlights in FACING and units != "projector":
+        units = "bowls"             # one round unit is all such a lamp holds
     if taillights == "round":
         cells = "rounds"
     elif taillights == "blade":
@@ -121,7 +126,7 @@ def pick_variants(spec: CarSpec) -> Variants:
     frame = seeded("grille frame").pick(kind.grille_frames)
     if grille == "none":
         fill = frame = "none"
-    corner = "none" if headlights in ROUND else seeded("headlight corner").pick(kind.corners)
+    corner = "none" if headlights in FACING else seeded("headlight corner").pick(kind.corners)
     if headlights == "oval" and corner == "amber":
         corner = "stripe"           # an oval's end is too low for an amber foot
     return Variants(
@@ -149,6 +154,7 @@ def pick_variants(spec: CarSpec) -> Variants:
         sill="trim" if "cladding" in options else seeded("sill").pick(kind.sills),
         repeater=seeded("repeater").pick(kind.repeaters),
         exhaust=seeded("exhaust tip").pick(kind.exhausts),
+        pressing=seeded("pressing").pick(kind.pressings),
     )
 
 

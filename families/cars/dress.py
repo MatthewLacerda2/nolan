@@ -20,7 +20,7 @@ from core.mesh import Vec3, dot, lerp, norm, sub
 from . import fittings, lamps, lines, parts, tails
 from .body import (J_BELT, J_BUMPER_LO, J_EDGE, LEDGE, ROWS, glass_ends, row_line, station_line)
 from .lamps import Shape
-from .laid import Face, Place, across, inset_ring, rounded
+from .laid import Face, Place, across, inset_ring, pressing, rounded
 from .lines import Line
 from .structure import BOTH, LEFT, RIGHT, Door, Draft, Light, Part, Wheel, rounded_off
 
@@ -59,7 +59,8 @@ def front(car: Draft) -> None:
     car.points["plate_front"] = rounded_off(fittings.plate_centre(face, plate))
 
 
-ROUND = {"round": 1, "round_pair": 2}       # head lamps of round units, each a lamp of its own: how many a side
+FACING = {"round": 1, "round_pair": 2, "stack": 2, "tower": 1}     # head lamps that look straight ahead, each a bowl
+                        # or two in a pocket of its own and no outer corner: how many of them a side
 LAMP_LONG = 1.5         # a head lamp that is not round, its length over its height at least
 
 
@@ -70,14 +71,20 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
     w = car.lay.half_width.at(y0 + 0.3)
     room = max(0.08, top - ledge) / 2 - MARGIN      # half the height free for a lamp
     shape, lamp, kind = v.headlights, car.seeded("head lamp"), car.kind
-    hh = min(room, 0.105, {"slim": lamp.draw((0.045, 0.055)), "round_pair": 0.085}.get(
+    hh = min(room, kind.lamp_most, {"slim": lamp.draw((0.045, 0.055)), "round_pair": 0.085}.get(
         shape, room * lamp.draw(kind.lamp_tall)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
     inner = w * lamp.draw(kind.lamp_inner)
     wrap = lamp.draw({"oval": (0.03, 0.06), "slim": (0.12, 0.2)}.get(shape, kind.lamp_wrap))
-    if shape in ROUND:
+    if shape in ("stack", "tower"):     # upright beside a tall grille
+        one = (hh - 0.006) / 2          # half of each of two
+        hw = 0.62 * hh if shape == "tower" else 1.24 * one
+        at = Place((w - 0.05 - hw, y0, hz), (-0.2, 1.0, 0.0))
+        shapes = [Shape("tower", hw, hh)] if shape == "tower" else [
+            Shape("rect", hw, one, 0.0, b) for b in (one + 0.006, -one - 0.006)]
+    elif shape in FACING:
         at = Place((w - 0.045 - hh, y0, hz), (-0.2, 1.0, 0.0))
-        shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:ROUND[shape]]
+        shapes = [Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:FACING[shape]]
     else:                               # from beside the grille round into the wing
         p = (inner, on.nose(inner, hz), hz)
         y = p[1] + 0.06 + wrap
@@ -191,7 +198,7 @@ def _opening_edge(car: Draft) -> float:
     k, lay = car.k, car.lay
     edge = lines.panel_side(lay, [lay.rear.y - 0.45 * lay.rear.radius])[0][0] - 0.02
     if car.v.taillights == "vertical":      # outside the opening, not in it
-        edge = min(edge, lay.half_width.at(k.y1 - 0.3) - 0.04 - 0.15)
+        edge = min(edge, lay.half_width.at(k.y1 - 0.3) - 0.04 - car.seeded("upright lamp").draw(car.kind.upright_wide))
     return edge
 
 
@@ -216,7 +223,46 @@ def bed_gate(car: Draft) -> Opening:
     return Opening("tailgate", _rear_line(car, car.lay.rear.y - 0.12, False), _tail_top(car))
 
 
-def rear(car: Draft, opening: Opening, badge: bool = True, grip: bool = False) -> None:
+PRESSINGS = {"none": 0, "panel": 1, "pair": 2, "ribs": 3}       # how many panels: one, two beside each other, three
+                        # over one another
+PRESSED = 0.01          # how deep, m
+STEP_OUT = 0.11         # what a step bumper adds to a car's length, m
+
+
+def press(car: Draft, at: Place, box: tuple[float, float, float, float], sides: tuple[int, ...] = LEFT) -> None:
+    """The panels of `Variants.pressing` pressed into the body between a0 and a1, b0 and b1 of a face."""
+    count, (a0, a1, b0, b1), face = PRESSINGS[car.v.pressing], box, car.on.face(at)
+    level = car.v.pressing == "ribs"
+    for k in range(count):
+        gap, long = (0.045, b1 - b0) if level else (0.07, a1 - a0)
+        size = (long - gap * (count - 1)) / count
+        low = k * (size + gap)
+        p0, p1, q0, q1 = (a0, a1, b0 + low, b0 + low + size) if level else (a0 + low, a0 + low + size, b0, b1)
+        points = rounded([(p0, q0), (p1, q0), (p1, q1), (p0, q1)], min(0.05, 0.3 * (q1 - q0)), step=0.08)
+        car.wear("pressing", pressing, at, sides, points=points, depth=PRESSED)
+        car.footprint("pressing", face, points, sides)
+
+
+def bed_gate_dress(car: Draft, opening: Opening) -> None:
+    """The handle in a bed gate's upper edge and the panels pressed into it."""
+    at, ledge = Place((0.0, car.k.y1, 0.0), REAR), car.lay.z_bumper[1] + LEDGE
+    hw, hh = fittings.HANDLE
+    b = opening.top - 0.03 - hh
+    car.wear("gate_handle", fittings.handle, at, a=0.0, b=b, style="flap", role=car.v.handle_finish)
+    car.footprint("gate_handle", car.on.face(at), [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)])
+    half = _line_x(opening.line, ledge, opening.top)[0] - 0.06
+    press(car, at, (-half, half, ledge + 0.045, b - hh - 0.02))
+
+
+def step_bumper(car: Draft) -> None:
+    """A pickup's rear bumper, STEP_OUT behind the tail, which a recipe leaves free for it."""
+    top = car.lay.z_bumper[1]
+    car.wear("step_bumper", parts.step_bumper, z0=max(top - 0.2, car.lip(False) - 0.03), z1=top, gap=fittings.PLATE[0] + 0.05,
+             half=car.lay.half_width.at(car.k.y1) - 0.015, out=STEP_OUT,
+             role={"chrome": "chrome", "black": "trim"}.get(car.v.bumper, "body"))
+
+
+def rear(car: Draft, opening: Opening, badge: bool = True, grip: bool = False, reflectors: bool = True) -> None:
     """The opening's line and its door, tail lamps, plate, badge and reflectors, and a `grip` to lift a
     tailgate by, over the plate where that is on it."""
     k, lay, line, top = car.k, car.lay, opening.line, opening.top
@@ -241,7 +287,7 @@ def rear(car: Draft, opening: Opening, badge: bool = True, grip: bool = False) -
         low = _grip(car, line, low - 0.05, top)
     if badge and high > low and v.taillights != "bar" and "spare_wheel" not in v.options:
         car.badge(middle, low + 0.7 * (high - low))
-    if v.bumper in ("painted", "black"):
+    if reflectors and v.bumper in ("painted", "black"):
         at = Place((0.76 * _tail_half(car), k.y1, lay.z_bumper[0] + 0.4 * (lay.z_bumper[1] - lay.z_bumper[0])),
                    REAR)
         shape = Shape("slim", 0.075, 0.017)
@@ -369,13 +415,11 @@ def _tail(car: Draft, line: Line, t: _Tail) -> None:
     face = on.face(at)
     half = dot(sub(q, p), face.ua) / 2
     shape = Shape(t.shape, half, (t.high - t.low) / 2)
-    seam = None
-    if line.name == "rear" or v.taillights == "vertical":
-        slope, near, far = seam = _seam(face, line, t.low, t.high)
-        if far + 0.014 - abs(slope) * (t.high - t.low) / 2 > half - 0.05 or t.outer:
-            seam = None                 # the lamp is all on the lid
-        elif t.beside:
-            shape, seam = replace(shape, beyond=(slope, far + 0.014)), None
+    slope, near, far = seam = _seam(face, line, t.low, t.high)
+    if far + 0.014 - abs(slope) * (t.high - t.low) / 2 > half - 0.05 or t.outer:
+        seam = None                 # the lamp is all on the lid
+    elif t.beside:
+        shape, seam = replace(shape, beyond=(slope, far + 0.014)), None
     car.lamp("taillight", "main", t.shape, tails.tail_lamp, at, shape.fitted(face), shape=shape,
              cells=v.taillight_cells, surround=v.taillight_surround, seam=seam, share=t.share)
 
@@ -398,6 +442,7 @@ def _tails(car: Draft, line: Line, w: float, ledge: float, top: float) -> list[_
     room = high - low
     least = SPARE * car.k.r + 0.03 if "spare_wheel" in v.options else 0.0
     if v.taillights == "vertical":
+        low = high - room * lamp.draw(car.kind.upright_tall)
         inner = _line_x(line, low, high)[1] + 0.014
         return [_Tail("vertical", inner, 0.1, low, high, beside=True)]
     share, wrap, inner = TAILS[v.taillights]
@@ -532,7 +577,7 @@ def sides(car: Draft, filler_at: float | None = None, mirror: tuple[float, float
         _handle(car, at, d, end)
     # the sill between the wheels, under the doors
     z = (min(z for d in right for _, z in d.outline) + lay.floor.at(0.5 * (k.yf + k.yr))) / 2
-    a, b = k.yf + k.ra + 0.035, k.yr - k.ra - 0.035
+    a, b = k.yf + k.ra + 0.035, min(k.yr - k.ra - 0.035, *([car.cab_end - 0.015] if car.cab_end else []))
     path = face.path([(a + (b - a) * i / 16, z - k.belt) for i in range(17)])
     height, out = fittings.SILL
     car.wear("sill", fittings.moulding, None, BOTH, path=path, height=height, out=out, role=v.sill)
@@ -674,8 +719,9 @@ def _wipers(car: Draft) -> None:
 
 # ---------- the wheels -----------------------------------------------------
 
-def axles(car: Draft) -> None:
-    """The four wheels, their arches and what stands between the two of an axle."""
+def axles(car: Draft, housed: bool = False) -> None:
+    """The four wheels, their arches and what stands between the two of an axle. Where the rear ones are `housed`, each
+    has a well of its own, so that a bed can lie between them."""
     kind, k, lay, seeded = car.kind, car.k, car.lay, car.seeded
     width = 2 * k.r * seeded("tyre width").draw(kind.design.tyre)
     car.wheel = {"style": car.v.wheels, "radius": k.r, "width": width,
@@ -684,10 +730,12 @@ def axles(car: Draft) -> None:
     if "arch_flares" in car.v.options:      # and a little less under a flare
         inset -= 0.2 * parts.FLARE_OUT
     for axle, y in (("front", k.yf), ("rear", k.yr)):
-        car.arches.append(Part(f"arch_{axle}", parts.arch, size={
-            "y": y, "z": k.r, "radius": k.ra, "form": k.form, "half_span": half + 0.4}))
-        car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra, form=k.form,
-                 half=half - inset - width - WELL_CLEAR, z_low=lay.floor.at(y) + 0.01)
+        apart, inner = housed and axle == "rear", half - inset - width - WELL_CLEAR
+        car.arches.append(Part(f"arch_{axle}", parts.arch, sides=BOTH if apart else LEFT, size={
+            "y": y, "z": k.r, "radius": k.ra, "form": k.form, "half_span": half + 0.4, "inner": inner if apart else None}))
+        if not apart:
+            car.wear("well_core", parts.well_core, y=y, z=k.r, radius=k.ra, form=k.form, half=inner,
+                     z_low=lay.floor.at(y) + 0.01)
         x = car.on.side(y, k.r + k.ra + 0.035) - inset - width / 2
         for side, sx in (("left", 1.0), ("right", -1.0)):
             car.wheels.append(Wheel(f"Wheel_{axle[0].upper()}{side[0].upper()}",
@@ -719,7 +767,10 @@ def options(car: Draft) -> None:
                  lean=lean, role=seeded("spare wheel cover").pick(("body", "trim")))
     if "running_boards" in fitted:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
-                 y1=k.yr - k.ra - 0.08, z=k.clear)
+                 y1=min(k.yr - k.ra - 0.08, *([car.cab_end] if car.cab_end else [])), z=k.clear)
+    if "skid_plate" in fitted:
+        lip = car.lip(True)
+        car.wear("skid_plate", parts.skid_plate, y=lay.front.y, z=lip, half=0.42 * k.width / 2, drop=min(0.09, lip - 0.12))
     name, make = ("arch_flare", parts.arch_flare) if "arch_flares" in fitted else ("arch_lip", parts.arch_lip)
     for y in (k.yf, k.yr):
         car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, form=k.form, z_low=lay.floor.at(y) + 0.03)
@@ -780,20 +831,46 @@ def _bull_bar(car: Draft) -> None:
         car.wear("bull_bar", parts.tube, None, sides, path=path, radius=radius, role=role)
 
 
-def _bed_ends(car: Draft, start: float) -> dict[str, float]:
-    return {"y0": start, "y1": car.k.y1 - 0.07, "top": car.k.deck}
+def cab_gap(car: Draft) -> float:
+    """Parts a pickup's bed from its cab, behind the rear glass, down to the frame. Returns where the bed starts, m."""
+    y = car.k.y_rg1 + 0.03
+    car.arches.append(Part("cab_gap", parts.cab_gap, size={
+        "y0": y, "y1": y + CAB_GAP, "z": car.lay.floor.at(y) + 0.07, "over": car.k.height + 1.0, "half": car.k.width}))
+    car.cab_end = y
+    return y + CAB_GAP + BED_WALL
 
 
-def bed_cover(car: Draft, start: float) -> None:
-    """The lid over a bed that starts at y = `start`, where the seed fitted one."""
-    if "bed_cover" in car.v.options:
-        car.wear("bed_cover", parts.bed_cover, **_bed_ends(car, start))
+CAB_GAP = 0.03          # between a cab and its bed, m
+BED_WALL = 0.05         # how thick the bed's front wall is, m
 
 
 def bed(car: Draft, start: float) -> None:
-    """A pickup's bed from y = `start` to the tail, open unless it has a cover."""
-    k, ends = car.k, _bed_ends(car, start)
-    floor = max(k.r + k.ra + 0.05, k.clear + 0.4)
-    if "bed_cover" not in car.v.options:
-        car.arches.append(Part("bed", parts.bed, size={**ends, "floor": floor, "over": k.height + 1.0}))
-    car.points["bed_floor"] = (0.0, round(0.5 * (ends["y0"] + ends["y1"]), 4), round(floor, 4))
+    """A pickup's bed from y = `start` to the gate, open unless it has a cover, and what the seed fitted to it."""
+    k, fitted = car.k, car.v.options
+    y1, top = k.y1 - 0.07, k.deck
+    floor = top - car.seeded("bed depth").draw(car.kind.bed_depth)
+    wall = car.on.side(0.5 * (start + y1), top - 0.04) - parts.BED_SIDE       # inside the walls
+    for name, at in (("floor", (0.0, 0.5 * (start + y1), floor)), ("front", (0.0, start, top)), ("gate", (0.0, y1, top))):
+        car.points[f"bed_{name}"] = rounded_off(at)
+    if "bed_cover" in fitted:
+        car.wear("bed_cover", parts.bed_cover, x=wall, y0=start, y1=y1, top=top)
+        return
+    well = car.arches[1].size
+    car.arches.append(Part("bed", parts.bed, size={
+        "x": wall, "y0": start, "y1": y1, "floor": floor, "over": k.height + 1.0, "house": (
+            well["inner"] - 0.03, well["y"] - k.ra - 0.03, well["y"] + k.ra + 0.03, k.r + k.ra + 0.03)}))
+    rail = wall + 0.4 * parts.BED_SIDE          # the middle of a wall's upper edge
+    if "rail_caps" in fitted:
+        n = 12
+        path = car.on.face(Place((0.0, 0.0, top), (0.0, 0.0, -1.0))).path(
+            [(rail, start + (y1 - start) * i / n) for i in range(n + 1)])
+        car.wear("rail_caps", fittings.moulding, None, BOTH, path=path, height=0.055, out=0.012, role="trim")
+    if "tool_box" in fitted:
+        car.wear("tool_box", parts.tool_box, x=wall, y0=start + 0.03, top=top)
+    if "roll_bar" in fitted:
+        car.wear("roll_bar", parts.roll_bar, x=rail, y=start + 0.12, foot=top - 0.03, top=k.height - 0.03,
+                 back=min(0.75, 0.55 * (y1 - start)), role="chrome" if car.seeded("roll bar").chance(0.35) else "trim",
+                 lamps=car.seeded("roll bar lamps").pick((0, 4)))
+    if "ladder_rack" in fitted:
+        car.wear("ladder_rack", parts.ladder_rack, x=rail, y0=k.y_ws + 0.1, posts=(start + 0.1, y1 - 0.1), foot=top - 0.03,
+                 top=k.height + parts.ROOF_EXTRA["ladder_rack"])

@@ -97,6 +97,7 @@ class Draft:
     wheels: list[Wheel] = field(default_factory=list)
     wheel: dict[str, Any] = field(default_factory=dict)     # parts.wheel_mesh's own measures
     points: dict[str, Vec3] = field(default_factory=dict)
+    cab_end: float | None = None            # the y at which a cab ends, where a bed is parted from it
 
     def __post_init__(self) -> None:
         self.v = replace(self.v, quarter_window=self.lay.zones.quarter)
