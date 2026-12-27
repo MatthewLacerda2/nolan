@@ -22,7 +22,7 @@ jobs:
     # A draft makes no claim, so it gets no run; readying starts one.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15     # a guard: a part takes a third of it on a slow runner
+    timeout-minutes: 15     # a guard, never the fix: the longest part measured took under half of it
     strategy:
       fail-fast: false      # one run names every failure
       matrix:
