@@ -18,8 +18,10 @@ The review itself is Claude Code's `code-review` skill. It ships with Claude Cod
 moves with every new model, so this skill only says when to run it, how to dispatch it
 without bias, and what to do with what it finds; it never restates how to review.
 
-**The reviewer answers two questions: was the job done (does the PR deliver what its
-issue asks), and did it produce a new problem.** It does not propose improvements, and
+**The reviewer answers two questions: was the intent followed (does the PR deliver what
+its issue asks), and what do the tests not see (a case they miss, or claim to hold and do
+not).** Whether the code works is proved before it, by the tests and CI, so a review only
+reads. It does not propose improvements, and
 it does not look for defects in code the PR left alone: a finding there is reported
 only when this PR makes it reachable or worse.
 
@@ -49,6 +51,8 @@ on a merged PR*).
 
 ## Dispatch
 
+- **After CI, never before**: every part of CI is green on the head that is reviewed. A
+  red or running one waits, or goes back to the coder first.
 - **A fresh agent**: the `Agent` tool with `subagent_type: reviewer`, and no `model`
   argument. The definition in `.claude/agents/` pins Opus at medium whatever model
   orchestrates, and an argument would override it. **Never `"fork"`**: a fork inherits
@@ -57,9 +61,11 @@ on a merged PR*).
   in the shared main checkout that moves other agents' branches. When the Agent tool
   does not list `reviewer` (the session started before the definition existed), restart
   the session rather than fall back to another type.
-- **Read-only, and no generation.** It reads the PR, the repository and the issue, and
-  runs read-only commands. It makes no edits, commits, pushes or comments, and it does
-  not run Blender: the gates and CI already prove the tests.
+- **It reads, and runs nothing of Nolan's**: no test, no seed sweep, no measuring script
+  of its own, no Blender. It reads the PR, the repository and the issue with read-only
+  commands, and makes no edits, commits, pushes or comments. A case it suspects and
+  cannot settle by reading is reported as a blind spot, with the spec that would show it:
+  the coder runs it, and adds the test.
 - **The prompt carries only what an outsider would get:** the PR number, the issue it
   closes, the steering for the PR's nature, and the template below. **Not** the brief,
   a summary of the change, the coder's rationale, what was already checked, which
@@ -90,17 +96,17 @@ diff yourself. You run in your own worktree: check out or fetch what you need
 there, never in the main checkout, which other agents share. Read the PR
 **detached**, with no local branch name:
 `git fetch origin pull/<n>/head && git checkout --detach FETCH_HEAD`.
-You are read-only: no edits, commits, pushes or comments, and no Blender runs.
+You only read: no edits, commits, pushes or comments, and run nothing of Nolan's (no
+test, no plan over seeds, no script that measures, no Blender).
 Other agents share the scratchpad: work in a subfolder of your own there, and
 delete nothing outside it.
 
-A ready PR has passed its gates before it was readied, and CI runs them again on
-its head before it merges. Whether a test passes is not your question: spend the
-read on what the tests cannot see (a spec or seed no test covers, a doc that now
-says the wrong thing, a family the diff does not name but breaks).
+CI is green on this head: whether the code works is not your question.
 
-Your job is two questions: does this PR deliver what its issue asks, and does it
-produce a new problem? Propose no improvement, and report a defect in code the PR
+Your job is two questions: does this PR deliver what its issue asks, and what do
+its tests not see (a spec no test covers, a test or rule that holds less than it
+says, a doc that now says the wrong thing, a family the diff does not name but
+breaks)? Propose no improvement, and report a defect in code the PR
 left alone only when this PR makes it reachable or worse.
 
 Look especially for: <the steering lists for the PR's nature, pasted whole>.
@@ -108,8 +114,8 @@ Look especially for: <the steering lists for the PR's nature, pasted whole>.
 Start your answer with the level you ran at, in one line. Then answer with one
 entry per finding: path and symbol, the defect in one sentence, a concrete
 failure scenario (spec and seed, or state → wrong result or crash), and whether
-it must be fixed before merge. Verify each one against the code before reporting
-it. An empty list is a valid answer.
+it must be fixed before merge. Verify each one by reading the code before reporting it;
+one that only a run can settle says so, with the spec to run. An empty list is a valid answer.
 ```
 
 ### Reread
@@ -125,7 +131,7 @@ from the record: <the must-fix findings, whole>. Read only what came after:
 `git diff <verdict sha>..<head>` (a merge of `main` in it is not this PR's: read
 `git log --no-merges <verdict sha>..<head>` for its own commits). Your job is two
 questions: does each finding above stand fixed, and did these commits make a new
-problem? A defect in code older than <verdict sha> is reported only when these
+problem or a blind spot in the tests? A defect in code older than <verdict sha> is reported only when these
 commits make it reachable or worse; one the first read passed or dropped is not
 raised again.
 ```
@@ -170,7 +176,7 @@ Paste every list whose trigger the PR hits.
 ## Answering the findings
 
 **Wait for the whole report.** The reviewer can be wrong, so the orchestrator checks
-every finding against the code first, then:
+every finding against the code first (by reading, as the reviewer did), then:
 
 0. **Sort them first** (CLAUDE.md, *An agent files what someone hit*). A finding is
    **must-fix** when it is a failure someone will hit on a real path: a wrong result,
@@ -179,6 +185,9 @@ every finding against the code first, then:
    that could be stronger, a style nit: fold it in only when it costs a line, otherwise
    drop it, and don't file it. A reviewer told to look hard always finds more; most of
    it is noise for this project.
+   A **blind spot**, a case that only a run can settle, is sorted the same way, as if it
+   were true: what would then be must-fix goes back to the coder with its spec, to run
+   and to test; any other is dropped. The record says which.
 1. **Must-fix** findings go back to the coder, never to the orchestrator's own hands:
    a coder still listed is resumed with `SendMessage`; otherwise a new `Brief` comment
    with a `Round: review` line and a fresh coder (`issue-batch`, *The brief is a comment
