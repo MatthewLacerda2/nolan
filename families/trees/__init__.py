@@ -1,4 +1,4 @@
-"""Trees family: street trees by species, piloted on the London plane. See README.md here.
+"""Trees family: street trees by species (kinds.py). See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.trees.plan` works outside Blender.
@@ -6,7 +6,7 @@ inside `generate`, so `import families.trees.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = "Trees by species: the London plane, New York's large street tree"
+DESCRIPTION = "Street trees by species: London plane, honey locust, pin oak, ginkgo, American elm"
 
 OPEN = {"Bark": "each branch is a tube that starts under the bark of the one that carries it, and the "
                 "trunk's foot is open on the ground",
@@ -18,8 +18,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from .kinds import FOLIAGE, FORMS, KINDS
     parser.add_argument("--kind", default="london_plane", choices=sorted(KINDS), help="the species")
     parser.add_argument("--form", default=None, choices=FORMS,
-                        help="one stem to the top, a trunk that forks, or several stems from one head "
-                             "(default: the seed's)")
+                        help="one stem to the top, a trunk that forks, several stems from one head, or stems that "
+                             "arch out like a vase; each species has some of them (default: the seed's)")
     parser.add_argument("--trunk-diameter", type=float, default=None,
                         help="at breast height, in metres; every other size follows it (default: the seed's)")
     parser.add_argument("--foliage", default="leafy", choices=FOLIAGE)

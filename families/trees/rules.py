@@ -18,7 +18,8 @@ LOOSE = 1e-3            # and a leaf's stalk this far outside its twig, m
 OUTSIDE = 1.12          # a stem stays in the crown's envelope, this much wider
 SHARPEST = math.radians(80)     # the most a line turns at one point
 LEAF_REACH = 0.4        # a leaf ends at most this far off its twig, m
-WIDEST = 1.35           # a crown at its widest, of twice its mean radius
+WIDEST, SLIMMEST = 1.25, 1.43   # a crown's width, of twice its mean radius times the furthest a limb reaches,
+#                                 and of that radius times the least
 
 
 def tree_problem(plan: Plan) -> Problem | None:
@@ -102,6 +103,6 @@ def _ratio_problem(plan: Plan) -> Problem | None:
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     """The least and the most a tree of this trunk measures, leaves included."""
-    crown = plan.frame.crown
-    across = (1.2 * crown.radius, 2 * WIDEST * crown.radius + 2 * LEAF_REACH)
+    crown, (least, furthest) = plan.frame.crown, KINDS[plan.spec.kind].limb_reach
+    across = (SLIMMEST * least * crown.radius, 2 * WIDEST * furthest * crown.radius + 2 * LEAF_REACH)
     return across, across, (0.85 * crown.top, 1.18 * crown.top + LEAF_REACH)

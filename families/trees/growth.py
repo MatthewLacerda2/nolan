@@ -2,10 +2,9 @@
 where each leaves the one that carries it. Pure Python, no mesh.
 
 Recursive branching from a species' numbers (after Weber and Penn, 1995): each order leaves its
-parent at measured spacings and angles, alternately to either side, as a plane's buds stand, and
-wanders on its way. What a plane adds: its stems and limbs head for a place of their own on the
-crown's envelope, so that together they fill it, each with a clump of branches at its end; and they
-kink where a branch leaves them. The radii come last, from what each point carries (da Vinci's
+parent at the species' spacings and angles, alternately to either side, and wanders on its way. The
+stems and limbs head for a place of their own on the crown's envelope, so that together they fill it,
+each with a clump of branches at its end; and they kink where a branch leaves them. The radii come last, from what each point carries (da Vinci's
 rule: at a fork, r to the power `share` adds up), so nothing is thicker than what holds it.
 """
 import math
@@ -288,8 +287,9 @@ class Stems:
         for index, stem in enumerate(branches):
             if stem.order == STEM:
                 for a, b, wide in zip(stem.points, stem.points[1:], stem.radii):
+                    box = (min(a[0], b[0]) - wide, max(a[0], b[0]) + wide, min(a[1], b[1]) - wide, max(a[1], b[1]) + wide)
                     for floor in range(math.floor(min(a[2], b[2])), math.floor(max(a[2], b[2])) + 1):
-                        self.floors.setdefault(floor, []).append((index, a, b, wide))
+                        self.floors.setdefault(floor, []).append((index, *box, a, b, wide))
 
     def hit(self, branch: Branch, near: float = 0.0) -> tuple[int, float] | None:
         """A stem that a branch does not grow on and that it runs into, or comes nearer to than `near`,
@@ -297,11 +297,10 @@ class Stems:
         (x0, x1), (y0, y1), (z0, z1) = ((min(line), max(line)) for line in zip(*branch.points))
         thick = branch.radii[0] + near
         reach = self.thickest + thick
+        x0, x1, y0, y1 = x0 - thick, x1 + thick, y0 - thick, y1 + thick
         for floor in range(math.floor(z0 - reach), math.floor(z1 + reach) + 1):
-            for index, a, b, wide in self.floors.get(floor, ()):
-                far = wide + thick
-                if (index == branch.parent or max(a[0], b[0]) + far < x0 or min(a[0], b[0]) - far > x1
-                        or max(a[1], b[1]) + far < y0 or min(a[1], b[1]) - far > y1):
+            for index, left, right, front, back, a, b, wide in self.floors.get(floor, ()):
+                if index == branch.parent or right < x0 or left > x1 or back < y0 or front > y1:
                     continue
                 for c, d, r in zip(branch.points, branch.points[1:], branch.radii):
                     over = wide + r - _apart(a, b, c, d)

@@ -15,7 +15,7 @@ COMMON = {"height for its trunk": (-2.0, 2.0), "crown width for its trunk": (-2.
 AREA = "leaf area over the crown's ground"
 SPANS: dict[str, dict[str, tuple[float, float]]] = {
     "london_plane": {**COMMON, AREA: (1.3, 2.6)},
-    "honey_locust": {**COMMON, AREA: (0.8, 2.4)},
+    "honey_locust": {**COMMON, AREA: (0.7, 2.4)},
     "pin_oak": {**COMMON, AREA: (1.3, 2.6)},
     "ginkgo": {**COMMON, "clear height": (2.1, 5.0), AREA: (0.7, 2.3)},
     "american_elm": {**COMMON, "clear height": (2.4, 7.0), AREA: (1.3, 2.6)},

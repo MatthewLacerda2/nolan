@@ -9,7 +9,7 @@ Four families so far, each documented in its own folder:
 
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
-- `trees`: street trees by species, the London plane first (`families/trees/README.md`)
+- `trees`: street trees of five species (`families/trees/README.md`)
 - `vessels`: things spun from a profile, cups first (`families/vessels/README.md`)
 
 ## Layout
@@ -36,7 +36,7 @@ Four families so far, each documented in its own folder:
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
-  - `trees/` street trees: the London plane, leafy or bare; generator, street tool and docs
+  - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that

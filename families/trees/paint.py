@@ -1,7 +1,8 @@
 """The colours of a tree's bark and leaves, one per vertex. Pure Python.
 
-A plane sheds its bark in flakes, the others' is furrowed: ridges that run up the stem. A flake is pale where it is fresh, olive, then grey-brown where it is old. The
-patches are larger than any tiling texture, so they are in the colours; the grain is the texture's.
+A plane sheds its bark in flakes: pale where it is fresh, olive, then grey-brown where it is old. The other
+species' is furrowed: ridges that run up the stem. Both are larger than any tiling texture, so they are in the
+colours; the grain is the texture's.
 """
 import math
 
