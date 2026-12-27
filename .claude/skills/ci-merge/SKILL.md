@@ -67,8 +67,8 @@ of looking green.
   `tools/run_tests.py` deals each file's tests out over the parts, the seed sweeps
   (`test_every_seed_*`) by themselves, so a new test file joins without a list.
 - **The job `gates` is the verdict**, and the check `main` requires: green only when every
-  part is. On a draft it is red (*Draft or ready*); any other red one is read in the red part's own job, and rerun here with that part's
-  `PART=` or the file's `T=`.
+  part is. On a draft it is red (*Draft or ready*); any other red one is read in the red
+  part's own job, and rerun here with that part's `PART=` or the file's `T=`.
 - **When the parts grow long, add a number to the workflow's `part` list.** That does not
   shorten a single test: each file's line names its slowest, and one that nears a part's length
   is split in the test file.
