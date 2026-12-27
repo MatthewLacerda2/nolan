@@ -1,6 +1,6 @@
 # Trees
 
-Street trees by species, grown branch by branch from a few numbers and a seed. This is the `trees` family of
+Street and park trees by species, in summer, autumn and winter, grown branch by branch from a few numbers and a seed. This is the `trees` family of
 Nolan (see the top-level `README.md`); it follows the same rules as the others
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders. Commands
 below run from the repository root.
@@ -9,6 +9,8 @@ below run from the repository root.
 
 A **kind** is a species: a row of data in `kinds.py` (`KINDS`) with its measured sizes, how it branches,
 its leaf, its colours and its two triangle counts. Species share the recipe while their structure is the same.
+
+Sizes are a street tree's; a park tree's are further down.
 
 | kind | What it is | Trunk | Height | Crown |
 |------|------------|-------|--------|-------|
@@ -25,7 +27,7 @@ regressions are published ones; the other four species' are drawn through a few 
 A species is data. Where one grows unlike the plane it is by a property that any may have: how far over its start a
 limb ends (`limb_goal`; a negative one hangs), how late a stem bends to its end and how far it arches over it (`pull`,
 `arch`), how evenly the limbs fill the crown (`limb_reach`), twigs that turn down (`Order.rise`) or are spurs
-(`cluster`), the leaf's shape (`leaf.SHAPES`) and whether the bark flakes.
+(`cluster`), the leaf's shape (`leaf.SHAPES`) whether the bark flakes, how flat a crown may be (`squattest`) and what its leaves turn to (`autumn`).
 
 What a seed picks first is structure, from what its species has:
 
@@ -36,9 +38,37 @@ What a seed picks first is structure, from what its species has:
 - **trunk**: `upright`, `leaning`, or `swept`, leaning and curving up again;
 - how many limbs, where each leaves and where on the crown's edge it ends.
 
-It is a street tree: its low branches are pruned to clear people and traffic. The lowest
-branch hangs 2.4 to 6 m up, 2.9 to 4.3 at the median, by the species (`dimensions.crown_base` in the sidecar). It stands on the
-ground with a flared foot; no root, tree pit or guard.
+A heavy limb sweeps and never turns back at an elbow (`growth._toward`, `growth._limb`): one that starts away from the axis
+stays on its side of it, and one that outgrows the end of its stem goes on along the stem's way.
+
+It stands on the ground with a flared foot; no root, tree pit, guard or fallen leaves.
+
+### Where it grows: `--site`
+
+`street`, the default: its low branches are pruned to clear people and traffic. The lowest
+branch hangs 2.4 to 6 m up, 2.9 to 4.3 at the median, by the species (`dimensions.crown_base` in the sidecar).
+
+`park`: open-grown, with numbers of its own (`PARK` in `kinds.py`) and spans of its own (`measured.spans`). The same seed has the
+same trunk; its crown starts lower, spreads wider for its height, and its low limbs are heavier.
+
+| kind | Lowest branch, median | Width of the crown for its height, median: street, park |
+|---|---|---|
+| `london_plane` | 2.7 m | 0.72, 0.88 |
+| `honey_locust` | 2.4 m | 0.97, 1.14 |
+| `pin_oak` | 0.8 m, its low limbs sweeping nearly to the ground | 0.68, 0.79 |
+| `ginkgo` | 2.1 m | 0.56, 0.79 |
+| `american_elm` | 2.8 m | 0.98, 1.16 |
+
+### When: `--season`
+
+- `summer`, the default: green.
+- `autumn`: the leaves turned from green to the species' colour and on to its browner one: ginkgo and honey locust yellow, pin oak
+  russet to red, elm yellow, plane yellow-brown. How far the season has come differs from tree to tree and from patch to patch of a
+  crown (`paint.turned_colors`), and on about half of the trees some of the leaves are down, half of them at most, by patches
+  (`foliage.thinned`).
+- `winter`: no leaves.
+
+The wood is the same in every season, and an autumn tree's leaves are its summer ones, less the fallen.
 
 ## Headless generation
 
@@ -47,13 +77,14 @@ blender -b --factory-startup -P tools/generate.py -- trees --seed 3 \
     --out out/trees/plane_3.glb --preview out/trees/plane_3.png
 blender -b --factory-startup -P tools/generate.py -- trees --count 12 --out-dir out/trees/planes
 blender -b --factory-startup -P tools/generate.py -- trees --kind american_elm --seed 3 --out out/trees/elm_3.glb
-blender -b --factory-startup -P families/trees/tools/street.py -- --species pin_oak ginkgo --out out/trees/street.png
-blender -b --factory-startup -P families/trees/tools/species.py -- --out out/trees/species.png
+blender -b --factory-startup -P tools/generate.py -- trees --site park --season autumn --count 12 --out-dir out/trees/park
+blender -b --factory-startup -P families/trees/tools/street.py -- --species pin_oak ginkgo --season autumn --out out/trees/street.png
+blender -b --factory-startup -P families/trees/tools/species.py -- --site park --season winter --out out/trees/species.png
 ```
 
-Options after `trees`: `--kind`, `--form`, `--trunk-diameter` (metres at breast height), `--foliage leafy|bare`
-(the same tree with or without its leaves), `--color-seed`, plus the options common to every family. In
-Python: `TreeSpec(kind, seed, color_seed=None, form=None, dbh=None, foliage="leafy")`.
+Options after `trees`: `--kind`, `--form`, `--trunk-diameter` (metres at breast height), `--site street|park`,
+`--season summer|autumn|winter`, `--color-seed`, plus the options common to every family. In
+Python: `TreeSpec(kind, seed, color_seed=None, form=None, dbh=None, site="street", season="summer")`.
 
 ## Output
 
@@ -67,13 +98,14 @@ is a stalk and a few folded triangles, seen from both sides (`Tree_leaves` is do
 of a real leaf's 20 to 30 (`REFERENCES.md` has the count).
 
 Colours are in the corner colour attribute `COLOR_0`: the patches of a plane's bark and the furrows along
-the others', which are larger than a tiling texture, and a green per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
+the others', which are larger than a tiling texture, and a colour per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
 along it, in metres; on a leaf U runs across the blade and V along it, 0 to 1. Every object
 carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties (text for a seed of 2^31 or more).
 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `species`, the `variants` the seed chose,
 `dimensions` (height, trunk diameter at breast height, crown width, `crown_base`: the clear height
-under the crown, leaves included), `lean_degrees`, the `foliage`, the number of `leaves` and the colours.
+under the crown, leaves included), `lean_degrees`, the number of `leaves`, `autumn` (how far the leaves have `turned` and what share has `fallen`; null in
+another season) and the colours. The site and the season are in the `spec`.
 
 ## Weight
 
@@ -102,7 +134,7 @@ to either side at the species' spacings and angles. The radii come last, by da V
 length of wood each point carries, so nothing is thicker than what holds it. A branch that would run into a
 stem it does not grow on is then pruned, with all it carries. The leaves are as many as
 give the crown its measured leaf area, or as its shoots have room for; where those are too few, the
-leaves stand closer, so that no crown looks bare. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
+leaves stand closer, or more to a spur, so that no summer crown looks bare. The skeleton is data (`Branch`), and only `wood.py` and `leaf.py`
 make geometry from it.
 
 ## Files
@@ -113,8 +145,8 @@ make geometry from it.
 - `structure.py` the choices a seed makes, and the sizes that follow from the trunk
 - `crown.py` the crown's envelope
 - `growth.py` the skeleton: every branch's line and radii
-- `foliage.py` where the leaves sit and how they turn
-- `wood.py`, `leaf.py` the meshes, the latter with each species' leaf shape; `paint.py` their colours
+- `foliage.py` where the leaves sit, how they are turned to the light, and which are down in autumn
+- `wood.py`, `leaf.py` the meshes, the latter with each species' leaf shape; `paint.py` their colours, in summer and in autumn
 - `plan.py` all of it in order, the measures and the sidecar
 - `measured.py` a tree's sizes against measured ones, and the spans they are held to
 - `rules.py` what every plan is held to, in the sweep and on each one the command line makes

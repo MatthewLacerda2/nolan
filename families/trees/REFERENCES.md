@@ -1,4 +1,4 @@
-# Street trees: measured sizes
+# Trees: measured sizes
 
 What the numbers of `kinds.py` come from. The spans a tree is held to are `SPANS` in `measured.py`.
 
@@ -116,7 +116,7 @@ census for the trunks.
 the four is within 1.0 of the error of 0.15. It makes a trunk of 43 cm 12 m high and one of 80 cm 20 m. Its crown's width has no measured
 tree under 97 cm: with an assumed slope of 0.9, the line runs 0.65 of the error under the middle of the three champions, as those are
 chosen for wide crowns among other things, and each is still within 1.0 of the error. The mean tree is then 1.5 times as high as wide at
-30 cm and 1.35 at 80, inside the 1.3 to 1.9 of the nurseries' figures below; single trees go from 0.9 to 1.9. Three crowns in four are
+30 cm and 1.35 at 80, inside the 1.3 to 1.9 of the nurseries' figures below; single trees go from 0.9 to 2.1. Three crowns in four are
 higher than wide, the trunk under them left out; at 30 cm it is half. A trunk under 30 cm is not drawn, as so short a tree has little
 crown over its clear height.
 
@@ -134,12 +134,12 @@ over that average. The honey locust is the city's second most common street tree
 |---|---|---|
 | Honey locust | 10 to 20 cm long, once or twice pinnate, 14 to 32 leaflets [24] | 17 to 20 cm long, 11 leaflets |
 | Pin oak | 7 to 15 cm long, 5 to 13 wide, 5 to 7 lobes cut nearly to the rib, stalk 2 to 5 cm [25] | 12 to 15 cm long, 5 lobes |
-| Ginkgo | a fan 5 to 10 cm long, up to twice as wide, 3 to 5 together on a spur [26] | 7 to 9.5 cm wide, up to 6 on a spur |
+| Ginkgo | a fan 5 to 10 cm long, up to twice as wide, 3 to 5 together on a spur [26] | 8 to 10 cm wide, up to 6 on a spur, a few more on a tree with few spurs |
 | American elm | 8 to 15 cm long, 5 to 8 wide, stalk 5 mm [20] | 12 to 15 cm long |
 
 Leaf area over ground: of 15 species of city trees the honey locust has the least, 2.4 at the most [27], beside a
 plane's mean of 1.9 [2]; the generator draws 1.25 to 1.55 for it. No figure was found for the other three: the pin oak and
-the elm are drawn near the plane, the ginkgo a little under.
+the elm are drawn near the plane, and so is the ginkgo, whose clusters leave more gaps between them.
 
 **Why a honey locust's leaflets are merged.** A leaflet is about 2.5 by 0.9 cm (judged by eye), so a leaf of 24 has some
 40 cm2. A crown 12 m wide with 1.4 times its ground in leaves then holds 40,000 leaves and 950,000 leaflets: 1.9
@@ -149,6 +149,39 @@ is one triangle and stands for about two, which leaves the comb of the leaf and 
 **Habit.** A pin oak's low limbs droop, its middle ones are level and its high ones rise, in a pyramid [25]. An elm is a
 vase with arching branches [18, 20]; one source has its branches not drooping, others its ends hanging, as they are drawn. A
 ginkgo's spurs are a centimetre or two long, on the wood of the year before and older [26].
+
+## Park trees: grown in the open
+
+The published open-grown equations (Krajicek 1961, Ek 1974) and the urban tree database could not be reached, so a park tree's lines are
+the street's moved to what single open-grown trees measure. Read as search results quote them:
+
+| Tree | Trunk, cm | Height, m | Crown width, m |
+|---|---|---|---|
+| American elm, by the Mall, Central Park [28] | 62 | 17.0 | 21.3 |
+| London plane, at the Reservoir, Central Park [28] | 157 | 29.2 | 16.5 |
+| London plane, New Zealand [29] | 195 | 35 | 33 |
+| Ginkgo, Isham Park, New York [28] | 147 | 21.7 | 18.9 |
+| Ginkgo, a botanical garden in Portland, Oregon [30] | 69 | 28.3 | 18.3 |
+| Ginkgo, Capitol Park, Sacramento [31] | 152 | 25.6 | 23.5 |
+| Pin oak, Portland, Oregon [30] | 133 | 38.7 | 26.5 |
+| Honey locust, Maine [32] | 144 | 15.2 | 24.4 |
+
+Trunks are from the girth where the source gives that. These and the champions above, which mostly stand in the open too, are within
+the span of their species' park line, but for three left out: the Reservoir's plane, far narrower than any line gives a trunk that thick, the
+height of the Portland ginkgo, well over every other, and that of the honey locust, half of what its trunk would have.
+
+- **Width.** The pin oak's line is 14 % over the street's, through the middle of its four trees. The ginkgo's goes through the middle of its six, with
+  an assumed slope of 0.65: the least-squares one, 0.47, would make a young tree as wide as high. The elm's is 8 % over, the
+  plane's 12 % and the honey locust's 8 % at a middling trunk: **assumed**, as wide as the thick trees above allow.
+- **Height.** 4 to 8 % under the street's, **assumed**: a tree in the open grows out before up. The pin oak's is the street's.
+- **The clear height** is judged by eye: a pin oak's low limbs sweep down almost to the ground [33], and an open-grown elm divides low
+  into several leading stems. The others start about over a person's head.
+- **A crown's length** is the height less that.
+
+## In autumn
+
+Ginkgo and honey locust turn yellow, the pin oak russet to red [25], the elm yellow, the plane a dull yellow-brown. The colours, how uneven a crown is and
+how many leaves are down (half at the most) are judged by eye.
 
 ## Judged by eye
 
@@ -207,3 +240,13 @@ The next were read as search results quote them, not in full:
     https://mdc.mo.gov/discover-nature/field-guide/pin-oak
 26. https://en.wikipedia.org/wiki/Ginkgo_biloba
 27. Technical University of Munich, https://portal.fis.tum.de/en/publications/spatial-and-temporal-dynamics-of-the-leaf-area-index-lai-of-selec/
+
+Park trees, as search results quote them:
+
+28. NYC Parks, Great Trees, https://www.nycgovparks.org/facilities/great-trees (the elm is number 38, the plane 43, the ginkgo 36)
+29. New Zealand Tree Register, https://register.notabletrees.org.nz/tree/view/1079
+30. City of Portland, https://www.portland.gov/trees/ginkgo-biloba, https://www.portland.gov/trees/quercus-palustris
+31. California State University, Stanislaus, https://www.csustan.edu/campus-tree-story-map/maidenhair-tree-ginkgo-biloba
+32. Maine Forest Service, https://www.maine.gov/DACF/mfs/publications/handbooks_guides/forest_trees/pdf/honeylocust.pdf
+33. An arboretum's listing, quoted without saying which of these it is: https://www.fandm.edu/arboretum/complete-tree-species-listing/pin-oak-quercus-palustris,
+    https://www.stonybrook.edu/__admin-units/arboretum/tree_collection/quercus_palustris.html
