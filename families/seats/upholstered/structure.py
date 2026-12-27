@@ -82,10 +82,13 @@ def pick(spec: SofaSpec) -> tuple[SoftVariants, Look]:
         frame = "wood"
     piped, contrast = seeded("piped").chance(look.piped), seeded("contrast").chance(look.contrast)
     none = {"none": 1}
+    # behind the arms the back needs a base under it that is as wide
+    wide_back = seeded("wide back").chance(0.45) and arms != "none" and back != "wing"
+    whole_base = seeded("whole base").chance(0.25) or wide_back
     return SoftVariants(style, place, look.build, arms, back, seat, base, seeded("legs").pick(look.legs or none),
                         seeded("fill").pick(look.fills or none), frame, seeded("cover").pick(look.covers),
                         "none" if not piped else "contrast" if contrast else "self", seeded("pillowy").chance(0.45),
-                        seeded("wide back").chance(0.45), seeded("whole base").chance(0.4), persons, side), look
+                        wide_back, whole_base, persons, side), look
 
 
 def plan_sizes(spec: SofaSpec, v: SoftVariants, look: Look) -> SoftSizes:

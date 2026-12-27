@@ -18,13 +18,14 @@ from .piece import Finish, Piece
 
 PREFIX: str = "Seat_"
 TAG: str = "seat_gen"           # custom property set on every generated object
-HARD: float = math.radians(80)  # an edge that turns more than this is shaded hard
+HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard
+SOFT: dict[str, float] = dict.fromkeys(("body", "cushion", "pillow"), math.radians(80))      # cloth: little but its seams
 
 
 def _object(role: str, mesh: Mesh, finish: Finish, collection) -> bpy.types.Object:
     """The object of a role: softly shaded, its wide faces kept flat by weighing each normal by its face's area."""
     obj = mesh_object(role.capitalize(), mesh, collection, smooth=True)
-    obj.data.set_sharp_from_angle(angle=HARD)
+    obj.data.set_sharp_from_angle(angle=SOFT.get(role, HARD))
     weigh = obj.modifiers.new("weigh", "WEIGHTED_NORMAL")
     weigh.keep_sharp = True
     flat = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))

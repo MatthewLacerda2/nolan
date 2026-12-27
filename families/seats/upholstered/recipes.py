@@ -78,7 +78,7 @@ def padded(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     out = half + (s.arm_wide if v.arms != "none" else 0.0)
     count = {"one": 1, "each": v.persons, "two_over_three": 2}[v.seat]
     under = out if v.whole_base or v.arms == "none" else half + 0.02
-    behind = out - 0.006 if v.wide_back and v.arms != "none" and v.back != "wing" else half + (0.05 if v.back == "wing" else 0.015 if v.arms != "none" else 0.0)
+    behind = out - 0.006 if v.wide_back else half + (0.05 if v.back == "wing" else 0.015 if v.arms != "none" else 0.0)
     run = Run("", even(-half, half, count), even(-half, half, v.persons), (v.arms, v.arms), (-behind, behind), (-under, under))
     parts = _run(v, s, seeded, run)
     room = min(0.3, half / 2 if v.persons > 1 else half)
@@ -126,7 +126,7 @@ def _corner(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     under = half + arm if v.whole_base or not arm else half + ov
     first = Run("", spans(seats, side), spans((*even(-half, split, main), (split, half)), side),
                 (v.arms, "none") if side > 0 else ("none", v.arms),
-                spans(((-(half + (arm - 0.006 if v.wide_back and arm else 0.015 if arm else 0.0)), wall),), side)[0], spans(((-under, wall),), side)[0], corner=side)
+                spans(((-(half + (arm - 0.006 if v.wide_back else 0.015 if arm else 0.0)), wall),), side)[0], spans(((-under, wall),), side)[0], corner=side)
     parts = _run(v, s, seeded, first)
     # the second one: its near end is at the front of the corner; its back runs on to the first one's
     ends = more + arm if v.whole_base or not arm else more + ov
@@ -134,7 +134,7 @@ def _corner(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     second = Run("return ", spans(even(-more, more, 1 if v.seat == "one" else rest), side),
                  spans(((near, -more), *even(-more, more, rest)), side),
                  ("none", v.arms) if side > 0 else (v.arms, "none"),
-                 spans(((-more - square + 0.004, more + (arm - 0.006 if v.wide_back and arm else 0.015 if arm else 0.0)),), side)[0],
+                 spans(((-more - square + 0.004, more + (arm - 0.006 if v.wide_back else 0.015 if arm else 0.0)),), side)[0],
                  spans(((-more - 0.012, ends),), side)[0], "left" if side > 0 else "right", -side)
     quarter = 3 if side > 0 else 1
     shift = (side * (half - foot), y0 - more, 0.0)
@@ -363,7 +363,7 @@ def _stand(v: SoftVariants, s: SoftSizes, run: Run, parts: list[Shape], front: f
     for name, x, holder, way in xs:
         if name == run.sewn:
             continue
-        for end, y, back in (("front", front + 0.065, -1), ("rear", rear - 0.065 - (0.3 * s.thick if v.wide_back else 0.0), 1)):
+        for end, y, back in (("front", front + 0.065, -1), ("rear", rear - 0.065, 1)):
             splay = lean if name != "middle" else 0.0
             joins = (sunk(holder, LAST), *((beside("base", 0.06),) if holder != "base" else ()))
             foot = (x + 0.45 * way * splay, y + 0.35 * back * splay, 0.0)
