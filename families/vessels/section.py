@@ -27,7 +27,9 @@ BOARD: tuple[float, float] = (0.045, 0.05)      # a board's thickness / the open
 MOUTH: float = 0.45         # a narrow mouth's rim is made as for one this wide / the pot's widest
 STEM: float = 0.42          # without soil a pedestal takes at most this much of the height
 FINE_OUT: float = 8e-5      # without soil, a point of the outside this near the line between its neighbours is dropped, m
-FINE_IN: float = 2.5e-4     # and one of the inside, or of an outside whose flutes or ribs hide it
+FINE_IN: float = 2.5e-4     # and one of the inside
+WAVED: tuple[float, float] = (0.002, 0.003)     # with flutes or ribs, whose columns are many, those two are at least these shares of its gauge
+WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
 CLOSE: float = 0.0007       # and rows are at least this far apart
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
@@ -82,7 +84,8 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     top = height - rim.tall
 
     shape, drawn = SHAPES[v.wall], seeded("wall curve")
-    base_r = min(drawn.draw(shape.base) * unit, wall_r if v.wall == "straight" else unit)
+    stands = max(unit, rim.radius)      # a foot is a share of the pot's widest, be it the rim
+    base_r = min(drawn.draw(shape.base) * stands, wall_r if v.wall == "straight" else stands)
     belly = drawn.draw(shape.belly) * unit
     if v.wall == "straight":        # upright: what the rim stands out by is not lost at the foot
         base_r = max(base_r, 0.985 * wall_r)
@@ -92,7 +95,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
         most = min(floor - 1.6 * t, height - SQUAT * rim.radius)
     else:
         soil, floor, most = height - t, None, STEM * height
-    under, start = _foot(v, seeded("foot"), gauge, height, unit, base_r, soft, most)
+    under, start = _foot(v, seeded("foot"), gauge, height, stands, base_r, soft, most, form.pedestal)
     if floor is None:
         floor = start + seeded("base").draw(made.base)
     controls = [(b * base_r + m * belly + w * wall_r, start + (top - start) * f) for b, m, w, f in shape.through]
@@ -100,6 +103,8 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     low, high = start + 2.2 * soft + 0.02 * height, top - max(1.6 * soft, 0.03 * height)
 
     turned = _turned(v, seeded("turned"), low, high, gauge, t)
+    if "widest / rim" in form.spans:
+        turned = _kept_in(turned, line, form.spans["widest / rim"][1] * rim.radius)
     dip = start + (top - start) * seeded("dip").draw((0.2, 0.45))
     dip = next((end for a, end in turned.runs if a <= dip <= end), dip)
     waves = low, low + (high - low) * shape.waved
@@ -109,10 +114,13 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     rows = dict(turned.rows) | dict.fromkeys(joints, 0.0)
     if v.feature in WAVES:
         rows = _wave_rows(waves, gauge, len(controls) > 2)
+    fine = FINE_OUT, FINE_IN
+    if v.feature in WAVES:
+        fine = tuple(max(FINE_IN, min(share * gauge, WAVED_CUT * t)) for share in WAVED)
     spans = (len(controls) - 1) * SPAN
     between = [start + (top - start) * i / spans for i in range(1, spans)] if len(controls) > 2 else []
     if not form.soil:           # near a flat base height alone would leave them far apart
-        between = [p.z for p in thinned([Point(*at) for at in line], FINE_IN if v.feature in WAVES else FINE_OUT)[1:-1]]
+        between = [p.z for p in thinned([Point(*at) for at in line], fine[0])[1:-1]]
     for z in (dip, *between):
         if low < z < high and min((abs(z - k) for k in rows), default=1.0) > apart \
                 and not any(a < z < b for a, b in turned.runs):
@@ -122,7 +130,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     first = Point(*line[0], round=min(1.6 * soft, 0.12 * (top - start)))
     outer = [Point(0.0, under[0].z), *under[1:], first, *wall, *rim.outer(height)]
 
-    inside = _inside(line, t, floor, top) if form.soil else _inside_down(line, t, floor, top)
+    inside = _inside(line, t, floor, top) if form.soil else _inside_down(line, t, floor, top, fine[1])
     corner = min(0.006, 0.2 * across)
     inner = [*rim.inner(height), *inside[:-1], replace(inside[-1], round=corner), Point(0.0, floor)]
     points = _resolved([*outer, *inner])
@@ -182,15 +190,16 @@ def _rim(v: PotVariants, rim, opening: float, across: float, t: float, wall_r: f
 # ---------- the foot -------------------------------------------------------
 
 def _foot(v: PotVariants, foot, across: float, height: float, rim_r: float, base_r: float, soft: float,
-          most: float) -> tuple[list[Point], float]:
-    """The outer points before the wall, and the height it starts at: a pedestal's is `most` at most."""
+          most: float, pedestal: tuple[float, float]) -> tuple[list[Point], float]:
+    """The outer points before the wall, and the height it starts at: a pedestal's is `most` at most, its
+    foot a share between `pedestal` of the rim."""
     one, two, three, four = (foot.share() for _ in range(4))
     if v.foot == "ring":
         inset, tall = (0.015 + 0.02 * one) * across, (0.02 + 0.02 * two) * across
     elif v.foot == "plinth":        # set back, so that the pot stands on its own shadow
         inset, tall = (0.025 + 0.025 * one) * across, (0.03 + 0.03 * two) * across
     elif v.foot == "pedestal":
-        r, stem = rim_r * (0.45 + 0.09 * one), rim_r * (0.20 + 0.06 * two)
+        r, stem = rim_r * (pedestal[0] + (pedestal[1] - pedestal[0]) * one), rim_r * (0.20 + 0.06 * two)
         tall = min(height * (0.26 + 0.10 * three), most - 0.012 * height)
         edge = min((0.022 + 0.02 * four) * across, 0.4 * tall)
         stem = min(stem, 0.8 * base_r)
@@ -241,6 +250,12 @@ def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: f
     return _Turned(tuple(rows), tuple(runs), frozenset(creases))
 
 
+def _kept_in(turned: _Turned, line: Sequence[RZ], most: float) -> _Turned:
+    """`turned` with its hoops flat enough to stand no farther out than `most`, where one is on the pot's widest."""
+    share = min([1.0, *((most - 1e-6 - radius_at(line, z)) / out for z, out in turned.rows if out > 0)])
+    return turned if share == 1.0 else replace(turned, rows=tuple((z, share * out) for z, out in turned.rows))
+
+
 def _wave_rows(waves: tuple[float, float], across: float, curved: bool) -> dict[float, float]:
     """Rows for the round ends of flutes or ribs, and a few between on a curved wall."""
     low, high = waves
@@ -278,12 +293,12 @@ def _inside(line: Sequence[RZ], t: float, floor: float, top: float) -> list[Poin
     return [*(Point(radius_at(moved, z), z, smooth=True) for z in zs), Point(end, floor)]
 
 
-def _inside_down(line: Sequence[RZ], t: float, floor: float, top: float) -> list[Point]:
-    """The inside of a pot without soil, from under the rim to its base."""
+def _inside_down(line: Sequence[RZ], t: float, floor: float, top: float, fine: float) -> list[Point]:
+    """The inside of a pot without soil, from under the rim to its base, true to `fine` metres."""
     moved = offset(line, [t] * len(line))
     down = [Point(r, z, smooth=True) for r, z in reversed(moved) if floor + 0.3 * t < z < top - 0.7 * t]
     end = Point(radius_at(moved, floor), floor)
-    return [*thinned([*down, end], FINE_IN)[:-1], end]
+    return [*thinned([*down, end], fine)[:-1], end]
 
 
 # ---------- rounds ---------------------------------------------------------

@@ -5,7 +5,7 @@ import math
 
 from core.rules import Problem, Range, depth_inside
 
-from .pot import CORNER, PotPlan
+from .pot import NECK, PotPlan
 from .pot_structure import form_of
 from .profile import from_segment
 from .rules import handle_problem
@@ -22,11 +22,12 @@ STEADY = 0.52           # a pot's legs stand at least this far out / its rim
 
 
 def ratios(plan: PotPlan) -> dict[str, float]:
-    """What a planned pot measures of what its form's `spans` hold."""
-    d = plan.dims
+    """What a pot measures, as it is made, of what its form's `spans` hold."""
+    d, section = plan.dims, plan.section.profile
+    widest, mouth = 2 * max(p.r for p in section.outline), 2 * section.inside.narrowest(plan.section.soil_z)
     found = {"height / rim": d.pot_height / d.rim_width, "foot / rim": d.base_width / d.rim_width,
-             "height / widest": d.pot_height / plan.section.gauge, "mouth / widest": plan.section.across / plan.section.gauge,
-             "foot / widest": d.base_width / plan.section.gauge, "widest / rim": d.max_width / d.rim_width,
+             "height / widest": d.pot_height / widest, "mouth / widest": mouth / widest,
+             "foot / widest": d.base_width / widest, "widest / rim": d.max_width / d.rim_width,
              "length / rim": 1 + 2 * plan.section.longer / d.rim_width}
     if plan.saucer:
         found["saucer / rim"] = 2 * plan.saucer.radius / d.rim_width
@@ -158,12 +159,30 @@ def _opening_problem(plan: PotPlan) -> Problem | None:
     floor = up + plan.section.profile.outline[-1].z
     checks = [("width", size[0], told.width), ("depth", size[1], told.depth), ("floor", floor, told.floor)]
     if not form_of(plan.spec, plan.variants.form).soil:
-        low = min(inside.narrowest(plan.section.floor_z + CORNER + f * (plan.section.soil_z - plan.section.floor_z - CORNER))
-                  for f in (k / 400 for k in range(401)))
-        checks.append(("neck", min(told.width, 2 * plan.footprint.fits(low)[0]), told.neck or told.width))
+        if told.neck:
+            checks.append(("neck", 2 * plan.footprint.fits(inside.narrowest(told.neck_height - up))[0], told.neck))
     for name, made, says in checks:
-        if abs(made - says) > (0.001 if name == "neck" else TOLD):
+        if abs(made - says) > TOLD:
             return Problem("opening", "not what is made", f"its {name} is {made:.4f} m, not {says:.4f}")
+    return None if form_of(plan.spec, plan.variants.form).soil else _neck_problem(plan)
+
+
+def _neck_problem(plan: PotPlan) -> Problem | None:
+    """Whether a neck widens again under it, and nothing else that does is narrower. Read at even heights, so
+    half a neck's least is left to what lies between two."""
+    told, s = plan.opening, plan.section
+    widths = [2 * plan.footprint.fits(s.profile.inside.narrowest(s.floor_z + (s.soil_z - s.floor_z) * k / 400))[0] for k in range(401)]
+    below, least = 0.0, told.width
+    for width in widths:
+        if below - width > 1.5 * NECK:
+            least = min(least, width)
+        below = max(below, width)
+    if least < (told.neck or told.width) - 1.5 * NECK:
+        return Problem("opening", "not what is made", f"its neck is {least:.4f} m, not {told.neck or told.width:.4f}")
+    if told.neck:
+        at = (told.neck_height - plan.rest_height - plan.lift - s.floor_z) / (s.soil_z - s.floor_z)
+        if max((w for k, w in enumerate(widths) if k <= 400 * at), default=0.0) < told.neck + 0.5 * NECK:
+            return Problem("opening", "not what is made", f"its neck of {told.neck:.4f} m does not widen under it")
     return None
 
 

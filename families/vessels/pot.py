@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass, replace
 
 from core.mesh import FULL, Detail, Mesh, moved, triangles
 
-from .footprint import Footprint, Waves, shell
+from .footprint import ACROSS, Footprint, Waves, points_across, shell
 from .handle import Handle, Held, plan_handle
 from .join import joined_to
 from .kinds import KINDS
@@ -24,7 +24,7 @@ from .trim import CAP, Joinery, Stand, cladding, feet, joined, plan_joinery, pla
 POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
 JOINT: float = 0.1          # a handle's ends keep off the rim and the foot by this share of the wall's height
-CORNER: float = 0.008       # the round of an inner floor's corner is lower than this, m
+NECK: float = 0.001         # a neck is at least this much narrower than the mouth, and than a place under it, m
 CUT: float = 0.5            # a flute or a rib goes at most this deep into the wall / its thickness
 CUT_THIN: float = 0.42      # and into a vase's, both faces of which are seen
 STAND_COLORS: dict[str, dict[str, float]] = {
@@ -42,7 +42,7 @@ class Opening:
     depth: float        # along Y
     height: float       # of the soil or the mouth, over the ground
     floor: float        # where the inside is closed, over the ground
-    neck: float | None = None           # a vase's narrowest width on the way down, where that is less
+    neck: float | None = None           # a vase's narrowest width on the way down to where it widens again
     neck_height: float | None = None    # and how high over the ground it is
 
 
@@ -115,7 +115,7 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
         s = plan_section(v, spec, tuple(z for ends in handle.joints() for z in ends))
         handle = replace(handle, wall=made_wall(s))
     footprint = Footprint(v.footprint, s.longer, _corner(v, s, seeded("corners").share()))
-    waves = _waves(v, s, CUT if form_of(spec, v.form).soil else CUT_THIN, seeded("waves"))
+    waves = _waves(v, s, form_of(spec, v.form).soil, seeded("waves"))
     joinery = plan_joinery(v, s, seeded("joinery")) if v.feature in CLADDING else None
     under, lift = (), joinery.lift if joinery else 0.0
     if v.foot == "feet":
@@ -166,9 +166,15 @@ def _held(v: PotVariants, s: Section, spec: VesselSpec) -> Held:
 
 
 def _with_neck(opening: Opening, s: Section, footprint: Footprint, up: float) -> Opening:
-    r, z = min(s.profile.inside.within(s.floor_z + CORNER, s.soil_z))
-    width = 2 * footprint.fits(r)[0]
-    return replace(opening, neck=width, neck_height=up + z) if width < opening.width - 0.001 else opening
+    below, necks = 0.0, []
+    for r, z in reversed(s.profile.inside.within(s.floor_z, s.soil_z)):
+        if 2 * (below - r) > NECK:
+            necks.append((r, z))
+        below = max(below, r)
+    if not necks or 2 * footprint.fits(min(necks)[0])[0] > opening.width - NECK:
+        return opening
+    r, z = min(necks)
+    return replace(opening, neck=2 * footprint.fits(r)[0], neck_height=up + z)
 
 
 def _finial_top(v: PotVariants, j: Joinery) -> float:
@@ -191,14 +197,15 @@ def _corner(v: PotVariants, s: Section, share: float) -> float:
     return (0.012 + 0.11 * share * share) * s.gauge
 
 
-def _waves(v: PotVariants, s: Section, most: float, waves) -> Waves | None:
+def _waves(v: PotVariants, s: Section, soil: bool, waves) -> Waves | None:
     if v.feature not in WAVES:
         return None
     close, deep = waves.share(), waves.share()
     count = round({"round": 18 + 14 * close, "square": 6 + 4 * close}.get(v.footprint, 4 + 2.2 * close))
     pitch = (3.1416 if v.footprint == "round" else 1.0) * 2 * max(s.wall_radius, s.gauge / 2) / count
-    depth = min((0.14 + 0.08 * deep) * pitch, most * s.wall_thickness)
-    return Waves(v.feature, count, depth, *s.waves, wave_end(s.waves, s.gauge))
+    depth = min((0.14 + 0.08 * deep) * pitch, (CUT if soil else CUT_THIN) * s.wall_thickness)
+    across = points_across(depth) if v.footprint == "square" and not soil else ACROSS       # a square vase's are many
+    return Waves(v.feature, count, depth, *s.waves, wave_end(s.waves, s.gauge), across)
 
 
 def _saucer(v: PotVariants, s: Section, footprint: Footprint, worn: float, dish) -> PotSaucer:

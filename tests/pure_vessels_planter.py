@@ -23,7 +23,7 @@ from families.vessels.pot_rules import DEEP, pot_problem, pot_size_ranges, ratio
 from families.vessels.pot_structure import pick_pot
 from families.vessels.pots import CLADDING, PLANTERS, POT_MATERIALS, SHAPES, UNDER, PotForm
 from families.vessels.profile import Line, from_segment
-from families.vessels.section import board_of
+from families.vessels.section import _kept_in, _Turned, board_of
 from families.vessels.spec import VesselSpec
 from families.vessels.vases import VASES
 from tests.sweep import sweep_problems
@@ -197,6 +197,18 @@ class PlanterTests(unittest.TestCase):
         self.assertEqual({x for table in (PLANTERS, VASES) for form in table.values() for x in form.shapes}, set(SHAPES))
         self.assertEqual({v.footprint for v in seen}, {"round", "hexagon", "octagon", "square", "long"})
         self.assertEqual({v.posts for v in seen}, {None, "ball", "pyramid", "flat"})
+
+    def test_a_band_on_a_belly_keeps_the_jar_as_wide_as_real_ones(self):
+        """Seed 51521, whose hoop stood 0.04 mm out too far; and every hoop is flattened alike."""
+        plan = plan_pot(_spec(seed=51521))
+        self.assertEqual((plan.variants.wall, plan.variants.feature), ("necked", "bands"))
+        self.assertIsNone(pot_problem(plan))
+        self.assertAlmostEqual(ratios(plan)["widest / rim"], 1.60, delta=1e-4)
+        turned = _Turned(rows=((0.1, 0.004), (0.2, 0.004)))
+        line = ((0.10, 0.0), (0.10, 0.15), (0.05, 0.2))
+        self.assertEqual(_kept_in(turned, line, 0.11), turned)
+        flat = _kept_in(turned, line, 0.102)
+        self.assertTrue(all(0.0019 < out < 0.002 for _, out in flat.rows))
 
     def test_the_rules_catch_what_they_are_for(self):
         """Each rule fails on a plan broken in its own way, and names the part."""

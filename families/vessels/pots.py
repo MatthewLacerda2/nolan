@@ -47,6 +47,7 @@ SHAPES: dict[str, Shape] = {
     "straight": Shape((0.97, 1.0), _line()),
     "leaning": Shape((0.76, 0.88), _line()),
     "barrel": Shape((0.76, 0.86), _line((0.3, 0.7, 0, 0.25), (0, 1, 0, 0.6)), (1.04, 1.10)),
+    "keg": Shape((0.80, 0.88), _line((0.3, 0.7, 0, 0.25), (0, 1, 0, 0.6)), (1.04, 1.10)),       # a barrel on a wider foot
     "rounded": Shape((0.62, 0.74), _line((0.4, 0, 0.6, 0.06), (0.1, 0, 0.9, 0.22), (0, 0, 1, 0.5))),
     "bowl": Shape((0.36, 0.48), _line((0.52, 0, 0.48, 0.12), (0.2, 0, 0.8, 0.40), (0.04, 0, 0.96, 0.72))),
     "dish": Shape((0.46, 0.60), _line()),
@@ -71,7 +72,7 @@ SHAPES: dict[str, Shape] = {
     "meiping": Shape((0.52, 0.62), _line((0.78, 0.22, 0, 0.18), (0.26, 0.74, 0, 0.44), (0, 1, 0, 0.67), (0, 0.90, 0.10, 0.79),
                                          (0, 0.36, 0.64, 0.89), (0, 0, 0.96, 0.95)), waved=0.72),
     "ovoid": Shape((0.50, 0.62), _line((0.55, 0.45, 0, 0.12), (0.12, 0.88, 0, 0.30), (0, 1, 0, 0.50), (0, 0.72, 0.28, 0.76), (0, 0.12, 0.88, 0.90)), waved=0.72),
-    "orb": Shape((0.48, 0.56), _line((0.42, 0.58, 0, 0.07), (0.08, 0.92, 0, 0.25), (0, 1, 0, 0.44), (0, 0.82, 0.18, 0.70), (0, 0.32, 0.68, 0.86),
+    "orb": Shape((0.49, 0.56), _line((0.42, 0.58, 0, 0.07), (0.08, 0.92, 0, 0.25), (0, 1, 0, 0.44), (0, 0.82, 0.18, 0.70), (0, 0.32, 0.68, 0.86),
                                      (0, 0, 0.98, 0.94)), waved=0.68),
     "baluster": Shape((0.56, 0.68), _line((0.88, 0, 0, 0.07), (0.50, 0.42, 0, 0.23), (0, 1, 0, 0.52), (0, 0.66, 0.30, 0.70), (0, 0.04, 0.78, 0.83),
                                           (0, 0, 0.84, 0.92)), waved=0.62),
@@ -86,7 +87,7 @@ SHAPES: dict[str, Shape] = {
     # bud vases
     "cone": Shape((0.92, 0.98), _line((0.98, 0, 0.02, 0.08), (0.62, 0, 0.36, 0.38), (0.22, 0, 0.74, 0.68), (0, 0, 0.94, 0.86)), waved=0.60),
     "drop": Shape((0.66, 0.78), _line((0.30, 0.70, 0, 0.08), (0, 1, 0, 0.22), (0, 0.76, 0.20, 0.42), (0, 0.24, 0.70, 0.66), (0, 0, 0.92, 0.84)), waved=0.42),
-    "pebble": Shape((0.54, 0.64), _line((0.30, 0.70, 0, 0.10), (0, 1, 0, 0.36), (0, 0.80, 0.20, 0.62), (0, 0.28, 0.72, 0.77), (0, 0, 0.98, 0.88)), waved=0.55),
+    "pebble": Shape((0.56, 0.64), _line((0.30, 0.70, 0, 0.10), (0, 1, 0, 0.36), (0, 0.80, 0.20, 0.62), (0, 0.28, 0.72, 0.77), (0, 0, 0.98, 0.88)), waved=0.55),
     "column": Shape((0.94, 1.0), _line((0, 1, 0, 0.10), (0, 1, 0, 0.44), (0, 0.98, 0, 0.72), (0, 0.76, 0.24, 0.83), (0, 0.12, 0.88, 0.90)), waved=0.70),
     # cups on a pedestal
     "chalice": Shape((0.34, 0.42), _line((0.44, 0.56, 0, 0.07), (0.08, 0.92, 0, 0.26), (0, 1, 0, 0.52), (0, 0.55, 0.42, 0.82)), waved=0.60),
@@ -176,6 +177,7 @@ class PotForm:
     slender: Range = (1.0, 1.0)     # a long one's length / its depth, both of the opening
     least_depth: float = 0.0        # and the least depth of one, whatever its length, m
     saucer: float = 0.0         # chance of a saucer
+    pedestal: Range = (0.45, 0.54)      # the width of a pedestal's foot / the rim's
     plinth: bool = False        # a square block of its own under its foot
     table: Mapping[str, PotMaterial] = field(default_factory=lambda: POT_MATERIALS, repr=False)     # what its materials are
     height: Range | None = None     # the leading size, of what is sold by it; no soil hides its inside
@@ -213,6 +215,8 @@ class PotForm:
             raise ValueError(f"form {self.label!r}: handles and a grip go together")
         if self.grip and set(self.footprints) != {"round"}:
             raise ValueError(f"form {self.label!r}: a handle is joined to a round pot")
+        if self.grip and set(self.features) & set(WAVES):
+            raise ValueError(f"form {self.label!r}: a handle is joined to a wall without flutes or ribs")
 
 
 PLANTERS: dict[str, PotForm] = {

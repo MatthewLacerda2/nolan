@@ -17,9 +17,10 @@ from core.mesh import Detail, dot, face_normal, signed_volume, triangles
 from families.vessels.handle import opening as finger_room
 from families.vessels.kinds import KINDS, SURFACES
 from families.vessels.pot import PotPlan, plan_pot, pot_to_dict, pot_triangles
-from families.vessels.pot_rules import TIPS, pot_problem, pot_size_ranges, tips_at
+from families.vessels.pot_rules import TIPS, pot_problem, pot_size_ranges, ratios, tips_at
 from families.vessels.pot_structure import pick_pot
-from families.vessels.pots import PotForm
+from families.vessels.pots import WAVES, PotForm
+from families.vessels.profile import Point, Profile
 from families.vessels.spec import VesselSpec
 from families.vessels.vases import VASE_MATERIALS, VASES
 from tests.pure_vessels_planter import open_edges, plan_extreme
@@ -29,6 +30,7 @@ SEEDS = 1200            # per form
 OPTION_SEEDS = 60       # per form and forced option
 EXTREME_SEEDS = 500     # per form, every size at one end of its range or the other
 MESH_SEEDS = 40         # per form
+WAVED_SEEDS = 150       # per form with flutes or ribs, for the triangles alone
 
 
 def _spec(**kwargs) -> VesselSpec:
@@ -100,6 +102,24 @@ def _mesh_problem(run: dict) -> str | None:
     return None
 
 
+def _body_triangles(plan: PotPlan) -> int:
+    """Those of a vase without a handle, counted from its columns and rows: no mesh is made."""
+    outline = plan.section.profile.outline
+    return 2 * len(plan.footprint.stations(max(p.r for p in outline), waves=plan.waves)) * (len(outline) - 2)
+
+
+def _too_many(run: dict) -> str | None:
+    plan = _made(run)
+    count, ceiling = _body_triangles(plan), KINDS["vase"].triangle_ceiling
+    return f"{count} triangles, over the ceiling of {ceiling}" if count > ceiling else None
+
+
+def _plain(outer: float, inner: float, height: float) -> Profile:
+    """An upright pot of these radii."""
+    return Profile(outer=(Point(0, 0), Point(outer, 0), Point(outer, height)),
+                   inner=(Point(inner, height), Point(inner, 0.01), Point(0, 0.01)))
+
+
 def _forced_differs(run: dict) -> str | None:
     """What changes in a plan where one of its own choices is forced."""
     plan = plan_pot(_spec(**run))
@@ -129,6 +149,61 @@ class VaseTests(unittest.TestCase):
         runs += [{"form": f, "seed": s, "extreme": True, **o} for f, form in VASES.items() for o in _options(form) for s in range(4)]
         found = sweep_problems(_mesh_problem, runs, chunk=8)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
+
+    def test_flutes_and_ribs_stay_under_the_ceiling(self):
+        """The heaviest corner of the options, whose columns are many on every row: seeds that were over the
+        ceiling, and each waved form with its sizes as drawn and at their ends."""
+        runs = [{"seed": s} for s in (13612, 39611, 22573, 46759)] + [{"form": "bellied", "feature": "ribs", "seed": 738}]
+        for run in runs:
+            plan = plan_pot(_spec(**run))
+            self.assertEqual((plan.variants.form, plan.variants.footprint), ("bellied", "square"), run)
+            self.assertEqual(_body_triangles(plan), pot_triangles(plan))
+            self.assertLess(_body_triangles(plan), 45000, run)      # with room to spare
+        runs += [{"form": f, "feature": w, "seed": s, "extreme": ends} for f, form in VASES.items() for w in WAVES if w in form.features
+                 for s in range(WAVED_SEEDS) for ends in (False, True)]
+        found = sweep_problems(_too_many, runs, chunk=32)
+        self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
+        rows = plan_pot(_spec(seed=13612))
+        dense = replace(rows, footprint=replace(rows.footprint, shape="round"), waves=replace(rows.waves, count=60, across=6))
+        self.assertGreater(_body_triangles(dense), KINDS["vase"].triangle_ceiling)      # the count sees too many
+
+    def test_every_ratio_is_of_what_is_made(self):
+        """Seeds whose foot was too narrow for the widest that was made, then each ratio broken by hand."""
+        for run in ({"form": "footed", "seed": 18}, {"form": "trumpet", "seed": 183}, {"form": "cylinder", "seed": 276}):
+            self.assertIsNone(pot_problem(plan_pot(_spec(**run))), run)
+        for form in VASES:
+            plan = plan_pot(_spec(form=form, seed=1))
+            d = plan.dims
+            widest = max(max(x, y) for x, y, _ in replace(plan, handle=None, waves=None).mesh().verts)
+            told = ratios(plan)
+            self.assertEqual(set(told), {"height / widest", "mouth / widest", "foot / widest"})
+            if plan.footprint.shape == "round":
+                self.assertAlmostEqual(told["foot / widest"], d.base_width / 2 / widest, delta=0.003)
+
+            narrow = replace(plan, section=replace(plan.section, profile=_plain(d.max_width / 2, 0.04 * d.max_width, d.pot_height)))
+            broken = {"height / widest": replace(plan, dims=replace(d, pot_height=0.4 * d.pot_height)),
+                      "foot / widest": replace(plan, dims=replace(d, base_width=0.3 * d.base_width)), "mouth / widest": narrow}
+            for name, vase in broken.items():
+                self.assertIn(f"out of proportion: {name} is", str(pot_problem(vase)), form)
+        # a rim that stands out past what was drawn makes every share less
+        trumpet = plan_pot(_spec(form="trumpet", seed=183))
+        wide = _plain(0.8 * trumpet.dims.max_width, 0.7 * trumpet.dims.max_width, trumpet.dims.pot_height)
+        self.assertLess(ratios(replace(trumpet, section=replace(trumpet.section, profile=wide)))["foot / widest"], 0.44)
+
+    def test_a_neck_widens_again_below(self):
+        """An inside that only tapers to its base has none, like `footed` 139's; a wrong one is flagged."""
+        self.assertIsNone(plan_pot(_spec(form="footed", seed=139)).opening.neck)
+        found = {form: [plan_pot(_spec(form=form, seed=s)) for s in range(40)] for form in VASES}
+        self.assertTrue(all(p.opening.neck is None for p in found["cylinder"] if p.variants.wall in ("straight", "leaning")))
+        self.assertTrue(all(p.opening.neck for p in found["bottle"] if p.variants.wall in ("flask", "mallet", "pear")))
+        for plan in (p for plans in found.values() for p in plans if p.opening.neck):
+            inside, up = plan.section.profile.inside, plan.rest_height + plan.lift
+            self.assertGreater(inside.widest(plan.section.floor_z, plan.opening.neck_height - up), plan.opening.neck / 2 + 0.0004)
+        bare = next(p for p in found["footed"] if p.opening.neck is None and p.opening.width > 0.05)
+        s = bare.section
+        low = s.floor_z + 0.012
+        told = replace(bare.opening, neck=2 * s.profile.inside.narrowest(low), neck_height=bare.rest_height + bare.lift + low)
+        self.assertIn("does not widen under it", str(pot_problem(replace(bare, opening=told))))
 
     def test_every_choice_is_reached(self):
         seen = [pick_pot(_spec(form=f, seed=s)) for f in VASES for s in range(400)]
@@ -196,9 +271,9 @@ class VaseTests(unittest.TestCase):
                 for k in range(plan.section.profile.top, len(plan.section.profile.outline) - 1):
                     ring = body.verts[1 + (k - 1) * rings:1 + k * rings]
                     across[ring[0][2]] = 2 * max(y for _, y, _ in ring)
-                deep = {z: w for z, w in across.items() if o.floor + 0.01 < z <= o.height}
-                least = min(deep.values(), default=o.width)
-                self.assertGreaterEqual(least + 0.0015, o.neck or min(o.width, least), (form, seed))
+                deep = sorted((z, w) for z, w in across.items() if z <= o.height)
+                necks = [w for k, (_, w) in enumerate(deep) if w < max([0.0, *(b for _, b in deep[:k])]) - 0.0015]
+                self.assertGreaterEqual(min(necks, default=o.width) + 0.0015, o.neck or o.width, (form, seed))
                 if o.neck:
                     self.assertLess(o.neck, o.width)
         self.assertTrue(all(plan_pot(_spec(form="bottle", seed=s, feature="none")).opening.neck for s in range(20)
@@ -225,6 +300,9 @@ class VaseTests(unittest.TestCase):
             replace(VASES["bottle"], handles=("ear",))
         with self.assertRaisesRegex(ValueError, "joined to a round pot"):
             replace(VASES["jug"], footprints=("square",))
+        for waved in WAVES:
+            with self.assertRaisesRegex(ValueError, "without flutes or ribs"):
+                replace(VASES["jug"], features={"none": 1, waved: 1})
         with self.assertRaisesRegex(ValueError, "unknown materials"):
             replace(VASES["jug"], materials={"terracotta": 1})
 
