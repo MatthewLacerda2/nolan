@@ -59,9 +59,9 @@ def lower(s: Sizes, seeded: Streams, parts: Sequence[Shape]) -> Sizes:
     size, hangs = seeded("low table"), min(p.box[0][2] for p in parts if p.box[0][2] > s.height / 2)
     share, low = size.draw((0.62, 0.72)), size.draw((0.74, 0.84))
     legs = [p for p in parts if p.name.startswith("leg")]
-    share = max(share, LIGHT / s.width)
     if len(legs) == 4:
-        share = max(min(share, (2 * min(abs(y) for p in legs for _, y, _ in p.samples) - 0.02) / s.width), LIGHT / s.width)
+        share = min(share, (2 * min(abs(y) for p in legs for _, y, _ in p.samples) - 0.02) / s.width)
+    share = max(share, LIGHT / s.width)
     return replace(s, width=share * s.width, depth=share * s.depth, height=min(low * s.height, hangs - 0.012), leg=0.9 * s.leg)
 
 
