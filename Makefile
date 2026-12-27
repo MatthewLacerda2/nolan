@@ -3,6 +3,7 @@
 #   make gates                       everything, fastest-failing first
 #   make test T=tests/test_cars.py        one Blender test file
 #   make test-pure T=tests/pure_cars.py   one test file that needs no Blender
+#   make gates PART=2/8                   the second of eight parts: every test is in one of them
 #   make gates BLENDER=/path/to/blender PYTHON=/path/to/python
 
 BLENDER ?= blender
@@ -18,13 +19,16 @@ PY_VERSION := $(shell cat .python-version)
 ifndef PYTHON
 PYTHON := $(shell python$(PY_VERSION) -c "" 2>/dev/null && echo python$(PY_VERSION) || echo python3)
 endif
-export BLENDER PYTHON
+# Which part of the tests to run, all by default; tools/run_tests.py says how a file is cut. Only the
+# command line sets it: one left in the environment would make `make gates` a part of itself.
+PART := 1/1
+export BLENDER PYTHON PART
 PY_DIRS := core families tools tests
 
 .PHONY: help gates python syntax pure contract test-pure test coder clean
 
 help:
-	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on"
+	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on (PART=2/8 for a part of the tests, as CI runs them)"
 	@echo "make python   which Python the gates outside Blender run on"
 	@echo "make syntax   every Python file compiles"
 	@echo "make pure     every family module but build.py and addon.py imports without Blender"
@@ -35,7 +39,7 @@ help:
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
 
 gates: syntax pure contract test-pure test
-	@echo "gates: all green"
+	@echo "gates: all green$(if $(filter-out 1/1,$(PART)), in part $(PART))"
 
 python:
 	@$(PYTHON) -c "import sys; have = '%d.%d' % sys.version_info[:2]; \
