@@ -81,13 +81,13 @@ Seeds 0 to 47, on a cloud machine:
 
 | kind | triangles, median (largest) | GLB, median (largest) | seconds to plan and build | suggestion | ceiling |
 |------|------|------|------|------|------|
-| `bedside` | 1,620 (4,144) | 86 KB (199) | 0.1 (0.4) | 3,000 | 40,000 |
-| `bookcase` | 1,130 (5,540) | 57 KB (243) | 0.1 (0.2) | 3,000 | 50,000 |
-| `dresser` | 3,830 (13,376) | 174 KB (546) | 0.2 (0.4) | 5,000 | 60,000 |
-| `sideboard` | 2,816 (7,028) | 137 KB (319) | 0.1 (0.3) | 5,000 | 60,000 |
-| `wardrobe` | 2,838 (8,852) | 145 KB (471) | 0.2 (0.5) | 5,000 | 60,000 |
+| `bedside` | 1,600 (4,144) | 85 KB (199) | 0.2 (0.4) | 3,000 | 40,000 |
+| `bookcase` | 1,040 (5,540) | 56 KB (243) | 0.2 (0.5) | 3,000 | 50,000 |
+| `dresser` | 3,800 (13,376) | 172 KB (546) | 0.3 (0.7) | 5,000 | 60,000 |
+| `sideboard` | 2,860 (7,028) | 137 KB (319) | 0.2 (0.4) | 5,000 | 60,000 |
+| `wardrobe` | 2,810 (8,852) | 142 KB (475) | 0.3 (0.6) | 5,000 | 60,000 |
 
-The heaviest are dressers with reeded fronts.
+The heaviest are dressers with reeded fronts, 18,420 the most of 10,000 seeds of each kind.
 
 ## The rules
 
