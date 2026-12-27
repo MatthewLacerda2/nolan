@@ -67,7 +67,7 @@ def backing(chair: Variants, f: Field, post: Post, z: float, joint: Joint, seede
     posts = [Bar(f"back post {side}", "frame", (f.at(k * f.low, down, _behind(post)), f.at(k * f.low, f.top, _behind(post))), post.wide, post.deep,
                  (0.0, 1.0, 0.0), (joint,), False, eased=(LAST,), edge=0.0025)
              for k, side in ((-1, "left"), (1, "right"))]
-    held = Holders("back post left", "back post right", post.wide, post.rail, post.rail, STARTS.get(chair.back, 0.11))
+    held = Holders("back post left", "back post right", post.wide, post.rail, post.rail, STARTS.get(chair.back, 0.11), rungs=2)
     return [*posts, *fill(chair, f, held, seeded)]
 
 

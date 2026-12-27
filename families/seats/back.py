@@ -181,6 +181,7 @@ class Holders:
     high: str | None = None     # what is over it, where that is there already; else a crest is made
     taper: float = 1.0          # the posts' thickness at the top, over that at the seat
     corner: float = 0.0         # how round the corners of that are, which uprights and panels keep off
+    rungs: int = 1              # the fewest slats across, where the back has room for them
     over: float | None = None   # a made crest sits on the posts, this far past them; None: between them
 
 
@@ -307,7 +308,7 @@ def _rungs(f: Field, h: Holders, seeded: Streams, share: float, arch: float) -> 
     """Slats across, the top one the tallest: two on a low back, up to five on a high one."""
     room = f.top - h.low - (h.corner if h.high else 0.0)
     most = max(2, min(5, int(room / 0.085)))
-    count = min(most, seeded("rungs").pick((1, 2, 3, 3, 4, 5)))
+    count = min(most, max(h.rungs, seeded("rungs").pick((1, 2, 3, 3, 4, 5))))
     pitch = room / count
     tall = min(0.105, pitch * (0.42 + 0.22 * share))
     first = f.top - tall / 2 - (max(h.post + 0.012, h.corner) if h.high else 0.0)

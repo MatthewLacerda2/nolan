@@ -197,6 +197,14 @@ class SofaTests(unittest.TestCase):
             self.assertLessEqual({"slats", "ladder", "cords", "lines"}, {v.fill for v in picked})
         self.assertTrue(any(v.corner != "none" for v in (pick(SofaSpec(seed=s, place="outdoor"))[0] for s in range(48))))
 
+    def test_a_cushion_leans_on_two_slats_at_least(self):
+        for kind in SOFT_KINDS:
+            for seed in range(400):
+                v = pick(SofaSpec(kind, seed, place="outdoor"))[0]
+                if v.fill == "ladder" and v.build in ("bars", "lounge", "platform"):
+                    slats = [p for p in plan_of(SofaSpec(kind, seed, place="outdoor")).parts if p.name.startswith("slat ")]
+                    self.assertGreaterEqual(len(slats), 2, (kind, seed))
+
     def test_variants_name_only_what_the_piece_has(self):
         for kind in SOFT_KINDS:
             for seed in range(1500):
