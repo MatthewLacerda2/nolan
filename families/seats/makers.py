@@ -7,6 +7,10 @@ from typing import Any
 from core.rules import Problem, Range
 
 from . import kinds, plan, rules, spec
+from .office import kinds as desk
+from .office import plan as office
+from .office import rules as office_rules
+from .office.spec import OfficeSpec
 from .piece import Piece
 from .upholstered import kinds as soft
 from .upholstered import pillow
@@ -36,6 +40,8 @@ MAKERS: dict[str, Maker] = {
        for name, k in soft.SOFT_KINDS.items()},
     "pillow": Maker(pillow.PillowSpec, pillow.plan_pillow, pillow.plan_to_dict, pillow.pillow_problem, pillow.size_ranges,
                     (pillow.TRIANGLE_SUGGESTION, pillow.TRIANGLE_CEILING)),
+    "office": Maker(OfficeSpec, office.plan_office, office.plan_to_dict, office_rules.office_problem, office_rules.size_ranges,
+                    (desk.TRIANGLE_SUGGESTION, desk.TRIANGLE_CEILING)),
 }
 
 

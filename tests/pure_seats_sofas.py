@@ -317,11 +317,28 @@ class SofaTests(unittest.TestCase):
                     tried += 1
         self.assertEqual(tried, 14 * 3)
 
+    def test_a_tub_says_no_larger_pillow_than_goes_between_its_sides(self):
+        """The largest oblong one that it takes, by its ends in the shell; and it has no place for a bolster where none is so short."""
+        tubs = [plan for seed in (*range(60), 900138) for plan in [plan_of(SofaSpec("armchair", seed))] if plan.variants.build == "tub"]
+        self.assertGreater(len(tubs), 5)
+        rolls = set()
+        for plan in tubs:
+            at = MAKERS["armchair"].sidecar(plan)["pillow_at"][0]
+            wide, (_, y, z), shell = at["largest"][0], at["position"], next(p for p in plan.parts if p.name == "shell")
+            self.assertGreaterEqual(wide, 0.41)
+            self.assertEqual(at["bolster_position"] is None, wide < 0.46)
+            rolls.add(at["bolster_position"] is None)
+            ends = [(x, y + up * math.tan(math.radians(at["lean_degrees"])) - 0.045, z + up) for x in (-wide / 2, wide / 2) for up in (0.12, 0.2)]
+            self.assertLess(max(shell.depth(p) for p in ends), 0.026 if wide > 0.425 else 0.035, plan.spec)
+        self.assertEqual(rolls, {True, False})
+
     def test_a_bolster_touches_the_back_where_a_sofa_says(self):
         for kind in SOFT_KINDS:
             for seed in (*range(12), 300017):
                 plan = plan_of(SofaSpec(kind, seed))
                 for at in MAKERS[kind].sidecar(plan)["pillow_at"]:
+                    if at["bolster_position"] is None:
+                        continue
                     roll = next(p for s in range(200) for p in [plan_of(PillowSpec(seed=s, shape="bolster", pose="leaning", lean=at["lean_degrees"]))]
                                 if p.sizes.width <= at["largest"][0])
                     turn, (x0, y0, z0) = math.radians(at["facing_degrees"]), at["bolster_position"]
