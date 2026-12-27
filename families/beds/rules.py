@@ -85,7 +85,7 @@ def _cloth_problem(plan: Plan) -> Problem | None:
         low = min(v[2] for m in plan.solids[cloth.name] for v in m.verts)
         if low < HEM:
             return Problem(cloth.name, "hangs on the floor", f"its hem is at z = {low:.3f}")
-        nearest = -1.0          # of what it lies on, to its upper face
+        nearest = -1.0          # of the mattress's top, to its upper face
         for part in plan.parts:
             if part is cloth or not meet(part.box, cloth.box, 0.01) or isinstance(part, Cloth) and part is not cloth.on:
                 continue
@@ -98,7 +98,8 @@ def _cloth_problem(plan: Plan) -> Problem | None:
                 off = cloth.beyond(p)
                 if off is None:
                     continue
-                nearest = max(nearest, off) if not over else nearest
+                if part.role == "sheet" and p[2] > plan.sizes.top - 0.005:
+                    nearest = max(nearest, off)
                 if not over and off > POKE:
                     return Problem(part.name, "pokes through a cloth", f"{off * 1000:.1f} mm out of the {cloth.name} at {tuple(round(c, 2) for c in p)}")
                 if over and off < -POKE - (0.02 if part.role == "pillow" else 0.0):

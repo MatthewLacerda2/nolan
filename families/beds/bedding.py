@@ -16,14 +16,13 @@ from core.streams import Streams
 
 from .cloth import QUARTER, Bed, Bump, Cloth, creases, folds
 from .frames import TUCK, X, Y, tucked
-from .kinds import KINDS
 from .structure import Sizes, Variants
 
 SINK = 0.010            # how far a pillow's foot is pressed flat, m
 PRESS = 0.045           # how far one soft thing goes into another
 SEAM = 0.010            # between a pillow's two halves
 ROUND = 0.060           # of a cloth over the mattress's edge
-LEDGE = 0.06            # what a frame stands out by for a cover to end over it, and not hang past it
+LEDGE = 0.075           # what a frame stands out by for a cover to end over it, and not hang past it
 CLEAR = 0.05            # from a hem to the floor at least
 CORNER = 0.075           # the rounding of a mattress, seen from above
 DEEP = 0.51             # a sleeping pillow's shorter side
@@ -71,12 +70,13 @@ def bed_of(v: Variants, s: Sizes, frame: Sequence[Shape]) -> Bed:
 
 def drop_of(v: Variants, s: Sizes, bed: Bed) -> float:
     """How far a cover hangs from the top: over the rails or well past them, and never on the floor."""
-    drop = min(s.drop, s.top - CLEAR - 0.05)
+    most = (s.top - CLEAR) / 1.2            # a corner hangs lower
+    drop = min(s.drop, most)
     over = s.top - bed.rail                 # what of the mattress shows over the frame
     if bed.ledge:
         return min(drop, over - 0.022)
     if over - 0.03 < drop < over + 0.06:    # a hem on the rail's edge would lie on it
-        drop = over + 0.06 if over + 0.06 < s.top - CLEAR - 0.05 else over - 0.03
+        drop = over + 0.06 if over + 0.06 < most else over - 0.03
     return drop
 
 
@@ -93,14 +93,14 @@ def pillows(v: Variants, s: Sizes, seeded: Streams, frame: Sequence[Shape]) -> l
     for k in range(persons):
         x = s.width * ((k + 0.5) / persons - 0.5)
         size = seeded("pillow place", k)
-        off, high, lean = size.draw((-0.012, 0.0)) * (1 if x > 0 else -1), size.draw((0.96, 1.04)) * s.loft, math.radians(size.draw((24.0, 32.0)))
+        off, high, lean = size.draw((-0.014, -0.003)) * (1 if x > 0 else -1), size.draw((0.96, 1.04)) * s.loft, math.radians(size.draw((24.0, 32.0)))
         y = hy - 0.015 - DEEP / 2
         if v.pillows in ("lying", "stacked"):
-            out.append(_lying(f"pillow {k}", s, seeded("pillow cloth", k, 0), (x + off, y, s.top), high, (rests("mattress", 0.068),)))
+            out.append(_lying(f"pillow {k}", s, seeded("pillow cloth", k, 0), (x + off, y, s.top), high, (rests("mattress", 0.080),)))
         if v.pillows == "stacked":
             # the upper one presses into the lower, whose top is this high
-            up = s.top + out[-1].origin[2] - s.top + out[-1].faces_at(0.0, 0.0)[1] - 0.026
-            out.append(_lying(f"upper pillow {k}", s, seeded("pillow cloth", k, 1), (x + 1.4 * off, y - 0.01, up), 0.95 * high, (rests(f"pillow {k}", 0.10), beside("mattress", 0.068))))
+            up = out[-1].origin[2] + out[-1].faces_at(0.0, 0.0)[1] - 0.026
+            out.append(_lying(f"upper pillow {k}", s, seeded("pillow cloth", k, 1), (x + 1.4 * off, y - 0.01, up), 0.95 * high, (rests(f"pillow {k}", 0.10), beside("mattress", 0.080))))
         if v.pillows in ("leaning", "double"):
             first = _leaning(f"pillow {k}", s, seeded("pillow cloth", k, 0), x + off, face, high, lean, ())
             out.append(first)
@@ -138,7 +138,7 @@ def _leaning(name: str, s: Sizes, stream, x: float, face: float, high: float, le
     crown = (high - SEAM) / 2
     up, front = (0.0, math.sin(lean), math.cos(lean)), (0.0, -math.cos(lean), math.sin(lean))
     lift = scale(up, DEEP / 2 - (SINK + 0.004 + 0.97 * crown * math.sin(lean)) / math.cos(lean))
-    pillow = _pillow(name, s, stream, high, add((x, 0.0, s.top), add(scale(front, 0.97 * crown), lift)), up, (rests("mattress", 0.068), *(rests(n, PRESS + 0.015) for n in on)))
+    pillow = _pillow(name, s, stream, high, add((x, 0.0, s.top), add(scale(front, 0.97 * crown), lift)), up, (rests("mattress", 0.080), *(rests(n, PRESS + 0.030) for n in on)))
     pillow = replace(pillow, floor=s.top - 0.002)
     rear = max(y for _, y, z in part_mesh(pillow)[0].verts if z < s.head + 0.01)      # a low headboard ends below its top
     return replace(pillow, origin=add(pillow.origin, (0.0, face - 0.002 - rear, 0.0)))
@@ -213,6 +213,3 @@ def _extra(v: Variants, s: Sizes, seeded: Streams, bed: Bed, cover: Cloth, drop:
     return [Cloth("throw", "throw", bed, (-reach, reach, q0, q0 + wide), thick, on=cover, filled=60.0 if thick < 0.02 else 25.0,
                   creases=creases(seeded("extra creases"), hx, q0, q0 + wide, 0.8))]
 
-
-def persons_of(kind: str) -> int:
-    return KINDS[kind].persons

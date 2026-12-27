@@ -109,7 +109,7 @@ def plan_sizes(spec: BedSpec, v: Variants) -> Sizes:
     deck, rail, post, lip = size.draw(b.deck), size.draw(b.rail), size.draw(b.post), size.draw(b.lip)
     past = seeded_by(spec)("rail").draw(b.past)
     if v.frame == "platform":               # flush with the mattress, or a ledge round it
-        past = 0.012 if past < 0.06 else past
+        past = 0.012 if past < 0.06 else max(past, 0.08)
     spring = spring if v.sprung else 0.0
     over = seeded_by(spec)("head height")
     how = over.pick(TALL)

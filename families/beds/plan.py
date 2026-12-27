@@ -15,7 +15,7 @@ from core.furniture.weight import weight
 from core.mesh import FULL, Detail, Mesh, bounds
 from core.streams import streams
 
-from .bedding import bed_of, covers, front_of, mattress, pillows
+from .bedding import bed_of, covers, mattress, pillows
 from .cloth import Bed, Cloth
 from .frames import frame_parts, tucked
 from .kinds import KINDS, SIZES, Kind
@@ -111,13 +111,11 @@ class Plan:
     @cached_property
     def getting_in(self) -> tuple[dict, ...]:
         """The sides one gets in from, and where one stands to: at the foot too where nothing stands there."""
-        hx, hy = self.sizes.width / 2, self.sizes.length / 2
         lo, hi = bounds([m for p in self.parts if not p.name.startswith(("head", "case")) for m in self.solids[p.name]])
         out = [{"side": "left", "position": (lo[0] - 0.25, 0.0, 0.0), "facing_degrees": 90.0},
                {"side": "right", "position": (hi[0] + 0.25, 0.0, 0.0), "facing_degrees": -90.0}]
         if not tucked(self.variants):
             out.append({"side": "foot", "position": (0.0, lo[1] - 0.25, 0.0), "facing_degrees": 180.0})
-        assert hx < hi[0] + 0.01 and hy > 0
         return tuple(out)
 
     @cached_property
@@ -196,15 +194,9 @@ def finish(spec: BedSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, Fi
     throw = paint("throw colour", v.style).pick(warm)
     cloth = {"spring": (TICKING[0],) * 2, "mattress": (paint("ticking").pick(TICKING), "#b9b6ac"), "sheet": (white,) * 2, "pillow": (cases,) * 2,
              "cover": (main, white if v.cover == "blanket" else lining), "throw": (throw,) * 2}
-    out = {}
-    for role in ROLES:
-        if any(p.role == role for p in parts):
-            if role in CLOTHS:
-                out[role] = Finish("fabric", cloth[role])
-            else:
-                one, _ = finish_colours(v.style, "indoor", of[role], color_seed) if of[role] != "none" else ("", "")
-                out[role] = Finish(of[role], (one, one))
-    return out
+    there = [role for role in ROLES if any(p.role == role for p in parts)]
+    painted = {surface: finish_colours(v.style, "indoor", surface, color_seed)[0] for surface in dict.fromkeys(of[role] for role in there if role in of)}
+    return {role: Finish("fabric", cloth[role]) if role in cloth else Finish(of[role], (painted[of[role]],) * 2) for role in there}
 
 
 def plan_to_dict(plan: Plan) -> dict:

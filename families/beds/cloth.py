@@ -22,6 +22,7 @@ from core.streams import Stream
 CORNER = 0.62           # how long a corner of the foot counts among the folds along the edge, m
 QUARTER = math.pi / 2
 LIFTED = 0.17           # how far past the mattress's flat top a cloth is still lifted by a pillow there, m
+STEEP = 0.020           # what the creases that meet in a place make of it at most, m
 DEEP = 0.02             # what is further under it than this is not measured finely, m
 CELL = 0.07             # of the grid in which the nearest place of a cloth is looked for, m
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
@@ -52,18 +53,22 @@ def folds(stream: Stream, side: float, foot: float, deep: float, wide: float = 0
     """Folds about `wide` apart down two sides of the length `side`, and along a foot of the length `foot`, with a large one, or
     two, out of each corner."""
     knots, ridges, at = [0.0], [], 0.0
-    pair = stream.share() < 0.5
+    pair, slant = stream.share() < 0.5, stream.draw((0.05, 0.22))
+    shares = iter([stream.share() for _ in range(64)])      # as many whatever the bed's size: each fold takes its own
+
+    def between(low: float, high: float) -> float:
+        return low + (high - low) * next(shares)
     for k, length in enumerate((side, CORNER, foot, CORNER, side)):
         if k % 2:
-            cuts = [0.0, 0.5 + 0.12 * (stream.share() - 0.5), 1.0] if pair else [0.0, 1.0]
-            ridges += [stream.draw((0.9, 1.3) if pair else (1.3, 1.8)) for _ in cuts[1:]]
+            cuts = [0.0, 0.5 + 0.12 * (next(shares) - 0.5), 1.0] if pair else [0.0, 1.0]
+            ridges += [between(0.9, 1.3) if pair else between(1.3, 1.8) for _ in cuts[1:]]
         else:
             count = max(1, round(length / wide))
-            cuts = [0.0, *((i + 0.55 * (stream.share() - 0.5)) / count for i in range(1, count)), 1.0]
-            ridges += [stream.draw((0.25, 1.0)) for _ in cuts[1:]]
+            cuts = [0.0, *((i + 0.55 * (next(shares) - 0.5)) / count for i in range(1, count)), 1.0]
+            ridges += [between(0.25, 1.0) for _ in cuts[1:]]
         knots += [at + length * c for c in cuts[1:]]
         at += length
-    return Folds(tuple(knots), tuple(ridges), deep, stream.draw((0.05, 0.22)))
+    return Folds(tuple(knots), tuple(ridges), deep, slant)
 
 
 @dataclass(frozen=True)
@@ -76,8 +81,6 @@ class Creases:
 
     def at(self, x: float, y: float) -> float:
         out = 0.0
-        for a, b, phase, high in self.lumps:
-            out += high * math.sin(a * x + b * y + phase)
         for u, v, c, s, long, wide, high in self._turned:
             dx, dy = x - u, y - v
             along = (dx * c + dy * s) / long
@@ -85,7 +88,8 @@ class Creases:
                 off = ((dy * c - dx * s) - 0.22 * long * along * along) / wide
                 if -2.6 < off < 2.6:
                     out += high * math.exp(-off * off) * (1.0 - along * along)
-        return out
+        out = min(STEEP, max(-STEEP, out))              # however many meet in a place
+        return out + sum(high * math.sin(a * x + b * y + phase) for a, b, phase, high in self.lumps)
 
     @cached_property
     def _turned(self) -> tuple[tuple[float, ...], ...]:
@@ -94,11 +98,11 @@ class Creases:
 
 def creases(stream: Stream, half: float, y0: float, y1: float, amount: float) -> Creases:
     """Over x within `half` and y from `y0` to `y1`; `amount` 1 for a duvet that was shaken out and laid."""
+    lumps = tuple((stream.draw((2.0, 8.0)), stream.draw((-8.0, 8.0)), stream.draw((0.0, 2 * math.pi)), amount * stream.draw((0.002, 0.005)))
+                  for _ in range(4))
     count = max(6, round(11.0 * 2 * half * (y1 - y0)))
     lines = tuple((stream.draw((-half, half)), stream.draw((y0, y1)), stream.draw((0.0, math.pi)), stream.draw((0.16, 0.50)),
                    stream.draw((0.018, 0.045)), amount * stream.draw((-0.014, 0.010))) for _ in range(count))
-    lumps = tuple((stream.draw((2.0, 8.0)), stream.draw((-8.0, 8.0)), stream.draw((0.0, 2 * math.pi)), amount * stream.draw((0.002, 0.005)))
-                  for _ in range(4))
     return Creases(lines, lumps)
 
 
@@ -292,7 +296,7 @@ class Cloth(Part):
     @cached_property
     def _faces(self) -> tuple[list[list[Vec3]], list[list[Vec3]], list[list[Vec3]]]:
         """(its underside, its upper face, the way its filling goes from one to the other), by line along and line across. That way
-        is square to it as it would hang without folds, as in a deep one its two sides would grow into each other."""
+        is square to it as it would hang without folds and rails, as where it is hollow its two sides would grow into each other."""
         ps, qs = self.lines
         low = [[self.under(p, q) for p in ps] for q in qs]
         ways = _normals(low if self.folds is None else [[self._unfolded.under(p, q) for p in ps] for q in qs])
@@ -301,7 +305,8 @@ class Cloth(Part):
 
     @cached_property
     def _unfolded(self) -> "Cloth":
-        return replace(self, folds=None)
+        """It with no folds, and no rail to go round."""
+        return replace(self, folds=None, bed=replace(self.bed, ledge=True))
 
     @cached_property
     def _outward(self) -> list[list[Vec3]]:
@@ -355,10 +360,9 @@ class Cloth(Part):
             return None
         j, i, d = found
         way = self._outward[j][i]
-        out = dot(d, way)
         rim = j in (0, len(high) - 1) or i in (0, len(high[0]) - 1)
-        if out < -DEEP and not rim:             # well under it, whatever its faces are there
-            return out
+        if dot(d, way) < -DEEP and not rim:     # well under it, whatever its faces are there
+            return dot(d, way)
         near = None
         for b in (j - 1, j):                    # the faces round the nearest point
             for a in (i - 1, i):
@@ -368,9 +372,11 @@ class Cloth(Part):
                         gap = sub(p, _closest(p, *face))
                         if near is None or dot(gap, gap) < dot(near, near):
                             near = gap
-        far, off = dot(near, near), dot(near, way)
-        if rim and (far > 9e-4 or far - off * off > 1e-5):       # past the hem
-            return None
+        far = dot(near, near)
+        if rim:                                 # past the hem: on from it, the way the cloth goes there
+            inner = high[min(len(high) - 2, max(1, j))][min(len(high[0]) - 2, max(1, i))]
+            if far > 9e-4 or dot(near, norm(sub(high[j][i], inner))) > 0.003:
+                return None
         out = dot(near, self._faces[2][j][i])       # which side it is on is asked of the way through it, as a fold's flanks face any way
         if out > 0 and p[2] < min(self._hem, key=lambda h: (h[0] - p[0]) ** 2 + (h[1] - p[1]) ** 2)[2] + 0.004:      # lower than its hem there
             return None
@@ -452,9 +458,14 @@ class Cloth(Part):
 
 
 def _normals(face: list[list[Vec3]]) -> list[list[Vec3]]:
+    """Square to a grid of points, at each; at its four corners, where a cone's lines run together, as at the point inside."""
     n, m = len(face), len(face[0])
-    return [[norm(cross(sub(face[j][min(m - 1, i + 1)], face[j][max(0, i - 1)]), sub(face[min(n - 1, j + 1)][i], face[max(0, j - 1)][i])))
+    out = [[norm(cross(sub(face[j][min(m - 1, i + 1)], face[j][max(0, i - 1)]), sub(face[min(n - 1, j + 1)][i], face[max(0, j - 1)][i])))
              for i in range(m)] for j in range(n)]
+    for j, b in ((0, 1), (-1, -2)):
+        for i, a in ((0, 1), (-1, -2)):
+            out[j][i] = out[b][a]
+    return out
 
 
 def _closest(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3:
