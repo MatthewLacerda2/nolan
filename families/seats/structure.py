@@ -1,0 +1,107 @@
+"""What a seed picks for a seat before any part: its variants, and the sizes that lead. Pure Python."""
+import math
+from dataclasses import dataclass, replace
+
+from core.streams import Streams, streams
+
+from .kinds import KINDS, Design
+from .spec import SeatSpec
+from .styles import STYLES
+
+
+@dataclass(frozen=True)
+class Variants:
+    """What tells two seats apart before their sizes."""
+
+    style: str
+    place: str
+    build: str          # kinds.py: stick | joined | bentwood | tube | folding
+    legs: str
+    back: str
+    seat: str
+    arms: bool
+    stretchers: str
+    weave: str          # of what is woven: plain | checked | open | none
+    outline: str        # the seat's, from above: square | shield | round
+    frame: str          # what the frame is of, a surface of styles.py
+    top: str            # what a solid or slatted seat is of, and a metal chair's solid back; none without either
+    pad: str            # what its pad is covered in: fabric | leather | none
+
+
+@dataclass(frozen=True)
+class Sizes:
+    """Metres and radians; the seat's width leads."""
+
+    width: float        # of the seat at its front
+    back_width: float
+    depth: float
+    seat: float         # the height of the seat's top
+    height: float       # overall
+    lean: float
+    curve: float
+    leg: float          # a leg's thickness
+    splay: float
+    arm: float          # the arms' height over the seat
+    board: float        # how thick a seat that holds the legs is
+    arms_wide: float | None     # over a bentwood's arms, where that is given
+    rake: float         # how far behind the seat its rear feet stand
+
+
+def seeded_by(spec: SeatSpec) -> Streams:
+    return streams("seats", spec.kind, spec.seed)
+
+
+def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
+    seeded, designs = seeded_by(spec), spec.designs()
+    places = {p: sum(d.odds for d in designs if p in d.places) for p in ("indoor", "outdoor")}
+    place = spec.place or seeded("place").pick({p: 1 for p, odds in places.items() if odds})
+    designs = [d for d in designs if place in d.places]
+    named = {d.style for d in designs}
+    style = seeded("style").pick({s: row.places[place] for s, row in STYLES.items() if s in named})
+    rows = {n: d.odds for n, d in enumerate(designs) if d.style == style}
+    d = designs[seeded("design").pick(rows)]
+    legs = spec.legs or seeded("legs").pick(d.legs)
+    seat = spec.seat or seeded("seat").pick(d.seats)
+    stretchers = seeded("stretchers").pick(d.stretchers)
+    if legs in ("pedestal", "star"):
+        stretchers = "none"
+    back = spec.back or seeded("back").pick(d.backs)
+    frame, top = seeded("frame surface").pick(d.frames), seeded("top surface").pick(d.tops)
+    top = frame if top == "frame" else top
+    if not (solid_seat(d.build, seat) or solid_back(d.build, frame, back)):
+        top = "none"
+    weave, pad = seeded("weave").pick(d.weaves), seeded("pad surface").pick(d.pads)
+    outlines = {"stick": ("shield", "round", "square"), "bentwood": ("round",)}.get(d.build, ("square",))
+    return Variants(style, place, d.build, legs, back, seat,
+                    seeded("arms").chance(d.arms) if spec.arms is None else spec.arms, stretchers,
+                    weave if "woven" in (seat, back) else "none", seeded("seat outline").pick(outlines), frame, top,
+                    pad if seat == "pad" else "none"), d
+
+
+def solid_seat(build: str, seat: str) -> bool:
+    """Whether it has a board or slats to sit on, or under its pad."""
+    return seat in ("solid", "slatted") or seat == "pad" and build != "joined"
+
+
+def solid_back(build: str, frame: str, back: str) -> bool:
+    """Whether its back is of `Variants.top`: a metal frame's is, where it is broad enough to be a board. An open
+    back of tube is all frame."""
+    return frame in ("metal", "steel") and back in ("panel", "ladder", "slats", "open") and (build, back) != ("tube", "open")
+
+
+def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
+    b = replace(KINDS[spec.kind].builds[v.build], **design.sizes)
+    size, back = seeded_by(spec)("size"), seeded_by(spec)("back size")
+    width = size.draw(b.width)
+    depth = width * size.draw(b.depth)
+    back_width = width * (1.0 - size.draw(b.narrower))
+    seat, leg, splay = size.draw(b.seat_height), width * size.draw(b.leg[v.frame]), math.radians(size.draw(b.splay))
+    height = back.draw(b.height)
+    # a high back leans less, or it would reach far behind the seat
+    upright = 1.0 - 0.35 * (height - b.height[0]) / (b.height[1] - b.height[0])
+    if v.arms:
+        width, back_width = width + 0.02, back_width + 0.02
+    return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),
+                 leg, splay, back.draw(b.arm_height), seeded_by(spec)("board").draw(design.board),
+                 seeded_by(spec)("arms over all").draw(b.arms_wide) if b.arms_wide else None,
+                 depth * seeded_by(spec)("rake").draw(b.rake))
