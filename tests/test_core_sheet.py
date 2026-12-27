@@ -71,6 +71,11 @@ class SheetTests(unittest.TestCase):
             self.assertFalse(cell[:-1, :-1].any(), (row, column))
             self.assertTrue(cell[-1].all() and cell[:, -1].all(), (row, column))
 
+    def test_columns_and_cell_size_are_the_callers_where_given(self):
+        picture = self.render([_block(1, 1, 1) for _ in range(4)], columns=3, cell_size=(40, 30))
+        self.assertEqual(picture.shape, (60, 120))
+        self.assertTrue((np.abs(picture[30:, 40:] - sheet.BLANK) < 0.01).all())      # past the fourth asset
+
     def test_every_cell_shows_its_label(self):
         assets = [_block(1, 1, 1), _block(1, 1, 1)]
         a, b = (self.render(assets, labels) for labels in (["7", "7"], ["7", "1048"]))
