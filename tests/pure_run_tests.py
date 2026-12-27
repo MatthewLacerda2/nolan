@@ -3,14 +3,15 @@ Blender. Run with plain Python:
 
     make test-pure T=tests/pure_run_tests.py
 """
-import glob
 import os
+import re
 import subprocess
 import sys
 import unittest
+from unittest import mock
 
 from tests.temp import temp_dir
-from tools import run_tests
+from tools import run_tests, test_seconds
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAKE = """import unittest
@@ -21,45 +22,73 @@ class T(unittest.TestCase):
 """
 
 
-class ShareTests(unittest.TestCase):
-    def assert_dealt(self, names, file, parts):
-        """Every test is in one part, once."""
-        dealt = [i for part in range(parts) for i in run_tests.share(names, file, part + 1, parts)]
-        self.assertEqual(sorted(dealt), list(range(len(names))), (file, parts))
-
-    def test_the_parts_hold_every_test_once(self):
-        for count in range(40):
-            for sweeps in (0, 1, count // 2, count):
-                names = ["test_every_seed_x"] * sweeps + ["test_x"] * (count - sweeps)
-                for parts in range(1, 21):
-                    self.assert_dealt(names, f"none/pure_{count}.py", parts)
-
+class DealTests(unittest.TestCase):
     def test_the_parts_of_every_file_hold_its_tests_once(self):
-        files = sorted(glob.glob("tests/pure_*.py"))
-        self.assertIn("tests/pure_run_tests.py", files)
-        for file in files:
-            names = [run_tests.name(test) for test in run_tests.load(file)]
-            whole = unittest.defaultTestLoader.loadTestsFromName("tests." + os.path.basename(file)[:-3])
-            self.assertEqual(len(names), whole.countTestCases(), file)
-            for parts in (1, 2, 8, 20):
-                self.assert_dealt(names, file, parts)
+        """Whatever the seconds say. The Blender files are only read, as each part reads them."""
+        folder = {}
+        for file, test in run_tests.tests_in("tests"):
+            folder.setdefault(file, []).append(test)
+        self.assertIn("pure_run_tests.py", folder)
+        self.assertIn("test_repeat.py", folder)
+        for file in folder:
+            if file.startswith("pure_"):
+                folder[file] = [run_tests.name(test) for test in run_tests.load(f"tests/{file}")]
+                whole = unittest.defaultTestLoader.loadTestsFromName("tests." + file[:-3])
+                self.assertEqual(len(folder[file]), whole.countTestCases(), file)
+        gone = {("pure_gone.py", "GoneTests.test_gone"): 1e6}
+        for took in ({}, gone, run_tests.seconds_in("tests"), {key: 5.0 for key in run_tests.tests_in("tests")[::3]}):
+            with mock.patch.object(run_tests, "seconds_in", lambda _, took=took: took):
+                for parts in (1, 2, 8, 20):
+                    for file, names in folder.items():
+                        dealt = [i for part in range(parts)
+                                 for i in run_tests.share(names, f"tests/{file}", part + 1, parts)]
+                        self.assertEqual(sorted(dealt), list(range(len(names))), (file, parts))
 
-    def test_the_seed_sweeps_are_spread_over_the_parts(self):
-        for parts in (2, 8, 11):
-            held = [0] * parts
-            for file in glob.glob("tests/pure_*.py"):
-                names = [run_tests.name(test) for test in run_tests.load(file)]
-                for part in range(parts):
-                    mine = run_tests.share(names, file, part + 1, parts)
-                    held[part] += sum(names[i].startswith(run_tests.SWEEP) for i in mine)
-            self.assertGreater(sum(held), 0)
-            self.assertLessEqual(max(held) - min(held), 1, held)
+    def test_a_test_the_source_does_not_show_is_in_one_part(self):
+        for parts in (1, 3, 8):
+            dealt = [run_tests.share(["Made.test_by_code"], "tests/pure_run_tests.py", part + 1, parts)
+                     for part in range(parts)]
+            self.assertEqual(sorted(dealt), [[]] * (parts - 1) + [[0]])
 
-    def test_short_files_do_not_all_start_in_one_part(self):
-        files = [f"tests/pure_{i}.py" for i in range(64)]
-        for part in range(1, 9):
-            self.assertLess(sum(len(run_tests.share(["test_x"], f, part, 8)) for f in files), 20)
+    def test_the_longest_go_first_to_the_emptiest_part(self):
+        took = {("pure_a.py", f"T.test_{s}"): float(s) for s in (9, 7, 6, 5, 4, 2)}
+        dealt = run_tests.deal(tuple(took), took, 3)
+        held = [sorted(took[key] for key in took if dealt[key] == part) for part in (1, 2, 3)]
+        self.assertEqual(held, [[2, 9], [4, 7], [5, 6]])
 
+    def test_one_inside_blender_counts_twice(self):
+        took = {("test_a.py", "T.test_a"): 4.0, ("pure_a.py", "T.test_b"): 5.0, ("pure_a.py", "T.test_c"): 3.0}
+        self.assertEqual(list(run_tests.deal(tuple(took), took, 2).values()), [1, 2, 2])
+
+    def test_a_test_with_no_seconds_counts_as_the_middle_one_of_its_sort(self):
+        took = {("pure_a.py", f"T.{name}"): s for name, s in (("test_every_seed_a", 50.0), ("test_a", 1.0), ("test_b", 2.0),
+                                                              ("test_c", 30.0))}
+        new = (("pure_new.py", "T.test_every_seed_x"), ("pure_new.py", "T.test_x"))
+        known = took | {new[0]: 50.0, new[1]: 2.0}
+        for parts in (2, 3, 4):
+            self.assertEqual(run_tests.deal((*took, *new), took, parts), run_tests.deal((*took, *new), known, parts))
+
+
+class SecondsTests(unittest.TestCase):
+    """tools/test_seconds.py, from what a run prints to the file that is read back."""
+
+    def test_the_file_holds_the_middle_of_the_runs(self):
+        def log(*lines):
+            return "".join(f"2026-01-01T00:00:00.0000000Z {line}\n" for line in lines)
+        runs = [[log("test: tests/pure_a.py ok", f"took {a} tests/pure_a.py T.test_a"), log(f"took {b} tests/test_b.py T.test_b")]
+                for a, b in ((1.0, 5.0), (9.0, 6.0), (2.0, 70.0))]
+        folder = temp_dir(self)
+        with open(os.path.join(folder, run_tests.SECONDS), "w") as f:
+            f.write(test_seconds.text_of(runs))
+        self.assertEqual(run_tests.seconds_in(folder), {("pure_a.py", "T.test_a"): 2.0, ("test_b.py", "T.test_b"): 6.0})
+        with self.assertRaises(SystemExit):
+            test_seconds.text_of([[log("nothing here")]])
+
+    def test_a_folder_without_the_file_has_no_seconds(self):
+        self.assertEqual(run_tests.seconds_in(temp_dir(self)), {})
+
+
+class PartTests(unittest.TestCase):
     def test_a_part_that_is_none_is_refused(self):
         self.assertEqual(run_tests.read_part("2/8"), (2, 8))
         for text in ("", "2", "0/8", "9/8", "0/0", "2/8/9", "a/b", "-1/8"):
@@ -77,6 +106,7 @@ class RunTests(unittest.TestCase):
             with open(os.path.join(folder, "tests", f"{name}.py"), "w") as f:
                 f.write(text)
         env = {k: v for k, v in os.environ.items() if k != "PART"} | {"PYTHON": sys.executable}
+        self.log = os.path.join(folder, ".gates", "pure_fake.log")
         done = subprocess.run(["sh", os.path.join(ROOT, "tools", "run_test.sh"), "tests/pure_fake.py"], cwd=folder,
                               env=env | ({"PART": part} if part else {}), capture_output=True, text=True)
         return done.returncode, done.stdout
@@ -86,6 +116,9 @@ class RunTests(unittest.TestCase):
         self.assertEqual(status, 1)
         self.assertIn("FAIL: test_b", said)
         self.assertIn("Ran 3 tests", said)
+        with open(self.log) as f:
+            self.assertEqual(re.findall(r"^took \d+\.\d (.*)$", f.read(), re.MULTILINE),
+                             [f"tests/pure_fake.py T.test_{x}" for x in "abc"])
         results = [self.run_file(FAKE, f"{part}/5") for part in range(1, 6)]
         self.assertEqual(sorted(status for status, _ in results), [0, 0, 0, 0, 1])
         self.assertEqual(sum("Ran 1 test " in said for _, said in results), 3)
