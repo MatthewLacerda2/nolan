@@ -12,12 +12,15 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
+from itertools import pairwise
 
 from core.furniture.parts import Part
 from core.furniture.soft import smooth
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, norm, outward, scale, sub
 from core.rules import Box, box_of
 from core.streams import Stream
+
+from .seen import seen
 
 CORNER = 0.62           # how long a corner of the foot counts among the folds along the edge, m
 QUARTER = math.pi / 2
@@ -26,6 +29,8 @@ STEEP = 0.020           # what the creases that meet in a place make of it at mo
 DEEP = 0.02             # what is further under it than this is not measured finely, m
 CELL = 0.07             # of the grid in which the nearest place of a cloth is looked for, m
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
+WITHIN = 0.004          # how far the underside of its mesh stays under its upper face, m
+INWARD = 0.020          # and how far it is drawn in for that where it hangs, at most, m
 FAR = 0.11              # what is further than this from a cloth is not near it, m
 
 
@@ -398,6 +403,25 @@ class Cloth(Part):
         me = self if detail == FULL else replace(self, step=self.step / detail.share)
         return [me._mesh()]
 
+    def through(self, mesh: Mesh) -> float:
+        """How far the underside of its finished mesh comes up through what is seen of it from above, at most; below 0 where it does not."""
+        (ps, qs), around = self.lines, len(self._border)
+        seen_ones = (len(ps) - 1) * (len(qs) - 1) + around * len(self._turns)       # its upper face and its hem come first
+        over, under = (seen([replace(mesh, faces=some)]) for some in (mesh.faces[:seen_ones], mesh.faces[seen_ones:]))
+        return max(z - over[at][0] if at in over else 0.0 for at, (z, _) in under.items())
+
+    @cached_property
+    def _border(self) -> list[tuple[int, int]]:
+        """All round it, by line along and line across."""
+        m, n = map(len, self.lines)
+        return ([(0, i) for i in range(m - 1)] + [(j, m - 1) for j in range(n - 1)]
+                + [(n - 1, i) for i in range(m - 1, 0, -1)] + [(j, 0) for j in range(n - 1, 0, -1)])
+
+    @property
+    def _turns(self) -> tuple[int, ...]:
+        """The steps by which its hem is rounded over, degrees."""
+        return (45, 90, 135) if self.thick > 0.012 or self.band_thick > 0.012 else (90,)
+
     def _mesh(self) -> Mesh:
         ps, qs = self.lines
         low, high, _ = self._faces
@@ -415,11 +439,9 @@ class Cloth(Part):
             for i in range(m - 1):
                 face((top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]),
                      ((ps[i], qs[j]), (ps[i + 1], qs[j]), (ps[i + 1], qs[j + 1]), (ps[i], qs[j + 1])), role)
-        border = ([(0, i) for i in range(m - 1)] + [(j, m - 1) for j in range(n - 1)]
-                  + [(n - 1, i) for i in range(m - 1, 0, -1)] + [(j, 0) for j in range(n - 1, 0, -1)])
-        turns = (45, 90, 135) if self.thick > 0.012 or self.band_thick > 0.012 else (90,)
+        border = self._border
         loops = [[top[j][i] for j, i in border]]
-        for degrees in turns:
+        for degrees in self._turns:
             c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
             ring = []
             for j, i in border:
@@ -437,20 +459,58 @@ class Cloth(Part):
             for k in range(count):
                 e = (k + 1) % count
                 face((one[e], one[k], other[k], other[e]), (places[e], places[k], (places[k][0], places[k][1] - walk), (places[e][0], places[e][1] - walk)), roles[k])
-        # the underside: every line where it hangs, and every third where it lies
-        keep_p = _thinned(ps, *((self.bed.half[0] - self.round,) * 2)) if self.thick > 0.004 else list(range(m))
-        keep_q = _thinned(qs, self.bed.half[1] - self.round, self.bed.half[1] + 1.0)
-        under = {(j, i): mb.vert(low[j][i]) for j in keep_q for i in keep_p}
+        # the underside, from one line in: every other one where it hangs, and every third where it lies
+        keep_p = [1 + i for i in _thinned(ps[1:-1], *((self.bed.half[0] - self.round,) * 2))]
+        keep_q = [1 + j for j in _thinned(qs[1:-1], self.bed.half[1] - self.round, self.bed.half[1] + 1.0)]
+        under = {at: mb.vert(point) for at, point in self._lowered(keep_q, keep_p).items()}
         for j, l in zip(keep_q, keep_q[1:]):
             for i, k in zip(keep_p, keep_p[1:]):
                 face((under[j, i], under[l, i], under[l, k], under[j, k]), ((ps[i], qs[j]), (ps[i], qs[l]), (ps[k], qs[l]), (ps[k], qs[j])), self.role)
-        kept = [k for k, place in enumerate(border) if place in under]
+        # and between it and the hem, which has every line
+        inner = {k: (min(n - 2, max(1, j)), min(m - 2, max(1, i))) for k, (j, i) in enumerate(border)}
+        corners = [k for k, (j, i) in enumerate(border) if j in (0, n - 1) and i in (0, m - 1)]
+        turns = {inner[k] for k in corners}
+        kept = [k for k in inner if k in corners or inner[k] in under and inner[k] not in turns]
         last = loops[-1]
         for a, b in zip(kept, (*kept[1:], kept[0])):
             some = [k % count for k in range(a, (b if b > a else b + count) + 1)]
-            one, other = under[border[a]], under[border[b]]
-            face((*(last[k] for k in some[::-1]), one, other), (*(places[k] for k in some[::-1]), places[a], places[b]), roles[a])
+            (one, here), (other, there) = ((under[inner[k]], (ps[inner[k][1]], qs[inner[k][0]])) for k in (a, b))
+            middle = len(some) // 2
+            for i, (k, e) in enumerate(pairwise(some)):         # each to the nearer of the two
+                at, spot = (one, here) if i < middle else (other, there)
+                face((last[e], last[k], at), (places[e], places[k], spot), roles[a])
+            face((last[some[middle]], one, other), (places[some[middle]], here, there), roles[a])
         return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+    def _lowered(self, keep_q: list[int], keep_p: list[int]) -> dict[tuple[int, int], Vec3]:
+        """The points of an underside of these lines alone. Between them it runs straight, and would come up through the cloth where
+        that is hollow: there they go into the bed, as far as keeps it `WITHIN` under the upper face."""
+        low, high, _ = self._faces
+        ps, qs = self.lines
+        ways = {(j, i): self._from_bed(ps[i], qs[j]) for j in keep_q for i in keep_p}
+        back = dict.fromkeys(ways, 0.0)
+        for j, l in pairwise(keep_q):
+            for i, k in pairwise(keep_p):
+                corners = (j, i), (j, k), (l, k), (l, i)
+                for n in range(4):              # each half of it, as either way of cutting it in two has it
+                    half, out = (corners[n - 1], corners[n], corners[n - 3]), corners[n - 2]
+                    a, b, c = (low[y][x] for y, x in half)
+                    square = norm(cross(sub(b, a), sub(c, b)))
+                    most = max(WITHIN - dot(sub(high[y][x], b), square) for y in range(j, l + 1) for x in range(i, k + 1)
+                               if abs(y - out[0]) / (l - j) + abs(x - out[1]) / (k - i) >= 1.0)
+                    if most > 0:
+                        for at in half:
+                            back[at] = max(back[at], most / max(0.35, dot(ways[at], square)))
+        # what hangs can be seen from under its hem, and stays thin
+        return {at: add(low[at[0]][at[1]], scale(way, -(back[at] if way[2] > 0.5 else min(back[at], INWARD)))) for at, way in ways.items()}
+
+    def _from_bed(self, p: float, q: float) -> Vec3:
+        """The way out of the bed at a place: up over the mattress, and to its side where the cloth hangs."""
+        (hx, hy), r = self.bed.half, self.round
+        e1, e2 = max(0.0, abs(p) - hx + r), max(0.0, r - hy - q)
+        turn, over = math.atan2(e2, e1), min(1.0, max(e1, e2) / (r * QUARTER)) * QUARTER
+        return math.copysign(math.cos(turn), p) * math.sin(over), -math.sin(turn) * math.sin(over), math.cos(over)
 
 
 def _normals(face: list[list[Vec3]]) -> list[list[Vec3]]:
