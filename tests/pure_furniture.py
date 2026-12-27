@@ -36,8 +36,11 @@ def piece() -> list[Shape]:
 
 def problem(parts: list[Shape], load: tuple[float, float] = (0.0, 0.0)) -> Problem | None:
     """The first rule that some parts break, called as a family calls them."""
+    twisted = twist_problem(parts)
+    if twisted:
+        return twisted
     solids = {p.name: part_mesh(p) for p in parts}
-    return (twist_problem(parts) or fold_problem(parts, solids) or joint_problem(parts, "table") or crossing_problem(parts)
+    return (fold_problem(parts, solids) or joint_problem(parts, "table") or crossing_problem(parts)
             or ground_problem(parts, solids) or tip_problem("table", feet(solids), load, 0.03, "its load falls"))
 
 

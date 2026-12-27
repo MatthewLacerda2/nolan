@@ -1,5 +1,6 @@
 """The rules a piece of furniture keeps, whatever it is: each gives the first `Problem` it finds in the parts, or None.
 A family calls them in this order, and adds what is its own: the loads it is tried with, the sizes it is held to.
+`twist_problem` comes before the meshes are made, as a bar that twists may not have one.
 Pure Python; the ones on the finished mesh are in core/built.py.
 
 `solids` is each part's meshes by its name, and `piece` what a problem of no one part is said of: a chair, a table.

@@ -278,6 +278,15 @@ class RuleTests(unittest.TestCase):
         ups = tuple(slat.up if k % 2 else (0.0, 1.0, 0.0) for k in range(len(slat.path)))
         self.assertEqual(self._rule("slat 0", ups=ups), "twists")
 
+    def test_a_twist_is_found_before_the_meshes_are_made(self):
+        """A bar that twists enough has no mesh: the rule says which it is, where making it would only raise."""
+        plan = planned(215)
+        parts = tuple(replace(p, ups=tuple(((0.0, 1.0, 0.0), (1.0, 0.0, 0.0))[k % 2 == 0] for k in range(len(p.path))))
+                      if p.name == "ring" else p for p in plan.parts)
+        with self.assertRaises(ValueError):
+            replace(plan, parts=parts).solids
+        self.assertEqual(seat_problem(replace(plan, parts=parts))[:2], ("ring", "twists"))
+
     def test_a_leg_off_or_below_the_ground(self):
         x, y, _ = next(p for p in self.plan.parts if p.name == "leg front left").path[0]
         path = next(p for p in self.plan.parts if p.name == "leg front left").path
