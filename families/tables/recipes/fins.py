@@ -18,7 +18,9 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, z = seeded("fins"), under(v, s)
     share, thick, foot, belly = size.draw((0.74, 0.90)), size.draw(THICK[v.frame]), size.draw((0.62, 1.0)), size.draw((-0.10, 0.10))
     if v.form == "three":                 # they stand as far out as they can, or who leans between two of them tips it
-        share, foot = max(share, 0.88), max(foot, 0.92)
+        share, foot = max(share, 0.92), max(foot, 0.97)
+    else:
+        share, foot = max(share, 0.87), max(foot, 0.80)
     if v.shape == "square":
         share *= 1.25                       # they point to its corners
     outline = outline_of(v, s)
@@ -41,8 +43,8 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
         hub = block("post", "frame", oval(2 * r, 2 * r, 2.0, count=24), 0.0, z, v.frame)
         parts = [hub, *(fin(f"fin {n}", w, r - 0.002, share * _far(outline, w), (rests("post", 0.004),)) for n, w in enumerate(ways(3, math.pi / 2)))]
         return Made(parts, parts)
-    a, b = (math.sqrt(0.5) * k for k in (1, 1)) if v.shape != "rectangular" else (0.86, 0.51)
-    one, two = (a, b), (-a, b) if v.shape == "rectangular" else (-b, a)
+    a, b = (math.sqrt(0.5) * k for k in (1, 1)) if v.shape in ("round", "square") else (0.86, 0.51)
+    one, two = (a, b), (-a, b)
     # the second is two halves, each against a face of the first, which they meet at a slant under a long top
     first = fin("fin 0", one, -share * _far(outline, one), share * _far(outline, one), ())
     slant = abs(one[0] * two[1] - one[1] * two[0])

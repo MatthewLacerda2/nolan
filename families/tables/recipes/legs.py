@@ -109,8 +109,8 @@ def _shelf(v: Variants, seeded: Streams, legs_: list[Bar], t: float, top: float,
     h, thick = seeded("shelf").draw((0.18, 0.34)) * top, 0.018
     at = [at_height(p.path, h) for p in legs_]
     slim = min(b - a for a, b in ((min(xs), max(xs)) for xs in ([p[0] for p in leg_.samples if abs(p[2] - h) < 0.014] for leg_ in legs_)))
-    thin, tall = min(0.42 * t, 0.50 * slim), 0.020
-    rails = [rail(f"shelf rail {side}", at[a], at[b], (legs_[a].name, legs_[b].name), 0.5 * slim + 0.016, thin, tall) for side, a, b in (("left", 0, 2), ("right", 1, 3))]
+    thin, tall = min(0.42 * t, 0.46 * slim), 0.020
+    rails = [rail(f"shelf rail {side}", at[a], at[b], (legs_[a].name, legs_[b].name), 0.40 * slim + 0.016, thin, tall) for side, a, b in (("left", 0, 2), ("right", 1, 3))]
     x, y, z = abs(at[0][0]), abs(at[0][1]), h + tall / 2
     on = tuple(rests(p.name) for p in rails)
     if v.shape == "round":
@@ -120,4 +120,5 @@ def _shelf(v: Variants, seeded: Streams, legs_: list[Bar], t: float, top: float,
     else:
         x, y = x + 0.5 * thin + 0.004, y - 0.5 * t - 0.004
         shelf = board("shelf", "body", (-x, -y, z), (x, y, z + thick), "z", 0.003, rim=2, joins=on)
+    y = min(y, min(abs(p[1]) for leg_ in legs_ for p in leg_.samples if p[2] > z) - 0.002)      # clear of legs that lean over it
     return rails, shelf, Shelf("shelf", -x, x, -y, y, z + thick, over - z - thick)

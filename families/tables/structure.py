@@ -11,6 +11,7 @@ from .looks import look_for
 from .spec import TableSpec
 
 LEAST = {"cases": {"pair": 1.36, "board": 1.14, "posts": 1.16}, "horses": {"depth": 0.70}}       # of a desk by base: its width in a form, its depth
+NESTED = 0.85           # how wide the higher table of a nest is at most, m
 SPARE = 0.012           # more room than a seat takes between two legs, m
 
 
@@ -137,6 +138,8 @@ def plan_sizes(spec: TableSpec, v: Variants) -> Sizes:
     row, metal, base = kind.sizes[v.shape], v.frame in METALS, BASES[v.base]
     width = min(max(size.draw(row.width), least_width(v.base, v.shape, kind)), base.longest)
     more = size.draw((-row.spread, row.spread))
+    if v.nest != "none":                    # two of them stand where one would
+        width = min(width, NESTED)
     if v.base in PLATES and v.shape != "oval":      # a plate that holds it, and the seat's feet before that
         plate = 0.24 if v.shape == "square" else 0.19
         width = max(width, 2 * (plate + kind.sitter.middle + kind.sitter.under + 2 * SPARE))

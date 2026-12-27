@@ -20,7 +20,8 @@ from core.export import export_glb  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.tables.build import build_table  # noqa: E402
-from families.tables.kinds import BASES, KINDS, MAKES, TOPS  # noqa: E402
+from families.tables.bases import BASES, FITTINGS, MAKES, TOPS  # noqa: E402
+from families.tables.kinds import KINDS  # noqa: E402
 from families.tables.plan import plan_table  # noqa: E402
 from families.tables.rules import size_ranges  # noqa: E402
 from families.tables.spec import TableSpec  # noqa: E402
@@ -47,7 +48,7 @@ class BuildTests(unittest.TestCase):
 
     def test_every_option_keeps_the_rules_of_every_asset(self):
         """Closed, painted, on the ground, sized as told and under the ceiling, whatever it is made with."""
-        options = [{name: value} for name, values in (("base", BASES), ("top", MAKES), ("surface", TOPS)) for value in values]
+        options = [{name: value} for name, values in (("base", BASES), ("top", MAKES), ("surface", TOPS), ("fitting", FITTINGS)) for value in values]
         cases = [(kind, some) for kind in KINDS for some in options if _made(kind, some)]
         self.assertGreater(len(cases), 60)
         for kind, some in cases:

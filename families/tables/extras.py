@@ -66,7 +66,6 @@ def beside(parts: Sequence[Shape], low: Sequence[Shape], seeded: Streams) -> tup
     for k in range(5, 80):
         by = (0.02 * k * way[0], 0.02 * k * way[1])
         moved = [shifted(p, (*by, 0.0)) for p in low]
-        if not any(meet(a.box, b.box, 0.004) and max(surface_problem(a, b)[0], surface_problem(b, a)[0]) > -0.002 for a in moved for b in parts):
-            by = (by[0] + 0.012 * way[0], by[1] + 0.012 * way[1])
-            return [replace(shifted(p, (*by, 0.0)), name=LOW + p.name, joins=tuple(replace(j, to=LOW + j.to) for j in p.joins)) for p in low], by
+        if not any(meet(a.box, b.box, 0.006) and max(surface_problem(a, b)[0], surface_problem(b, a)[0]) > -0.002 for a in moved for b in parts):
+            return [replace(p, name=LOW + p.name, joins=tuple(replace(j, to=LOW + j.to) for j in p.joins)) for p in moved], by
     raise ValueError("no place for the lower table")

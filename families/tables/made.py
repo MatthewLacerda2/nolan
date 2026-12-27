@@ -33,13 +33,13 @@ class Hollow(Slab):
 
 
 def block(name: str, role: str, outline: Sequence[Vec2], z0: float, z1: float, surface: str, joins: tuple = (), edge: float = 0.003,
-          at: Vec2 = (0.0, 0.0)) -> Hollow:
+          at: Vec2 = (0.0, 0.0), grid: float = 0.045) -> Hollow:
     """One that stands upright, its grain up it."""
     ring = list(zip(outline, (*outline[1:], outline[0])))
     area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in ring)) / 2
     wall = WALLS.get(surface)
     filled = DENSITY[surface] * min(1.0, wall * (sum(math.dist(p, q) for p, q in ring) / area + 1.0 / (z1 - z0))) if wall else None
-    return Hollow(name, role, (*at, z0), X, Y, tuple(outline), z1 - z0, joins, edge, grain="z", grid=0.045, rim=2, filled=filled)
+    return Hollow(name, role, (*at, z0), X, Y, tuple(outline), z1 - z0, joins, edge, grain="z", grid=grid, rim=2, filled=filled)
 
 
 def grip(seeded: Streams, handle_of: str) -> tuple[tuple[float, ...], str]:

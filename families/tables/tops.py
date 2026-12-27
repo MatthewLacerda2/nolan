@@ -11,6 +11,7 @@ from core.mesh import Vec2
 from core.rules import depth_inside
 from core.streams import Streams
 
+from .bases import BASES
 from .structure import Sizes, Variants
 
 GAPS = {"boards": 0.0012, "slats": 0.008}
@@ -67,6 +68,8 @@ def _slab(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list[S
     z, t = s.height - s.thick, s.thick
     wide = seeded("band").draw((0.003, 0.0045)) if v.edge == "band" else 0.0
     corner = size.draw((0.012, 0.045))
+    if BASES[v.base].recipe in ("ends", "box"):       # the corners of the boards under it would stand out
+        corner = 0.0
     edge = {"square": 0.0015, "eased": min(0.28 * t, 0.007), "bullnose": 0.47 * t, "band": 0.001}[v.edge]
     if v.shape == "corner":
         return _two(s, z, t, edge, on)

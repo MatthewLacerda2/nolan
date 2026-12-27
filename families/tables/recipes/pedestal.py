@@ -81,6 +81,8 @@ def _column(line: Line, joins: tuple) -> Bar:
 def _shaft(z: float, top: float, r: float, metal: bool, form: str) -> Line:
     """A column from over its foot to the top: a pipe, with rings or without, or turned."""
     h = top - z
+    if h < 0.15:                            # too short for rings
+        form = "plain"
 
     def ring(at: float, out: float, half: float) -> Line:
         return [(z + at * h - 1.6 * half, r), (z + at * h - half, out * r), (z + at * h + half, out * r), (z + at * h + 1.6 * half, r)]
@@ -153,7 +155,7 @@ def _cross(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: flo
 def _claws(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
     metal, size, count = v.frame in METALS, seeded("claws"), 3 if v.form == "three" else 4
     deep, thin = (0.050, 0.030) if metal else (0.066, 0.038)
-    hub, bow = size.draw((0.17, 0.24)), size.draw((-0.012, 0.030))
+    hub, bow = size.draw((0.17, 0.24)) * min(1.0, top / 0.55), size.draw((-0.012, 0.030))
     if count == 3:
         r *= 1.12
     rh, parts = max(1.2 * rc, 0.055 if metal else 0.074), []

@@ -11,7 +11,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cars`](families/cars/README.md): traffic cars
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
-- [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
+- [`tables`](families/tables/README.md): tables, desks and coffee tables, indoor and outdoor, and where the seats at them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
 - [`vessels`](families/vessels/README.md): cups, pots and vases
 
@@ -273,7 +273,7 @@ A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, 
 surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `canvas`, `rubber`) which texture it takes;
 a cushion's creases and cord, its strands and its slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
-A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
+A table's are `Table_<role>_<surface>`: the roles `frame`, `body`, `front`, `handle`, `inside`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
 and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single

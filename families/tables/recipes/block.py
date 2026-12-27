@@ -32,7 +32,7 @@ def blocks(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
         if name != "smooth":
             outline = ribbed(outline, 0.022 + 0.020 * b if name == "reeded" else 0.036 + 0.022 * b, 0.008 if name == "reeded" else 0.013,
                              REEDS if name == "reeded" else SLATS)
-        drum = block("drum", "frame", outline, 0.0, z, v.frame, edge=0.0008 if name != "smooth" else 0.003)
+        drum = block("drum", "frame", outline, 0.0, z, v.frame, edge=0.0008 if name != "smooth" else 0.003, grid=0.045 if name == "smooth" else 0.12)
         return Made([drum], [drum])
     if name == "stepped":               # it seems to float over a foot in its shade
         low = 0.03 + 0.04 * b
@@ -54,7 +54,7 @@ def _drawn(v: Variants, s: Sizes, share: float) -> tuple[Vec2, ...]:
     """The top's outline, smaller."""
     if v.shape in ("square", "rectangular"):
         by = (1 - share) * min(s.width, s.depth) / 2
-        return _rect(s.width - 2 * by, s.depth - 2 * by, 0.004 if v.frame in METALS or v.base == "plinth" else 0.085)
+        return _rect(s.width - 2 * by, s.depth - 2 * by, 0.004 if v.frame in METALS or v.base == "plinth" else 0.11)
     return tuple((share * x, share * y) for x, y in outline_of(v, s))
 
 
@@ -70,6 +70,8 @@ def ribbed(outline: Sequence[Vec2], pitch: float, deep: float, ribs: Ribs) -> tu
     for p, q in zip(ring, ring[1:]):
         lengths.append(lengths[-1] + math.dist(p, q))
     count = round(lengths[-1] / pitch)
+    # which way is in at each corner: between the two sides there
+    ins = [_unit((a[1] - b[1], b[0] - a[0])) for a, b in zip((outline[-1], *outline), (*outline[1:], outline[0], outline[1]))]
     out, k = [], 0
     for n in range(count):
         for share, depth in ribs:
@@ -77,6 +79,12 @@ def ribbed(outline: Sequence[Vec2], pitch: float, deep: float, ribs: Ribs) -> tu
             while lengths[k + 1] < at:
                 k += 1
             p, q, t = ring[k], ring[k + 1], (at - lengths[k]) / (lengths[k + 1] - lengths[k])
-            dx, dy = (q[0] - p[0]) / math.dist(p, q), (q[1] - p[1]) / math.dist(p, q)
-            out.append((p[0] + (q[0] - p[0]) * t - dy * deep * depth, p[1] + (q[1] - p[1]) * t + dx * deep * depth))
+            (ax, ay), (bx, by) = ins[k], ins[k + 1]
+            nx, ny = _unit((ax + (bx - ax) * t, ay + (by - ay) * t))
+            out.append((p[0] + (q[0] - p[0]) * t + nx * deep * depth, p[1] + (q[1] - p[1]) * t + ny * deep * depth))
     return tuple(out)
+
+
+def _unit(p: Vec2) -> Vec2:
+    d = math.hypot(*p)
+    return p[0] / d, p[1] / d

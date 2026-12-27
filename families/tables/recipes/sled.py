@@ -32,6 +32,8 @@ def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     # as far in as leaves a seat its room between them, and one at the end, if it can, its feet before the frame
     most = s.width / 2 - wide - (sitter.half + SPARE) * (1 if s.width < 1.40 else 2)
     over = max(0.006, min(over * (s.width > 1.0), most - lean, FURTHEST - lean))
+    if not sitter.half:                 # a light one would tip over frames that stand far in
+        over *= 0.4
     outer = s.width / 2 - wide / 2 - over
     foot, head = (outer - lean, outer) if v.form == "tucked" else (outer, outer - lean)
     low, high = thick / 2, top - thick / 2
@@ -67,8 +69,9 @@ def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
         parts.append(Bar(f"shelf bar {side}", "frame", ((k * x, -y, h), (k * x, y, h)), d, d, UP, (sunk(f"frame {side}", FIRST), sunk(f"frame {side}", LAST)), tube))
     x, y, z = x + 0.4 * d, y - thick, h + d / 2
     parts.append(board("shelf", "body", (-x, -y, z), (x, y, z + t), "z", 0.002, joins=(rests("shelf bar left"), rests("shelf bar right"))))
+    free = min(foot, head) - wide / 2 - 0.002           # clear of the frames that lean over it
     below = min(p.box[0][2] for p in on + parts if p.name.startswith("rail"))
-    return Made(parts, on, (), (Shelf("shelf", -x, x, -y, y, z + t, below - z - t),))
+    return Made(parts, on, (), (Shelf("shelf", -free, free, -y, y, z + t, below - z - t),))
 
 
 def _between(name: str, at: Vec3, to: str, section: tuple[float, float], round_: bool) -> Bar:

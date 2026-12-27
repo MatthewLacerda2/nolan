@@ -6,8 +6,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from core.furniture.lines import reach_at
-from core.furniture.parts import Shape
-from core.mesh import Vec2, Vec3
+from core.furniture.parts import Bar, Shape
+from core.mesh import Vec2, Vec3, lerp
 
 from .bases import Sitter
 
@@ -18,6 +18,7 @@ KNEES = 0.25            # how far in from the edge the knees under a top reach
 LAP = 0.20              # and to either side of a place's middle
 SHINS = 0.12            # and nothing stands between them so near the edge
 ANKLE = 0.13            # higher than their feet go over a plate or an arm on the floor
+RING = 9                # samples in a ring of a bar's
 WIDEST = 0.80           # between two who sit side by side
 
 
@@ -215,11 +216,19 @@ def lies(part: Shape) -> bool:
     return 2 * (top - z) < max(hx - lx, hy - ly)
 
 
+def _just_over(bar: Bar) -> list[Vec3]:
+    """Where a bar passes the height of the ankles: one that leans out may be near the edge there and between no two rings of its samples."""
+    rings = zip(bar.samples, bar.samples[RING:])
+    return [(*lerp(p, q, (ANKLE - p[2]) / (q[2] - p[2]))[:2], ANKLE + 1e-6) for p, q in rings if (p[2] < ANKLE) != (q[2] < ANKLE)]
+
+
 def clear_width(parts: Sequence[Shape], outline: Sequence[Vec2], out: Vec2, sitter: Sitter) -> float | None:
     """The widest room between two things that stand near the edge of one side, where shins go (`_stops_shins`): its two legs, or a
     post in the middle and the upright beside it. None where nothing stands there. A stretcher is not counted, though nobody sits
     where it runs across: the places say where they do."""
-    room = Room([p for p in parts if not lies(p)], outline, sitter)
+    stands = [p for p in parts if not lies(p)]
+    room = Room(stands, outline, sitter)
     edge = room.edge(out, 0.0)
-    near = sorted(u for w, u, z in room._turned(out)[0] if _stops_shins(w, z, edge))
+    cut = [(x * out[0] + y * out[1], y * out[0] - x * out[1], z) for p in stands if isinstance(p, Bar) and p.role != "top" for x, y, z in _just_over(p)]
+    near = sorted(u for w, u, z in (*room._turned(out)[0], *cut) if _stops_shins(w, z, edge))
     return max((b - a for a, b in zip(near, near[1:])), default=None)
