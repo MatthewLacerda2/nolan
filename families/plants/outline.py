@@ -114,9 +114,11 @@ class Outline:
 
     @functools.cached_property
     def _heart(self) -> tuple[float, float]:
-        """From which to which height the plant is thick about its middle."""
-        thick, half = 0.4 * min(self.half[1], 0.5 * (self.top - self.foot)), 0.5 * (self.foot + self.top)
-        lows = [z for z in (self.foot + (self.top - self.foot) * k / 40 for k in range(41)) if self.depth((0.0, 0.0, z)) > thick]
+        """From which to which height the plant is thick about its middle; where it goes on, as every piece of its size is."""
+        x = self.half[0] * (self.joins[1] - (self.joins[0] and not self.joins[1]))
+        low, high = self.plain[0][1], self.plain[-1][1]
+        thick, half = 0.4 * min(self.half[1], 0.5 * (high - low)), 0.5 * (low + high)
+        lows = [z for z in (low + (high - low) * k / 40 for k in range(41)) if self.depth((x, 0.0, z)) > thick]
         return (lows[0], lows[-1]) if lows else (half, half)
 
     def middle(self, p: Vec3) -> Vec3:
@@ -145,8 +147,8 @@ class Outline:
             t = s / round_
             return -edges[0] - round_ * math.cos(t), -(b - round_) - round_ * math.sin(t), -math.cos(t), -math.sin(t)
         s -= bend
-        if s <= line:
-            return -edges[0] + s, -b, 0.0, -1.0
+        if s <= line or self.joins[1]:
+            return min(-edges[0] + s, edges[1]), -b, 0.0, -1.0
         s -= line
         straight, bend = ends[1]
         if s < bend:
@@ -204,10 +206,21 @@ class Outline:
         """The dark inside of the plant, `under` metres under its surface: what shows between its sprays, so that no gap is seen
         through. Closed but for the ends where it goes on, which the next piece closes."""
         mesh = MeshBuilder()
-        rows = max(4, math.ceil(self.rise / cell))
+        # by the plain profile, so that two pieces of a size have the same rings where they meet
+        steps = [math.dist(p, q) for p, q in zip(self.plain, self.plain[1:])]
+        whole = sum(steps)
+        rows = max(4, math.ceil(whole / cell))
         round_ = max(3, math.ceil(self.girth(0.0) / cell))
-        last = min(self.rise - 0.4 * self.half[1], self.rise * (1.0 - 0.5 / rows))
-        grid = {back: [mesh.ring([self._sunk(self.spot(last * k / rows, s / round_, back), under) for s in range(round_ + 1)])
+        last = min(whole - 0.4 * self.half[1], whole * (1.0 - 0.5 / rows))
+
+        def along(gone: float) -> float:
+            """So far along the plain profile, on the plant's own."""
+            k = 0
+            while k < len(steps) - 1 and gone > steps[k]:
+                gone -= steps[k]
+                k += 1
+            return self._gone[k] + gone / steps[k] * (self._gone[k + 1] - self._gone[k])
+        grid = {back: [mesh.ring([self._sunk(self.spot(along(last * k / rows), s / round_, back), under) for s in range(round_ + 1)])
                        for k in range(rows + 1)] for back in (False, True)}
 
         def quads(one: list[int], two: list[int], turned: bool, cap: bool = False) -> None:

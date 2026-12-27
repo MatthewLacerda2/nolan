@@ -76,7 +76,7 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
             continue
         high = (size.height - 0.08) * (1.0 - drop * out ** 2.4 - 0.12 * (out > 0.8 and k % 3 == 0) * (1.0 + drop)) * own.draw((0.84, 1.0))
         if k in tall:
-            high = size.height * own.draw((1.1, 1.24))
+            high = size.height * seeded("stray leader", k).draw((1.1, 1.24))
         near = 0.42 * reach + 0.02
         foot = (near * math.cos(way), near * math.sin(way), 0.0)
         sway = tuple(0.03 * own.draw((-1.0, 1.0)) for _ in range(2))
@@ -187,11 +187,11 @@ def grow(spec: PlantSpec) -> Growth:
         leaves += _pairs(index, branch, species, BARE if stem else 0.2, seeded, middle)
         if seeded("bears a head", branch.order, *branch.place).chance((0.9 if stem else 0.55) * (1.0 if v.bloom == "full" else 0.45)):
             heads.append(_head(index, branch, species, seeded))
-    if spec.season == "autumn":
-        autumn = pick_autumn(seeded)
+    autumn = pick_autumn(seeded) if spec.season == "autumn" else None
+    if autumn:
         leaves = thinned(tuple(leaves), autumn.fallen, autumn.salt, PATCH)
     elif spec.season == "winter":
         leaves = ()
         heads = [h for h in heads if seeded("dry head", branches[h.branch].order, *branches[h.branch].place).chance(DRY_HEADS)]
     foliage = (Foliage(species.leaf, tuple(leaves), "leaf"),) if leaves else ()
-    return Growth(v, Root(0.3, 0.01, 0.03, 5, 0.2, 0.0), CLUMP, branches, foliage, tuple(heads))
+    return Growth(v, Root(0.3, 0.01, 0.03, 5, 0.2, 0.0), CLUMP, branches, foliage, tuple(heads), autumn=autumn)

@@ -5,6 +5,7 @@ from core.mesh import Vec3
 from core.streams import Streams, streams
 from core.vegetation.branches import Branch, Root
 from core.vegetation.leaf import Leaf
+from core.vegetation.seasons import Autumn
 
 from .outline import Outline
 from .spec import PlantSpec
@@ -38,6 +39,7 @@ class Growth:
     foliage: tuple[Foliage, ...]
     heads: tuple[Head, ...] = ()
     outline: Outline | None = None  # of a clipped one
+    autumn: Autumn | None = None    # in that season, of one that sheds its leaves
 
 
 def seeded_by(spec: PlantSpec) -> Streams:

@@ -10,10 +10,9 @@ from dataclasses import asdict, dataclass
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
 from core.vegetation.leaf import leaf_mesh
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
-from core.vegetation.seasons import Autumn, pick_autumn
 from core.vegetation.wood import wood_mesh
 
-from .growth import Growth, Head, paint_of, seeded_by
+from .growth import Growth, Head, paint_of
 from .kinds import Loose
 from .recipes import grow
 from .shapes import SHAPES
@@ -49,7 +48,6 @@ class Plan:
     growth: Growth
     dims: Dims
     colors: Colors
-    autumn: Autumn | None = None        # in that season, of one that sheds its leaves
 
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The stems' mesh, a clipped plant's dark inside with it, the colour of each of its vertices, and the normals of those
@@ -68,7 +66,7 @@ class Plan:
         meshes, colors = [], []
         for part in self.growth.foliage:
             c, shape = self.colors, SHAPES[part.shape]
-            each = (turned_colors(part.pieces, c.leaf, c.autumn, self.autumn.turned, c.salt, TURNS) if self.autumn
+            each = (turned_colors(part.pieces, c.leaf, c.autumn, self.growth.autumn.turned, c.salt, TURNS) if self.growth.autumn
                     else leaf_colors(part.pieces, getattr(c, part.green)))
             meshes.append(leaf_mesh(part.pieces, shape))
             colors += [c for c in each for _ in range(shape.corners)]
@@ -128,7 +126,7 @@ def plan_plant(spec: PlantSpec) -> Plan:
         flower = spec.flower or paint("flower").pick(tuple(species.flowers))
         shades = {"summer": species.flowers[flower], "autumn": species.faded, "winter": (species.dry, _toward(species.dry, "#5c4a36", 0.4))}
         colors = Colors(leaf, fresh, salt, paint("autumn colours").pick(species.autumn), flower, shades[spec.season])
-        return Plan(spec, growth, measure(growth), colors, pick_autumn(seeded_by(spec)) if spec.season == "autumn" else None)
+        return Plan(spec, growth, measure(growth), colors)
     if spec.season == "winter":
         leaf, fresh = (_toward(c, species.winter, dull) if c else c for c in (leaf, fresh))
     return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt))
@@ -171,6 +169,6 @@ def plan_to_dict(plan: Plan) -> dict:
         "stems": sum(branch.parent < 0 for branch in growth.branches),
         "leaf_pieces": sum(len(part.pieces) for part in growth.foliage),
         "flower_heads": len(growth.heads),
-        "autumn": plan.autumn and {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)},
+        "autumn": growth.autumn and {"turned": round(growth.autumn.turned, 2), "fallen": round(growth.autumn.fallen, 2)},
         "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark)},
     }

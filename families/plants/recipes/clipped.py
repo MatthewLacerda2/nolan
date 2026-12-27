@@ -133,18 +133,20 @@ PROFILES = {"cone": _cone, "cube": _cube, "hedge": _hedge}
 
 # ---------- foliage -----------------------------------------------------------
 
-def _spray(outline: Outline, core: float, spot: Spot, tip: float, width: float, spread: float, reach: float, points, dice) -> Leaf | None:
+def _spray(outline: Outline, core: float, spot: Spot, tip: float, width: float, spread: float, reach: float, points,
+           numbers: tuple[float, ...]) -> Leaf | None:
     """A spray whose tip is so far under a spot of the outline, further where its twig would start out of the dark inside, `core`
-    metres under the skin, and lifted where it would touch the ground. None where the plant is too thin for one."""
+    metres under the skin, and lifted where it would touch the ground; `numbers`, four from 0 to 1, turn it. None where the plant is too thin for one."""
     side = norm(cross(spot.out, (0.31, 0.47, 0.83)))
-    other, turn = cross(spot.out, side), dice.draw((0.0, 2 * math.pi))
+    turn, lean, roll, own = numbers
+    other, turn, roll = cross(spot.out, side), 2 * math.pi * turn, 2 * math.pi * roll
     way = add(scale(side, math.cos(turn)), scale(other, math.sin(turn)))
-    roll, own, inner = dice.draw((0.0, 2 * math.pi)), dice.share(), min(p[1] for p in points)
+    inner = min(p[1] for p in points)
     end = add(spot.point, scale(spot.out, -tip))
     middle = outline.middle(end)
     # out of the skin and away from the middle both, so that sprays fan out round an edge and no seam opens there
     fan = add(spot.out, scale(norm(sub(end, middle)), FAN))
-    along = norm(add(add(norm(fan), scale(way, spread * math.sqrt(dice.share()))), (0.0, 0.0, 0.12)))
+    along = norm(add(add(norm(fan), scale(way, spread * math.sqrt(lean))), (0.0, 0.0, 0.12)))
     for tries in range(8):
         flat = norm(cross(along, way))
         face = add(scale(flat, math.cos(roll)), scale(cross(along, flat), math.sin(roll)))
@@ -186,7 +188,8 @@ def sprays(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> 
                     way, share = along + apart * dice.draw((-0.35, 0.35)), (k + dice.draw((0.15, 0.85))) / count
                     spot = outline.spot(min(max(way, 0.0), 0.999 * outline.rise), share, back)
                     tip = under + dice.draw((-0.006, 0.014))
-                    leaf = _spray(outline, species.core, spot, tip, dice.draw(species.spray_width), 0.6, shape.reach, shape.points, dice)
+                    leaf = _spray(outline, species.core, spot, tip, dice.draw(species.spray_width), 0.6, shape.reach, shape.points,
+                                  tuple(dice.share() for _ in range(4)))
                     if leaf:
                         out.append(leaf._replace(tone=_tone(outline, spot.point, spot.out[2], under, leaf.tone, outline.top)))
     return tuple(out)
@@ -210,7 +213,8 @@ def shoots(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> 
                 width = lo + (hi - lo) * (long if v.trim != "grown" else 0.6 * long)
                 # its twig starts just in the core, so what it is longer it stands out
                 tip = species.core + 0.012 - (shape.reach - min(p[1] for p in shape.points)) * width
-                leaf = _spray(outline, species.core, spot, tip, width, 0.35, shape.reach, shape.points, turn)
+                leaf = _spray(outline, species.core, spot, tip, width, 0.35, shape.reach, shape.points,
+                              tuple(turn.share() for _ in range(4)))
                 if leaf:
                     out.append(leaf._replace(tone=min(1.0, 0.4 + 0.5 * leaf.tone)))
     return tuple(out)

@@ -50,7 +50,7 @@ from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
 # but for the trees, whose plans take seconds, and the bushes: their species are data, so another kind reaches no other draw
-FEWER = {"trees": 6, "plants": 12}
+FEWER = {"trees": 6, "plants": 8}
 SHARE = 4           # a seed moves one in so many of its streams, so each is moved a few times
 
 

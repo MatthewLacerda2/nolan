@@ -109,7 +109,7 @@ def _sprays(index: int, branch: Branch, species: Spreading, first: float, height
         axis = scale(sub(branch.points[k + 1], branch.points[k]), 1.0 / steps[k])
         foot = add(branch.points[k], scale(axis, gone))
         beside = norm(cross(axis, (0.0, 0.0, 1.0)))
-        open_ = 0.0 if last else side * dice.draw((0.45, 0.95))
+        open_ = side * dice.draw((0.45, 0.95)) * (not last)
         along = norm(add(add(axis, scale(beside, open_)), (0.0, 0.0, dice.draw((0.0, 0.55)) + 0.7 * max(0.0, 0.3 - want / whole))))
         up = norm(add((0.0, 0.0, 1.0), add(scale(beside, dice.draw((-0.55, 0.55))), scale(axis, dice.draw((-0.3, 0.2))))))
         face = norm(sub(up, scale(along, dot(up, along))))
