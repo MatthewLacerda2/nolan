@@ -58,9 +58,10 @@ def grow(spec: PlantSpec) -> Growth:
             near, askew, bow = 0.55 * half * (1.0 - 0.8 * young), own.draw((-0.5, 0.5)), own.draw((-0.35, 0.35))
             foot = (middle + near * math.cos(way), near * math.sin(way), -0.004)
             tone, ripple = 0.2 + 0.5 * young + own.draw((-0.15, 0.3)), own.draw((0.1, 0.3))
-            for more in (j / (TRIES - 1) for j in range(TRIES)):
+            # held higher until it clears the pot, and stiffer where that is not enough
+            for limp, more in ((limp, j / (TRIES - 1)) for limp in (1.0, 0.45) for j in range(TRIES)):
                 on = toward(way, min(1.5, rise + more * (1.5 - min(rise, 1.5))))
-                line, ups = bent(foot, on, tilted(on, over(on), askew), length, STEPS, sag * (1.0 + 0.25 * more), 0.5 + 1.1 * more, bow)
+                line, ups = bent(foot, on, tilted(on, over(on), askew), length, STEPS, limp * sag * (1.0 + 0.25 * more), 0.5 + 1.1 * more, bow)
                 frond = Frond(line, ups, length, pinna * (0.75 + 0.25 * length / long), max(8, round(0.86 * length / species.pitch)), 0.14,
                               ripple, min(1.0, max(0.0, tone)))
                 if _clears(frond, opening, hang):

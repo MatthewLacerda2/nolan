@@ -8,6 +8,7 @@ from core.mesh import Vec3, add, cross, dot, norm, scale, sub
 from core.vegetation.branches import BRANCH, LIMB, STEM, Branch, Stems, crossing
 from core.vegetation.frond import bent
 from core.vegetation.leaf import Leaf, lowest
+from core.vegetation.paint import noise
 
 from ..growth import Foliage, Growth, Potted, seeded_by
 from ..potted.held import GOLDEN, opening_of, over, toward
@@ -44,11 +45,11 @@ def grow(spec: PlantSpec) -> Growth:
         trunks = []
         for k in range(2 if v.form == "twin" else 1):
             own = seeded("tree", c, k)
-            size = 1.0 if k == 0 else own.draw((0.55, 0.75))
-            wide = across * (0.78 if v.form == "twin" else 1.0) * (1.0 if k == 0 else own.draw((0.7, 0.9)))
+            size = own.draw((1.0, 1.0) if k == 0 else (0.55, 0.75))
+            wide = across * (0.78 if v.form == "twin" else 1.0) * own.draw((1.0, 1.0) if k == 0 else (0.7, 0.9))
             off = 0.4 * half if v.form == "twin" else 0.0
             side = way + math.pi * k
-            on = toward(side, math.pi / 2 - (own.draw((0.16, 0.26)) if v.form == "twin" else own.draw((0.0, 0.05))))
+            on = toward(side, math.pi / 2 - own.draw((0.16, 0.26) if v.form == "twin" else (0.0, 0.05)))
             points = [(middle + off * math.cos(side), off * math.sin(side), 0.0)]
             bend = 0.24 if v.trunk == "crooked" else 0.05
             for j in range(10):
@@ -75,7 +76,7 @@ def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float
     limbs = []
     for k in range(6):
         own = seeded("limb", *trunk.place, k)
-        way = toward(turn + GOLDEN * k, 1.35 if k == 0 else own.draw((0.25, 0.85)))
+        way = toward(turn + GOLDEN * k, own.draw((1.35, 1.35) if k == 0 else (0.25, 0.85)))
         node = 10 if k < 3 else 9
         points = bent(trunk.points[node], way, over(way), (0.95 * tall if k == 0 else 0.72 * radius) * own.draw((0.85, 1.0)), 5, -0.4)[0]
         thick = 0.55 * trunk.radii[node]
@@ -83,12 +84,20 @@ def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float
         if not solid.hit(limb):
             limbs.append(len(branches))
             branches.append(limb)
-    count = round(TWIGS * 4.0 * math.pi * radius * radius * (0.72 if v.form == "loose" else 1.0) * min(1.0, 0.2 / radius))
+    salt = int(dice.draw((0.0, 1e6)))
+    count = round(TWIGS * 4.0 * math.pi * radius * radius * (0.9 if v.form == "loose" else 1.0) * min(1.0, 0.2 / radius))
     for k in range(count):
         own = seeded("twig", *trunk.place, k)
         up = 1.0 - 1.9 * (k + 0.5) / count
         flat, way = math.sqrt(1.0 - up * up), turn + GOLDEN * k
-        stray = own.draw((0.72, 1.12)) if v.form == "loose" else own.draw((0.86, 0.95))
+        stray = own.share()
+        if v.form == "loose":       # tufts and gaps, each a third of the head across
+            tuft = noise((flat * math.cos(way), flat * math.sin(way), up), 0.62, salt)
+            if tuft < 0.36:
+                continue
+            stray = 0.5 + 0.3 * stray + 0.85 * (tuft - 0.36)
+        else:
+            stray = 0.86 + 0.09 * stray
         end = add(middle, (stray * radius * flat * math.cos(way), stray * radius * flat * math.sin(way), stray * tall * up))
         limb, node = min(((i, j) for i in limbs for j in range(1, 6)), key=lambda at: math.dist(branches[at[0]].points[at[1]], end)
                          + 0.3 * math.dist(branches[at[0]].points[at[1]], middle))

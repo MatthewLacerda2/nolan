@@ -41,9 +41,8 @@ def _stem(points: tuple[Vec3, ...], wide: float, taper: float, place: tuple[int,
     return Branch(STEM, -1, 0, points, tuple(wide * (1.0 - taper * k / last) for k in range(last + 1)), place)
 
 
-def _stems(v: Variants, c: int, middle: float, half: float, reach: float, dice: Stream, seeded: Streams) -> list[Branch]:
+def _stems(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, seeded: Streams) -> list[Branch]:
     """What the leaves grow on, and first the pole where there is one."""
-    turn = dice.draw((0.0, 6.2832))
     if v.form == "pole":
         high = 0.78 * reach
         pole = _stem((*((middle, 0.0, high * k / 8) for k in range(9)), (middle, 0.0, high + 0.002)), POLE, 0.0, (c, 0))
@@ -53,12 +52,13 @@ def _stems(v: Variants, c: int, middle: float, half: float, reach: float, dice: 
     out = []
     for k, (way, far) in enumerate(round_spots(1 if v.form == "spreading" else 2 + (half > 0.14), turn)):
         own = seeded("stem", c, k)
-        long, lean = own.draw((0.24, 0.42)) * reach if v.form == "spreading" else own.draw((0.1, 0.16)), own.draw((0.25, 0.6))
+        long, lean = own.share(), own.draw((0.25, 0.6))
+        long = (0.24 + 0.18 * long) * reach if v.form == "spreading" else 0.1 + 0.06 * long
         start = (middle + 0.42 * half * far * math.cos(way), 0.42 * half * far * math.sin(way), 0.0)
         on = toward(way, math.pi / 2 - (lean if v.form == "spreading" else 0.5 * lean))
         points = bent(start, on, over(on), max(long, 0.1), 6, -0.35 if v.form == "spreading" else 0.0)[0]
         stem = _stem(points, STEM_WIDE * (0.8 + 0.5 * half / 0.2), 0.3, (c, k))
-        if all(crossing(stem, other, 0.03) <= 0.0 for other in out):
+        if all(crossing(stem, other, 0.03) <= 0.0 for other in (*taken, *out)):
             out.append(stem)
     return out
 
@@ -89,7 +89,7 @@ def grow(spec: PlantSpec) -> Growth:
         reach = min(max(dice.draw(species.tall) * 2 * half, species.reach[0]), species.reach[1])
         count = round(dice.draw(species.leaves) * (0.75 + 0.35 * min(1.0, half / 0.2)))
         toward_light, spun = dice.draw((0.0, 6.2832)), dice.draw((0.0, 6.2832))
-        stems = _stems(v, c, middle, half, reach, dice, seeded)
+        stems = _stems(v, c, middle, half, branches, reach, dice.draw((0.0, 6.2832)), seeded)
         first = len(branches)
         branches += stems
         bearing = [first + k for k in range(len(stems))][v.form == "pole":]
@@ -119,7 +119,7 @@ def _leaf(spec: PlantSpec, v: Variants, species: Species, seeded: Streams, place
     twist, turn, fold = dice.draw((-0.3, 0.3)), dice.draw((-0.25, 0.25)), dice.draw((0.08, 0.32)) + 0.15 * young
     curl, wave, phase, tone = dice.draw((0.05, 0.22)), dice.draw((0.02, 0.07)), dice.draw((0.0, 6.2832)), 0.25 + 0.5 * young + dice.draw((-0.2, 0.25))
     askew = dice.draw((-0.45, 0.45))
-    cuts, holes = _cuts(length, v, dice)
+    cuts, holes = _cuts(length, v, seeded("leaf cuts", *place))
 
     def made(up: float) -> Broad:
         on = toward(way, min(1.5, rise + up * (1.45 - rise)))

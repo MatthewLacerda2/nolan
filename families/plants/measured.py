@@ -20,7 +20,7 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     "snake_plant": {HEIGHT: (0.05, 1.2), SPREAD: (0.05, 2.0), LEAVES: (4, 400), LEAF: (0.09, 1.2)},
     "monstera": {HEIGHT: (0.3, 2.0), SPREAD: (0.3, 3.2), LEAVES: (6, 100), LEAF: (0.15, 0.6)},
     "rubber_plant": {HEIGHT: (0.4, 2.6), SPREAD: (0.2, 2.6), LEAVES: (8, 700), LEAF: (0.1, 0.35)},
-    "boston_fern": {HEIGHT: (0.1, 1.0), SPREAD: (0.18, 3.0), LEAVES: (15, 800), LEAF: (0.2, 1.5)},
+    "boston_fern": {HEIGHT: (0.1, 1.0), SPREAD: (0.12, 3.0), LEAVES: (15, 800), LEAF: (0.2, 1.5)},
     "echeveria": {HEIGHT: (0.007, 0.16), SPREAD: (0.02, 1.4), LEAVES: (18, 8000), LEAF: (0.01, 0.13)},
     "olive": {HEIGHT: (0.5, 2.2), SPREAD: (0.25, 2.2)},
     "fiddle_leaf_fig": {HEIGHT: (0.45, 2.7), SPREAD: (0.25, 2.8), LEAVES: (8, 700), LEAF: (0.12, 0.45)},

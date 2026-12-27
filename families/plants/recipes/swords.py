@@ -38,13 +38,15 @@ def grow(spec: PlantSpec) -> Growth:
         for k, (way, out) in enumerate(round_spots(clumps, turn)):
             own = seeded("clump", c, k)
             count = round(own.draw(species.leaves[v.form]))
-            high = tall * {"even": own.draw((0.85, 1.0)), "stepped": 1.0 if k == 0 else own.draw((0.4, 0.68)), "mixed": own.draw((0.5, 1.0))}[v.heights]
+            lo, hi = {"even": (0.85, 1.0), "stepped": (1.0, 1.0) if k == 0 else (0.4, 0.68), "mixed": (0.5, 1.0)}[v.heights]
+            high = tall * own.draw((lo, hi))
             spun, reach = own.draw((0.0, 6.2832)), (0.4 if nest else 0.62) * half * out
             spot = (middle + reach * math.cos(way), reach * math.sin(way), 0.0)
             for j in range(count):
                 leaf = seeded("leaf", c, k, j)
                 age = (j + 0.5) / count                 # the outer ones first
-                side = spun + (GOLDEN * j if nest or spear else math.pi * j + leaf.draw((-0.5, 0.5)))
+                stray = leaf.draw((-0.5, 0.5))
+                side = spun + (GOLDEN * j + 0.2 * stray if nest or spear else math.pi * j + stray)
                 length = high * (leaf.draw((0.72, 1.0)) * (1.0 - 0.45 * age ** 2 if nest else 0.55 + 0.45 * math.sin(math.pi * (0.2 + 0.65 * age))))
                 width = leaf.draw(species.leaf_width[v.form]) * min(1.0, 0.55 + length / (0.18 if nest else 0.6))
                 lean = (1.15 - 0.95 * age if nest else 0.17 - 0.1 * age + 0.16 * out) * leaf.draw((0.75, 1.15))

@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
-from core.streams import Stream
+from core.streams import Streams
 from core.vegetation.frond import bent
 
 from ..growth import Disc, Growth, Potted, seeded_by
@@ -24,6 +24,7 @@ STEM = {"tulip": 0.0033, "rose": 0.003, "daisy": 0.0026, "eucalyptus": 0.0022}  
 WIDE = {"tulip": 0.024, "rose": 0.034, "daisy": 0.042, "eucalyptus": 0.03}          # the room a flower takes, m
 TAPER = (0.82, 0.5)     # a vase without a neck is at least so wide inside, of its opening: at its mouth, and by its floor
 CLEAR = 0.0012          # between a stem and the wall, m
+LEAST = 0.08            # a flower's stem reaches so far out of the vase, or its petals would lie on the rim, m
 LOWEST = (0.72, 0.88)   # how far down a stem ends, of the depth
 DEEP = (0.09, 0.32)     # a vase nobody gave the depth of, m
 
@@ -79,10 +80,8 @@ def grow(spec: PlantSpec) -> Growth:
     for k, (way, out) in enumerate(round_spots(count, 6.2832 * turn)):
         own = seeded("stem", k)
         sort = v.sorts[k % len(v.sorts)]
-        r, long = STEM[sort] * thin, own.draw((0.9, 1.06))
-        if v.shape == "loose":
-            long = own.draw((0.62, 1.12))
-        elif v.shape == "one_sided":
+        r, long = STEM[sort] * thin, own.draw((0.62, 1.12) if v.shape == "loose" else (0.9, 1.06))
+        if v.shape == "one_sided":
             long *= 1.0 + 0.22 * math.cos(way - 6.2832 * light)
         end = depth * own.draw(LOWEST)
         under = [(down, out * (wide_ - r - CLEAR)) for down, wide_ in inside if down < end]
@@ -92,12 +91,12 @@ def grow(spec: PlantSpec) -> Growth:
         rise = high * long * (1.0 - 0.3 * out * out) - OVER
         lean = min(0.95, math.atan2(max(0.0, room * out - rim), rise))
         on = toward(way + own.draw((-0.12, 0.12)), math.pi / 2 - 0.75 * lean)
-        line = bent(points[-1], on, over(on), max(0.03, rise), 8, 0.0, turn=own.draw((-0.25, 0.25)), arch=-0.5 * lean)[0]
+        line = bent(points[-1], on, over(on), max(LEAST, rise), 8, 0.0, turn=own.draw((-0.25, 0.25)), arch=-0.5 * lean)[0]
         points += line[1:]
         stalks.append(Stalk(tuple(points), (r,) * (len(points) - 1) + (0.85 * r,)))
         axis = norm(sub(points[-1], points[-2]))
-        MAKERS[sort](points[-1], axis, seeded("flower", k), petals, discs)
-        LEAFING[sort](line, r, seeded("stem leaves", k), leaves, opening)
+        MAKERS[sort](points[-1], axis, seeded, k, petals, discs)
+        LEAFING[sort](line, r, seeded, k, leaves, opening)
     return Growth(v, NO_ROOT, 0.0, (), (), potted=Potted(opening, tuple(leaves), (), tuple(stalks), tuple(petals), tuple(discs), inside))
 
 
@@ -115,7 +114,8 @@ def _petal(outline: str, at: Vec3, axis: Vec3, way: float, open_: float, off: fl
     return broad(outline, add(at, scale(side, off)), on, up, length, width, skin=skin, steps=6, **bend)
 
 
-def _tulip(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None:
+def _tulip(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
+    dice = seeded("tulip", place)
     turn, length, blown = dice.draw((0.0, 6.2832)), dice.draw((0.046, 0.06)), dice.draw((0.0, 1.0)) ** 2
     for k in range(6):
         inner = k % 2
@@ -123,7 +123,8 @@ def _tulip(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> Non
                              0.74 * length, "tulip", arch=1.55 - 0.75 * blown, curl=-0.42, fold=0.12, tone=dice.draw((0.2, 0.9))))
 
 
-def _rose(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None:
+def _rose(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
+    dice = seeded("rose", place)
     turn, size, blown = dice.draw((0.0, 6.2832)), dice.draw((0.034, 0.043)), dice.draw((0.0, 1.0))
     rows = ((3, 0.12), (4, 0.3), (5, 0.52), (6, 0.8), (7, 1.12))
     for row, (count, open_) in enumerate(rows[:4 + (blown > 0.35)]):
@@ -137,7 +138,8 @@ def _rose(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None
         petals.append(_petal("lance", at, axis, turn + 1.2566 * k, 1.75, 0.002, 0.6 * size, 0.2 * size, "sepal", arch=-0.6, tone=0.4))
 
 
-def _daisy(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None:
+def _daisy(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
+    dice = seeded("daisy", place)
     turn, size, count, flat = dice.draw((0.0, 6.2832)), dice.draw((0.034, 0.046)), round(dice.draw((15, 21))), dice.draw((1.12, 1.45))
     middle = 0.27 * size
     for row in range(2):
@@ -148,7 +150,7 @@ def _daisy(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> Non
     discs.append(Disc(add(at, scale(axis, 0.001)), axis, middle, 0.55 * middle))
 
 
-def _no_flower(at: Vec3, axis: Vec3, dice: Stream, petals: list, discs: list) -> None:
+def _no_flower(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
     """A branch of leaves ends in its last pair."""
 
 
@@ -157,7 +159,8 @@ def _keep(leaf: Broad, leaves: list, opening: Opening) -> None:
         leaves.append(leaf)
 
 
-def _tulip_leaves(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, opening: Opening) -> None:
+def _tulip_leaves(line: tuple[Vec3, ...], r: float, seeded: Streams, place: int, leaves: list, opening: Opening) -> None:
+    dice = seeded("tulip leaves", place)
     whole = math.dist(line[0], line[-1])
     for k in range(2):
         way, length, lean = dice.draw((0.0, 6.2832)), min(0.2, whole * dice.draw((0.55, 0.85))), dice.draw((0.18, 0.5))
@@ -166,8 +169,9 @@ def _tulip_leaves(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, 
                     wave=0.08, phase=dice.draw((0.0, 6.2832)), tone=dice.draw((0.3, 0.9))), leaves, opening)
 
 
-def _rose_leaves(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, opening: Opening) -> None:
+def _rose_leaves(line: tuple[Vec3, ...], r: float, seeded: Streams, place: int, leaves: list, opening: Opening) -> None:
     """Two or three leaves of three leaflets."""
+    dice = seeded("rose leaves", place)
     turn = dice.draw((0.0, 6.2832))
     for k, node in enumerate((2, 4, 6)):
         way, lift, size = turn + 2.4 * k + dice.draw((-0.3, 0.3)), dice.draw((0.2, 0.7)), dice.draw((0.038, 0.052))
@@ -180,12 +184,13 @@ def _rose_leaves(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, o
                         fold=0.2, tone=dice.draw((0.2, 0.8)), skin="rose leaf"), leaves, opening)
 
 
-def _no_leaves(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, opening: Opening) -> None:
+def _no_leaves(line: tuple[Vec3, ...], r: float, seeded: Streams, place: int, leaves: list, opening: Opening) -> None:
     """A gerbera's stem is bare."""
 
 
-def _coins(line: tuple[Vec3, ...], r: float, dice: Stream, leaves: list, opening: Opening) -> None:
+def _coins(line: tuple[Vec3, ...], r: float, seeded: Streams, place: int, leaves: list, opening: Opening) -> None:
     """Round leaves in pairs, each pair turned a quarter from the last, smaller towards the end."""
+    dice = seeded("eucalyptus leaves", place)
     whole = sum(map(math.dist, line, line[1:]))
     pairs, turn, wide = max(3, round(0.92 * whole / 0.021)), dice.draw((0.0, 6.2832)), dice.draw((0.034, 0.046))
     for k in range(pairs):

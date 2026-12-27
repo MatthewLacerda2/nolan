@@ -2,10 +2,10 @@
 bare trunk. Pure Python, no mesh.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.mesh import Vec3, add, lerp, norm, scale, sub
-from core.vegetation.branches import LIMB, STEM, Branch, crossing
+from core.vegetation.branches import LIMB, STEM, Branch, Stems, crossing
 from core.vegetation.frond import bent
 
 from ..growth import Growth, Potted, seeded_by
@@ -42,21 +42,23 @@ def grow(spec: PlantSpec) -> Growth:
         high = min(max(dice.draw(species.tall) * 2 * half, species.height[0]), species.height[1])
         turn, few = dice.draw((0.0, 6.2832)), dice.share()
         count = 1 if v.form != "cluster" else 2 + int(few * (1.0 + min(2.0, half / 0.1)))
-        grown = []
         for k, (way, out) in enumerate(round_spots(count, turn)):
             own = seeded("stem", c, k)
-            tall = high * (1.0 if k == 0 else own.draw((0.45, 0.88)))
+            tall = high * own.draw((1.0, 1.0) if k == 0 else (0.45, 0.88))
             spot = 0.5 * half * out
             lean = own.draw((0.02, 0.09)) + (0.14 if v.lean == "leaning" else 0.0) + 0.1 * out
             points = _line((middle + spot * math.cos(way), spot * math.sin(way), 0.0), toward(way, math.pi / 2 - lean), tall * (0.6 if tree else 1.0),
                            own.draw((-0.3, 0.3)))
             wide = own.draw(species.stem) * (0.45 + 0.75 * tall)
             stem = Branch(STEM, -1, 0, points, tuple(wide * (1.0 - (0.35 if tree else 0.62) * j / 9) for j in range(10)), (c, k))
-            if all(crossing(stem, other, 0.03) <= 0.0 for other in grown):
-                grown.append(stem)
+            if all(crossing(stem, other, 0.03) <= 0.0 for other in branches if other.order == STEM):
                 branches.append(stem)
                 if tree:
                     branches += _limbs(stem, len(branches) - 1, 0.45 * high, seeded)
+    if tree:            # a limb that would run through a neighbour's trunk is left out
+        solid = Stems(tuple(branches))
+        kept = [b for b in branches if b.order == STEM or not solid.hit(b)]
+        branches = [b if b.parent < 0 else replace(b, parent=next(i for i, stem in enumerate(kept) if stem.order == STEM and stem.place == b.place[:2])) for b in kept]
     limbs = {b.parent for b in branches}
     for index, branch in enumerate(branches):
         if not (tree and index in limbs):
@@ -71,9 +73,9 @@ def _limbs(stem: Branch, index: int, high: float, seeded) -> list[Branch]:
     count, turn, out = 3 + int(2.99 * dice.share()), dice.draw((0.0, 6.2832)), []
     for k in range(count):
         own = seeded("limb", *stem.place, k)
-        way = toward(turn + GOLDEN * k, own.draw((1.2, 1.45)) if k == 0 else own.draw((0.55, 0.95)))
+        way = toward(turn + GOLDEN * k, own.draw((1.2, 1.45) if k == 0 else (0.55, 0.95)))
         node = 9 if k < 2 else 8 if k < 4 else 7
-        length = high * (own.draw((0.85, 1.0)) if k == 0 else own.draw((0.5, 0.8)))
+        length = high * own.draw((0.85, 1.0) if k == 0 else (0.5, 0.8))
         points = bent(stem.points[node], way, over(way), length, 7, -0.5)[0]
         wide = 0.72 * stem.radii[node]
         out.append(Branch(LIMB, index, node, points, tuple(wide * (1.0 - 0.06 * j) for j in range(8)), (*stem.place, k)))

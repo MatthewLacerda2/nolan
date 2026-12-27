@@ -31,8 +31,9 @@ def pick_variants(spec: PlantSpec) -> Variants:
 def _rounds(v: Variants, c: int, half: float, largest: float, seeded: Streams) -> list[Round]:
     """Rosettes side by side in a round of radius `half`: a wide one takes more than a rosette grows to cover."""
     dice, room = seeded("plant", c), half - KEEP - 0.003
-    main = min(room * (dice.draw((0.84, 0.97)) if v.form == "single" else dice.draw((0.6, 0.76) if v.form == "offsets" else (0.48, 0.64))), largest * dice.draw((0.8, 1.0)))
-    off, way = (room - main) * (0.0 if v.form == "single" else dice.draw((0.4, 1.0))), dice.draw((0.0, 6.2832))
+    span = {"single": (0.84, 0.97), "offsets": (0.6, 0.76), "cluster": (0.48, 0.64)}[v.form]
+    main = min(room * dice.draw(span), largest * dice.draw((0.8, 1.0)))
+    off, way = (room - main) * dice.draw((0.0, 0.0) if v.form == "single" else (0.4, 1.0)), dice.draw((0.0, 6.2832))
     out = [(off * math.cos(way), off * math.sin(way), main)]
     if v.form == "single" and main > 0.6 * room:
         return out
