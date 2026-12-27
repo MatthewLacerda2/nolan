@@ -2,8 +2,8 @@
 
 A **kind** is what a game asks for (`cup`); its **forms** are the archetypes a seed picks
 among (a mug, a teacup, a goblet), each a row below with its own dimension ranges and
-the structural options it draws from. A kind has a table of forms of its own, cups' here (`FORMS`)
-and pots' in `pots.py`, and the recipe that makes them (`recipes.py`).
+the structural options it draws from. A kind has a table of forms of its own, cups' here (`FORMS`),
+pots' in `pots.py` and `vases.py`, and the recipe that makes them (`recipes.py`).
 
 Dimensions are metres, measured on real vessels (REFERENCES.md, which says what is judged
 by eye; `ratios.py` holds the proportions). A (lo, hi) pair is a range the seed draws from.
@@ -18,6 +18,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 
 from .pots import PLANTERS, PotForm
+from .vases import VASES
 
 Range = tuple[float, float]
 
@@ -76,6 +77,7 @@ class Material:
 SURFACES: dict[str, tuple[float, float]] = {
     "ceramic": (0.22, 0.0), "glass": (0.02, 0.0), "metal": (0.3, 1.0), "plastic": (0.45, 0.0),
     "terracotta": (0.88, 0.0), "concrete": (0.82, 0.0), "coated": (0.42, 0.0), "wood": (0.6, 0.0),
+    "stoneware": (0.62, 0.0), "porcelain": (0.12, 0.0),
 }
 
 
@@ -272,4 +274,10 @@ KINDS: dict[str, Kind] = {
         recipe="pot", rows=PLANTERS,
         forms=("classic", "classic", "cylinder", "cylinder", "bowl", "jar", "urn", "tub", "tub", "trough"),
         triangle_suggestion=10000, triangle_ceiling=60000),
+    "vase": Kind(
+        "Vase", "For cut flowers: bottle, cylinder, trumpet, bellied, jug, bud vase or footed",
+        recipe="pot", rows=VASES,
+        forms=("bottle", "bottle", "cylinder", "cylinder", "trumpet", "trumpet", "bellied", "bellied", "bellied", "jug", "jug",
+               "bud", "bud", "footed"),
+        triangle_suggestion=9000, triangle_ceiling=60000),
 }

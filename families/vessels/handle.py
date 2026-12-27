@@ -159,7 +159,7 @@ def plan_handle(style: str, held: Held, spec: VesselSpec, lowest: float = 0.0,
                 shrink: float = 1.0, roomier: int = 0) -> Handle | None:
     """The handle's path on +X, its bottom attachment at or above `lowest`, its section and
     height times `shrink` (`fit_above` shrinks it to stand clear of a saucer). It is planned
-    again, a step `roomier` each time, until the fingers fit."""
+    again, a step `roomier` each time, until the fingers fit and no bend pinches it."""
     if style == "none":
         return None
     grip, wall, across = seeded_by(spec)("handle"), held.wall, 2 * held.radius
@@ -213,7 +213,7 @@ def plan_handle(style: str, held: Held, spec: VesselSpec, lowest: float = 0.0,
     path = spaced(path, RING_TURN, ((FILLET * a, close), (FLARE * a, 2.5 * close), (math.inf, RING)))
     handle = Handle(tuple(path), round(top, 6), round(bottom, 6), max(p[0] for p in path) + a, (2 * a, 2 * b),
                     3.2 if style == "angular" else 2.3 if style == "d" else 2.0, wall)
-    if roomier < ROOMIER and opening(handle) < ROOM * held.room:
+    if roomier < ROOMIER and (opening(handle) < ROOM * held.room or tightest_bend(path) < BEND * a):
         return plan_handle(style, held, spec, lowest, shrink, roomier + 1)
     return handle
 

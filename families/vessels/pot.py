@@ -1,19 +1,21 @@
-"""The plan of a pot for plants: turns a VesselSpec into its section, what is put on it and under it,
-its opening, its colours and the sidecar. Pure Python, no bpy.
+"""The plan of a pot, a planter or a vase: turns a VesselSpec into its section, its handle, what is put on
+it and under it, its opening, its colours and the sidecar. Pure Python, no bpy.
 
-Metres, Z up, the pot stands on z = 0 on its axis, its front to -Y; a long one runs along X. With a
+Metres, Z up, the pot stands on z = 0 on its axis, its front to -Y; a long one runs along X, and a handle is on +X. With a
 saucer or a stand, that stands on z = 0 and the pot on it, at `rest_height`. Every part and every choice
 draws from a stream of its own, and `color_seed` changes colours only.
 """
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from core.mesh import FULL, Detail, Mesh, moved, triangles
 
 from .footprint import Footprint, Waves, shell
+from .handle import Handle, Held, plan_handle
+from .join import joined_to
 from .kinds import KINDS
-from .pot_structure import PotVariants, form_of, pick_pot
-from .pots import CLADDING, POT_MATERIALS, WAVES
-from .profile import Point, Profile
+from .pot_structure import PotVariants, form_of, made_of, pick_pot
+from .pots import CLADDING, WAVES
+from .profile import Line, Point, Profile
 from .section import Section, held, plan_section, wave_end
 from .spec import VesselSpec
 from .structure import Part, paint_of, seeded_by
@@ -21,6 +23,10 @@ from .trim import CAP, Joinery, Stand, cladding, feet, joined, plan_joinery, pla
 
 POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
+JOINT: float = 0.1          # a handle's ends keep off the rim and the foot by this share of the wall's height
+CORNER: float = 0.008       # the round of an inner floor's corner is lower than this, m
+CUT: float = 0.5            # a flute or a rib goes at most this deep into the wall / its thickness
+CUT_THIN: float = 0.42      # and into a vase's, both faces of which are seen
 STAND_COLORS: dict[str, dict[str, float]] = {
     "wood": {"#7a4f33": 4, "#a9825a": 3, "#4a3326": 2, "#c2a27a": 2},
     "coated": {"#232527": 5, "#b8945a": 1.5, "#e4e1da": 1},
@@ -29,12 +35,15 @@ STAND_COLORS: dict[str, dict[str, float]] = {
 
 @dataclass(frozen=True)
 class Opening:
-    """What a plant is sized to: the round that fits in a round or flat-faced pot, the box in any other."""
+    """What a plant, or a bunch of flowers, is sized to: the round that fits in a round or flat-faced pot,
+    the box in any other."""
     shape: str          # round | square | long
-    width: float        # along X, at the soil's height
+    width: float        # along X, at the soil's height or a vase's mouth
     depth: float        # along Y
-    height: float       # of the soil, over the ground
+    height: float       # of the soil or the mouth, over the ground
     floor: float        # where the inside is closed, over the ground
+    neck: float | None = None           # a vase's narrowest width on the way down, where that is less
+    neck_height: float | None = None    # and how high over the ground it is
 
 
 @dataclass(frozen=True)
@@ -73,12 +82,15 @@ class PotPlan:
     under: tuple[Mesh, ...]     # feet, or a plinth: part of the pot
     saucer: PotSaucer | None
     stand: Stand | None
+    handle: Handle | None
     rest_height: float          # the pot's underside over the ground
     colors: dict[str, str]      # zone -> hex
 
     def mesh(self, detail: Detail = FULL) -> Mesh:
         """The pot, with its feet or its woodwork."""
         body = shell(self.section.profile, self.footprint, self.zones, detail, self.waves)
+        if self.handle:
+            body = joined_to(body, self.section.profile, self.handle, detail)
         wood = cladding(self.variants, self.section, self.joinery) if self.joinery else []
         if not wood and not self.under:
             return body
@@ -98,15 +110,19 @@ class PotPlan:
 def plan_pot(spec: VesselSpec) -> PotPlan:
     v, seeded = pick_pot(spec), seeded_by(spec)
     s = plan_section(v, spec)
+    handle = plan_handle(v.handle, _held(v, s, spec), spec) if v.handle != "none" else None
+    if handle:          # again, with rows of points where the handle meets it
+        s = plan_section(v, spec, tuple(z for ends in handle.joints() for z in ends))
+        handle = replace(handle, wall=made_wall(s))
     footprint = Footprint(v.footprint, s.longer, _corner(v, s, seeded("corners").share()))
-    waves = _waves(v, s, seeded("waves"))
+    waves = _waves(v, s, CUT if form_of(spec, v.form).soil else CUT_THIN, seeded("waves"))
     joinery = plan_joinery(v, s, seeded("joinery")) if v.feature in CLADDING else None
     under, lift = (), joinery.lift if joinery else 0.0
     if v.foot == "feet":
         under, lift = feet(s, footprint, seeded("feet"))
     elif form_of(spec, v.form).plinth:
         under, lift = plinth(s, seeded("plinth"))
-    saucer = _saucer(v, s, footprint, seeded("saucer")) if v.saucer else None
+    saucer = _saucer(v, s, footprint, made_of(spec, v).soft, seeded("saucer")) if v.saucer else None
     stand = plan_stand(v, s, footprint, seeded("stand")) if v.stand else None
     rest = saucer.rest_height if saucer else stand.height if stand else 0.0
 
@@ -114,6 +130,8 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     x, y = footprint.fits(s.profile.inside.narrowest(s.soil_z))
     up = rest + lift
     opening = Opening({"square": "square", "long": "long"}.get(v.footprint, "round"), 2 * x, 2 * y, up + s.soil_z, up + s.floor_z)
+    if not form_of(spec, v.form).soil:
+        opening = _with_neck(opening, s, footprint, up)
     widest = max(p.r for p in outline)
     sizes = [footprint.reach(widest)]
     top = s.height + lift + rest
@@ -128,10 +146,29 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     if stand:
         sizes.append((max(abs(p[0]) for leg in stand.legs for p in leg) + stand.thick,
                       max(abs(p[1]) for leg in stand.legs for p in leg) + stand.thick))
-    dims = PotDims(top, *(2 * max(size[k] for size in sizes) for k in (0, 1)), s.height, 2 * s.rim_radius,
+    dims = PotDims(top, 2 * max(x for x, _ in sizes) if handle is None else widest + handle.reach, 2 * max(y for _, y in sizes), s.height, 2 * s.rim_radius,
                    2 * s.base_radius, 2 * widest, s.wall_thickness)
     return PotPlan(spec, v, dims, opening, s, footprint, waves, _zones(v, s), lift, joinery, tuple(under), saucer, stand,
-                   rest, pick_pot_colors(spec, v))
+                   handle, rest, pick_pot_colors(spec, v))
+
+
+def made_wall(s: Section) -> Line:
+    """The outside between the foot's round and the rim, as it is made."""
+    return Line(tuple((r, z) for r, z in s.profile.outside.points if s.base_z + 0.02 * s.height < z < s.rim_z - 1e-9))
+
+
+def _held(v: PotVariants, s: Section, spec: VesselSpec) -> Held:
+    grip, wall = form_of(spec, v.form).grip, made_wall(s)
+    low, high = wall.points[0][1], wall.points[-1][1]
+    keep = JOINT * (high - low)
+    return Held(wall, s.height, (low + keep, high - 0.3 * keep), max(r for r, _ in wall.points), grip.half, grip.past, grip.span,
+                grip.room, made_of(spec, v).handle, grip.under, grip.low)
+
+
+def _with_neck(opening: Opening, s: Section, footprint: Footprint, up: float) -> Opening:
+    r, z = min(s.profile.inside.within(s.floor_z + CORNER, s.soil_z))
+    width = 2 * footprint.fits(r)[0]
+    return replace(opening, neck=width, neck_height=up + z) if width < opening.width - 0.001 else opening
 
 
 def _finial_top(v: PotVariants, j: Joinery) -> float:
@@ -150,21 +187,21 @@ def _corner(v: PotVariants, s: Section, share: float) -> float:
     if v.feature in CLADDING:
         return 0.003
     if v.footprint in ("hexagon", "octagon"):
-        return (0.02 + 0.05 * share) * s.across
-    return (0.012 + 0.11 * share * share) * s.across
+        return (0.02 + 0.05 * share) * s.gauge
+    return (0.012 + 0.11 * share * share) * s.gauge
 
 
-def _waves(v: PotVariants, s: Section, waves) -> Waves | None:
+def _waves(v: PotVariants, s: Section, most: float, waves) -> Waves | None:
     if v.feature not in WAVES:
         return None
     close, deep = waves.share(), waves.share()
     count = round({"round": 18 + 14 * close, "square": 6 + 4 * close}.get(v.footprint, 4 + 2.2 * close))
-    pitch = (3.1416 if v.footprint == "round" else 1.0) * 2 * s.wall_radius / count
-    depth = min((0.14 + 0.08 * deep) * pitch, 0.5 * s.wall_thickness)
-    return Waves(v.feature, count, depth, *s.waves, wave_end(s.waves, s.across))
+    pitch = (3.1416 if v.footprint == "round" else 1.0) * 2 * max(s.wall_radius, s.gauge / 2) / count
+    depth = min((0.14 + 0.08 * deep) * pitch, most * s.wall_thickness)
+    return Waves(v.feature, count, depth, *s.waves, wave_end(s.waves, s.gauge))
 
 
-def _saucer(v: PotVariants, s: Section, footprint: Footprint, dish) -> PotSaucer:
+def _saucer(v: PotVariants, s: Section, footprint: Footprint, worn: float, dish) -> PotSaucer:
     """A dish that follows the pot up, a gap away from it all round."""
     height, gap = held((0.10 + 0.05 * dish.share()) * s.across, (0.014, 0.055)), dish.draw(SAUCER_GAP) * s.across
     lean, t = dish.draw((0.12, 0.4)), max(0.0025, 0.75 * s.wall_thickness)
@@ -172,7 +209,7 @@ def _saucer(v: PotVariants, s: Section, footprint: Footprint, dish) -> PotSaucer
     inner = max((footprint.farthest(r) if round_one else r) - lean * z
                 for r, z in s.profile.outside.within(0.0, height - t)) + gap + 0.003
     wall = lambda z, out: (inner + out * t + lean * (z - t), z)     # noqa: E731
-    soft = POT_MATERIALS[v.material].soft * t
+    soft = worn * t
     profile = Profile(outer=(Point(0.0, 0.0), Point(*wall(0.0, 1.0), round=min(2.2 * soft, 0.2 * height)),
                              Point(*wall(height, 1.0), round=soft)),
                       inner=(Point(*wall(height, 0.0), round=soft), Point(inner - 0.02 * height, t, round=min(2.5 * soft, 0.15 * height)),
@@ -197,7 +234,7 @@ def _zones(v: PotVariants, s: Section) -> tuple[str, ...]:
 
 
 def pick_pot_colors(spec: VesselSpec, v: PotVariants) -> dict[str, str]:
-    paint, made = paint_of(spec), POT_MATERIALS[v.material]
+    paint, made = paint_of(spec), made_of(spec, v)
     outer = paint("outside colour").pick(made.palette)
     colors = dict.fromkeys(("outer", "inner", "rim", "foot"), outer)
     if made.inside:
@@ -220,16 +257,24 @@ def pot_to_dict(plan: PotPlan) -> dict:
     """Plain-data summary of a pot for the engine (JSON). All heights are over the ground."""
     def r(x: float) -> float:
         return round(x, 5)
-    v, s, st = plan.variants, plan.saucer, plan.stand
+    v, s, st, h = plan.variants, plan.saucer, plan.stand, plan.handle
+    soil = form_of(plan.spec, v.form).soil      # only what holds flowers may have a neck or a handle, and says so
+    variants = {k: x for k, x in asdict(v).items() if not (soil and k == "handle")}
+    opening = {k: x if x is None or isinstance(x, str) else r(x) for k, x in asdict(plan.opening).items()
+               if not (soil and k.startswith("neck"))}
+    held = {} if soil else {"handle": None if h is None else {
+        "side": "+x", "style": v.handle, "top_z": r(h.top_z), "bottom_z": r(h.bottom_z), "reach": r(h.reach),
+        "section": [r(x) for x in h.section]}}
     return {
         "version": POT_VERSION, "family": "vessels", "spec": asdict(plan.spec), "kind": plan.spec.kind,
-        "form": v.form, "variants": asdict(v), "material": v.material,
-        "parts": ["body"] + ["saucer"] * bool(s) + ["stand"] * bool(st),
+        "form": v.form, "variants": variants, "material": v.material,
+        "parts": ["body"] + ["handle"] * bool(h) + ["saucer"] * bool(s) + ["stand"] * bool(st),
         "dimensions": {k: r(x) for k, x in asdict(plan.dims).items()},
-        "opening": {k: x if isinstance(x, str) else r(x) for k, x in asdict(plan.opening).items()},
+        "opening": opening,
         "rest_height": r(plan.rest_height),
         "saucer": None if s is None else {"width": r(2 * s.footprint.reach(s.radius)[0]), "depth": r(2 * s.footprint.reach(s.radius)[1]),
                                           "height": r(s.height), "rest_height": r(s.rest_height)},
         "stand": None if st is None else {"material": v.stand, "legs": len(st.legs), "height": r(st.height)},
+        **held,
         "colors": dict(plan.colors),
     }

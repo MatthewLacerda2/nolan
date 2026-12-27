@@ -120,7 +120,7 @@ Its sidecar has the cup's `spec`, `form`, `variants`, `material`, `parts`, `rest
 - `opening`: `shape` (`round`, `square` or `long`), `width` (along X) and `depth` (along Y) of the inside at the
   soil's height, `height` of the soil and `floor`, where the inside is closed, both over the ground. A pot with
   six or eight flat faces is `round`: its `width` is the round that fits in it, from flat to flat. In a tub or a
-  trough with corner posts (`variants.posts`) the opening is the whole box, and the posts stand up to 2.7 cm into
+  trough with corner posts (`variants.posts`) the opening is the whole box, and the posts stand up to 2.8 cm into
   its corners;
 - `dimensions`: `height`, `width` and `depth` of it all, saucer and stand included; `pot_height`, `rim_width`,
   `base_width` and `max_width` of the pot alone, across its depth; `wall`;
