@@ -85,7 +85,6 @@ def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
     from core.rules import Validation
 
-    from .rules import plant_problem, size_ranges
+    from .rules import plant_problem, side_of, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN,
-                      plan.dims.below + 0.03 if plan.growth.potted else 0.0)
+    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, side_of(plan))

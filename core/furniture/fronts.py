@@ -7,19 +7,18 @@ import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
-from core.furniture.parts import Shape, Slab, rests
 from core.mesh import Vec2
 
 from .boards import SAMPLED, Assembly, board, chamfered, shaped
-from .layout import DOORS, Rect, cells_in
-from .structure import Variants
+from .parts import Shape, Slab, rests
+
+Rect = tuple[float, float, float, float]        # x from, x to, z from, z to
 
 LET_IN = 0.004          # how far a panel goes into the frame round it, m
 HELD = 0.006
 STILE: tuple[float, float] = (0.040, 0.068)     # how wide the frame of a front is, m
 SEEN = 0.0025           # the bevel of a front's own edges
 HOLE = 0.019            # how far a hole for a hand goes into a front, m
-LOW = 0.150             # a lower drawer beside doors has no frame, m
 MID_RAIL = 1.15         # a taller door has a rail across it, m
 
 
@@ -34,7 +33,7 @@ class Front:
     y0: float                       # its face, at the middle of its width where it is bowed
     y1: float
     parts: tuple[Shape, ...]
-    look: str                       # a front of kinds.FRONTS
+    look: str                       # as `make_front` takes it
     hinge: str = "none"             # left | right, as seen from the front; none for a drawer and what slides
     slides: bool = False
     first: bool = False             # the leftmost of those that slide, or the rightmost
@@ -43,20 +42,11 @@ class Front:
     pulls: tuple[tuple[float, float, float], ...] = ()      # where a hand takes it: x, y, z
 
 
-def look_of(v: Variants, what: str, rect: Rect) -> str:
-    """How one front is made, by its variants and what it closes: a low drawer is plain beside framed doors."""
-    if what == "glazed":
-        return "glass"
-    if what != "drawer":
-        return v.front
-    if v.front in ("framed", "raised"):
-        return "flat" if rect[3] - rect[2] < LOW and set(cells_in(v.layout.partition("//")[2] or v.layout)) & set(DOORS) else v.front
-    return v.front if v.front in ("reeded", "slatted") else "flat"
-
-
-def make_front(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float,
-               on: str, notch: str = "") -> tuple[Shape, ...]:
-    """The parts of one front, resting on the part `on` behind it. `notch` names the edge a hand's hole is cut from: head, left or right."""
+def make_front(asm: Assembly, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, on: str, notch: str = "",
+               slats: str = "level", panes: str = "none") -> tuple[Shape, ...]:
+    """The parts of one front, resting on the part `on` behind it. `look`: flat, reeded, boarded, slatted, framed, raised, louvred, cane or
+    glass. `notch` names the edge a hand's hole is cut from: head, left or right; `slats` which way slats run, level or upright; `panes` the
+    bars before glass: none, cross or grid."""
     start = len(asm.parts)
     x0, x1, z0, z1 = rect
     grain = "x" if drawer else "z"
@@ -67,9 +57,9 @@ def make_front(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, r
     elif look in ("reeded", "boarded"):
         asm.add(shaped(name, "front", "z", z0, z1, _ribbed(look, x0, x1, y0, y1), 0.001, "z", 1, back))
     elif look == "slatted":
-        _slatted(asm, v, name, rect, y0, y1, back)
+        _slatted(asm, slats, name, rect, y0, y1, back)
     else:
-        _framed(asm, v, name, look, drawer, rect, y0, y1, next(p for p in asm.parts if p.name == on))
+        _framed(asm, panes, name, look, drawer, rect, y0, y1, next(p for p in asm.parts if p.name == on))
     return tuple(asm.parts[start:])
 
 
@@ -127,12 +117,12 @@ def _ribbed(look: str, x0: float, x1: float, y0: float, y1: float) -> tuple[Vec2
     return (*line, (x1 - SEEN, y0), (x1, y0 + SEEN), (x1, y1), (x0, y1))
 
 
-def _slatted(asm: Assembly, v: Variants, name: str, rect: Rect, y0: float, y1: float, back: tuple) -> None:
+def _slatted(asm: Assembly, slats: str, name: str, rect: Rect, y0: float, y1: float, back: tuple) -> None:
     """Slats side by side on a thin board."""
     x0, x1, z0, z1 = rect
     face = y0 + 0.52 * (y1 - y0)
     asm.add(board(name, "front", (x0, face, z0), (x1, y1, z1), "y", 0.001, "z", joins=back))
-    level = v.slats == "level"
+    level = slats == "level"
     low, high = (z0, z1) if level else (x0, x1)
     count = max(3, round((high - low + 0.009) / 0.031))
     pitch = (high - low + 0.009) / count
@@ -142,7 +132,7 @@ def _slatted(asm: Assembly, v: Variants, name: str, rect: Rect, y0: float, y1: f
         asm.add(board(f"{name} slat {k}", "front", lo, hi, "y", 0.002, "x" if level else "z", joins=(rests(name),)))
 
 
-def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, on: Slab) -> None:
+def _framed(asm: Assembly, panes: str, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, on: Slab) -> None:
     x0, x1, z0, z1 = rect
     wide, tall = x1 - x0, z1 - z0
     m = min(STILE[1], max(STILE[0], 0.13 * wide)) * (0.72 if drawer else 1.0)
@@ -170,8 +160,8 @@ def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect
             e = min(0.016, 0.16 * min(b[0] - a[0], b[2] - a[2]))
             asm.add(board(f"{tag} field", "front", (a[0] + e, y0 + 0.0015, a[2] + e), (b[0] - e, a[1], b[2] - e), "y", 0.003, grain, 2,
                           (rests(tag),)))
-        if look == "glass" and v.panes != "none":
-            _bars(asm, v, tag, panel, a, b, frame, y0)
+        if look == "glass" and panes != "none":
+            _bars(asm, panes, tag, panel, a, b, frame, y0)
 
 
 def _louvres(asm: Assembly, name: str, k: int, a, b, sides: Sequence[Slab]) -> None:
@@ -191,11 +181,11 @@ def _louvres(asm: Assembly, name: str, k: int, a, b, sides: Sequence[Slab]) -> N
                      grain="x", grid=SAMPLED, rim=1))
 
 
-def _bars(asm: Assembly, v: Variants, tag: str, panel: Slab, a, b, frame: Sequence[Slab], y0: float) -> None:
+def _bars(asm: Assembly, panes: str, tag: str, panel: Slab, a, b, frame: Sequence[Slab], y0: float) -> None:
     """Glazing bars before the pane: one each way, or as many as make upright panes."""
     wide, tall = b[0] - a[0], b[2] - a[2]
-    across = 1 if v.panes == "cross" else max(1, round(wide / 0.20)) - 1
-    up = 1 if v.panes == "cross" else max(1, round(tall / 0.30)) - 1
+    across = 1 if panes == "cross" else max(1, round(wide / 0.20)) - 1
+    up = 1 if panes == "cross" else max(1, round(tall / 0.30)) - 1
     up = up or not across                   # a small pane has one bar at least
     w, face = 0.016, y0 + 0.003
     posts = []

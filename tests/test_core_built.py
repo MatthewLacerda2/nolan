@@ -19,7 +19,7 @@ from core.built import SKIPPED, built_problem  # noqa: E402
 from core.materials import COLOR_ATTR, paint, role_material  # noqa: E402
 from core.mesh import Mesh, box  # noqa: E402
 from core.objects import mesh_object  # noqa: E402
-from core.rules import Validation  # noqa: E402
+from core.rules import CEILING, FLOOR, WALL, Validation  # noqa: E402
 from core.uv import box_uvs  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
@@ -89,10 +89,17 @@ class RuleTests(unittest.TestCase):
         low = _object(self.cube)
         low.location.z = -0.01
         self.flags(low, "below the ground")
-        self.assertIsNone(built_problem([low], replace(TOLD, below=0.02), 100))        # a plant over its pot says how far it hangs
-        self.assertEqual(built_problem([low], replace(TOLD, below=0.005), 100).rule, "below the ground")
         self.flags(_object(self.cube), "over the triangle ceiling", ceiling=11)
         self.flags(_object(self.cube), "size out of range", replace(TOLD, size=((0.9, 1.1), (0.9, 1.1), (2.0, 3.0))))
+
+    def test_what_hangs_or_is_on_a_wall_keeps_to_its_side(self):
+        size = ((0.9, 1.1),) * 3
+        for side, axis, good in ((CEILING, 2, -1.0), (WALL, 1, -0.5), (FLOOR._replace(past=0.05), 2, -0.04)):
+            told, cube = replace(TOLD, size=size, side=side), _object(self.cube)
+            cube.location[axis] = good
+            self.assertIsNone(built_problem([cube], told, 100), side)
+            cube.location[axis] = good - side.way * 0.02
+            self.flags(cube, side.rule, told)
 
     def test_a_skipped_cut(self):
         obj = _object(self.cube)

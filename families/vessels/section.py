@@ -29,6 +29,7 @@ STEM: float = 0.42          # without soil a pedestal takes at most this much of
 FINE_OUT: float = 8e-5      # without soil, a point of the outside this near the line between its neighbours is dropped, m
 FINE_IN: float = 2.5e-4     # and one of the inside
 WAVED: tuple[float, float] = (0.002, 0.003)     # up to where flutes or ribs end, whose columns are many, those two are at least these shares of its gauge
+THROAT: tuple[float, float] = (2e-4, 3.5e-4)        # and over them, where the throat turns, they are at most these, m
 WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
 GROOVES: int = 60           # without soil, a wall has this many grooves at most: a slender one's would be hairlines
 SOIL_GROOVES: int = 45      # and with it: a planter is wider, so each of its rows has more points
@@ -122,7 +123,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     spans = (len(controls) - 1) * SPAN
     between = [start + (top - start) * i / spans for i in range(1, spans)] if len(controls) > 2 else []
     if not form.soil:           # near a flat base height alone would leave them far apart
-        between = [p.z for p in _by_height([Point(*at) for at in line], waves[1], coarse[0], FINE_OUT)[1:-1]]
+        between = [p.z for p in _by_height([Point(*at) for at in line], waves[1], coarse[0], min(coarse[0], THROAT[0]))[1:-1]]
     for z in (dip, *between):
         if low < z < high and min((abs(z - k) for k in rows), default=1.0) > apart \
                 and not any(a < z < b for a, b in turned.runs):
@@ -297,12 +298,12 @@ def _inside(line: Sequence[RZ], t: float, floor: float, top: float) -> list[Poin
 
 
 def _inside_down(line: Sequence[RZ], t: float, floor: float, top: float, high: float, coarse: float) -> list[Point]:
-    """The inside of a pot without soil, from under the rim to its base, true to `coarse` metres up to `high` and to FINE_IN over it,
+    """The inside of a pot without soil, from under the rim to its base, true to `coarse` metres up to `high` and to THROAT's over it,
     where the throat turns."""
     moved = offset(line, [t] * len(line))
     down = [Point(r, z, smooth=True) for r, z in reversed(moved) if floor + 0.3 * t < z < top - 0.7 * t]
     end = Point(radius_at(moved, floor), floor)
-    return [*_by_height([end, *reversed(down)], high, coarse, FINE_IN)[:0:-1], end]
+    return [*_by_height([end, *reversed(down)], high, coarse, min(coarse, THROAT[1]))[:0:-1], end]
 
 
 def _by_height(points: list[Point], high: float, coarse: float, fine: float) -> list[Point]:

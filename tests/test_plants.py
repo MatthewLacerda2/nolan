@@ -24,7 +24,7 @@ from families.plants.build import build_plant  # noqa: E402
 from families.plants.kinds import KINDS, Clipped  # noqa: E402
 from families.plants.plan import plan_plant  # noqa: E402
 from families.plants.potted.kinds import POTTED  # noqa: E402
-from families.plants.rules import size_ranges  # noqa: E402
+from families.plants.rules import side_of, size_ranges  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -43,7 +43,7 @@ class BuildTests(unittest.TestCase):
     def _holds(self, spec: PlantSpec) -> None:
         _fresh_scene()
         plan = plan_plant(spec)
-        told = Validation(spec.kind, None, size_ranges(plan), OPEN, plan.dims.below + 0.03 if plan.growth.potted else 0.0)
+        told = Validation(spec.kind, None, size_ranges(plan), OPEN, side_of(plan))
         self.assertIsNone(built_problem(build_plant(spec, plan), told, spec.species.triangle_ceiling), spec)
 
     def test_the_heaviest_plants_keep_the_rules_of_every_asset(self):

@@ -8,14 +8,14 @@ The meshes are made on demand, and `color_seed` changes colours only.
 from dataclasses import asdict, dataclass
 from functools import cached_property
 
+from core.furniture.boards import Assembly
 from core.furniture.parts import Shape
+from core.furniture.rules import feet
 from core.furniture.solids import joined, part_mesh
 from core.furniture.styles import finish_colours
-from core.furniture.rules import feet
 from core.furniture.weight import weight
 from core.mesh import FULL, Detail, Mesh, bounds
 
-from .boards import Assembly
 from .kinds import KINDS, Kind
 from .recipes import RECIPES
 from .recipes.case import Made

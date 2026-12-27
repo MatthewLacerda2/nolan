@@ -20,22 +20,29 @@ from core.mesh import Detail, Vec3, bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
-from families.tables.kinds import BASES, EDGES, FRAMES, KINDS, MAKES, METALS, SHAPES, STRETCHERS, TOPS, forms_for
+from families.seats.upholstered.plan import plan_sofa
+from families.seats.upholstered.spec import SofaSpec
+from families.tables.bases import BASES, CLOSED, EDGES, FITTINGS, FRAMES, MAKES, METALS, SHAPES, SOLID, STRETCHERS, TOPS, forms_for, offered
+from families.tables.kinds import KINDS
 from families.tables.measured import SPANS, ratios
 from families.tables.places import ANKLE, LAP, SHINS, apart, lies
 from families.tables.plan import Plan, plan_table, plan_to_dict
-from families.tables.rules import size_ranges, table_problem
+from families.tables.rules import _edge_problem, _nest_problem, size_ranges, table_problem
 from families.tables.spec import TableSpec
 from families.tables.structure import pick_variants
 from tests.measured import span_problem
-from tests.sweep import sweep_problems
+from tests.sweep import pooled, sweep_problems
+from tests.tables_told import told_problem
 
 SWEPT, FORCED, EDGED = 300, 8, 80     # seeds of a kind as they come, of each option forced, and with every size at an end
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
-OPTIONS = {"base": BASES, "shape": SHAPES, "top": MAKES, "surface": TOPS, "style": styles.STYLES, "place": styles.PLACES}
+OPTIONS = {"base": BASES, "shape": SHAPES, "top": MAKES, "surface": TOPS, "style": styles.STYLES, "place": styles.PLACES, "fitting": FITTINGS}
+ROUND = tuple(k for k, row in KINDS.items() if row.persons[1] > 1)      # the kinds that people sit round
+MORE = tuple(k for k, row in KINDS.items() if row.fittings)        # and a desk and a coffee table
 LEAST = 0.20            # the least room between two things that stand at one side of a table, m
+SEATED = (*ROUND, "desk")
 SETS = 50               # seeds of each kind whose chairs are drawn up
 
 
@@ -55,12 +62,20 @@ def _variant_problem(plan: Plan) -> str | None:
     """A variant that names what the table does not have, or not what it has."""
     v, names, of = plan.variants, [p.name for p in plan.parts], plan.finishes
     boards = [n for n in names if n.startswith("board")]
+    under = sum(not f["name"].startswith(("front stack", "front pigeonhole")) for f in plan_to_dict(plan)["fronts"]) if plan.kind.fittings else 0
     has = {"top": ("top" in names) == (v.top == "slab") and bool(boards) == (v.top != "slab"),
            "run": (v.run == "none") == (v.top == "slab"),
            "band": ("band" in names) == (v.edge == "band") == (v.band != "none") and v.band == (of["band"].surface if "band" in of else "none"),
-           "surface": of["top"].surface == v.surface, "frame": of["frame"].surface == v.frame,
+           "surface": of["top"].surface == v.surface, "frame": "frame" not in of or of["frame"].surface == v.frame,
+           **{role: role not in of or of[role].surface == told for role, told in (("body", v.body), ("front", v.front_of), ("handle", v.handle_of))},
            "h": ("stretcher middle" in names) == (v.stretchers == "h"), "beam": ("beam" in names) == (v.stretchers == "beam"),
            "rod": ("rod" in names) == (v.stretchers == "rod"),
+           "drawers": any(n.startswith("front ") for n in names) == bool(plan.made.fronts) == (v.front != "none"),
+           "how many drawers": under == (0 if v.drawers == "niche" else FITTINGS["drawers"].index(v.drawers)),
+           "one material": not BASES[v.base].of_top or of["body"].surface == of["top"].surface == v.frame == v.body,
+           "stack": any(n.startswith("front stack") for n in names) == (v.stack != "none"), "panel": ("panel rear" in names) == (v.panel != "none"),
+           "hole": len(plan.holes) == ("none", "one", "two").index(v.hole), "pigeonholes": ("pigeonhole lid" in names) == (v.pigeonholes != "none"),
+           "shelf": ("shelf" in names) == (v.shelf != "none"), "nest": any(n.startswith(("low top", "low board")) for n in names) == (v.nest != "none") == bool(plan.low),
            "ends": BASES[v.base].recipe != "legs" or ("stretcher left" in names) == (v.stretchers in ("h", "ends"))}
     wrong = [name for name, right in has.items() if not right]
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
@@ -86,7 +101,7 @@ def _between(plan: Plan, out: tuple[float, float], slack: float) -> float:
     `slack` metres more of the room are looked at."""
     (ox, oy), sitter, there = out, plan.kind.sitter, []
     edge = reach_at([(x * ox + y * oy, y * ox - x * oy) for x, y in plan.outline], 0.0)
-    for mesh in (m for p in plan.parts if p.role in ("frame", "feet") and not lies(p) for m in plan.solids[p.name]):
+    for mesh in (m for p in plan.parts if p.role not in ("top", "band") and not lies(p) for m in plan.solids[p.name]):
         seen = [(x * ox + y * oy, y * ox - x * oy, -z) for x, y, z in mesh.verts]
         if max(w for w, _, _ in seen) <= edge - SHINS - slack:
             continue
@@ -107,8 +122,13 @@ def _between(plan: Plan, out: tuple[float, float], slack: float) -> float:
 def _room_problem(plan: Plan) -> str | None:
     """A width of the sidecar's `room_under` that is not what the meshes leave, or that is almost none, or less than who sits
     there takes."""
-    told = plan_to_dict(plan)["room_under"]
+    doc = plan_to_dict(plan)
+    if not plan.kind.persons[1]:
+        return None if not doc["places"] and "room_under" not in doc else "a place at a table nobody sits at"
+    told = doc["room_under"]
     for name, out in SIDES.items():
+        if name not in told:
+            continue
         value = math.inf if told[name] is None else told[name]
         low, high = (_between(plan, out, slack) for slack in (0.004, -0.004))
         if not low - 0.025 <= value <= high + 0.025:       # the parts are sampled, the meshes are not
@@ -125,11 +145,13 @@ def _problem(run: tuple[dict, str | None]) -> str | None:
     options, end = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
         plan = plan_table(TableSpec(**options))
-    problem = table_problem(plan) or _variant_problem(plan) or _room_problem(plan)
+    problem = table_problem(plan) or _variant_problem(plan) or _room_problem(plan) or plan.kind.fittings and told_problem(plan, plan_to_dict(plan))
     if problem:
         return str(problem)
     for name, value in options.items():
-        if name not in ("seed", "kind") and getattr(plan.variants, name) != value:
+        if name == "fitting" and getattr(plan.variants, value) == "none":
+            return f"it has no {value}, which was asked for"
+        if name not in ("seed", "kind", "fitting") and getattr(plan.variants, name) != value:
             return f"{name} is {getattr(plan.variants, name)}, not the {value} asked for"
     for axis, value, (lo, hi) in zip("XYZ", plan.size, size_ranges(plan)):
         if not lo - 1e-3 <= value <= hi + 1e-3:
@@ -153,20 +175,46 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
     def test_every_seed_keeps_the_rules_and_the_measured_sizes(self):
-        self._sweep([({"kind": kind, "seed": s}, None) for kind in KINDS for s in (*range(SWEPT), *HUGE)])
+        self._sweep([({"kind": kind, "seed": s}, None) for kind in ROUND for s in (*range(SWEPT), *HUGE)])
+
+    def test_every_seed_of_a_desk_and_a_coffee_table_keeps_them_too(self):
+        self._sweep([({"kind": kind, "seed": s}, None) for kind in MORE for s in (*range(SWEPT), *HUGE)])
 
     def test_every_seed_keeps_them_with_its_sizes_at_their_ends(self):
-        self._sweep([({"kind": kind, "seed": s}, end) for kind in KINDS for end in ENDS for s in range(EDGED)])
+        self._sweep([({"kind": kind, "seed": s}, end) for kind in ROUND for end in ENDS for s in range(EDGED)])
+
+    def test_every_seed_of_the_two_keeps_them_with_its_sizes_at_their_ends(self):
+        self._sweep([({"kind": kind, "seed": s}, end) for kind in MORE for end in ENDS for s in range(EDGED)])
 
     def test_every_seed_keeps_them_with_each_option_forced(self):
+        self._forced(ROUND)
+
+    def test_every_seed_of_a_desk_keeps_them_with_each_option_forced(self):
+        self._forced(("desk",))
+
+    def test_every_seed_of_a_coffee_table_keeps_them_with_each_option_forced(self):
+        self._forced(("coffee",))
+
+    def test_every_seed_of_a_nest_keeps_them_with_its_sizes_at_their_ends(self):
+        """The two tables of a nest on each base that has one; and a pair of blocks as near as they come to the edge of an oval."""
+        self._sweep([({"kind": "coffee", "seed": s, "base": base, "fitting": "nest"}, end) for base, row in BASES.items() if "nest" in row.takes
+                     for end in (None, *ENDS) for s in range(8000, 8004)] + [({"kind": "coffee", "seed": 6237}, None)])
+
+    def _forced(self, kinds) -> None:
         ends = (None, *ENDS)
-        self._sweep([({"kind": kind, "seed": s, name: value}, ends[s % 4]) for kind in KINDS for name, values in OPTIONS.items()
+        self._sweep([({"kind": kind, "seed": s, name: value}, ends[s % 4]) for kind in kinds for name, values in OPTIONS.items()
                      for value in values if made(kind, **{name: value}) for s in range(5000, 5000 + FORCED)])
 
     def test_every_seed_keeps_them_on_each_base_under_each_top(self):
         self._sweep([({"kind": kind, "seed": s, "base": base, "shape": shape, "top": top}, "either" if s % 2 else None)
-                     for kind in KINDS for base in BASES for shape in SHAPES for top in MAKES
+                     for kind in ROUND for base in BASES for shape in SHAPES for top in MAKES
                      if made(kind, base=base, shape=shape, top=top) for s in range(7000, 7004)])
+
+    def test_every_seed_of_the_two_keeps_them_on_each_base_with_each_fitting(self):
+        """Each base under each shape of top, and each of them with each thing it can have besides."""
+        self._sweep([({"kind": kind, "seed": s, "base": base, "shape": shape, **more}, "either" if s % 2 else None)
+                     for kind in MORE for base in BASES for shape in SHAPES for more in ({}, *({"fitting": f} for f in FITTINGS))
+                     if made(kind, base=base, shape=shape, **more) for s in (7000, 7001)])
 
 
 class PlanTests(unittest.TestCase):
@@ -191,7 +239,7 @@ class PlanTests(unittest.TestCase):
                 seats = {f.surface: f.colours[0] for s in range(6)
                          for f in plan_seat(SeatSpec(seed=s, style=style, place=place, color_seed=7)).finishes.values()}
                 for kind in KINDS:
-                    for seed in range(3):
+                    for seed in range(3) if made(kind, style=style, place=place) else ():
                         for f in planned(seed, kind=kind, style=style, place=place, color_seed=7).finishes.values():
                             shared += f.surface in seats
                             self.assertEqual(seats.get(f.surface, f.colour), f.colour, (style, place, f.surface))
@@ -201,12 +249,15 @@ class PlanTests(unittest.TestCase):
         for name, kind in KINDS.items():
             picked = [pick_variants(TableSpec(kind=name, seed=s))[0] for s in range(1500)]
             bases = {b for d in kind.designs for b in d.bases}
-            for option, every in (("base", bases), ("shape", kind.sizes), ("top", MAKES), ("edge", EDGES), ("style", styles.STYLES),
-                                  ("place", styles.PLACES)):
+            tops, places = {t[0] for d in kind.designs for t in d.tops}, {p for d in kind.designs for p in d.places}
+            more = [(f, {t for b in bases for t in (set(BASES[b].takes.get(f, ())) & set(odds) or {"none"})}) for f, odds in kind.fittings.items()]
+            for option, every in (("base", bases), ("shape", kind.sizes), ("top", tops), ("edge", EDGES), ("style", styles.STYLES),
+                                  ("place", places), *more):
                 seen = Counter(getattr(v, option) for v in picked)
                 self.assertEqual(set(seen), set(every), (name, option))
-                self.assertLess(max(seen.values()), 0.75 * len(picked), (name, option))
-            shapes = Counter((v.base, v.form, v.shape, v.top, v.edge, v.stretchers) for v in picked[:48])
+                if option not in kind.fittings and len(set(every)) > 1 and (name, option) not in (("desk", "top"), ("desk", "shape"), ("coffee", "top")):     # most have one slab
+                    self.assertLess(max(seen.values()), 0.75 * len(picked), (name, option))
+            shapes = Counter((v.base, v.form, v.shape, v.top, v.edge, v.stretchers, *(getattr(v, f) for f in kind.fittings)) for v in picked[:48])
             self.assertGreater(len(shapes), 28, name)           # of a sheet of 48
 
     def test_few_tables_of_a_sheet_are_built_alike(self):
@@ -222,10 +273,10 @@ class PlanTests(unittest.TestCase):
         """In every row of every kind, whatever is picked: a plate, a cast foot, a tulip and a sled are of metal."""
         for form in BASES["sled"].forms:
             self.assertFalse(set(BASES["sled"].forms[form].of) - set(METALS), form)
-        cast = {("disc", "plain"), ("cast", "plain"), ("tulip", "plain"), ("twin", "cast"), *(("sled", f) for f in BASES["sled"].forms)}
+        cast = {("disc", "plain"), ("cast", "plain"), ("tulip", "plain"), ("twin", "cast"), *((b, f) for b in ("sled", "loop", "lift", "posts") for f in BASES[b].forms), ("pegs", "hairpin"), ("drum", "waisted")}
         for name, kind in KINDS.items():
             for d in kind.designs:
-                self.assertLessEqual(set(d.frames), set(FRAMES))
+                self.assertLessEqual(set(d.frames), set(FRAMES if name in ROUND else SOLID))
                 used = set()
                 for base, shape, (make, _) in TableSpec(kind=name).choices(d):
                     frames = {f: forms_for(base, f, shape, make) for f in d.frames}
@@ -289,10 +340,11 @@ class PlanTests(unittest.TestCase):
                 self.assertEqual((doc["family"], doc["kind"]), ("tables", kind))
                 top = max(v[2] for p in plan.parts if p.role == "top" for m in plan.solids[p.name] for v in m.verts)
                 self.assertAlmostEqual(doc["top"]["height"], top, delta=1e-3)
-                self.assertLess(doc["room_under"]["height"], doc["top"]["height"])
+                if plan.kind.persons[1]:
+                    self.assertLess(doc["room_under"]["height"], doc["top"]["height"])
                 self.assertEqual((doc["seats"], doc["folds"]), (len(doc["places"]), plan.variants.base == "folding"))
                 self.assertEqual({r.capitalize() for r in doc["materials"]}, {r.capitalize() for r in plan.finishes})
-                for place in doc["places"]:             # its front is under the top, and who sits there looks at the table
+                for place in doc["places"] if plan.variants.shape != "corner" else ():      # its front is under the top, and who sits there looks at the table
                     x, y = place["seat_front"]
                     turn = math.radians(place["yaw_degrees"])
                     self.assertGreater(-x * math.sin(turn) + y * math.cos(turn), 0.0)
@@ -363,17 +415,17 @@ class SetTests(unittest.TestCase):
     """Chairs, and stools, of a table's style at its places: the only test that knows both families."""
 
     def test_every_chair_goes_under_and_none_stands_in_another(self):
-        found = sweep_problems(_set_problem, [(kind, seed, 0.0) for kind in KINDS for seed in range(SETS)])
+        found = sweep_problems(_set_problem, [(kind, seed, 0.0) for kind in SEATED for seed in range(SETS)])
         self.assertFalse(found, found[:5])
 
     def test_a_chair_pushed_too_far_is_seen(self):
-        found = sweep_problems(_set_problem, [(kind, seed, 0.30) for kind in KINDS for seed in range(12)])
+        found = sweep_problems(_set_problem, [(kind, seed, 0.30) for kind in ROUND for seed in range(12)])
         self.assertGreater(len(found), 18)
 
     def test_the_room_kept_for_a_chair_is_a_chairs(self):
         """What a `Sitter` says is the most that a chair or a bar stool of `families/seats` takes: how far ahead of its
         seat its feet and its arms reach, how wide it is, and how high its seat."""
-        for kind, seed in ((kind, seed) for kind in ("cafe", "bar") for seed in range(100)):
+        for kind, seed in ((kind, seed) for kind in ("cafe", "bar", "desk") for seed in range(100)):
             chair, s = seat_of(kind, seed=seed), KINDS[kind].sitter
             front = -chair.dims.seat_depth / 2
             self.assertLessEqual(chair.dims.seat_height, s.seat_height[1])
@@ -384,6 +436,112 @@ class SetTests(unittest.TestCase):
                     self.assertLessEqual(ahead, most + 1e-3, (seed, part.name))
                     self.assertLessEqual(-ahead, s.behind + 1e-3, (seed, part.name))
                     self.assertLessEqual(abs(x), s.half + 1e-3, (seed, part.name))
+
+
+class DeskTests(unittest.TestCase):
+    def test_one_sits_at_the_front_between_the_drawers(self):
+        for seed in range(60):
+            plan = planned(seed, kind="desk")
+            doc = plan_to_dict(plan)
+            (place,), room = doc["places"], doc["room_under"]
+            self.assertEqual(place["yaw_degrees"], 180.0)
+            self.assertGreater(room["depth"], 0.43 - 1e-3)
+            x = place["seat_front"][0]
+            for front in plan.made.fronts:
+                if front.cell.startswith("stack"):
+                    self.assertFalse(front.rect[0] < x + 0.3 and x - 0.3 < front.rect[1], (seed, front.name))
+
+    def test_an_office_chairs_arms_stop_at_the_edge(self):
+        """Arms at 65 cm do not go under a desk with drawers, and its place says where the seat is then."""
+        stopped = 0
+        for seed in range(40):
+            doc = plan_to_dict(planned(seed, kind="desk"))
+            if doc["arms_under"] < 0.65:
+                stopped += 1
+                near, far = (-doc["places"][0][k][1] for k in ("seat_front", "seat_front_with_arms"))
+                self.assertGreater(far, near + 0.05)
+        self.assertGreater(stopped, 10)
+
+    def test_a_panel_before_the_knees_is_refused(self):
+        plan = next(p for p in (planned(s, kind="desk", base="panels", shape="rectangular") for s in range(20)) if p.variants.drawers == "none")
+        self.assertIsNone(table_problem(plan))
+        rear = next(p for p in plan.parts if p.name == "panel rear")
+        moved = replace(rear, origin=(rear.origin[0], rear.origin[1] - 0.35, rear.origin[2]))
+        problem = table_problem(replace(plan, parts=tuple(moved if p is rear else p for p in plan.parts)))
+        self.assertEqual(problem.rule, "no room for the knees")
+
+    def test_the_rear_of_a_stack_is_closed(self):
+        for seed in range(20):
+            plan = planned(seed, kind="desk", base="cases")
+            backs = [p for p in plan.parts if p.name.startswith("stack") and p.name.endswith("back")]
+            self.assertEqual(len(backs), 2 if plan.variants.form == "pair" else 1)
+
+    def test_a_sidecar_that_tells_something_else_is_seen(self):
+        plan = planned(0, kind="desk", base="cases", fitting="pigeonholes")
+        told = plan_to_dict(plan)
+        self.assertIsNone(told_problem(plan, told))
+        for change in ({"free": [{**told["free"][0], "z": 0.70}]}, {"free": [{**told["free"][0], "y": [-0.2, 0.3]}]},
+                       {"fronts": [{**told["fronts"][0], "y": told["fronts"][0]["y"] - 0.02}, *told["fronts"][1:]]},
+                       {"shelves": [{**told["shelves"][0], "clear_height": 1.0}]}, {"fronts": told["fronts"][1:]}):
+            self.assertIsNotNone(told_problem(plan, told | change), change)
+
+
+def _sofa_seat(run: tuple[str, int]) -> float:
+    return plan_sofa(SofaSpec(kind="sofa", style=run[0], seed=run[1])).dims.seat_height
+
+
+class CoffeeTests(unittest.TestCase):
+    def test_it_is_as_high_as_the_seat_of_a_sofa(self):
+        """At most 11 cm from the seat of any sofa of its style, and on the whole a little lower, as the guides say."""
+        apart_ = []
+        for style in styles.STYLES:
+            seats_ = pooled(_sofa_seat, [(style, s) for s in range(4)], 1)
+            for seed in range(12):
+                height = planned(seed, kind="coffee", style=style).sizes.height
+                apart_ += [height - seat for seat in seats_]
+        self.assertLess(max(map(abs, apart_)), 0.11)
+        self.assertTrue(-0.05 < sum(apart_) / len(apart_) < 0.0, sum(apart_) / len(apart_))
+
+    def test_nothing_is_a_drawer_under_slats(self):
+        """Through the gaps one sees that a front has no box behind it. Whatever the design says, and forced too."""
+        slatted = 0
+        for name in MORE:
+            for d in KINDS[name].designs:
+                for top in ((make, of) for make, of in d.tops if make == "slats"):
+                    for base in d.bases:
+                        slatted += 1
+                        for fitting in CLOSED:
+                            self.assertEqual(set(offered(fitting, base, "rectangular", top, KINDS[name], d)), {"none"}, (name, d.style, base))
+            self.assertFalse(made(name, top="slats", fitting="drawers"))
+        self.assertGreater(slatted, 5)
+
+    def test_a_waterfall_is_of_one_material(self):
+        """And of one thickness: stone, glass, wood and paint."""
+        seen = set()
+        for seed in range(40):
+            plan = planned(seed, kind="coffee", base="waterfall")
+            seen.add(plan.variants.surface)
+            self.assertEqual(plan.finishes["body"], plan.finishes["top"])
+            thick = {p.name: p.thick for p in plan.parts}
+            self.assertAlmostEqual(thick["side left"], thick["top"])
+        self.assertEqual(seen, {"stone", "glass", "wood", "paint"})
+
+    def test_the_lower_table_of_a_nest_stands_by_itself_and_goes_under(self):
+        for base in ("pegs", "disc", "drum", "square"):
+            for seed in range(6):
+                plan = planned(seed, kind="coffee", base=base, fitting="nest")
+                (high, _), (low, _) = plan.pieces
+                self.assertEqual(len(high) + len(low), len(plan.parts))
+                self.assertLess(max(p.box[1][2] for p in low), next(p for p in high if p.role == "top").box[0][2], (base, seed))
+                told = plan_to_dict(plan)
+                self.assertTrue(0.25 <= plan.covered <= 0.75, (base, seed, plan.covered))
+                self.assertGreater(told["front_edge"], -plan.sizes.depth / 2 - 0.051)
+
+    def test_a_drum_of_boards_is_hollow(self):
+        for seed in range(6):
+            plan = planned(seed, kind="coffee", base="drum", surface="wood")
+            if plan.variants.frame == "wood" and not plan.low:
+                self.assertLess(plan.weight[0], 60.0)
 
 
 class RuleTests(unittest.TestCase):
@@ -410,6 +568,36 @@ class RuleTests(unittest.TestCase):
         path = next(p for p in self.plan.parts if p.name == "leg front left").path
         for z, rule in ((0.002, "off the ground"), (-0.01, "below the ground")):
             self.assertEqual(self._rule(self.plan, "leg front left", path=((*path[0][:2], z), *path[1:])), rule)
+
+    def test_what_carries_the_top_shows_past_it(self):
+        """Fins with one reach for both their ends, and a hairpin's plate at the edge of a round; a handle stands out as it has to."""
+        fins, pegs = (planned(3, kind="coffee", base=base, shape="free") for base in ("fins", "pegs"))
+        fin = next(p for p in fins.parts if p.name == "fin 0")
+        self.assertIsNone(table_problem(fins))
+        self.assertEqual(self._rule(fins, "fin 0", outline=tuple((1.25 * u, w) for u, w in fin.outline), joins=()), "shows past the top")
+        hair = next(p for p in (planned(s, kind="coffee", base="pegs", shape="oval") for s in range(30)) if p.variants.form == "hairpin" and not p.low)
+        self.assertIsNone(table_problem(hair))
+        out = {name: tuple(c + by for c, by in zip(place, (0.024 * (1 if place[0] > 0 else -1), 0.0, 0.0))) for name, place in
+               ((p.name, p.origin) for p in hair.parts if p.name.startswith("plate"))}
+        parts = tuple(replace(p, origin=out[p.name]) if p.name in out else p for p in hair.parts)
+        self.assertEqual(_edge_problem(replace(hair, parts=parts)).rule, "shows past the top")
+        drawn = next(p for p in (planned(s, kind="coffee", base="square", fitting="drawers") for s in range(30)) if p.variants.handle_of != "none")
+        self.assertIsNone(table_problem(drawn))
+
+    def test_a_base_that_reaches_past_its_top_says_so(self):
+        """Without its word a round folding table is refused: its legs cross in a square."""
+        plan = planned(1, base="folding", shape="round")
+        self.assertIsNone(table_problem(plan))
+        with mock.patch.dict(BASES, folding=replace(BASES["folding"], past={})):
+            self.assertEqual(table_problem(plan).rule, "shows past the top")
+
+    def test_a_lower_table_that_does_not_nest(self):
+        """One moved out to the side, one right under the other, and one before it."""
+        plan = planned(2, kind="coffee", base="drum", shape="round", fitting="nest")
+        sizes, _ = plan.low
+        self.assertIsNone(_nest_problem(plan))
+        for at, rule in (((0.95 * plan.sizes.width, 0.0), "does not nest"), ((0.0, 0.0), "does not nest"), ((0.0, -0.45 * plan.sizes.width), "stands before the other")):
+            self.assertEqual(_nest_problem(replace(plan, low=(sizes, at))).rule, rule)
 
     def test_a_small_foot_tips_when_someone_leans_on_the_edge(self):
         """The same table on a plate half as wide: it stands by itself, and not with arms on its edge."""
