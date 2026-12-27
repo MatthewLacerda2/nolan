@@ -89,6 +89,11 @@ def _unit(a: Vec2, b: Vec2) -> Vec2:
     return (b[0] - a[0]) / d, (b[1] - a[1]) / d
 
 
+def rim_inset(slab: Slab) -> list[Vec2]:
+    """The outline of a slab's faces, within its rounded rim."""
+    return _inset(slab.outline, min(slab.edge, 0.48 * slab.thick))
+
+
 def _slab(slab: Slab, detail: Detail) -> Mesh:
     e, n, count = min(slab.edge, 0.48 * slab.thick), detail.steps(RIM), len(slab.outline)
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
@@ -97,7 +102,7 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
     rim += [(inset, height, True) for inset, height, _ in rim[::-1]]
     soft = any(slab.curve) or slab.dish     # then its faces have rings too, to bend at
     shares = [k / detail.steps(5) for k in range(1, detail.steps(5))] if soft else []
-    face = _inset(slab.outline, e)
+    face = rim_inset(slab)
     mb = MeshBuilder()
 
     def ring(places: list[Vec2], height: float, top: bool) -> list[int]:
@@ -119,6 +124,11 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
             uvs.append(((up[-2], around[k]), (up[-2], around[k + 1]), (up[-1], around[k + 1]), (up[-1], around[k])))
     for border, top in ((rings[0], False), (rings[-1], True)):
         turn = 1 if top else -1
+        if slab.strips:
+            for ids, places in _rows(slab, mb, border, face, top):
+                mb.face(ids[::turn], slab.role)
+                uvs.append(tuple(flat(*p) for p in places[::turn]))
+            continue
         places = [face, *([(u * s, v * s) for u, v in face] for s in shares[::-1])]
         loops = [border, *(ring(some, 0.0, top) for some in places[1:])]
         for a, b, pa, pb in zip(loops, loops[1:], places, places[1:]):
@@ -138,6 +148,25 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
     return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
 
+def _rows(slab: Slab, mb: MeshBuilder, border: list[int], face: list[Vec2], top: bool):
+    """(corners, places) of the faces across a board with a waist, from side to side; its foot, head and sides
+    are the `border`'s own."""
+    across, count = slab.strips, len(border)
+    up = count // 2 - across
+    rows = [[(border[k], face[k]) for k in range(across + 1)]]
+    for r in range(1, up):
+        left, right = count - r, across + r
+        row = [(border[left], face[left])]
+        for k in range(1, across):
+            u, v = (a + (b - a) * k / across for a, b in zip(face[left], face[right]))
+            row.append((mb.vert(slab.place(u, v, slab.faces_at(u, v)[top])), (u, v)))
+        rows.append([*row, (border[right], face[right])])
+    rows.append([(border[k], face[k]) for k in range(2 * across + up, across + up - 1, -1)])
+    for low, high in zip(rows, rows[1:]):
+        for k in range(across):
+            yield tuple(zip(low[k], low[k + 1], high[k + 1], high[k]))
+
+
 # ---------- woven -------------------------------------------------------------
 
 def _spans(outline: tuple[Vec2, ...], axis: int, at: float) -> tuple[float, float] | None:
@@ -148,7 +177,8 @@ def _spans(outline: tuple[Vec2, ...], axis: int, at: float) -> tuple[float, floa
 
 
 def _weave(sheet: Weave) -> list[Mesh]:
-    """Two sets of flat strands, each over and under those of the other, in the middle of the slab."""
+    """Two sets of flat strands, each over and under those of the other, in the middle of the slab, their ends cut
+    along its outline."""
     counts = [max(3, round(2 * h / sheet.pitch)) for h in sheet.half]
     pitch = [2 * h / n for h, n in zip(sheet.half, counts)]
     width, rise = sheet.strand * min(pitch), 0.52 * STRAND
@@ -156,22 +186,28 @@ def _weave(sheet: Weave) -> list[Mesh]:
                (width / 2, 0.0), (width / 4, STRAND / 2), (-width / 4, STRAND / 2)]
     out = []
     for axis in (0, 1):
-        def spot(i: float, k: float, w: float) -> Vec3:
-            across, on = (i + 0.5) * pitch[axis] - sheet.half[axis], (k + 0.5) * pitch[1 - axis] - sheet.half[1 - axis]
+        side = 1 if axis == 0 else -1
+
+        def spot(across: float, on: float, w: float) -> Vec3:
             u, v = (across, on) if axis == 0 else (on, across)
             low, high = sheet.faces_at(u, v)
             return sheet.place(u, v, (low + high) / 2 + w)
         for i in range(counts[axis]):
-            span = _spans(sheet.outline, axis, (i + 0.5) * pitch[axis] - sheet.half[axis])
+            middle = (i + 0.5) * pitch[axis] - sheet.half[axis]
+            span = _spans(sheet.outline, axis, middle)
             if not span or span[1] - span[0] < 1.5 * pitch[1 - axis]:
                 continue
-            ends = [(s + sheet.half[1 - axis]) / pitch[1 - axis] - 0.5 for s in span]
-            inside = [k for k in range(counts[1 - axis]) if ends[0] + 0.3 < k < ends[1] - 0.3]
-            side = 1 if axis == 0 else -1
-            path = [spot(i, ends[0], 0.0), *(spot(i, k, side * (1 if (i + k) % 2 else -1) * rise) for k in inside),
-                    spot(i, ends[1], 0.0)]
+            # where each corner of the section meets the outline; a section's right is to the left of a strand along y
+            cuts = [_spans(sheet.outline, axis, middle - side * u) or span for u, _ in section]
+            crossings = ((k, (k + 0.5) * pitch[1 - axis] - sheet.half[1 - axis]) for k in range(counts[1 - axis]))
+            room = 0.3 * pitch[1 - axis]
+            inside = [(k, on) for k, on in crossings if max(c[0] for c in cuts) + room < on < min(c[1] for c in cuts) - room]
+            path = [spot(middle, span[0], 0.0), *(spot(middle, on, side * (1 if (i + k) % 2 else -1) * rise) for k, on in inside),
+                    spot(middle, span[1], 0.0)]
             second = sheet.checks and axis == 1
-            out.append(sweep(path, section, [sheet.normal] * len(path), sheet.role + (" 2" if second else "")))
+            strand = sweep(path, section, [sheet.normal] * len(path), sheet.role + (" 2" if second else ""))
+            first, last = ([spot(middle - side * u, cut[end], w) for (u, w), cut in zip(section, cuts)] for end in (0, 1))
+            out.append(replace(strand, verts=(*first, *strand.verts[len(section):-len(section)], *last)))
     return out
 
 

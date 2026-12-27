@@ -7,22 +7,23 @@ meshes are made on demand (solids.py), and `color_seed` changes colours only.
 from dataclasses import asdict, dataclass
 from functools import cached_property
 
-from core.mesh import FULL, Detail, Mesh, bounds, cross, dot
-from core.streams import streams
+from core.mesh import FULL, Detail, Mesh, bounds, cross, dot, face_area
 
 from .parts import Bar, Shape
 from .recipes import RECIPES
 from .solids import part_mesh
 from .spec import SeatSpec
 from .stacking import stack_step
-from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by
-from .styles import colours
+from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by, solid_back
+from .styles import finish_colours
 
 PLAN_VERSION: int = 1
 RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
 PERSON = 80.0           # who sits on it, kg
-DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 2500.0, "steel": 2500.0, "cane": 500.0, "cord": 700.0, "wicker": 900.0,
-           "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}     # kg/m3; metal's is of a tube's outside, as it is hollow
+DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
+           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}        # kg/m3
+WALL = 0.0012           # of a metal tube, m
+SHEET = 0.0010          # and how thick the sheet of a metal seat and back is
 
 
 @dataclass(frozen=True)
@@ -77,7 +78,7 @@ class Plan:
 
     @property
     def leg_thickness(self) -> float:
-        legs = [p.width for p in self.parts if isinstance(p, Bar) and _is_leg(p)]
+        legs = [p.width for p in self.parts if isinstance(p, Bar) and is_leg(p)]
         column = [p.width * min(p.sizes) for p in self.parts if p.name == "column"]
         return max(legs or column)
 
@@ -86,9 +87,13 @@ class Plan:
         """(kg, x, y) of its centre of mass."""
         total = mx = my = 0.0
         for p in self.parts:
-            density = DENSITY[self.finishes[p.role].surface]
+            surface = self.finishes[p.role].surface
             for m in self.solids[p.name]:
                 v, x, y = _moments(m)
+                density = DENSITY[surface]
+                if surface in ("metal", "steel"):       # hollow: a tube's wall all round, or one sheet for two faces
+                    skin = sum(face_area(m, f) for f in m.faces) * (WALL if p.role == "frame" else SHEET / 2)
+                    density *= min(1.0, skin / v)
                 total, mx, my = total + density * v, mx + density * x, my + density * y
         return total, mx / total, my / total
 
@@ -108,7 +113,7 @@ def stands(p: Bar) -> bool:
     return any(p.path[0 if end == "first" else -1][2] == 0.0 for end in p.level)
 
 
-def _is_leg(p: Bar) -> bool:
+def is_leg(p: Bar) -> bool:
     return stands(p) and p.role == "frame" and p.name != "column" or p.name.startswith("side ")
 
 
@@ -139,31 +144,24 @@ def _moments(mesh: Mesh) -> tuple[float, float, float]:
 
 
 def plan_seat(spec: SeatSpec) -> Plan:
-    variants, _ = pick_variants(spec)
-    sizes = plan_sizes(spec, variants)
+    variants, design = pick_variants(spec)
+    sizes = plan_sizes(spec, variants, design)
     parts = tuple(RECIPES[variants.build](variants, sizes, seeded_by(spec)))
     return Plan(spec, variants, sizes, parts, finish(spec, variants, parts))
 
 
 def finish(spec: SeatSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, Finish]:
-    """What each role of the seat is of, and its colour. Parts of one surface match."""
-    paint = streams("seats", spec.kind, spec.seed if spec.color_seed is None else spec.color_seed)
+    """What each role of the seat is of, by its variants, and its colours, by `color_seed`. Parts of one surface match."""
+    color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     woven = {"woven": "cane" if v.place == "indoor" else "wicker", "rush": "cord"}
-    soft = paint("cloth").pick(("fabric", "fabric", "leather"))
     of = {"frame": v.frame, "seat": woven.get(v.seat, v.top), "back": woven["woven"] if v.back == "woven" else v.frame,
-          "pad": soft, "feet": "rubber"}
-    if v.back in ("panel", "ladder", "slats", "open") and v.frame in ("metal", "steel"):
+          "pad": v.pad, "feet": "rubber"}
+    if solid_back(v.frame, v.back):
         of["back"] = v.top
-    found, picked = {}, {}
+    found = {}
     for role in ("frame", "seat", "back", "pad", "feet"):
         if any(p.role == role for p in parts):
-            surface = of[role]
-            if surface not in picked:
-                shades = colours(v.style, v.place, surface)
-                first = paint("colour", surface).pick(shades)
-                others = tuple(c for c in shades if c != first) or shades
-                picked[surface] = (first, paint("second colour", surface).pick(others))
-            found[role] = Finish(surface, picked[surface])
+            found[role] = Finish(of[role], finish_colours(v.style, v.place, of[role], color_seed))
     return found
 
 

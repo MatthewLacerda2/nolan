@@ -63,9 +63,10 @@ def stretchers(kind: str, legs: Sequence[Bar], low: float, thick: float, tall: f
 
 
 def notched(front: float, back: float, y0: float, y1: float, rear: tuple[float, float], fore: tuple[float, float] | None,
-            corner: float, sides: float = 0.0) -> tuple[Vec2, ...]:
+            corner: float, ease: float) -> tuple[Vec2, ...]:
     """A seat's outline, `front` and `back` half wide from y0 to y1, cut away round what stands at its corners:
-    `rear` and `fore` say from where outward, and how far along y. Without `fore` its front corners are round."""
+    `rear` and `fore` say from where outward, and how far along y. Without `fore` its front corners are
+    round, by `corner`; every other one that stands out is by `ease`, which is to be more than the board's edge."""
     (xr, yr) = rear
     wide = back + (front - back) * (y1 - yr) / (y1 - y0)
     ends = [(wide, yr), (xr, yr), (xr, y1), (-xr, y1), (-xr, yr), (-wide, yr)]
@@ -73,8 +74,8 @@ def notched(front: float, back: float, y0: float, y1: float, rear: tuple[float, 
         (xf, yf) = fore
         wide = back + (front - back) * (y1 - yf) / (y1 - y0)
         points = [(-xf, y0), (xf, y0), (xf, yf), (wide, yf), *ends, (-wide, yf), (-xf, yf)]
-        return rounded(points, (0.006, 0.006, 0, 0.004, 0.004, 0, 0.004, 0.004, 0, 0.004, 0.004, 0))
-    return rounded([(-front, y0), (front, y0), *ends], (corner, corner, 0.004, 0, 0.004, 0.004, 0, 0.004))
+        return rounded(points, (ease, ease, 0, ease, ease, 0, ease, ease, 0, ease, ease, 0))
+    return rounded([(-front, y0), (front, y0), *ends], (corner, corner, ease, 0, ease, ease, 0, ease))
 
 
 def slats_across(rails: dict[str, Bar], y0: float, y1: float, half_at, z: float, thick: float, count: int, gap: float,

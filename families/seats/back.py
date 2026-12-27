@@ -101,6 +101,8 @@ def sheet(f: Field, v0: float, v1: float, thick: float, joins: tuple[Joint, ...]
     """A panel or a woven sheet between v0 and v1, `inset` from the field's sides there."""
     middle, h = (v0 + v1) / 2, (v1 - v0) / 2
     a, b = f.half(v0) - inset[0], f.half(v1) - inset[1]
+    if corner:                      # room for the edge to be rounded in it
+        corner = max(corner, edge + 0.002)
     outline = rounded(((-a, -h), (a, -h), (b, h), (-b, h)), (0, 0, corner, corner), 0.03)
     # the slab's middle surface lies in the field
     half = max(a, b)
@@ -134,10 +136,13 @@ def splat(f: Field, v0: float, v1: float, wide: float, thick: float, low: str, h
               "plain": ((0.85, 0.0), (0.9, 0.33), (0.95, 0.66), (1.0, 1.0))}[shape]
     h, middle = (v1 - v0) / 2, (v0 + v1) / 2
     side = [(u, w) for u, w, _ in curved([(wide / 2 * a, h * (2 * t - 1), 0.0) for a, t in shapes], 3)]
-    outline = tuple(side + [(-u, v) for u, v in side[::-1]])
+    end = side[0][0], side[-1][0]
+    outline = (*((end[0] * (2 * k / STRIPS - 1), -h) for k in range(STRIPS)), *side,
+               *((end[1] * (1 - 2 * k / STRIPS), h) for k in range(1, STRIPS)), *((-u, v) for u, v in side[:0:-1]))
     rise = f.curve * (wide / 2 / f.half(middle)) ** 2
     origin = add(f.at(0.0, middle, thick / 2), scale(f.behind, -rise))
-    return Slab("splat", "back", origin, X, f.up, outline, thick, (rests(low, 0.03), rests(high, 0.03)), curve=(-rise, 0.0))
+    return Slab("splat", "back", origin, X, f.up, outline, thick, (rests(low, 0.03), rests(high, 0.03)), curve=(-rise, 0.0),
+                strips=STRIPS)
 
 
 # ---------- the filling -------------------------------------------------------
@@ -163,6 +168,7 @@ class Holders:
 
 WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
                            "open": {"pitch": 0.013, "strand": 0.55}}
+STRIPS = 4                      # across a splat, which bends that way
 GROOVE = 0.004                  # how deep a panel sits in the posts and rails round it, m
 
 

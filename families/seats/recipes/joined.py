@@ -20,8 +20,8 @@ def joined(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     xf, xb, yf, yb = s.width / 2 - t / 2, s.back_width / 2 - t / 2, -s.depth / 2 + t / 2, s.depth / 2 - t / 2
     thick = SEAT[v.seat] * (0.7 if metal and v.seat == "solid" else 1.0)
     under = s.seat - thick                      # the top of the rails
-    tall = t * size.draw((1.1, 1.75)) if not rush else min(0.021, 0.56 * t)
-    flare, finial = size.draw((0.0, 0.03)), size.draw((0.004, 0.022))
+    share, flare, finial = size.draw((1.1, 1.75)), size.draw((0.0, 0.03)), size.draw((0.004, 0.022))
+    tall = t * share if not rush else min(0.021, 0.56 * t)
     round_ = v.legs in ("round", "turned")
     f = Field(yb, s.seat, s.lean, xb, xb + flare, (s.height - s.seat) / math.cos(s.lean), s.curve)
 
@@ -108,11 +108,12 @@ def _seat(v: Variants, s: Sizes, rails: list[Bar], thick: float, xf: float, xb: 
         count = max(4, round(s.depth / 0.066))
         return slats_across({r.name: r for r in rails}, y0, y1, half, under, thick, count, 0.011, posts)
     y = (y0 + y1) / 2
-    outline = notched(front, back, y0, y1, rear, fore, 0.012 if v.seat == "pad" else 0.022)
+    edge = 0.013 if v.seat == "pad" else min(0.45 * thick, 0.006)
+    outline = notched(front, back, y0, y1, rear, fore, 0.022, edge + 0.002)
     if v.seat == "pad":
-        return [board(outline, s.seat - 0.008, thick - 0.008, on, 0.013, -0.012, "pad", "pad", y=y)]
+        return [board(outline, s.seat - 0.008, thick - 0.008, on, edge, -0.012, "pad", "pad", y=y)]
     metal = v.top in METALS
-    return [board(outline, s.seat, thick, on, 0.45 * thick, 0.003 if metal else 0.005, y=y)]
+    return [board(outline, s.seat, thick, on, edge, 0.003 if metal else 0.005, y=y)]
 
 
 def _arms(v: Variants, s: Sizes, seeded: Streams, parts: list[Shape], fore: tuple[str, str], head: float) -> list[Shape]:

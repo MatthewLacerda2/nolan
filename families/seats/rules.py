@@ -3,12 +3,13 @@ finished mesh are in core/built.py.
 """
 from itertools import combinations
 
-from core.mesh import Vec2, dot
+from core.mesh import Vec2, dot, extrude, face_normal, sub
 from core.rules import Problem, Range, depth_inside
 
 from .measured import SPANS, ratios
-from .parts import REST, Bar, Joint, Shape, meet, named, surface_problem
-from .plan import PERSON, Plan, stands
+from .parts import REST, Bar, Joint, Shape, Slab, Weave, meet, named, surface_problem
+from .plan import PERSON, Plan, is_leg
+from .solids import rim_inset
 
 GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
@@ -19,7 +20,7 @@ SAT = 0.02              # and with a person's on it
 
 
 def seat_problem(plan: Plan) -> Problem | None:
-    return (_twist_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan)
+    return (_twist_problem(plan) or _fold_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan)
             or _ratio_problem(plan))
 
 
@@ -30,6 +31,26 @@ def _twist_problem(plan: Plan) -> Problem | None:
             for k, (one, two) in enumerate(zip(part.frames, part.frames[1:])):
                 if dot(one[1], two[1]) < TWIST:
                     return Problem(part.name, "twists", f"at {tuple(round(c, 3) for c in part.path[k])}")
+    return None
+
+
+def _fold_problem(plan: Plan) -> Problem | None:
+    """A board or a pad whose rounded rim is drawn in by more than its corners are round, or whose faces are laid
+    over each other: some of its top looks down, or of its underside up."""
+    for part in plan.parts:
+        if not isinstance(part, Slab) or isinstance(part, Weave):
+            continue
+        try:
+            extrude([(*p, 0.0) for p in rim_inset(part)], (0.0, 0.0, 1.0), part.role)
+        except ValueError as why:
+            return Problem(part.name, "folds over itself", str(why))
+        mesh = plan.solids[part.name][0]
+        for face in mesh.faces:
+            p = sub(tuple(sum(mesh.verts[i][k] for i in face) / len(face) for k in range(3)), part.origin)
+            low, high = part.faces_at(dot(p, part.x), dot(p, part.y))
+            up = dot(face_normal(mesh, face), part.normal) * (1 if dot(p, part.normal) > (low + high) / 2 else -1)
+            if up < -1e-9:
+                return Problem(part.name, "folds over itself", f"a face near {tuple(round(c, 3) for c in p)} is inside out")
     return None
 
 
@@ -110,8 +131,13 @@ def _standing_problem(plan: Plan) -> Problem | None:
         return Problem(lowest[1], "below the ground", f"at z = {lowest[0]:.4f}")
     touching = {name: [v[:2] for m in meshes for v in m.verts if v[2] < 1e-4] for name, meshes in plan.solids.items()}
     for part in plan.parts:
-        if isinstance(part, Bar) and stands(part) and not touching[part.name]:
-            return Problem(part.name, "off the ground", "its foot does not reach z = 0")
+        if isinstance(part, Bar):
+            cuts = [part.cut(which) for which in part.level]
+            ends = [z for z, way in cuts if way > 0]    # the bar goes up from there: a foot
+            if part.closed and is_leg(part):            # a sled lies on the floor
+                ends = [part.box[0][2]]
+            if max(ends, default=0.0) > LEVEL:
+                return Problem(part.name, "off the ground", f"its foot is {max(ends) * 1000:.1f} mm over the floor")
     feet = hull([p for some in touching.values() for p in some])
     if len(feet) < 3:
         return Problem("chair", "tips over", "it stands on a line")

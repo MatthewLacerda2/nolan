@@ -52,7 +52,7 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     pad = 0.03 if v.seat in ("pad", "slatted") else 0.02
     start = {"ladder": 0.17, "open": 0.12}.get(v.back, 0.13) + pad
     arm = (s.seat + s.arm - z) / math.cos(s.lean) if v.arms else None
-    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=arm, high=back, corner=bend),
+    parts += fill(v, f, Holders(back, back, t, t * 0.8, t * 0.8, start, arm=arm, high=back, corner=min(bend, 0.12 * f.high)),
                   seeded)
     if v.arms:
         lines = {p.name: p.path for p in parts if isinstance(p, Bar)}

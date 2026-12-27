@@ -12,7 +12,8 @@ from core.mesh import add
 from .parts import Shape, Slab, meet, surface_problem
 
 PITCH = 0.21                                        # the most one adds to a stack's height, m
-DOWN = tuple(0.21 - 0.015 * k for k in range(13))   # the heights it is tried at
+STEP = 0.015                                        # from one height it is tried at to the next, m
+CONTACT = 5e-4                                      # and how near to where they meet it is then let down
 ALONG = tuple(0.02 * k for k in range(-5, 3))       # and how far behind
 LIFTS = (0.03, 0.07, 0.12, 0.2, 0.3, 0.45)          # how high it is lifted, to see that it comes off, m
 SLOPES = (0.0, 0.25, 0.5, 0.8)                       # and how far forward meanwhile, a share of that
@@ -47,13 +48,16 @@ def stack_step(parts: Sequence[Shape]) -> tuple[float, float] | None:
     """(how much higher each stands on the one below, how far behind it), the lowest there is, or None."""
     found = []
     for y in ALONG:
-        low = None
-        for z in DOWN:
-            if not _clear(parts, (0.0, y, z)):
-                break
-            low = z
-        if low is not None:
-            found.append((round(low, 6), abs(y), y))
+        low = PITCH
+        if not _clear(parts, (0.0, y, low)):
+            continue
+        while low > STEP and _clear(parts, (0.0, y, low - STEP)):
+            low -= STEP
+        meets = max(0.0, low - STEP)
+        while low - meets > CONTACT:
+            middle = (low + meets) / 2
+            low, meets = (middle, meets) if _clear(parts, (0.0, y, middle)) else (low, middle)
+        found.append((round(low, 6), abs(y), y))
     for low, _, y in sorted(found):
         if way_off(parts, (low, y)) is not None:
             return low, y

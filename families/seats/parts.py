@@ -118,11 +118,11 @@ class Bar(Part):
                 frame = tuple(norm(lerp(a, b, t)) for a, b in zip(self.frames[i], self.frames[j]))
                 out += self.ring(lerp(p, q, t), frame, self.scales[i] + (self.scales[j] - self.scales[i]) * t)
         for which in self.level:        # nothing of it goes past the plane it is cut at
-            z, ring = self._cut(which)
+            z, ring = self.cut(which)
             out = [(x, y, max(h, z) if ring > 0 else min(h, z)) for x, y, h in out]
         return tuple(out)
 
-    def _cut(self, which: str) -> tuple[float, int]:
+    def cut(self, which: str) -> tuple[float, int]:
         """The height a level end is cut at, and whether the bar goes up from there or down."""
         tip, inner = (self.path[0], self.path[1]) if which == FIRST else (self.path[-1], self.path[-2])
         return tip[2], 1 if inner[2] > tip[2] else -1
@@ -185,7 +185,7 @@ class Bar(Part):
             if open_ and which not in self.level:
                 depth = min(depth, past)
         for which in self.level:
-            z, way = self._cut(which)
+            z, way = self.cut(which)
             depth = min(depth, way * (p[2] - z))
         return depth, self.lengths[i] + c
 
@@ -201,7 +201,7 @@ class Bar(Part):
 class Slab(Part):
     """A board, a panel or a pad: an outline with a thickness, flat or curved. `x` and `y` are its axes;
     it is `thick` along x cross y, from `origin` up. The outline goes counter-clockwise round the origin,
-    which sees all of it."""
+    which sees all of it, unless the faces are laid in `strips`."""
 
     origin: Vec3
     x: Vec3
@@ -213,6 +213,9 @@ class Slab(Part):
     curve: tuple[float, float] = (0.0, 0.0)     # how far its middle stands out along x and along y
     dish: float = 0.0               # how deep the top is hollowed; negative for a crown
     grain: str = "y"                # the axis its grain or its cloth runs along
+    strips: int = 0                 # a board with a waist: its faces go across it, in rows of so many. Its outline is
+    #                                 then so many steps along its foot from the left, its right side up, as many
+    #                                 steps back along its head, and its left side down, level with the right one
 
     @cached_property
     def normal(self) -> Vec3:

@@ -63,7 +63,7 @@ def folding(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     def across(name: str, held: tuple[str, str], paths: dict, z: float) -> Bar:
         return Bar(name, "frame", (at_height(paths[-1], z), at_height(paths[1], z)), thick, thick, (0.0, 0.0, 1.0),
                    (sunk(held[0], FIRST), sunk(held[1], LAST)), sides=10)
-    if v.stretchers == "box":
+    if v.stretchers == "pair":
         parts.append(across("stretcher front", (names[-1], names[1]), lines, low))
     parts.append(across("stretcher rear", ("short leg left", "short leg right"), shorts, 1.2 * low))
     # the slats lie between the long legs, over the rails and the short legs' ends

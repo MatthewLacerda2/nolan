@@ -15,10 +15,8 @@ OUTLINES = {"shield": (2.7, 0.16), "round": (2.15, 0.03), "square": (5.0, 0.09)}
 
 
 def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
-    size = seeded("board")
     pad = v.seat == "pad"
-    thick, dish = size.draw((0.026, 0.044)), size.draw((0.004, 0.009))
-    thick = thick * (0.8 if pad or v.style != "farmhouse" else 1.0)
+    thick, dish = s.board, seeded("dish").draw((0.004, 0.009))
     squareness, narrower = OUTLINES[v.outline]
     outline = oval(s.width, s.depth, squareness, narrower)
     top = s.seat - (0.028 if pad else 0.0)
@@ -33,12 +31,17 @@ def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     if pad:
         inner = tuple(((0.82 if v.arms else 0.97) * x, 0.97 * y) for x, y in outline)     # clear of the arms' posts
         inner = tuple((x, min(p, f.y - 0.7 * post)) for x, p in inner)
-        parts.append(board(_no_twins(inner), s.seat, 0.030, (rests("seat", 0.004),), 0.012, -0.007, "pad", "pad"))
+        parts.append(board(_spaced(inner), s.seat, 0.030, (rests("seat", 0.004),), 0.009, -0.007, "pad", "pad"))
     return parts + _back(v, s, seeded, f, post, outline, dish, thick)
 
 
-def _no_twins(outline: tuple) -> tuple:
-    return tuple(p for p, q in zip(outline, (*outline[1:], outline[0])) if math.dist(p, q) > 1e-4)
+def _spaced(outline: tuple, least: float = 0.012) -> tuple:
+    """An outline without the points that stand too close to the one before for an edge to be rounded there."""
+    out = [outline[0]]
+    for p in outline[1:]:
+        if min(math.dist(p, out[-1]), math.dist(p, out[0])) > least:
+            out.append(p)
+    return tuple(out)
 
 
 def _legs(v: Variants, s: Sizes, seeded: Streams, top: float, behind: float) -> list[Shape]:

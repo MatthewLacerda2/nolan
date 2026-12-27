@@ -1,4 +1,4 @@
-"""Steamed wood: one rod for the rear legs and the hoop of the back, a ring for the seat, and lighter hoops."""
+"""Steamed wood, or cane: one rod for the rear legs and the hoop of the back, a ring for the seat, and lighter hoops."""
 import math
 
 from core.mesh import Vec2, Vec3, add, scale
@@ -109,7 +109,7 @@ def _lower_ring(parts: list[Shape], z: float) -> Bar:
 def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float) -> list[Shape]:
     inner = tuple((x * (1 - (wide / 2 - 0.004) / (s.width / 2)), y * (1 - (wide / 2 - 0.004) / (s.depth / 2))) for x, y in ring)
     if v.seat == "woven":
-        return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), WEAVES["open"])]
+        return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), WEAVES[v.weave])]
     if v.seat == "pad":
         cover = tuple((x * 0.93, y * 0.91) for x, y in ring)
         return [board(cover, s.seat - 0.006, 0.0205, (rests("ring"),), 0.010, -0.006, "pad", "pad"),
@@ -154,7 +154,7 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
     rise = f.curve * (wide / f.half(middle)) ** 2
     origin = add(f.at(0.0, middle, 0.003), scale(f.behind, -rise))
     return [*rails, Weave("panel", "back", origin, X, f.up, outline, 0.006, (rests("hoop", 0.012), rests("low rail", 0.02)),
-                          curve=(-rise, 0.0), **WEAVES["open"])]
+                          curve=(-rise, 0.0), **WEAVES[v.weave])]
 
 
 def _along(f: Field, p: Vec3) -> float:

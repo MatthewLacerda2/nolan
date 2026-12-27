@@ -21,10 +21,11 @@ class Variants:
     seat: str
     arms: bool
     stretchers: str
-    weave: str          # of what is woven: plain | checked | open
+    weave: str          # of what is woven: plain | checked | open | none
     outline: str        # the seat's, from above: square | shield | round
     frame: str          # what the frame is of, a surface of styles.py
-    top: str            # what a solid or slatted seat is of, and a solid back
+    top: str            # what a solid or slatted seat is of, and a metal chair's solid back; none without either
+    pad: str            # what its pad is covered in: fabric | leather | none
 
 
 @dataclass(frozen=True)
@@ -41,6 +42,7 @@ class Sizes:
     leg: float          # a leg's thickness
     splay: float
     arm: float          # the arms' height over the seat
+    board: float        # how thick a seat that holds the legs is
 
 
 def seeded_by(spec: SeatSpec) -> Streams:
@@ -61,15 +63,30 @@ def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
     stretchers = seeded("stretchers").pick(d.stretchers)
     if legs in ("pedestal", "star"):
         stretchers = "none"
+    back = spec.back or seeded("back").pick(d.backs)
     frame, top = seeded("frame surface").pick(d.frames), seeded("top surface").pick(d.tops)
-    return Variants(style, place, d.build, legs, spec.back or seeded("back").pick(d.backs), seat,
+    top = frame if top == "frame" else top
+    if not (solid_seat(d.build, seat) or solid_back(frame, back)):
+        top = "none"
+    weave, pad = seeded("weave").pick(d.weaves), seeded("pad surface").pick(d.pads)
+    outlines = {"stick": ("shield", "round", "square"), "bentwood": ("round",)}.get(d.build, ("square",))
+    return Variants(style, place, d.build, legs, back, seat,
                     seeded("arms").chance(d.arms) if spec.arms is None else spec.arms, stretchers,
-                    seeded("weave").pick(("plain", "open") if place == "indoor" else ("plain", "checked", "checked", "open")),
-                    seeded("seat outline").pick(("shield", "round", "square") if d.build == "stick" else ("square",)),
-                    frame, frame if top == "frame" else top), d
+                    weave if "woven" in (seat, back) else "none", seeded("seat outline").pick(outlines), frame, top,
+                    pad if seat == "pad" else "none"), d
 
 
-def plan_sizes(spec: SeatSpec, v: Variants) -> Sizes:
+def solid_seat(build: str, seat: str) -> bool:
+    """Whether it has a board or slats to sit on, or under its pad."""
+    return seat in ("solid", "slatted") or seat == "pad" and build != "joined"
+
+
+def solid_back(frame: str, back: str) -> bool:
+    """Whether its back is of `Variants.top`: a metal frame's is, where it is broad enough to be a board."""
+    return frame in ("metal", "steel") and back in ("panel", "ladder", "slats", "open")
+
+
+def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     kind = KINDS[spec.kind]
     b, size, back = kind.builds[v.build], seeded_by(spec)("size"), seeded_by(spec)("back size")
     width = size.draw(b.width)
@@ -82,4 +99,4 @@ def plan_sizes(spec: SeatSpec, v: Variants) -> Sizes:
     if v.arms:
         width, back_width = width + 0.02, back_width + 0.02
     return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),
-                 leg, splay, back.draw(kind.arm_height))
+                 leg, splay, back.draw(kind.arm_height), seeded_by(spec)("board").draw(design.board))
