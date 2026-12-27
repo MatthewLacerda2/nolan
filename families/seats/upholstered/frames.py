@@ -44,7 +44,8 @@ def framed(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
                          dents=(Dent(0.0, (y1 - front) / 2 - 0.5 * s.loose, 2.0, 0.6 * s.loose, 0.014),),
                          folds=folds(seeded("cushion cloth", "", k), 1.0, 0.28), piped=("top",) if v.piping != "none" else (), grid=squared(shape)))
     start = (deck + s.cushion - 0.016 + 0.4 * s.loose * -math.sin(s.lean) - _z(plane, 0.0, up, behind)) / math.cos(s.lean)
-    tall = (s.height + 0.02 - _z(plane, 0.0, up, behind)) / math.cos(s.lean) - start
+    top = size.height + 0.03
+    tall = (top + 0.02 - _z(plane, 0.0, up, behind)) / math.cos(s.lean) - start
     for k, (a, b) in enumerate(even(-half + 0.006, half - 0.006, v.persons)):
         shape = bowed(b - a - 0.003, tall, 0.04, (0.004, 0.006))
         at = add(scale(up, start + tall / 2), scale(behind, plane + 0.005))
@@ -59,7 +60,7 @@ def framed(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     room = min(0.3, half / 2 if v.persons > 1 else half)
     spots = (0.0,) if v.persons == 1 else (-half + room, half - room)
     return Made(tuple(_once(p) for p in made), tuple(Place(((a + b) / 2, 0.0)) for a, b in even(-half, half, v.persons)),
-                tuple(Lean(x, foot[1:], s.lean, s.height) for x in spots))
+                tuple(Lean(x, foot[1:], s.lean, top) for x in spots))
 
 
 def _once(part: Shape) -> Shape:
