@@ -15,12 +15,13 @@ GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
 LEVEL = 1e-6            # how near z = 0 a foot is, m
 TWIST = 0.8              # the least two neighbouring sections' ups agree, 1 for wholly
+ROOM = 0.23             # from the middle of one of several people to an arm's near side at least, m
 MARGIN = 0.03           # how far inside its feet a seat's weight falls, m
 
 
 def seat_problem(plan: Plan) -> Problem | None:
     return (_twist_problem(plan) or _fold_problem(plan) or _joint_problem(plan) or _crossing_problem(plan) or _standing_problem(plan)
-            or _ratio_problem(plan))
+            or _room_problem(plan) or _ratio_problem(plan))
 
 
 def _twist_problem(plan: Plan) -> Problem | None:
@@ -148,6 +149,17 @@ def _standing_problem(plan: Plan) -> Problem | None:
         inside = depth_inside(both, feet)
         if inside < load.margin:
             return Problem(plan.spec.kind, "tips over", f"with a person at ({sx:.2f}, {sy:.2f}), {inside * 1000:.0f} mm inside its feet")
+    return None
+
+
+def _room_problem(plan: Plan) -> Problem | None:
+    """People side by side, one of whom sits against an arm, or has no place between them."""
+    places, walls = plan.sitting, [x for pair in plan.stretches for x in pair]
+    if len(places) != plan.variants.persons:
+        return Problem(plan.spec.kind, "no room", f"{plan.variants.persons} do not sit evenly in {len(plan.stretches)} stretches")
+    near = min(abs(x - wall) for x, _, _ in places for wall in walls)
+    if plan.variants.arms and len(places) > 1 and near < ROOM:
+        return Problem(plan.spec.kind, "no room", f"someone's middle is {near * 100:.1f} cm from an arm, not {ROOM * 100:.0f}")
     return None
 
 

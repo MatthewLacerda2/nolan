@@ -36,8 +36,6 @@ def sheet(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
                                      (sunk("seat", LAST), *(() if along_x else (rests(f"leg {end} {side}"),))), False,
                                      (foot, 1.0), (FIRST,), edge=0.002)
     parts += parts_of.values()
-    if v.stretchers == "none":
-        return parts
     tall, thin, low = 0.020, 0.008, seeded("stretcher height").draw((0.34, 0.44)) * s.seat
     up = s.footrest - tall / 2 if s.footrest else low + 0.03
     down = up - 1.2 * tall

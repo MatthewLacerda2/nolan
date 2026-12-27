@@ -26,12 +26,14 @@ def park(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     in_from_end = size.draw((0.10, 0.17)) if v.persons > 2 else size.draw((0.05, 0.12))
     if v.legs == "strap":
         in_from_end = 0.04
+    elif v.arms:                        # who sits there has the room between them
+        in_from_end = size.draw((0.04, 0.075))
     # an iron support shows in front of the slats, where its arm comes down
     start = {"cast": 0.052, "strap": 0.032}.get(v.legs, 0.006)
     at = s.width / 2 - in_from_end
     three = s.width > 1.45
     places = (("left", -at), *((("middle", 0.0),) if three else ()), ("right", at))
-    divided = seeded("middle arm").chance(0.5)
+    divided = v.persons % 2 == 0 and seeded("middle arm").chance(0.5)       # as many sit on either side of it
     parts: list[Shape] = []
     shape = seeded("support")
     form = tuple(shape.share() for _ in range(6))

@@ -47,4 +47,5 @@ class SeatSpec:
                      if self.style in (None, d.style) and (self.place is None or self.place in d.places)
                      and (self.legs is None or self.legs in d.legs) and (self.back is None or self.back in d.backs)
                      and (self.seat is None or self.seat in d.seats) and not (self.arms and not d.arms)
-                     and (self.height is None or not d.heights or self.height in d.heights))
+                     and (not KINDS[self.kind].heights or {self.height or h for h in KINDS[self.kind].heights}
+                          & set(KINDS[self.kind].made_at(d, self.back))))

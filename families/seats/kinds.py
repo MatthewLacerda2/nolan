@@ -11,6 +11,7 @@ from dataclasses import dataclass, field, replace
 
 Range = tuple[float, float]
 Odds = dict[str, float]
+GRAVITY = 9.81
 
 LEGS: tuple[str, ...] = ("turned", "square", "tapered", "round", "bentwood", "four_tube", "sled", "cantilever",
                          "folding", "pedestal", "star", "tripod", "rod", "sheet", "trestle", "crossed", "plank", "cast", "strap",
@@ -49,6 +50,16 @@ class Height:
     odds: float
     seat: Range                 # of the seat's top
     footrest: Range | None      # how far under that its top is; None: it needs none
+    back: bool = True           # whether it may have one: a low stool with a back is a small chair
+
+
+@dataclass(frozen=True)
+class Company:
+    """So many people side by side on one of a kind."""
+
+    odds: float
+    width: Range | None         # of the seat, for them all; None: `Build.width`
+    armed: Range | None = None  # and with arms, which take some of it; None: not made with them
 
 
 @dataclass(frozen=True)
@@ -96,8 +107,12 @@ class Kind:
     triangle_suggestion: int
     triangle_ceiling: int
     heights: dict[str, Height] = field(default_factory=dict)
-    persons: dict[int, tuple[float, Range]] = field(default_factory=lambda: {1: (1.0, (0.0, 0.0))})
-    #                                             how many sit on it -> its odds, and how wide it is then: (0, 0) for `Build.width`
+    persons: dict[int, Company] = field(default_factory=lambda: {1: Company(1.0, None)})      # how many sit on it
+
+    def made_at(self, design: Design, back: str | None) -> list[str]:
+        """The heights a design comes at, with the back that is asked for, if one is."""
+        bare = back == "none" or back is None and "none" in design.backs
+        return [h for h, row in self.heights.items() if h in (design.heights or self.heights) and (row.back or bare)]
 
 
 IN, OUT, BOTH = ("indoor",), ("outdoor",), ("indoor", "outdoor")
@@ -193,7 +208,7 @@ CHAIR = Kind(
     triangle_ceiling=150_000,
 )
 
-LEANS = tuple(Load(at, 600.0 / 9.81, 0.06, 20.0, 0.0) for at in ((0.0, -1.0), (0.0, 1.0)))     # on its front and rear edges
+LEANS = tuple(Load(at, 600.0 / GRAVITY, 0.06, 20.0, 0.0) for at in ((0.0, -1.0), (0.0, 1.0)))     # on its front and rear edges
 WOOD: Odds = {"wood": 4, "paint": 1}
 TALL = ("counter", "bar")
 
@@ -218,10 +233,12 @@ STOOL = Kind(
                {"ring": 1}, outlines=("round",), board=(0.026, 0.036)),
         Design("bistro", IN, "perch", 3, {"pedestal": 1}, {"none": 1}, {"pad": 3, "solid": 1}, {"steel": 2, "metal": 1},
                {"ring": 1}, tops={"wood": 1}, pads={"leather": 1}, outlines=("round",), swivels=0.7),
-        Design("bistro", OUT, "tube", 3, {"four_tube": 1}, {"none": 3, "ladder": 1}, {"woven": 1}, {"metal": 2, "steel": 1},
-               {"pair": 1, "front": 1}, weaves=OUTDOORS),
-        Design("bistro", OUT, "perch", 2, {"rod": 1}, {"none": 1}, {"solid": 1}, {"metal": 1}, {"ring": 1},
-               tops={"frame": 1, "wood": 1}, outlines=("round",), board=(0.022, 0.028)),
+        Design("bistro", OUT, "tube", 4, {"four_tube": 1, "sled": 1}, {"none": 2, "ladder": 1, "woven": 1, "slats": 1, "open": 1}, {"woven": 1, "slatted": 1},
+               {"metal": 2, "steel": 1}, {"pair": 1, "front": 1}, tops={"wood": 1, "frame": 1}, weaves=OUTDOORS),
+        Design("bistro", OUT, "perch", 5, {"rod": 1, "square": 1, "tripod": 1}, {"none": 1}, {"solid": 1, "slatted": 1}, {"metal": 1},
+               {"ring": 3, "box": 2}, tops={"frame": 1, "wood": 1}, outlines=("round", "square"), board=(0.022, 0.028), sizes={"width": (0.31, 0.355)}),
+        Design("bistro", OUT, "perch", 2, {"pedestal": 2, "star": 1}, {"none": 1}, {"solid": 1, "slatted": 1}, {"metal": 2, "steel": 1}, {"ring": 1},
+               tops={"frame": 1, "wood": 2}, outlines=("round", "square"), board=(0.022, 0.030), swivels=0.4),
         Design("farmhouse", IN, "perch", 3, {"turned": 3, "round": 1}, {"none": 1}, {"solid": 1}, {"wood": 3, "paint": 2},
                {"box": 1}, outlines=("round", "saddle", "square"), board=(0.030, 0.044)),
         Design("farmhouse", IN, "perch", 2, {"tripod": 1}, {"none": 1}, {"solid": 1}, {"wood": 3, "paint": 1},
@@ -232,18 +249,27 @@ STOOL = Kind(
                board=(0.028, 0.040), heights=("low",)),
         Design("farmhouse", BOTH, "ends", 3, {"trestle": 1}, {"none": 1}, {"solid": 1}, WOOD, {"box": 1},
                board=(0.028, 0.040), heights=TALL),
+        Design("farmhouse", OUT, "perch", 5, {"turned": 1, "round": 1, "square": 1, "tripod": 2}, {"none": 1}, {"solid": 1, "slatted": 1},
+               WOOD, {"box": 2, "ring": 1}, outlines=("round", "square", "saddle"), board=(0.030, 0.044), sizes={"width": (0.31, 0.355)}),
+        Design("farmhouse", OUT, "joined", 3, {"square": 1, "tapered": 1}, {"none": 2, "ladder": 1, "slats": 1, "cross": 2}, {"slatted": 1}, WOOD,
+               {"box": 1, "h": 1}),
         Design("mid_century", IN, "perch", 3, {"round": 1, "tapered": 1}, {"none": 1}, {"solid": 2, "pad": 1}, {"wood": 5, "paint": 1},
                {"box": 1}, outlines=("saddle",), board=(0.030, 0.040), sizes={"width": (0.40, 0.45), "depth": (0.74, 0.84)}),
         Design("mid_century", IN, "perch", 2, {"tripod": 1}, {"none": 1}, {"solid": 1, "pad": 1}, {"wood": 1}, {"ring": 1},
                outlines=("round",), board=(0.026, 0.036), sizes={"width": (0.30, 0.345)}),
         Design("mid_century", IN, "perch", 3, {"round": 1}, {"open": 2, "spindles": 1}, {"solid": 2, "pad": 1}, {"wood": 1},
                {"box": 1}, outlines=("square",), board=(0.030, 0.038), sizes={"width": (0.40, 0.44), "depth": (0.90, 0.96)}),
-        Design("mid_century", OUT, "tube", 2, {"four_tube": 1, "sled": 1}, {"none": 2, "ladder": 1}, {"slatted": 1, "woven": 1},
-               {"metal": 1}, {"front": 1}, tops={"wood": 1}, weaves=OUTDOORS),
-        Design("mid_century", OUT, "joined", 2, {"round": 1, "tapered": 1}, {"none": 2, "ladder": 1}, {"slatted": 1}, {"wood": 1},
+        Design("mid_century", OUT, "tube", 2, {"four_tube": 1, "sled": 1}, {"none": 1, "ladder": 1, "woven": 1}, {"slatted": 1, "woven": 1},
+               {"metal": 1}, {"front": 1, "pair": 1}, tops={"wood": 1}, weaves=OUTDOORS),
+        Design("mid_century", OUT, "joined", 2, {"round": 1, "tapered": 1}, {"none": 2, "ladder": 1, "open": 1}, {"slatted": 1}, {"wood": 1},
                {"box": 1}),
-        Design("industrial", BOTH, "sheet", 5, {"sheet": 1}, {"none": 1}, {"solid": 1}, {"metal": 3, "steel": 2}, {"box": 1, "pair": 1},
-               tops={"frame": 3, "wood": 1}),
+        Design("mid_century", OUT, "perch", 3, {"round": 1, "tapered": 1, "tripod": 1}, {"none": 1}, {"solid": 1, "slatted": 1}, {"wood": 1},
+               {"box": 2, "ring": 1}, outlines=("saddle", "round"), board=(0.030, 0.040), sizes={"width": (0.31, 0.355)}),
+        *(Design("industrial", place, "sheet", odds, {"sheet": 1}, {"none": 1}, {"solid": 1}, {"metal": 3, "steel": 2}, {"box": 1, "pair": 1},
+                 tops={"frame": 3, "wood": 1}) for place, odds in ((IN, 5), (OUT, 2.5))),
+        Design("industrial", OUT, "perch", 5, {"rod": 1, "square": 1, "tripod": 1, "pedestal": 1}, {"none": 1}, {"solid": 1, "slatted": 1},
+               {"metal": 2, "steel": 1}, {"ring": 1, "box": 1}, tops={"wood": 2, "frame": 1}, outlines=("round", "square"),
+               board=(0.024, 0.036), sizes={"width": (0.31, 0.355)}),
         Design("industrial", IN, "perch", 4, {"rod": 2, "square": 1}, {"none": 1}, {"solid": 1}, {"metal": 2, "steel": 1}, {"ring": 1},
                tops={"wood": 3, "frame": 1}, outlines=("round",), board=(0.026, 0.038), swivels=0.6),
         Design("industrial", BOTH, "tube", 2, {"sled": 1, "four_tube": 1}, {"none": 2, "ladder": 1, "panel": 1}, {"slatted": 1, "solid": 1},
@@ -254,20 +280,25 @@ STOOL = Kind(
         Design("modern", IN, "tube", 4, {"sled": 2, "four_tube": 1}, {"none": 1, "panel": 1, "open": 1}, {"pad": 2, "solid": 2, "woven": 1},
                {"metal": 1, "steel": 1}, {"front": 1}, tops={"wood": 1}),
         Design("modern", IN, "joined", 2, {"square": 1}, {"none": 2, "open": 1}, {"pad": 2, "solid": 1}, WOOD, {"box": 2, "none": 1}),
-        Design("modern", OUT, "tube", 3, {"sled": 1, "four_tube": 1}, {"none": 2, "ladder": 1, "slats": 1}, {"slatted": 2, "woven": 1},
-               {"metal": 1}, {"front": 1}, tops={"wood": 1, "frame": 2}, weaves=OUTDOORS),
+        Design("modern", OUT, "tube", 3, {"sled": 1, "four_tube": 1}, {"none": 1, "ladder": 1, "slats": 1, "open": 1}, {"slatted": 1, "woven": 1},
+               {"metal": 1}, {"front": 1, "pair": 1}, tops={"wood": 1, "frame": 2}, weaves=OUTDOORS),
+        Design("modern", OUT, "perch", 3, {"pedestal": 1, "star": 1, "square": 1}, {"none": 1}, {"solid": 1, "slatted": 1}, {"metal": 2, "steel": 1},
+               {"ring": 1, "box": 1}, tops={"wood": 2, "frame": 1}, outlines=("square", "round"), board=(0.022, 0.030), swivels=0.4),
+        Design("modern", OUT, "joined", 1.5, {"square": 1, "tapered": 1}, {"none": 1, "open": 1, "ladder": 1}, {"slatted": 1}, WOOD, {"box": 1}),
         Design("traditional", IN, "perch", 2, {"turned": 1}, {"bow": 2, "slats": 1}, {"solid": 1}, {"wood": 1}, {"box": 1},
                outlines=("square",), board=(0.030, 0.040), sizes={"width": (0.40, 0.44), "depth": (0.90, 0.96)}),
         Design("traditional", IN, "joined", 4, {"turned": 2, "tapered": 1, "square": 1}, {"none": 2, "slats": 1, "ladder": 1},
                {"pad": 3, "rush": 1, "solid": 1}, {"wood": 6, "paint": 1}, {"box": 2, "h": 1}),
-        Design("traditional", OUT, "joined", 4, {"square": 2, "turned": 1}, {"none": 2, "slats": 2}, {"slatted": 1},
+        Design("traditional", OUT, "joined", 4, {"square": 1, "turned": 1}, {"none": 1, "slats": 1, "ladder": 1, "cross": 1}, {"slatted": 1},
                {"wood": 3, "paint": 1}, {"box": 1}),
+        Design("traditional", OUT, "perch", 3, {"turned": 1, "tapered": 1}, {"none": 1}, {"solid": 1, "slatted": 1}, {"wood": 3, "paint": 1},
+               {"box": 1, "ring": 1}, outlines=("round", "square"), board=(0.030, 0.040)),
     ),
     # leaning on any edge of it, as EN 1022 tries a stool
     loads=(Load((0.0, 0.0)), *LEANS, *(replace(load, at=load.at[::-1]) for load in LEANS)),
     triangle_suggestion=6_000,
     triangle_ceiling=100_000,
-    heights={"low": Height(3, (0.440, 0.485), None), "counter": Height(3, (0.61, 0.67), (0.262, 0.308)),
+    heights={"low": Height(3, (0.440, 0.485), None, back=False), "counter": Height(3, (0.61, 0.67), (0.262, 0.308)),
              "bar": Height(4, (0.73, 0.79), (0.262, 0.308))},
 )
 
@@ -313,16 +344,18 @@ BENCH = Kind(
         Design("traditional", IN, "joined", 3, {"turned": 2, "tapered": 1}, {"none": 1}, {"pad": 3, "solid": 1}, {"wood": 5, "paint": 1},
                {"h": 2, "none": 1}),
         Design("traditional", OUT, "joined", 5, {"square": 3, "turned": 1}, {"slats": 4, "cross": 2, "spindles": 1}, {"slatted": 1},
-               {"wood": 4, "paint": 1}, {"h": 1, "none": 2}, 0.85,
+               {"wood": 4, "paint": 1}, {"h": 1, "none": 2}, 0.85, persons=(2, 3),
                sizes={"depth": (0.88, 0.95), "seat_height": (0.43, 0.46), "arm_height": (0.19, 0.22)}),
         Design("traditional", OUT, "park", 6, {"cast": 1}, {"ladder": 1}, {"slatted": 1}, {"metal": 1}, arms=0.75, tops={"wood": 1},
-               sizes={"depth": (0.98, 1.06), "lean": (12.0, 18.0)}),
+               sizes={"depth": (0.98, 1.05), "lean": (12.0, 18.0)}),
     ),
     # the same leans along it, and one person at either end
     loads=(Load((0.0, 0.0)), *LEANS, *(Load((x, 0.0), inset=0.15, margin=0.0) for x in (-1.0, 1.0))),
     triangle_suggestion=8_000,
     triangle_ceiling=100_000,
-    persons={2: (3, (0.92, 1.22)), 3: (4, (1.35, 1.60)), 4: (2, (1.68, 1.75))},
+    # between arms each has 46 cm at least, so four of them sit on one of eight feet
+    persons={2: Company(3, (0.92, 1.22), (1.10, 1.34)), 3: Company(4, (1.35, 1.60), (1.56, 1.76)),
+             4: Company(3, (1.68, 1.75), (2.06, 2.40))},
 )
 
 KINDS: dict[str, Kind] = {"chair": CHAIR, "stool": STOOL, "bench": BENCH}

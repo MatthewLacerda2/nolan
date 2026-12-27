@@ -8,7 +8,7 @@ from ..arms import short_arms
 from ..back import Field, Holders, fill
 from ..base import SHAPES, TURNINGS, board, inside, leg, stretchers
 from ..kinds import Range
-from ..lines import along, oval
+from ..lines import along, oval, spaced
 from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
 from ..structure import Sizes, Variants
 
@@ -32,17 +32,8 @@ def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     if pad:
         inner = tuple(((0.82 if v.arms else 0.97) * x, 0.97 * y) for x, y in outline)     # clear of the arms' posts
         inner = tuple((x, min(p, f.y - 0.7 * post)) for x, p in inner)
-        parts.append(board(_spaced(inner), s.seat, 0.030, (rests("seat", 0.004),), 0.009, -0.007, "pad", "pad"))
+        parts.append(board(spaced(inner, 0.012), s.seat, 0.030, (rests("seat", 0.004),), 0.009, -0.007, "pad", "pad"))
     return parts + back_of(v, s, seeded, f, post, outline, dish, thick)
-
-
-def _spaced(outline: tuple, least: float = 0.012) -> tuple:
-    """An outline without the points that stand too close to the one before for an edge to be rounded there."""
-    out = [outline[0]]
-    for p in outline[1:]:
-        if min(math.dist(p, out[-1]), math.dist(p, out[0])) > least:
-            out.append(p)
-    return tuple(out)
 
 
 def _legs(v: Variants, s: Sizes, seeded: Streams, top: float, behind: float) -> list[Shape]:
@@ -78,14 +69,14 @@ def column(legs: str, wide: tuple[float, float, Range], thick: Range, seeded: St
                  for t in (0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1.0)]
         line = (*foot, *head)
         return [spun("column", line, reach, ("first",))]
-    hub = 0.055 + size.draw((0.0, 0.03))
+    hub = min(0.055 + size.draw((0.0, 0.03)), 0.4 * reach)      # on a small star its arms would be too steep
     line = ((hub - 0.03, 0.9 * r), (hub - 0.026, 1.6 * r), (hub + 0.026, 1.6 * r), (hub + 0.032, r), *head)
     count = seeded("star arms").pick((4, 4, 5))
     parts: list[Shape] = [spun("column", line, 0.09, ())]
     for k in range(count):
         a = 2 * math.pi * k / count + (math.pi / 4 if count == 4 else -math.pi / 2)
         way: Vec3 = (math.cos(a), math.sin(a), 0.0)
-        tip = add(scale(way, 1.06 * reach), (0.0, 0.0, 0.022))
+        tip = add(scale(way, max(1.06 * reach, reach + 0.013)), (0.0, 0.0, 0.022))       # past its glide
         line = (add(scale(way, 0.022), (0.0, 0.0, hub)), add(scale(way, 0.5 * reach), (0.0, 0.0, 0.55 * hub + 0.012)), tip)
         parts.append(Bar(f"foot arm {k}", "frame", line,
                          0.030, 0.022, (0.0, 0.0, 1.0), (sunk("column", FIRST, 0.05),), False, (1.0, 0.95, 0.8), eased=(LAST,)))

@@ -22,7 +22,7 @@ class Variants:
     arms: bool
     stretchers: str
     weave: str          # of what is woven: plain | checked | open | none
-    outline: str        # the seat's, from above: square | shield | round
+    outline: str        # the seat's, from above: square | shield | round | saddle
     frame: str          # what the frame is of, a surface of styles.py
     top: str            # what a solid or slatted seat is of, and a metal chair's solid back; none without either
     pad: str            # what its pad is covered in: fabric | leather | none
@@ -60,8 +60,8 @@ def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
     height = "none"
     if kind.heights:                    # first, as a bar wants a set of one height
         height = spec.height or seeded("height").pick({h: row.odds for h, row in kind.heights.items()
-                                                       if any(h in (d.heights or kind.heights) for d in designs)})
-        designs = [d for d in designs if height in (d.heights or kind.heights)]
+                                                       if any(h in kind.made_at(d, spec.back) for d in designs)})
+        designs = [d for d in designs if height in kind.made_at(d, spec.back)]
     places = {p: sum(d.odds for d in designs if p in d.places) for p in ("indoor", "outdoor")}
     place = spec.place or seeded("place").pick({p: 1 for p, odds in places.items() if odds})
     designs = [d for d in designs if place in d.places]
@@ -75,18 +75,22 @@ def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
     high = height != "none" and kind.heights[height].footrest is not None
     if legs in ("pedestal", "star"):
         stretchers = "ring" if high else "none"
+    elif legs == "tripod":                                  # a ring holds three legs, or nothing does
+        stretchers = "ring" if high or stretchers != "none" else "none"
     elif high and stretchers in ("none", "h", "beam"):      # the feet want something to stand on
-        stretchers = "box" if legs != "tripod" else "ring"
-    back = spec.back or seeded("back").pick(d.backs)
+        stretchers = "box"
+    bare = height != "none" and not kind.heights[height].back
+    back = "none" if bare else spec.back or seeded("back").pick(d.backs)
     frame, top = seeded("frame surface").pick(d.frames), seeded("top surface").pick(d.tops)
     top = frame if top == "frame" else top
     if not (solid_seat(d.build, seat) or solid_back(d.build, frame, back)):
         top = "none"
     weave, pad = seeded("weave").pick(d.weaves), seeded("pad surface").pick(d.pads)
-    persons = seeded("persons").pick({n: odds for n, (odds, _) in kind.persons.items() if n in (d.persons or kind.persons)})
-    return Variants(style, place, d.build, legs, back, seat,
-                    seeded("arms").chance(d.arms) if spec.arms is None else spec.arms, stretchers,
-                    weave if "woven" in (seat, back) else "none", seeded("seat outline").pick(d.outlines), frame, top,
+    persons = seeded("persons").pick({n: row.odds for n, row in kind.persons.items() if n in (d.persons or kind.persons)})
+    arms = seeded("arms").chance(d.arms) if spec.arms is None else spec.arms
+    outline = "round" if legs == "tripod" else seeded("seat outline").pick(d.outlines)
+    return Variants(style, place, d.build, legs, back, seat, arms, stretchers,
+                    weave if "woven" in (seat, back) else "none", outline, frame, top,
                     pad if seat == "pad" else "none", height, persons, seeded("swivel").chance(d.swivels)), d
 
 
@@ -114,8 +118,9 @@ def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     upright = 1.0 - 0.35 * (height - b.height[0]) / max(1e-9, b.height[1] - b.height[0])
     if level:
         height = seat if v.back == "none" else seat + height
-    if kind.persons[v.persons][1][1]:           # the rest follows from one person's share
-        width = back_width = seeded_by(spec)("length").draw(kind.persons[v.persons][1])
+    row = kind.persons[v.persons]
+    if row.width:                               # the rest follows from one person's share
+        width = back_width = seeded_by(spec)("length").draw(row.armed if v.arms else row.width)
     if v.arms:
         width, back_width = width + 0.02, back_width + 0.02
     return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),

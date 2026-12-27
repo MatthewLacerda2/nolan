@@ -7,7 +7,7 @@ from core.rules import depth_inside
 from core.streams import Streams
 
 from ..base import SHAPES, TURNINGS, board, leg, stretchers
-from ..lines import Profile, at_height, oval
+from ..lines import Profile, at_height, banded, oval, spaced
 from ..parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from ..structure import Sizes, Variants
 from .stance import stance
@@ -16,7 +16,7 @@ from .stick import back_of, column, field_of, spun
 OUTLINES = {"round": 2.05, "square": 5.0, "saddle": 4.2}        # squareness
 ROD: Profile = ((0, 1.0), (1, 1.0))
 HUB = 0.034                                                     # how tall the plate a seat turns on is, m
-METALS = ("metal", "steel")
+BATTEN = (0.040, 0.058)         # how wide one of a slatted seat's is, m
 
 
 def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
@@ -25,9 +25,16 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     hollow = 0.0 if soft else seeded("dish").draw((0.004, 0.009))
     # a saddle rises to its sides, and is not hollowed as well
     rise = seeded("saddle").draw((0.014, 0.024)) if v.outline == "saddle" and not soft else 0.0
+    hollow = 0.0 if rise or v.seat == "slatted" else hollow
     outline = oval(s.width, s.depth, OUTLINES[v.outline], 0.0)
-    seat = board(outline, top, thick, (), min(0.45 * thick, 0.012), 0.0 if rise else hollow, curve=(-rise, 0.0))
-    parts: list[Shape] = [seat]
+    if v.seat == "slatted":
+        slats, top, thick = _slats(v, s, seeded, outline, rise)
+        seat = board(oval(s.width - 0.024, s.depth - 0.024, OUTLINES[v.outline]), top, thick, (), 0.003, curve=(-rise, 0.0),
+                     role="swivel" if v.swivels else "frame")
+        parts: list[Shape] = [seat, *slats]
+    else:
+        seat = board(outline, top, thick, (), min(0.45 * thick, 0.012), hollow, curve=(-rise, 0.0))
+        parts = [seat]
     f, post = field_of(v, s, seeded, outline, top)
     f = replace(f, high=f.low + 0.4 * (f.high - f.low))         # so low a back spreads less than a chair's
     behind = f.y - 0.55 * post if v.back != "none" else math.inf
@@ -41,9 +48,34 @@ def perch(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         cover = tuple((u, w + y) for u, w in oval(0.98 * s.width, 0.98 * s.depth * (1.0 + share) / 2, OUTLINES[v.outline]))
         parts.append(board(cover, s.seat, soft, (rests("seat", 0.004),), min(0.016, 0.4 * soft), -0.008, "pad", "pad", y=y))
     if v.back != "none":
-        back = back_of(v, s, seeded, f, post, outline, 0.0 if rise else hollow, thick)
+        back = back_of(v, s, seeded, f, post, outline, hollow, thick)
         parts += [replace(p, role="swivel") if v.swivels and p.role == "frame" else p for p in back]
     return parts
+
+
+def _slats(v: Variants, s: Sizes, seeded: Streams, outline: tuple, rise: float) -> tuple[list[Shape], float, float]:
+    """The seat's outline cut into slats, across it or from front to rear, as a saddle's always are; and the top and the
+    thickness of the plate under them, which holds the legs. A saddle's slats lie on its curve, each leaning with it."""
+    size, wood = seeded("stool slats"), v.top in ("wood", "paint")
+    thick, gap, turned = 0.017 if wood else 0.010, size.draw((0.007, 0.012)), size.chance(0.5) or rise > 0
+    if turned:
+        outline = tuple((y, -x) for x, y in outline)
+    half = max(w for _, w in outline)
+    count = max(5, round((2 * half + gap) / (size.draw(BATTEN) + gap)))
+    wide, under = (2 * half - gap * (count - 1)) / count, s.seat - thick
+    out: list[Shape] = []
+    for k in range(count):
+        low = -half + k * (wide + gap)
+        middle = low + wide / 2
+        shape = spaced([(u, w - middle) for u, w in banded(outline, low, low + wide)], 0.006)
+        x, y, origin = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, middle, under)
+        if turned:
+            lean = math.atan(2 * rise * middle / (s.width / 2 - 0.012) ** 2)
+            x, y = (0.0, 1.0, 0.0), (-math.cos(lean), 0.0, math.sin(lean))
+            origin = (-middle, 0.0, under - rise * (1.0 - (middle / (s.width / 2 - 0.012)) ** 2))
+        out.append(Slab(f"seat slat {k}", "seat", origin, x, y, shape, thick, (rests("seat"),), 0.0025,
+                        grain="x"))
+    return out, under + 0.001, 0.022 if v.frame in ("wood", "paint") else 0.014
 
 
 def _legs(v: Variants, s: Sizes, seeded: Streams, seat: Slab, under: float, behind: float) -> list[Shape]:

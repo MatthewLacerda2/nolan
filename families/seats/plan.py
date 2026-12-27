@@ -9,7 +9,7 @@ from functools import cached_property
 
 from core.mesh import FULL, Detail, Mesh, bounds, cross, dot, face_area
 
-from .kinds import KINDS, Load
+from .kinds import GRAVITY, KINDS, Load
 from .parts import Bar, Shape, Slab
 from .recipes import RECIPES
 from .solids import part_mesh
@@ -22,7 +22,6 @@ PLAN_VERSION: int = 1
 RIMS = ("ring", "cross front", "cross rear")     # what goes round a woven seat, and is sat on with it
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
            "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "concrete": 2300.0}        # kg/m3
-GRAVITY = 9.81
 FOOTRESTS = ("stretcher front", "lower ring")
 WALL = 0.0012           # of a metal tube, m
 SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
@@ -101,7 +100,7 @@ class Plan:
                 v, x, y = _moments(m)
                 density = DENSITY[surface]
                 if surface in ("metal", "steel"):       # it is hollow, or one sheet that the mesh gives two faces
-                    wall = SHEET / 2 if p.role != "frame" else WALL if p.round else SHEET
+                    wall = SHEET / 2 if p.role != "frame" else WALL if isinstance(p, Bar) and p.round else SHEET
                     density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
                 total, mx, my = total + density * v, mx + density * x, my + density * y
         return total, mx / total, my / total
@@ -118,9 +117,19 @@ class Plan:
 
     @property
     def sitting(self) -> tuple[tuple[float, float, float], ...]:
-        """The middle of each person's share of the seat, from the left, on its top."""
-        n, w, z = self.variants.persons, self.dims.seat_width, self.dims.seat_height
-        return tuple((w * ((k + 0.5) / n - 0.5), 0.0, z) for k in range(n))
+        """The middle of each person's share of the seat, from the left, on its top: as many in each stretch."""
+        each = self.variants.persons // len(self.stretches)
+        # a saddle is lower there than at its sides, which its height is measured to
+        z = self.dims.seat_height - sum(-p.curve[0] for p in self.parts if p.name == "seat" and type(p) is Slab)
+        return tuple((a + (b - a) * (k + 0.5) / each, 0.0, z) for a, b in self.stretches for k in range(each))
+
+    @cached_property
+    def stretches(self) -> tuple[tuple[float, float], ...]:
+        """Where the seat is free from side to side: all of it, or between its arms."""
+        arms = [bounds(self.solids[name]) for name in ("arm left", "arm middle", "arm right") if name in self.solids]
+        if not arms:
+            return ((-self.dims.seat_width / 2, self.dims.seat_width / 2),)
+        return tuple((one[1][0], two[0][0]) for one, two in zip(arms, arms[1:]))
 
     @cached_property
     def stack(self) -> tuple[float, float] | None:
@@ -196,7 +205,7 @@ def plan_to_dict(plan: Plan) -> dict:
         "dimensions": {k: None if x is None else round(x, 3) for k, x in asdict(d).items()},
         "back_angle_degrees": None if v.back == "none" else round(plan.sizes.lean * 57.29578, 1),
         "persons": v.persons,
-        "sit_at": [[round(c, 3) for c in p] for p in plan.sitting],
+        "sit_at": [[round(c, 3) + 0.0 for c in p] for p in plan.sitting],
         "swivels": v.swivels,
         "folds": v.build == "folding",
         "stacks": plan.stack is not None,

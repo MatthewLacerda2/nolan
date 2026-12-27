@@ -26,10 +26,10 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     },
     "bench": {
         "seat height": (0.41, 0.49),
-        "seat width": (0.88, 1.83),
+        "seat width": (0.88, 2.44),
         "seat depth": (0.28, 0.52),
         "height": (0.41, 0.98),
-        "width over all": (0.88, 1.85),
+        "width over all": (0.88, 2.46),
         "depth over all": (0.28, 0.74),
         "back angle": (5.0, 22.0),
         "arm height": (0.60, 0.72),

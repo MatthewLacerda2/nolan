@@ -99,6 +99,29 @@ def rounded(corners: Sequence[Vec2], radii: Sequence[float], longest: float = 0.
     return tuple(fine)
 
 
+def banded(outline: Sequence[Vec2], low: float, high: float) -> tuple[Vec2, ...]:
+    """What of an outline without hollows lies between two values of its second coordinate."""
+    for keep, at in ((1, low), (-1, high)):
+        out = []
+        for p, q in zip(outline, (*outline[1:], outline[0])):
+            one, two = keep * (p[1] - at), keep * (q[1] - at)
+            if one >= 0:
+                out.append(p)
+            if one * two < 0:
+                out.append((p[0] + (q[0] - p[0]) * one / (one - two), at))
+        outline = out
+    return tuple(outline)
+
+
+def spaced(outline: Sequence[Vec2], least: float) -> tuple[Vec2, ...]:
+    """An outline without the points that stand too close to the one before for an edge to be rounded there."""
+    out = [outline[0]]
+    for p in outline[1:]:
+        if min(math.dist(p, out[-1]), math.dist(p, out[0])) > least:
+            out.append(p)
+    return tuple(out)
+
+
 def reach_at(outline: Sequence[Vec2], y: float) -> float:
     """How far out along +x an outline goes at some y."""
     xs = [p[0] + (q[0] - p[0]) * (y - p[1]) / (q[1] - p[1])
