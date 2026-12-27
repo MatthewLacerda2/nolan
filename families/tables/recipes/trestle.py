@@ -18,7 +18,8 @@ OWN = {"post": 1.35, "pair": 0.52, "crossed": 1.0, "sawhorse": 0.55}
 
 def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
     size, metal, top = seeded("trestle"), v.frame in METALS, under(v, s)
-    t = (0.045 if metal else size.draw((0.062, 0.080))) * (1.0 if s.height < 0.9 else 0.92)
+    stout = size.draw((0.062, 0.080))
+    t = (0.045 if metal else stout) * (1.0 if s.height < 0.9 else 0.92)
     if v.form == "crossed":             # a head hides the slanted ends of its two bars
         t = min(t, 0.068)
     at = s.width / 2 - max(0.15 * s.width, size.draw((0.24, 0.32)))

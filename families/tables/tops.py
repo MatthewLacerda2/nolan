@@ -51,7 +51,7 @@ def make_top(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> lis
 def _slab(v: Variants, s: Sizes, seeded: Streams, on: Sequence[Shape]) -> list[Shape]:
     size = seeded("top edge")
     z, t = s.height - s.thick, s.thick
-    wide = size.draw((0.003, 0.0045)) if v.edge == "band" else 0.0
+    wide = seeded("band").draw((0.003, 0.0045)) if v.edge == "band" else 0.0
     corner = size.draw((0.012, 0.045))
     edge = {"square": 0.0015, "eased": min(0.28 * t, 0.007), "bullnose": 0.47 * t, "band": 0.001}[v.edge]
     outline = outline_of(v, s.width - 2 * wide, s.depth - 2 * wide, max(corner, edge + 0.004))

@@ -97,8 +97,9 @@ def finish(spec: TableSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, 
     """What each role is of, by its variants, and its colour, by `color_seed`: a chair's of the same style and place."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
     of = {"frame": v.frame, "top": v.surface, "band": v.band, "feet": "rubber"}
-    return {role: Finish(of[role], finish_colours(v.style, v.place, of[role], color_seed)[0])
-            for role in ROLES if any(p.role == role for p in parts)}
+    there = [role for role in ROLES if any(p.role == role for p in parts)]
+    painted = {surface: finish_colours(v.style, v.place, surface, color_seed)[0] for surface in dict.fromkeys(of[r] for r in there)}
+    return {role: Finish(of[role], painted[of[role]]) for role in there}
 
 
 def plan_to_dict(plan: Plan) -> dict:

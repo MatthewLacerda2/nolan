@@ -11,14 +11,16 @@ from ..tops import under
 def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
     size, top, tube = seeded("sled"), under(v, s), v.form == "tube"
     wide = size.draw((0.028, 0.036) if tube else (0.050, 0.080))       # along the table
-    thick = wide if tube else size.draw((0.020, 0.028) if v.top == "slab" else (0.019, 0.023))
+    flat, loose = size.draw((0.020, 0.028) if v.top == "slab" else (0.019, 0.023)), size.draw((0.045, 0.080))
+    inset, over = size.draw((0.010, 0.05)), size.draw((0.02, 0.30))
+    thick = wide if tube else flat
     if s.width < 1.0:
         wide = min(wide, 0.045)
-    bend = size.draw((0.045, 0.080)) if tube else (0.75 if v.top != "slab" else 1.2) * thick
-    y = s.depth / 2 - (0.002 if v.top != "slab" else size.draw((0.010, 0.05))) - thick / 2
+    bend = loose if tube else (0.75 if v.top != "slab" else 1.2) * thick
+    y = s.depth / 2 - (0.002 if v.top != "slab" else inset) - thick / 2
     # as far in as leaves a seat its room between them, and one at the end, if it can, its feet before the frame
     most = s.width / 2 - wide - (sitter.half + SPARE) * (1 if s.width < 1.40 else 2)
-    x = s.width / 2 - wide / 2 - max(0.004, min(size.draw((0.02, 0.30)) * (s.width > 1.0), most))
+    x = s.width / 2 - wide / 2 - max(0.004, min(over * (s.width > 1.0), most))
     parts: list[Shape] = []
     for k, side in ((-1, "left"), (1, "right")):
         low, high = thick / 2, top - thick / 2

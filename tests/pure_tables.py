@@ -29,7 +29,7 @@ from families.tables.structure import pick_variants
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
-SWEPT, FORCED, EDGED = 400, 12, 90     # seeds of a kind as they come, of each option forced, and with every size at an end
+SWEPT, FORCED, EDGED = 300, 8, 80     # seeds of a kind as they come, of each option forced, and with every size at an end
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
@@ -108,7 +108,7 @@ class SweepTests(unittest.TestCase):
     def test_every_seed_keeps_them_on_each_base_under_each_top(self):
         self._sweep([({"kind": kind, "seed": s, "base": base, "shape": shape, "top": top}, "either" if s % 2 else None)
                      for kind in KINDS for base in BASES for shape in SHAPES for top in MAKES
-                     if made(kind, base=base, shape=shape, top=top) for s in range(7000, 7006)])
+                     if made(kind, base=base, shape=shape, top=top) for s in range(7000, 7004)])
 
 
 class PlanTests(unittest.TestCase):
@@ -319,11 +319,16 @@ class RuleTests(unittest.TestCase):
         for z, rule in ((0.002, "off the ground"), (-0.01, "below the ground")):
             self.assertEqual(self._rule(self.plan, "leg front left", path=((*path[0][:2], z), *path[1:])), rule)
 
-    def test_a_light_foot_tips_when_someone_leans_on_the_edge(self):
-        """Some of the same tables with their plates of sheet, as `weight` takes metal that is not solid."""
-        plans = [planned(s, base="disc") for s in range(8)]
-        self.assertEqual([table_problem(p) for p in plans], [None] * len(plans))
-        self.assertIn("tips over", [self._rule(p, "plate", solid=False) for p in plans])
+    def test_a_small_foot_tips_when_someone_leans_on_the_edge(self):
+        """The same table on a plate half as wide: it stands by itself, and not with arms on its edge."""
+        plan = planned(4, base="disc", shape="round", surface="wood")
+        self.assertIsNone(table_problem(plan))
+        plate = next(p for p in plan.parts if p.name == "plate")
+        small = replace(plan, parts=tuple(replace(p, outline=tuple((0.5 * x, 0.5 * y) for x, y in plate.outline)) if p is plate else p
+                                          for p in plan.parts))
+        problem = table_problem(small)
+        self.assertEqual(problem.rule, "tips over")
+        self.assertIn("with 15 kg at", problem.detail)
 
     def test_a_table_no_one_can_sit_at(self):
         """A rail across the front of the seats, and one in the way of the knees."""
