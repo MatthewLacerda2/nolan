@@ -38,7 +38,7 @@ def grow(spec: PlantSpec) -> Growth:
         for k, (way, out) in enumerate(round_spots(clumps, turn)):
             own = seeded("clump", c, k)
             count = round(own.draw(species.leaves[v.form]))
-            lo, hi = {"even": (0.85, 1.0), "stepped": (1.0, 1.0) if k == 0 else (0.4, 0.68), "mixed": (0.5, 1.0)}[v.heights]
+            lo, hi = {"even": (0.85, 1.0), "stepped": (1.0, 1.0) if k == 0 else (0.4, 0.68), "mixed": (0.85, 1.0) if k == 0 else (0.5, 1.0)}[v.heights]
             high = tall * own.draw((lo, hi))
             spun, reach = own.draw((0.0, 6.2832)), (0.4 if nest else 0.62) * half * out
             spot = (middle + reach * math.cos(way), reach * math.sin(way), 0.0)

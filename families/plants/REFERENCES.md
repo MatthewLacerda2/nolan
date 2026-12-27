@@ -51,7 +51,7 @@ A plant is drawn 1 to 2.4 m wide: the younger half of those widths is *by eye*, 
 | What | A real one | Drawn |
 |---|---|---|
 | Snake plant, leaf | up to 1 m by 7 cm [19]; 'Laurentii' 0.3 to 1.2 m by 2.5 to 7 cm, 1 to 6 to a shoot [20]; usually about 60 cm [19] | 0.3 to 1.1 m by 4.5 to 7 cm |
-| the same, 'Hahnii' | leaves about 15 cm by 7, plant up to 20 cm [19] | `nest`: 10 to 24 cm |
+| the same, 'Hahnii' | leaves about 15 cm by 7, plant up to 20 cm [19] | `nest`: the longest 13 to 24 cm |
 | the same, round-leaved | no figure looked up | `spear`: about 2 cm thick, *by eye* |
 | Monstera, leaf | indoors 30 to 60 cm long [21], to 45 cm wide in a dwarf form [22]; small ones are whole [21] | the largest 20 to 50 cm, nine tenths as wide |
 | the same, plant | 1.5 to 2.4 m indoors [21, 22] | 0.35 to 1.6 m: younger ones, for a room |

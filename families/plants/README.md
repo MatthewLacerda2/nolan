@@ -31,7 +31,7 @@ Each is sized to an opening, a planter's or a vase's, and is its own asset: eith
 
 | kind | What it is | Recipe | `--form` | Openings it takes | Height over the soil |
 |---|---|---|---|---|---|
-| `snake_plant` | stiff upright leaves, banded or yellow-edged | `swords` | `sword`, `nest`, `spear` | 10-60 cm | 0.1-1.1 m |
+| `snake_plant` | stiff upright leaves, banded or yellow-edged | `swords` | `sword`, `nest`, `spear` | 10-60 cm | 0.08-1.1 m |
 | `monstera` | large heart-shaped leaves, cut and holed, on long stalks | `stalked` | `bushy`, `spreading`, `pole` | 16-60 cm | 0.35-1.6 m |
 | `rubber_plant` | thick oval leaves all round upright stems | `caned` | `single`, `cluster`, `branched` | 14-60 cm | 0.5-2.3 m |
 | `fiddle_leaf_fig` | broad wavy leaves with a waist, often a little tree | `caned` | `single`, `cluster`, `tree` | 18-60 cm | 0.6-2.5 m |

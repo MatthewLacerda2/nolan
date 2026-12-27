@@ -92,7 +92,7 @@ OLIVE_BARK = {"foot": "#6a6257", "old": "#7d7566", "pale": "#a9a08d", "twig": "#
 POTTED: dict[str, Potted] = {
     "snake_plant": Swords(
         label="Snake plant", forms={"sword": 5, "nest": 2, "spear": 2}, opening=(0.12, 0.32), takes=(0.1, 0.6),
-        tall={"sword": ((2.0, 4.2), (0.3, 1.1)), "nest": ((0.75, 1.25), (0.1, 0.24)), "spear": ((2.0, 4.0), (0.3, 1.0))},
+        tall={"sword": ((2.0, 4.2), (0.3, 1.1)), "nest": ((0.75, 1.25), (0.13, 0.24)), "spear": ((2.0, 4.0), (0.3, 1.0))},
         leaf_width={"sword": (0.045, 0.07), "nest": (0.055, 0.075), "spear": (0.018, 0.026)},
         leaves={"sword": (4, 7), "nest": (9, 14), "spear": (4, 8)},
         # the middle, its bands, the margin

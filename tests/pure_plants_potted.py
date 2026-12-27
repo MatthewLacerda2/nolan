@@ -30,6 +30,8 @@ from tests.sweep import sweep_problems
 
 HUGE = (10 ** 9 + 7, 2 ** 63)
 SEEDS = {"olive": 14, "echeveria": 24}      # of each species, by itself; those two take longest
+# small nests whose longest leaf was shorter than a real one's
+EDGES = [{"kind": "snake_plant", "seed": seed} for seed in (63, 70, 96)]
 FIT = 44                # pots tried for each species
 IN_WALL = 0.0006        # what is this deep in a pot's wall is through it, m: rounds are made of chords
 
@@ -151,7 +153,7 @@ class SweepTests(unittest.TestCase):
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
     def test_every_seed_of_a_potted_plant_keeps_the_rules(self):
-        self._sweep([{"kind": kind, "seed": s} for kind in POTTED for s in (*range(SEEDS.get(kind, 60)), *HUGE)])
+        self._sweep(EDGES + [{"kind": kind, "seed": s} for kind in POTTED for s in (*range(SEEDS.get(kind, 60)), *HUGE)])
 
     def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules(self):
         self._sweep([{"kind": kind, **run} for kind in POTTED for run in _forced(kind)])
