@@ -35,7 +35,8 @@ in both places; these are the differences:
   the draft, `PATCH pulls/<n>` edits its description, `POST issues/<n>/comments` comments,
   and `POST pulls/<n>/ccr/ready_for_review` marks it ready (an address of the cloud session's
   own, not GitHub's). `gh workflow run` works. A session cannot delete a branch.
-- **Never subscribe to your pull request's activity** (`subscribe_pr_activity`): the
+- **Leave your pull request's activity before you end** (`unsubscribe_pr_activity`, loaded
+  with `ToolSearch`): opening the pull request can subscribe the session by itself, and the
   repository is public, so anyone's comment would wake an unattended session. You are done
   when the pull request is ready; a review round or a red CI comes as a new `Brief` to a new
   session.
