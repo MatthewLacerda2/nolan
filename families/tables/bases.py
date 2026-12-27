@@ -126,6 +126,8 @@ def forms_for(base: str, frame: str, shape: str, make: str) -> Odds:
 def offered(name: str, base: str, shape: str, top: tuple[str, str], kind: "Kind", design: "Design") -> Odds:
     """What a fitting may be on such a table of a design, and the odds of each."""
     takes = BASES[base].takes.get(name, ("none",))
+    if name == "nest" and top[1] in METALS:         # the lower one would be so light that who leans on it tips it
+        takes = ("none",)
     if name in design.less or shape not in FITS[name] or name in FLUSH and (top[0] != "slab" or top[1] == "glass"):
         takes = ("none",)
     odds = kind.fittings.get(name, {})

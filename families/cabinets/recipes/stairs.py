@@ -1,9 +1,9 @@
 """Open cubes stacked in columns of different heights, like a stair. Pure Python."""
 from itertools import groupby
 
+from core.furniture.boards import HOUSED, Assembly, Shelf, board
 from core.streams import Streams
 
-from ..boards import HOUSED, Assembly, Shelf, board
 from ..kinds import Form
 from ..structure import Sizes, Variants
 from .case import BACK, BACK_IN, Made
