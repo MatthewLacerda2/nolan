@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 from core.mesh import Vec3, dot, lerp, norm, sub
 
 from . import fittings, lamps, lines, parts, tails
-from .body import (J_BELT, J_BUMPER_LO, J_EDGE, LEDGE, ROWS, glass_ends, row_line, station_line)
+from .body import (J_BELT, J_BUMPER_LO, J_EDGE, J_GLASS_TOP, LEDGE, ROWS, glass_ends, row_line, station_line)
 from .lamps import Shape
 from .laid import Face, Place, across, inset_ring, pressing, rounded
 from .lines import Line
@@ -215,7 +215,7 @@ def boot(car: Draft) -> Opening:
 def hatch(car: Draft, kind: str = "tailgate") -> Opening:
     """The whole tail with its glass, from the roof down; or `twin_rear`, the same as two doors."""
     top = min(_tail_top(car), car.lay.belt.at(car.k.y1) + 0.005)     # under the step in to the windows
-    return Opening(kind, _rear_line(car, car.lay.zones.rear_glass[0] - 0.045, True), top)
+    return Opening(kind, _rear_line(car, (car.lay.zones.rear_glass or (car.k.y_rw,))[0] - 0.045, True), top)
 
 
 def bed_gate(car: Draft) -> Opening:
@@ -229,7 +229,7 @@ PRESSED = 0.015         # how deep, m
 STEP_OUT = 0.11         # what a step bumper adds to a car's length, m
 
 
-def press(car: Draft, at: Place, box: tuple[float, float, float, float], sides: tuple[int, ...] = LEFT) -> None:
+def press(car: Draft, at: Place, box: tuple[float, float, float, float], sides: tuple[int, ...] = LEFT, name: str = "pressing") -> None:
     """The panels of `Variants.pressing` pressed into the body between a0 and a1, b0 and b1 of a face."""
     count, (a0, a1, b0, b1), face = PRESSINGS[car.v.pressing], box, car.on.face(at)
     level = car.v.pressing == "ribs"
@@ -239,8 +239,8 @@ def press(car: Draft, at: Place, box: tuple[float, float, float, float], sides: 
         low = k * (size + gap)
         p0, p1, q0, q1 = (a0, a1, b0 + low, b0 + low + size) if level else (a0 + low, a0 + low + size, b0, b1)
         points = rounded([(p0, q0), (p1, q0), (p1, q1), (p0, q1)], min(0.05, 0.3 * (q1 - q0)), step=0.08)
-        car.wear("pressing", pressing, at, sides, points=points, depth=PRESSED)
-        car.footprint("pressing", face, points, sides)
+        car.wear(name, pressing, at, sides, points=points, depth=PRESSED)
+        car.footprint(name, face, points, sides)
 
 
 def bed_gate_dress(car: Draft, opening: Opening) -> None:
@@ -495,11 +495,13 @@ POST = 0.05             # width of the black post between a van's two rear panes
 
 
 def twin_doors(car: Draft) -> None:
-    """The line between two rear doors, down the middle of the tail, and the black post that
-    carries it across the glass."""
+    """The line between two rear doors, down the middle of the tail, their handle and hinges, and over glass the
+    black post that carries the line across it."""
     lay, on, z_low = car.lay, car.on, car.lay.z_bumper[1] + LEDGE - 0.002
-    y0, y1 = lay.zones.rear_glass
-    middle = on.face(Place((0.0, car.k.y1, 0.0), REAR))
+    glazed = lay.zones.rear_glass is not None
+    y0, y1 = lay.zones.rear_glass or (car.k.y_rw, car.k.y_rg1)
+    at = Place((0.0, car.k.y1, 0.0), REAR)
+    middle = on.face(at)
     over = on.face(Place((0.0, (y0 + y1) / 2, car.k.height), (0.0, -1.0, -0.5)))
 
     def on_view(y: float) -> float:
@@ -507,16 +509,53 @@ def twin_doors(car: Draft) -> None:
 
     def upright(path):      # in the car's middle plane, whatever facet the ray met
         return [((0.0, y, z), norm((0.0, b, c))) for (_, y, z), (_, b, c) in path]
-    glass = [z for _, _, z in row_line(lay, ROWS - 1, glass_ends(lay, (y0, y1)))]
-    foot = min(glass) - 0.02
+    # the lower part ends at the glass, or at the beltline where there is none
+    foot = min(z for _, _, z in row_line(lay, ROWS - 1, glass_ends(lay, (y0, y1)))) - 0.02 if glazed else lay.belt.at(car.k.y1)
     n = max(2, round((foot - z_low) / 0.08))
-    car.lines.append(Line("doors_rear", upright(middle.path(
-        [(0.0, foot + (z_low - foot) * i / n) for i in range(n + 1)]))))
+    low = upright(middle.path([(0.0, foot + (z_low - foot) * i / n) for i in range(n + 1)]))
     b0 = dot(sub((0.0, on.tail(0.0, foot - 0.01), foot - 0.01), over.centre), over.ub)
-    b1 = on_view(y0 - 0.045)
+    line = next(n for n in car.lines if n.name == "rear")
+    b1 = on_view(max((p for p, _ in line.path if abs(p[0]) < 0.1), key=lambda p: p[2])[1])     # up to the doors' upper edge
     m = max(3, round(abs(b1 - b0) / 0.06))
-    path = upright(over.path([(0.0, b0 + (b1 - b0) * i / m) for i in range(m + 1)]))
-    car.wear("door_post", fittings.moulding, path=path, height=POST, out=0.006, role="trim")
+    high = upright(over.path([(0.0, b0 + (b1 - b0) * i / m) for i in range(m + 1)]))
+    if glazed:
+        car.wear("door_post", fittings.moulding, path=high, height=POST, out=0.006, role="trim")
+    car.lines.append(Line("doors_rear", low if glazed else [*high[:0:-1], *low]))
+    # the handle by the edge of the door that opens first, as far up as the lamps' middle
+    hw, hh = fittings.HANDLE
+    lamps = [z for outline in _tail_prints(car) for _, _, z in outline]
+    b = max(z_low + 0.06 + hh, 0.5 * (min(lamps) + max(lamps)))
+    car.wear("handle_rear", fittings.handle, at, a=hw + 0.03, b=b, style="flap", role=car.v.handle_finish)
+    car.footprint("handle_rear", middle, [(0.03, b - hh), (2 * hw + 0.03, b - hh), (2 * hw + 0.03, b + hh), (0.03, b + hh)])
+    for z in (z_low + 0.09, foot - 0.09, *(() if glazed else (foot + 0.55 * (car.k.height - foot),))):
+        x = _line_x(line, z - 0.04, z + 0.04)[0] - 0.03
+        car.wear("hinge", fittings.hinge, at, BOTH, a=x, b=z, role="body" if car.v.bumper == "painted" else "trim")
+        car.footprint("hinge", middle, [(x - 0.07, z - 0.04), (x + 0.016, z - 0.04), (x + 0.016, z + 0.04), (x - 0.07, z + 0.04)], BOTH)
+
+
+def load_sides(car: Draft, panes: int) -> None:
+    """The long sides behind the front doors, where they have fewer than all their `panes`: panels pressed into each
+    blind stretch, up from the beltline, in the sliding door and behind it. And the rail that door runs on."""
+    k, lay = car.k, car.lay
+    front, slide = (end for _, end in lay.zones.doors)
+    at = Place((0.0, 0.0, k.belt), (-1.0, 0.0, 0.0))
+    rear = min(k.y_rw - 0.1, k.y1 - lay.rear.radius - 0.12)
+    blind = [("pressing_door", front + 0.08, slide - 0.08), ("pressing", slide + 0.08, rear)][min(panes, 2):]
+    if not blind:
+        car.v = replace(car.v, pressing="none")
+    doors = max(z for d in car.doors if d.kind == "sliding" for _, z in d.outline)
+    for name, a, b in blind:
+        top = min(doors, *(z for _, _, z in row_line(lay, J_EDGE, [a, b]))) - 0.09
+        press(car, at, (a, b, max(lay.belt.at(a), lay.belt.at(b)) + 0.045 - k.belt, top - k.belt), BOTH, name)
+    z = min(lay.belt.at(slide), lay.belt.at(rear)) - 0.05 - k.belt
+    end = min(k.y1 - lay.rear.radius - 0.05, min(y for outline in _tail_prints(car) for _, y, _ in outline) - 0.05)
+    n = max(4, round((end - slide) / 0.12))
+    face = car.on.face(at)
+    path = [((-p[0], *p[1:]), (-m[0], *m[1:])) for p, m in
+            face.path([(slide + 0.03 + (end - slide - 0.03) * i / n, z) for i in range(n + 1)])]
+    car.wear("door_rail", fittings.door_rail, path=path)
+    car.cover("door_rail", [(p[0], p[1], p[2] + dz) for p, dz in ((path[0][0], -0.015), (path[-1][0], -0.015), (path[-1][0], 0.015),
+                                                                (path[0][0], 0.015))], (1.0, 0.0, 0.0))
 
 
 def _rear_door(opening: Opening, y: float) -> Door:
@@ -538,6 +577,9 @@ def side_doors(car: Draft) -> None:
 
     def at(row: int, stations: list[float]) -> list[tuple[float, float]]:
         return [(y, z) for _, y, z in row_line(lay, row, stations)]
+    def head_at(stations: list[float]) -> list[tuple[float, float]]:
+        """The roof's edge, or a strip over the glass where the roof climbs on over that."""
+        return [(y, min(z, glass + 0.07)) for (y, z), (_, glass) in zip(at(J_EDGE, stations), at(J_GLASS_TOP, stations))]
     a = k.door_edge if lay.zones.door_from is None else lay.zones.door_from
     for i, (name, end) in enumerate(lay.zones.doors):
         b = max(end, spans[i][1] + 0.03) if i < len(spans) else end     # clear of the frame round the glass
@@ -546,7 +588,7 @@ def side_doors(car: Draft) -> None:
         head = spans[0][0] if pillar else a
         n = max(2, round((b - head) / 0.12))
         pts = [(a, z_bot), (b, z_bot), *at(J_BELT, [b]),
-               *at(J_EDGE, [b + (head - b) * t / n for t in range(n + 1)])]
+               *head_at([b + (head - b) * t / n for t in range(n + 1)])]
         if pillar:                  # down it, then along under the glass
             pts += [(k.y_cowl + 0.03, lay.belt.at(k.y_cowl) - 0.03), (a, lay.belt.at(a) - 0.03)]
         slides = name == "sliding"              # on the kerb side only
@@ -652,7 +694,8 @@ def _filler(car: Draft, face: Face, door_end: float, wish: float) -> None:
     low, high = room(y)
     z = max(low, high - 0.02)
     z = min(z, high) if low <= high else high
-    side = -1 if car.v.exhaust_side == "left" else 1
+    # a sliding door runs back over the other side
+    side = -1 if car.v.exhaust_side == "left" and all(d.kind != "sliding" for d in car.doors) else 1
     line = lines.filler_line(face, y, z, FILLER, side)
     car.lines.append(line)
     x, _, _ = face.at(y - face.centre[1], z - face.centre[2])

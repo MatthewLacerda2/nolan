@@ -500,10 +500,13 @@ def _built(plan, car):
 
     # bumpers, wheels and the sides
     names = {p.name for p in car.parts}
-    low = {role for f, role in zip(car.shell.faces, car.shell.roles)
-           if max(car.shell.verts[i][1] for i in f) < plan.layout.front.y + 0.05
-           and max(car.shell.verts[i][2] for i in f) < plan.layout.z_bumper[1] - 0.005
-           and (not plan.layout.zones.clad or max(car.shell.verts[i][2] for i in f) > plan.layout.z_bumper[0] + 0.01)}
+    foot, ledge = plan.layout.z_bumper
+    low = set()         # the roles of the front bumper's face; over cladding, of its uppermost band
+    for f, role in zip(car.shell.faces, car.shell.roles):
+        ys, zs = ([car.shell.verts[i][axis] for i in f] for axis in (1, 2))
+        if max(ys) < plan.layout.front.y + 0.05 and (
+                foot < sum(zs) / len(zs) < ledge if plan.layout.zones.clad else max(zs) < ledge - 0.005):
+            low.add(role)
     strips = [v[1] for m in _halves(car, "strip") for v in m.verts]
     along = any(plan.wheels[0].hub[1] + 0.5 < y < plan.wheels[2].hub[1] - 0.5 for y in strips)
     seen["bumper"] = ("strip_side" if along else "strip" if strips else "chrome" if "chrome" in low
@@ -520,7 +523,7 @@ def _built(plan, car):
     seen["exhaust"] = ("twin" if len(pipes) > 1 else
                        "oval" if box[1][0] - box[0][0] > 1.3 * (box[1][2] - box[0][2]) else "round")
     seen["exhaust_side"] = "left" if box[0][0] > 0 else "right"
-    pressed = sum(name == "pressing" for name, _ in car.cutters)
+    pressed = sum(name == "pressing" for name, _ in car.cutters) or sum(name == "pressing_door" for name, _ in car.cutters)
     seen["pressing"] = next((name for name, count in PRESSINGS.items() if count == pressed), str(pressed))
     return seen
 

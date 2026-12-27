@@ -321,11 +321,12 @@ def _apart(s: float, edges: Sequence[float], rake: Curve) -> float:
 
 def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
          top: Curve, front: End, rear: End, windows: Callable[[float], Windows],
-         cabin_end: float | None = None, rear_bow: float = 0.0) -> Layout:
+         cabin_end: float | None = None, rear_bow: float = 0.0, blind: bool = False, glass_under: float = math.inf) -> Layout:
     """The layout round the line over the car, its ends and its windows, which are asked for with
     the station where the front door's glass starts. The glasshouse runs to the tail, or
     fades out by `cabin_end`, where a boot or a bed stands behind it. The middle of the rear
-    glass stands back by `rear_bow` of the windscreen's bow."""
+    glass stands back by `rear_bow` of the windscreen's bow; a `blind` tail has no glass. Where the
+    roof climbs on over the height `glass_under`, the side glass stays below that."""
     half = k.width / 2
     wedge = seeded("belt rise").draw(kind.wedge)
     kick = seeded("belt kick").draw(kind.belt_kick)
@@ -340,9 +341,11 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     crown_roof, crown_bonnet = seeded("roof crown").draw(kind.roof_crown), seeded("bonnet crown").draw(kind.bonnet_crown)
     crown = Curve(((k.y0, crown_bonnet), (k.y_cowl, crown_bonnet + 0.005), (k.y_ws, crown_roof),
                    (k.y_rw, crown_roof), (k.y1, crown_bonnet)), (0.2, 0.2, 0.2))
-    rail = seeded("roof rail").draw((0.045, 0.07))
+    strip = seeded("roof rail").draw((0.045, 0.07))
+    rail = Curve(tuple((y, strip + max(0.0, top.at(y) - glass_under)) for i in range(121)
+                       for y in (k.y0 + (k.y1 - k.y0) * i / 120,)))
     start = k.y_cowl + 0.05
-    while top.at(start) - crown.at(start) - rail - belt.at(start) < WINDOW_MIN:
+    while top.at(start) - crown.at(start) - rail.at(start) - belt.at(start) < WINDOW_MIN:
         start += 0.01
     ahead, door_glass = front_glass(k, start)
     glass = windows(door_glass)
@@ -350,7 +353,7 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
 
     def tall(y: float) -> float:
         """Height of side glass that ends at `y`."""
-        return top.at(y - lean) - crown.at(y - lean) - rail - belt.at(y)
+        return top.at(y - lean) - crown.at(y - lean) - rail.at(y - lean) - belt.at(y)
     while last - first > QUARTER_MIN and tall(last) < GLASS_LEAST:
         last -= 0.01
     lean = min(lean, LEAN_MOST * tall(last))
@@ -372,7 +375,7 @@ def body(kind: Kind, k: Keys, v: Variants, seeded: Streams, *,
     pillar = seeded("windscreen pillar").draw((0.08, 0.11))
     ledge = seeded("window ledge")
     zones = Zones(
-        windscreen=(k.y_cowl, s_ws), rear_glass=(s_rw, k.y_rg1), cowl=(k.y_cowl - 0.08, k.y_cowl),
+        windscreen=(k.y_cowl, s_ws), rear_glass=None if blind else (s_rw, k.y_rg1), cowl=(k.y_cowl - 0.08, k.y_cowl),
         side_windows=spans, fixed_ahead=len(ahead), doors=glass.doors,
         black_pillars=tuple((a[1], b[0]) for a, b in zip(spans, spans[1:]))
         if "pillar_black" in v.options else (),

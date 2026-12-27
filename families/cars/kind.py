@@ -50,6 +50,8 @@ class Roof:
     pillar: Range = (0.12, 0.24)        # behind the last side glass, with no quarter window, m
     broad: Range = (0.0, 0.0)           # how much sooner the last side glass of a two-door ends than it could, m
     cab: Range = (0.0, 0.0)     # length of a pickup's roof, from the windscreen's head to the back of the cab, m
+    panes: int = 0              # a van's side windows behind its front doors: none, one in the sliding door, or more, to the tail
+    blind: bool = False         # no glass in its rear doors
     size: Range = (0.0, 1.0)    # part of the design's wheelbase and width ranges it uses
 
 

@@ -207,7 +207,7 @@ class Layout:
     screen_bow: Curve   # how far the middle of the top surface stands ahead of its edge vs y
     creases: Creases
     cabin: Curve        # 1 where the glasshouse stands on the shoulder, 0 where there is none
-    rail: float         # body strip between side glass and roof edge, m (height)
+    rail: Curve         # body strip between side glass and roof edge, m (height) vs y
     edge: float         # width of the turn from the roof to the side, m
     wing: float         # the turn from the bonnet or the boot to the side: 1 round, 4 crisp
     barrel: float       # how far the side curves in towards the sill and the beltline, m
@@ -269,7 +269,7 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     x_belt = min(w - lay.shelf.at(y), x_shoulder - 0.03)
     ze = smoothmax(zb + SHOULDER, zt - lay.crown.at(y), 0.03)
     xc = x_belt - (ze - zb) * lay.tumble       # where the glass meets the top surface
-    rail = softmin(lay.rail, 0.5 * (ze - zb), 0.02)
+    rail = softmin(lay.rail.at(y), 0.5 * (ze - zb), 0.02)
     z_glass = ze - rail
     x_glass = x_belt - (z_glass - zb) * lay.tumble
     curve = 0.03 * (z_glass - zb)              # side glass is slightly round
