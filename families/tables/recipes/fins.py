@@ -18,7 +18,7 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, z = seeded("fins"), under(v, s)
     share, thick, foot, belly = size.draw((0.74, 0.90)), size.draw(THICK[v.frame]), size.draw((0.62, 1.0)), size.draw((-0.10, 0.10))
     if v.form == "three":                 # they stand as far out as they can, or who leans between two of them tips it
-        share, foot = max(share, 0.92), max(foot, 0.97)
+        share, foot = max(share, 0.95), max(foot, 0.98)
     else:
         share, foot = max(share, 0.92 if v.shape == "free" else 0.87), max(foot, 0.88 if v.shape == "free" else 0.80)
     if v.shape == "square":
