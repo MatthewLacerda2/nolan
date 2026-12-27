@@ -88,7 +88,7 @@ def pot_size_ranges(plan: PotPlan) -> tuple[Range, Range, Range]:
     """The least and the most a pot of this form measures, with all it stands on."""
     form = form_of(plan.spec, plan.variants.form)
     lo, hi = form.opening
-    deep = lo / form.slender[1], min(hi / form.slender[0], hi)
+    deep = max(lo / form.slender[1], form.least_depth), min(hi / form.slender[0], hi)
     belly = form.spans.get("widest / rim", (1.0, 1.0))[1]
     out = 1.75 * belly          # a rim, a saucer or the posts of a stand past the opening
     return (lo, hi * out), (deep[0], deep[1] * out), (form.aspect[0] * deep[0], 1.35 * deep[1] * (form.aspect[1] + 0.8))

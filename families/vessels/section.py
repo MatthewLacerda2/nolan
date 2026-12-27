@@ -22,6 +22,7 @@ SOIL: tuple[float, float] = (0.012, 0.055)      # the soil is at least and at mo
 FINE: int = 24              # points per span of the curve that a wall's points are read from
 SPAN: int = 6               # and rows of points per span of a curved wall
 FOLLOW: float = 0.6         # a straight run is flat from this share of a round's radius after it
+SQUAT: float = 0.70         # a bowl on a pedestal is at least this tall / its rim's radius
 BOARD: tuple[float, float] = (0.045, 0.05)      # a board's thickness / the opening, before its limits
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
@@ -58,7 +59,7 @@ def plan_section(v: PotVariants, spec: VesselSpec) -> Section:
     seeded, form, made = seeded_by(spec), form_of(spec, v.form), POT_MATERIALS[v.material]
     lo, hi = form.opening
     width = lo * (hi / lo) ** seeded("opening").share()         # as many small ones as large
-    across = width / seeded("length").draw(form.slender)
+    across = max(width / seeded("length").draw(form.slender), form.least_depth)
     t = made.wall[0] + made.wall[1] * across * seeded("wall thickness").draw((0.9, 1.1))
     soft = made.soft * t
     wall_r = across / 2 + t
@@ -71,7 +72,10 @@ def plan_section(v: PotVariants, spec: VesselSpec) -> Section:
     belly = drawn.draw(shape.belly) * rim.radius
     if v.wall == "straight":        # upright: what the rim stands out by is not lost at the foot
         base_r = max(base_r, 0.985 * wall_r)
-    under, start = _foot(v, seeded("foot"), across, height, rim.radius, base_r, soft)
+    soil = height - held(seeded("soil").draw((0.07, 0.12)) * across, SOIL)
+    floor = soil - BELOW
+    under, start = _foot(v, seeded("foot"), across, height, rim.radius, base_r, soft,
+                         min(floor - 1.6 * t, height - SQUAT * rim.radius))
     controls = [(b * base_r + m * belly + w * wall_r, start + (top - start) * f) for b, m, w, f in shape.through]
     line = [(p.r, p.z) for p in curve(controls, FINE)] if len(controls) > 2 else controls
     low, high = start + 2.2 * soft + 0.02 * height, top - max(1.6 * soft, 0.03 * height)
@@ -79,7 +83,7 @@ def plan_section(v: PotVariants, spec: VesselSpec) -> Section:
     turned = _turned(v, seeded("turned"), low, high, across, t)
     dip = start + (top - start) * seeded("dip").draw((0.2, 0.45))
     dip = next((end for a, end in turned.runs if a <= dip <= end), dip)
-    waves = low, high
+    waves = low, low + (high - low) * shape.waved
     rows = dict(turned.rows)
     if v.feature in WAVES:
         rows = _wave_rows(waves, across, len(controls) > 2)
@@ -95,9 +99,6 @@ def plan_section(v: PotVariants, spec: VesselSpec) -> Section:
     first = Point(*line[0], round=min(1.6 * soft, 0.12 * (top - start)))
     outer = [Point(0.0, under[0].z), *under[1:], first, *wall, *rim.outer(height)]
 
-    drop = held(seeded("soil").draw((0.07, 0.12)) * across, SOIL)
-    soil = height - drop
-    floor = soil - BELOW
     inside = _inside(line, t, floor, top)
     corner = min(0.006, 0.2 * across)
     inner = [*rim.inner(height), *inside[:-1], replace(inside[-1], round=corner), Point(0.0, floor)]
@@ -161,20 +162,21 @@ def made_soft(v: PotVariants) -> bool:
 
 # ---------- the foot -------------------------------------------------------
 
-def _foot(v: PotVariants, foot, across: float, height: float, rim_r: float, base_r: float, soft: float
-          ) -> tuple[list[Point], float]:
-    """The outer points before the wall, and the height it starts at."""
+def _foot(v: PotVariants, foot, across: float, height: float, rim_r: float, base_r: float, soft: float,
+          most: float) -> tuple[list[Point], float]:
+    """The outer points before the wall, and the height it starts at: a pedestal's is `most` at most."""
     one, two, three, four = (foot.share() for _ in range(4))
     if v.foot == "ring":
         inset, tall = (0.015 + 0.02 * one) * across, (0.02 + 0.02 * two) * across
     elif v.foot == "plinth":        # set back, so that the pot stands on its own shadow
-        inset, tall = (0.03 + 0.03 * one) * across, (0.03 + 0.03 * two) * across
+        inset, tall = (0.025 + 0.025 * one) * across, (0.03 + 0.03 * two) * across
     elif v.foot == "pedestal":
         r, stem = rim_r * (0.45 + 0.09 * one), rim_r * (0.20 + 0.06 * two)
-        tall, edge = height * (0.26 + 0.10 * three), (0.022 + 0.02 * four) * across
+        tall = min(height * (0.26 + 0.10 * three), most - 0.012 * height)
+        edge = min((0.022 + 0.02 * four) * across, 0.4 * tall)
         stem = min(stem, 0.8 * base_r)
-        line = curve(((0.92 * r, 1.1 * edge), (0.60 * r + 0.4 * stem, edge + 0.22 * (tall - edge)), (stem, edge + 0.62 * (tall - edge)),
-                      (stem * 1.04, edge + 0.84 * (tall - edge)), (max(1.25 * stem, 0.86 * base_r), tall)), 5)
+        line = curve(((0.92 * r, 1.1 * edge), (0.46 * r + 0.54 * stem, edge + 0.16 * (tall - edge)), (0.1 * r + 0.9 * stem, edge + 0.42 * (tall - edge)),
+                      (stem, edge + 0.70 * (tall - edge)), (max(1.25 * stem, 0.86 * base_r), tall)), 5)
         return [Point(0.0, 0.0), Point(r, 0.0, round=0.35 * edge), Point(r, edge, round=0.45 * edge), *line], tall + 0.012 * height
     else:
         return [Point(0.0, 0.0)], 0.0

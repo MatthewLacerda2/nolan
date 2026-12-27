@@ -30,6 +30,7 @@ class Shape:
     base: Range                 # what it stands on / the rim's width
     through: tuple[tuple[float, float, float, float], ...]
     belly: Range = (1.0, 1.0)   # its widest / the rim's width
+    waved: float = 1.0          # the share of its height that flutes and ribs run up to
 
 
 def _line(*between: tuple[float, float, float, float]) -> tuple[tuple[float, float, float, float], ...]:
@@ -40,19 +41,19 @@ SHAPES: dict[str, Shape] = {
     "tapered": Shape((0.62, 0.72), _line()),
     "bell": Shape((0.60, 0.70), _line((0.88, 0, 0.12, 0.35), (0.5, 0, 0.5, 0.75))),
     "straight": Shape((0.97, 1.0), _line()),
-    "leaning": Shape((0.74, 0.88), _line()),
+    "leaning": Shape((0.76, 0.88), _line()),
     "barrel": Shape((0.76, 0.86), _line((0.3, 0.7, 0, 0.25), (0, 1, 0, 0.6)), (1.04, 1.10)),
     "rounded": Shape((0.62, 0.74), _line((0.4, 0, 0.6, 0.06), (0.1, 0, 0.9, 0.22), (0, 0, 1, 0.5))),
     "bowl": Shape((0.36, 0.48), _line((0.52, 0, 0.48, 0.12), (0.2, 0, 0.8, 0.40), (0.04, 0, 0.96, 0.72))),
     "dish": Shape((0.46, 0.60), _line()),
-    "globe": Shape((0.44, 0.56), _line((0.42, 0.58, 0, 0.12), (0, 1, 0, 0.52), (0, 0.66, 0.34, 0.86)), (1.10, 1.24)),
-    "bellied": Shape((0.58, 0.72), _line((0.35, 0.65, 0, 0.2), (0, 1, 0, 0.48), (0, 0.6, 0.4, 0.82)), (1.16, 1.36)),
-    "shouldered": Shape((0.58, 0.74), _line((0.55, 0.45, 0, 0.32), (0, 1, 0, 0.70), (0, 0.72, 0.28, 0.88)), (1.16, 1.40)),
+    "globe": Shape((0.47, 0.57), _line((0.42, 0.58, 0, 0.12), (0, 1, 0, 0.52), (0, 0.66, 0.34, 0.86)), (1.10, 1.24)),
+    "bellied": Shape((0.58, 0.72), _line((0.45, 0.55, 0, 0.16), (0.1, 0.9, 0, 0.34), (0, 1, 0, 0.52), (0, 0.62, 0.38, 0.83)), (1.16, 1.36)),
+    "shouldered": Shape((0.58, 0.74), _line((0.58, 0.42, 0, 0.26), (0.18, 0.82, 0, 0.50), (0, 1, 0, 0.68), (0, 0.80, 0.20, 0.85)), (1.16, 1.40)),
     "necked": Shape((0.62, 0.78), _line((0.4, 0.6, 0, 0.22), (0, 1, 0, 0.52), (0, 0.55, 0.45, 0.78),
                                         (0, 0.06, 0.94, 0.91)), (1.30, 1.58)),
-    "campana": Shape((0.28, 0.34), _line((0.25, 0.75, 0, 0.09), (0, 1, 0, 0.24), (0, 0.96, 0.04, 0.48),
-                                         (0, 0.66, 0.34, 0.82)), (0.70, 0.80)),
-    "krater": Shape((0.28, 0.36), _line((0.45, 0.55, 0, 0.11), (0.08, 0.92, 0, 0.36), (0, 1, 0, 0.62)), (0.92, 1.0)),
+    "campana": Shape((0.28, 0.34), _line((0.36, 0.64, 0, 0.06), (0.05, 0.95, 0, 0.19), (0, 1, 0, 0.30),
+                                         (0, 0.88, 0.12, 0.56), (0, 0.55, 0.45, 0.84)), (0.70, 0.80), waved=0.38),
+    "krater": Shape((0.28, 0.36), _line((0.45, 0.55, 0, 0.11), (0.08, 0.92, 0, 0.36), (0, 1, 0, 0.62)), (0.92, 1.0), waved=0.55),
 }
 
 
@@ -123,7 +124,9 @@ class PotForm:
     spans: dict[str, Range]     # what real ones measure: `ratios` in pot_rules.py
     footprints: tuple[str, ...] = ("round",)
     slender: Range = (1.0, 1.0)     # a long one's length / its depth, both of the opening
+    least_depth: float = 0.0        # and the least depth of one, whatever its length, m
     saucer: float = 0.0         # chance of a saucer
+    plinth: bool = False        # a square block of its own under its foot
     handles: tuple[str, ...] = ("none",)
 
     def features_in(self, material: str) -> dict[str, float]:
@@ -156,7 +159,7 @@ PLANTERS: dict[str, PotForm] = {
         under=("flat", "flat", "ring", "feet"), rims=("collar", "collar", "collar", "rolled", "lip"),
         features={"none": 5, "bands": 1.5, "grooves": 1.5, "flutes": 1},
         materials={"terracotta": 0.72, "ceramic": 0.18, "concrete": 0.10}, saucer=0.5,
-        spans={"height / rim": (0.80, 1.38), "foot / rim": (0.52, 0.78), "saucer / rim": (0.66, 1.15)}),
+        spans={"height / rim": (0.80, 1.38), "foot / rim": (0.52, 0.78), "saucer / rim": (0.66, 1.20)}),
     "cylinder": PotForm(
         "Cylinder: straight-sided, round or with flat faces",
         opening=(0.11, 0.52), aspect=(0.78, 1.75), shapes=("straight", "straight", "leaning", "barrel"),
@@ -174,31 +177,31 @@ PLANTERS: dict[str, PotForm] = {
         spans={"height / rim": (0.36, 0.90), "foot / rim": (0.28, 0.66)}),
     "jar": PotForm(
         "Jar: bellied, and drawn in to its mouth",
-        opening=(0.12, 0.42), aspect=(0.95, 1.75), shapes=("bellied", "shouldered", "necked", "globe"),
+        opening=(0.12, 0.42), aspect=(1.05, 1.80), shapes=("bellied", "shouldered", "necked", "globe"),
         under=("flat", "ring", "flat"), rims=("rolled", "rolled", "collar", "lip", "plain"),
         features={"none": 5, "bands": 1.5, "grooves": 1.5, "ribs": 1},
         materials={"ceramic": 0.70, "terracotta": 0.30}, saucer=0.25,
         spans={"height / rim": (0.90, 2.1), "foot / rim": (0.38, 0.84), "widest / rim": (1.03, 1.60),
-               "saucer / rim": (0.60, 1.45)}),
+               "saucer / rim": (0.58, 1.45)}),
     "urn": PotForm(
         "Urn: a classical bowl on a turned pedestal and a square plinth",
         opening=(0.24, 0.55), aspect=(0.86, 1.15), shapes=("campana", "krater", "campana"),
         under=("pedestal",), rims=("lip", "lip", "rolled", "collar"),
         features={"none": 3, "bands": 1.5, "flutes": 1.5, "ribs": 1.5},
-        materials={"concrete": 0.62, "coated": 0.26, "terracotta": 0.12},
+        materials={"concrete": 0.62, "coated": 0.26, "terracotta": 0.12}, plinth=True,
         spans={"height / rim": (0.67, 1.20), "foot / rim": (0.42, 0.60)}),
     "tub": PotForm(
         "Tub: square, boarded or cast",
         opening=(0.28, 0.60), aspect=(0.74, 1.55), shapes=("straight", "straight", "leaning"), footprints=("square",),
         under=("flat", "plinth", "feet"), rims=("lip", "square", "square", "plain", "rolled"),
-        features={"none": 2.5, "boards": 2, "slats": 2, "panels": 2, "ribs": 1.5, "flutes": 1, "grooves": 1.5, "bands": 0.8},
+        features={"none": 1.6, "boards": 2, "slats": 2, "panels": 2, "ribs": 1.5, "flutes": 1, "grooves": 1.5, "bands": 1},
         materials={"wood": 0.50, "concrete": 0.28, "coated": 0.14, "metal": 0.08},
         spans={"height / rim": (0.70, 2.45), "foot / rim": (0.60, 1.02)}),
     "trough": PotForm(
         "Trough: a long window box",
-        opening=(0.40, 1.20), aspect=(0.72, 1.20), slender=(2.4, 5.2), shapes=("straight", "leaning"), footprints=("long",),
+        opening=(0.40, 1.20), aspect=(0.72, 1.20), slender=(2.4, 5.2), least_depth=0.11, shapes=("straight", "leaning"), footprints=("long",),
         under=("flat", "flat", "plinth", "feet"), rims=("lip", "collar", "square", "plain", "rolled"),
-        features={"none": 2.5, "boards": 2, "slats": 2, "panels": 2, "ribs": 1.5, "flutes": 1, "grooves": 1.5, "bands": 1},
+        features={"none": 1.6, "boards": 2, "slats": 2, "panels": 2, "ribs": 1.5, "flutes": 1, "grooves": 1.5, "bands": 1},
         materials={"wood": 0.36, "terracotta": 0.20, "concrete": 0.20, "coated": 0.14, "metal": 0.10}, saucer=0.3,
         spans={"height / rim": (0.60, 1.55), "foot / rim": (0.60, 1.02), "length / rim": (1.8, 5.4),
                "saucer / rim": (0.70, 1.50)}),

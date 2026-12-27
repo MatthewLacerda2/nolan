@@ -14,7 +14,8 @@ from .section import Section, board_of
 SUNK: float = 0.002         # how far a piece runs into what carries it, m
 GAP: float = 0.003          # between two boards, m
 LEG_SIDES: int = 16
-LEAN: float = math.tan(math.radians(20))    # a splayed leg leans at most this much
+CAP: float = 0.12           # a pyramid stands out over its post by this share of the post
+LEAN: float = math.tan(math.radians(26))    # a splayed leg leans at most this much
 CLEAR: float = 0.0015       # between a pot and the posts of its stand, m
 
 
@@ -57,7 +58,7 @@ def _hard(mesh: Mesh, only: float | None = None) -> Mesh:
     return replace(mesh, sharp=tuple(e for e, (n, m) in faces.items() if sum(p * q for p, q in zip(n, m)) < least))
 
 
-def block(lo: Sequence[float], hi: Sequence[float], edge: float) -> Mesh:
+def block(lo: Sequence[float], hi: Sequence[float], edge: float, role: str = "outer") -> Mesh:
     """A box with its edges broken by `edge`, which shades flat."""
     def ring(z: float, by: float) -> list[tuple[float, float, float]]:
         (x0, y0), (x1, y1) = (lo[0] + by, lo[1] + by), (hi[0] - by, hi[1] - by)
@@ -65,17 +66,17 @@ def block(lo: Sequence[float], hi: Sequence[float], edge: float) -> Mesh:
         return [(x0 + c, y0, z), (x1 - c, y0, z), (x1, y0 + c, z), (x1, y1 - c, z),
                 (x1 - c, y1, z), (x0 + c, y1, z), (x0, y1 - c, z), (x0, y0 + c, z)]
     edge = min(edge, 0.2 * min(b - a for a, b in zip(lo, hi)))
-    return _hard(loft([ring(lo[2], edge), ring(lo[2] + edge, 0.0), ring(hi[2] - edge, 0.0), ring(hi[2], edge)], "outer"))
+    return _hard(loft([ring(lo[2], edge), ring(lo[2] + edge, 0.0), ring(hi[2] - edge, 0.0), ring(hi[2], edge)], role))
 
 
-def _round_leg(top: Sequence[float], bottom: Sequence[float], thick: float, thin: float) -> Mesh:
+def _round_leg(top: Sequence[float], bottom: Sequence[float], thick: float, thin: float, role: str) -> Mesh:
     """A turned leg between two points, its ends level, thinner at the bottom."""
     rings = []
     for f, r in ((0.0, 0.8 * thin), (0.012, thin), (1.0, thick)):
         x, y, z = (b + (t - b) * f for b, t in zip(bottom, top))
         rings.append([(x + r * math.cos(a), y + r * math.sin(a), z)
                       for a in (2 * math.pi * k / LEG_SIDES for k in range(LEG_SIDES))])
-    return _hard(loft(rings, "stand"), only=35)
+    return _hard(loft(rings, role), only=35)
 
 
 # ---------- joinery --------------------------------------------------------
@@ -171,7 +172,7 @@ def _finial(shape: str, at: tuple[float, float], z: float, post: float) -> list[
     if shape == "pyramid":
         def square(half: float, height: float) -> list[tuple[float, float, float]]:
             return [(at[0] + half * x, at[1] + half * y, z + height) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        return [_hard(loft([square(0.62 * post, -SUNK), square(0.62 * post, 0.14 * post), square(0.05 * post, 0.55 * post)], "outer"))]
+        return [_hard(loft([square((0.5 + CAP) * post, -SUNK), square((0.5 + CAP) * post, 0.14 * post), square(0.05 * post, 0.55 * post)], "outer"))]
     ball, neck = 0.52 * post, 0.24 * post       # a ball on a neck
     low = math.asin(neck / ball)
     arc = [(ball * math.sin(b), -ball * math.cos(b)) for b in (low + (math.pi - low) * k / 9 for k in range(9))]
@@ -192,17 +193,17 @@ def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
         for k in range(3):
             a = -math.pi / 2 + 2 * math.pi * k / 3
             x, y = at * math.cos(a), at * math.sin(a)
-            out.append(_round_leg((x, y, tall + SUNK), (x, y, 0.0), 1.05 * wide, 0.85 * wide))
+            out.append(_round_leg((x, y, tall + SUNK), (x, y, 0.0), 1.05 * wide, 0.85 * wide, "foot"))
         return out, tall
     x, y = (c - 0.012 * s.across - wide for c in (s.base_radius + s.longer, s.base_radius))
-    return [block((sx * x - wide, sy * y - wide, 0.0), (sx * x + wide, sy * y + wide, tall + SUNK), 0.06 * wide)
+    return [block((sx * x - wide, sy * y - wide, 0.0), (sx * x + wide, sy * y + wide, tall + SUNK), 0.06 * wide, "foot")
             for sx in (-1, 1) for sy in (-1, 1)], tall
 
 
 def plinth(s: Section, base) -> tuple[list[Mesh], float]:
     """The square block under an urn's foot, and its height."""
     tall, half = (0.07 + 0.05 * base.share()) * s.across, (1.0 + 0.05 * base.share()) * s.base_radius
-    return [block((-half, -half, 0.0), (half, half, tall + SUNK), 0.05 * tall)], tall
+    return [block((-half, -half, 0.0), (half, half, tall + SUNK), 0.05 * tall, "foot")], tall
 
 
 @dataclass(frozen=True)
@@ -216,7 +217,7 @@ class Stand:
     reach: float            # the farthest a leg stands from the middle
 
     def mesh(self) -> Mesh:
-        out = [_round_leg(top, bottom, self.thick, self.thin) for top, bottom in self.legs]
+        out = [_round_leg(top, bottom, self.thick, self.thin, "stand") for top, bottom in self.legs]
         if self.bar:        # halved where they cross, the lower one out of sight under the other
             far = math.hypot(*self.legs[0][0][:2])
             for angle, low in ((math.pi / 4, 0.0), (-math.pi / 4, 0.001)):

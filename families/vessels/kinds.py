@@ -271,5 +271,5 @@ KINDS: dict[str, Kind] = {
         "Planter", "What a plant grows in: flowerpot, cylinder, bowl, jar, urn, tub or trough",
         recipe="pot", rows=PLANTERS,
         forms=("classic", "classic", "cylinder", "cylinder", "bowl", "jar", "urn", "tub", "tub", "trough"),
-        triangle_suggestion=9000, triangle_ceiling=45000),
+        triangle_suggestion=10000, triangle_ceiling=60000),
 }

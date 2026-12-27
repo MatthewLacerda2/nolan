@@ -14,7 +14,7 @@ from core.mesh import FULL, Detail, Mesh, revolve
 from .profile import Profile
 
 SAG: float = 0.00022        # a round's chord lies at most this far inside it, m
-ACROSS: int = 8             # points across a flute or a rib
+ACROSS: int = 6             # points across a flute or a rib
 CORNER_STEPS: int = 4       # of a corner's round
 LAND: float = 0.10          # the flat between two flutes / their pitch
 
@@ -65,7 +65,7 @@ class Footprint:
         if self.shape == "round":
             return self._round(radius, detail, waves)
         sides = {"hexagon": 6, "octagon": 8}.get(self.shape, 4)
-        long = {1: radius, 0: radius + self.longer}
+        halves = radius, radius + self.longer       # of the side after an even corner, an end, and an odd one
         half = math.pi / sides
         corners = [self._corner(math.pi / 2 + (2 * j + 1) * half, half) for j in range(sides)]
         steps, out = detail.steps(CORNER_STEPS), []
@@ -76,7 +76,7 @@ class Footprint:
                 out.append(Station(toward, past, (math.cos(a), math.sin(a))))
             after, further = corners[(j + 1) % sides]
             facing = out[-1].out
-            side = 2 * (long[j % 2] - self.corner) if sides == 4 else 2 * radius * math.tan(half)
+            side = 2 * (halves[j % 2] - self.corner) if sides == 4 else 2 * radius * math.tan(half)
             for f, sink, hard in _along(side, self.corner, waves, round(waves.count * side / (2 * radius)) if waves else 0,
                                         detail):
                 out.append(Station((toward[0] + (after[0] - toward[0]) * f, toward[1] + (after[1] - toward[1]) * f),

@@ -10,13 +10,13 @@ from dataclasses import asdict, dataclass
 from core.mesh import FULL, Detail, Mesh, moved, triangles
 
 from .footprint import Footprint, Waves, shell
-from .pot_structure import PotVariants, pick_pot
+from .pot_structure import PotVariants, form_of, pick_pot
 from .pots import CLADDING, POT_MATERIALS, WAVES
 from .profile import Point, Profile
 from .section import Section, held, plan_section, radius_at, wave_end
 from .spec import VesselSpec
 from .structure import Part, paint_of, seeded_by
-from .trim import Joinery, Stand, _corners, cladding, feet, joined, plan_joinery, plan_stand, plinth
+from .trim import CAP, Joinery, Stand, _corners, cladding, feet, joined, plan_joinery, plan_stand, plinth
 
 POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
@@ -103,7 +103,7 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     under, lift = (), joinery.lift if joinery else 0.0
     if v.foot == "feet":
         under, lift = feet(s, footprint, seeded("feet"))
-    elif v.form == "urn":
+    elif form_of(spec, v.form).plinth:
         under, lift = plinth(s, seeded("plinth"))
     saucer = _saucer(v, s, footprint, seeded("saucer")) if v.saucer else None
     stand = plan_stand(v, s, seeded("stand")) if v.stand else None
@@ -118,11 +118,11 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     sizes = [footprint.reach(widest)]
     top = s.height + lift + rest
     if joinery:
-        over = s.wall_radius + joinery.thick + joinery.proud
+        over = s.wall_radius + joinery.thick + joinery.proud + (CAP * joinery.post if v.posts == "pyramid" else 0.0)
         sizes.append((over + s.longer, over))
         top += _finial_top(v, joinery)
-    if v.form == "urn":
-        sizes.append((max(abs(p[0]) for m in under for p in m.verts),) * 2)
+    if under:
+        sizes += [(abs(p[0]), abs(p[1])) for m in under for p in m.verts]
     if saucer:
         sizes.append(saucer.footprint.reach(saucer.radius))
     if stand:
@@ -158,7 +158,7 @@ def _waves(v: PotVariants, s: Section, waves) -> Waves | None:
     if v.feature not in WAVES:
         return None
     close, deep = waves.share(), waves.share()
-    count = round(18 + 14 * close) if v.footprint == "round" else round(6 + 5 * close)
+    count = round({"round": 18 + 14 * close, "square": 6 + 4 * close}.get(v.footprint, 4 + 2.2 * close))
     pitch = (3.1416 if v.footprint == "round" else 1.0) * 2 * s.wall_radius / count
     depth = min((0.14 + 0.08 * deep) * pitch, 0.5 * s.wall_thickness)
     return Waves(v.feature, count, depth, *s.waves, wave_end(s.waves, s.across))
@@ -202,8 +202,9 @@ def pick_pot_colors(spec: VesselSpec, v: PotVariants) -> dict[str, str]:
     colors = dict.fromkeys(("outer", "inner", "rim", "foot"), outer)
     if made.inside:
         colors["inner"] = paint("inside colour").pick(made.inside)
+    second = paint("second colour").pick(made.dips) if made.dips else outer
     if v.colors in ("dipped", "rim"):
-        colors["foot" if v.colors == "dipped" else "rim"] = paint("second colour").pick(made.dips)
+        colors["foot" if v.colors == "dipped" else "rim"] = second
     if v.stand:
         colors["stand"] = paint("stand colour").pick(STAND_COLORS[v.stand])
     return colors

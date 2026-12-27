@@ -32,10 +32,11 @@ def pick_pot(spec: VesselSpec) -> PotVariants:
     seeded = seeded_by(spec)
     name = seeded("form").pick(spec.forms())
     form = form_of(spec, name)
-    material = spec.material or seeded("material").pick(
-        {m: odds for m, odds in form.materials.items()
-         if (spec.feature is None or spec.feature in form.features_in(m))
-         and (not spec.saucer or form.saucer_in(m))})
+    fits = {m: odds for m, odds in form.materials.items()
+            if (spec.feature is None or spec.feature in form.features_in(m)) and (not spec.saucer or form.saucer_in(m))}
+    material = spec.material or seeded("material").pick(form.materials)
+    if material not in fits:        # the seed's, but where a forced choice is not made in it
+        material = seeded("material that fits").pick(fits)
     made = POT_MATERIALS[material]
     feature = spec.feature or seeded("feature").pick(form.features_in(material))
     saucer = form.saucer_in(material) and (seeded("has a saucer").chance(form.saucer)
