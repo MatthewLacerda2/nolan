@@ -176,12 +176,14 @@ def tail_line(k: Keys, rise: float) -> Knots:
     return (k.y_rg1, k.deck, 0.14 if k.steep else 0.22), (k.y1, k.deck + rise, 0.0)
 
 
-def top_line(kind: Kind, k: Keys, seeded: Streams, tail: Knots | None = None) -> Curve:
+def top_line(kind: Kind, k: Keys, seeded: Streams, tail: Knots | None = None,
+             brow: float | None = None) -> Curve:
     """The whole line, by the kind's `bonnet_dome`, `roof_*` and `boot_rise`: bonnet, roof, and the boot or
-    a `tail` of the recipe's own."""
+    a `tail` of the recipe's own. A recipe that has already drawn the roof's `brow` gives it."""
     front = bonnet_line(k, seeded("bonnet dome").draw(kind.bonnet_dome))
     tail = tail or tail_line(k, seeded("boot rise").draw(kind.boot_rise))
-    fall, brow = seeded("roof fall").draw(kind.roof_drop), seeded("roof brow").draw(kind.roof_brow)
+    fall = seeded("roof fall").draw(kind.roof_drop)
+    brow = seeded("roof brow").draw(kind.roof_brow) if brow is None else brow
     mid = _along((k.y_ws, k.y_rw), seeded("roof top").draw(kind.roof_peak))
     turn = seeded("roof rounding").draw(kind.roof_round)
 

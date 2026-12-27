@@ -198,7 +198,7 @@ def _opening_edge(car: Draft) -> float:
     k, lay = car.k, car.lay
     edge = lines.panel_side(lay, [lay.rear.y - 0.45 * lay.rear.radius])[0][0] - 0.02
     if car.v.taillights == "vertical":      # outside the opening, not in it
-        edge = min(edge, lay.half_width.at(k.y1 - 0.3) - 0.04 - car.seeded("upright lamp").draw(car.kind.upright_wide))
+        edge = min(edge, lay.half_width.at(k.y1 - 0.3) - 0.04 - car.upright)
     return edge
 
 

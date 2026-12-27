@@ -88,6 +88,7 @@ class Draft:
     lay: Layout
     seeded: Streams
     on: Surface = field(init=False)         # the shell at full detail, to measure places and sizes on
+    upright: float = field(init=False)      # how far an upright tail lamp reaches in from the corner, m
     ends: dict[bool, dict[int, list[Vec3]]] = field(init=False)     # body.wrap_lines, front and rear
     arches: list[Part] = field(default_factory=list)    # the large cuts, made before all others
     parts: list[Part] = field(default_factory=list)
@@ -103,6 +104,7 @@ class Draft:
     def __post_init__(self) -> None:
         self.v = replace(self.v, quarter_window=self.lay.zones.quarter)
         self.on = Surface(build_shell(self.lay))
+        self.upright = self.seeded("upright lamp").draw(self.kind.upright_wide)
         self.ends = {front: wrap_lines(self.lay, front) for front in (True, False)}
 
     @property

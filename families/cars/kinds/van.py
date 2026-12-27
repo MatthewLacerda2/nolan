@@ -37,7 +37,7 @@ def _windows(k: shape.Keys, start: float, roof: Roof, seeded: Streams) -> shape.
 def _layout(kind: Kind, v: Variants, k: shape.Keys, brow: float, seeded: Streams) -> Layout:
     roof = kind.rooflines[v.roof]
     return shape.body(
-        kind, k, v, seeded, top=shape.top_line(kind, k, seeded), front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=shape.top_line(kind, k, seeded, brow=brow), front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
         windows=lambda start: _windows(k, start, roof, seeded), blind=roof.blind,
         glass_under=k.height - brow if brow > HIGH else math.inf)
@@ -49,7 +49,7 @@ HIGH = 0.1      # a roof that climbs more than this behind the windscreen's head
 def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     roof = kind.rooflines[v.roof]
     k = shape.stance(kind, roof.size, v.options, seeded)
-    brow = seeded("roof brow").draw(kind.roof_brow)         # what `shape.top_line` draws: the screen ends under it
+    brow = seeded("roof brow").draw(kind.roof_brow)         # the screen ends under it
     k = replace(shape.bonnet(kind, replace(k, height=k.height - brow), seeded), height=k.height)
     k = shape.hatch(k, roof, seeded)
     k, lay = shape.settled(k, lambda k: _layout(kind, v, k, brow, seeded))
