@@ -115,8 +115,8 @@ def plan_sizes(spec: BedSpec, v: Variants) -> Sizes:
     how = over.pick(TALL)
     above = over.draw(OVER["tall" if v.frame in ("sleigh", "poster") or v.headboard in ("winged", "shelved") else how])
     deck = min(deck, HIGHEST - spring - mattress)
-    if v.frame == "slatted":                # nothing on the floor but its legs
-        rail = min(rail, deck - 0.07)
+    if v.frame in ("slatted", "upholstered"):      # nothing near the floor but its legs
+        rail = min(rail, deck + lip - 0.09)
     top = deck + spring + mattress
     foot = seeded_by(spec)("foot height").draw(FOOT_OVER.get(v.footboard, (0.0, 0.0)))
     posts = seeded_by(spec)("post height").draw(POSTS)
@@ -125,7 +125,8 @@ def plan_sizes(spec: BedSpec, v: Variants) -> Sizes:
     thick = {"blanket": 0.007, "coverlet": 0.010 if v.quilting == "none" else 0.014}.get(v.cover, thick)
     rest = seeded_by(spec)("pillow size")
     share = width / KINDS[spec.kind].persons
-    widths = [w for w, _ in PILLOWS.values() if w <= min(share, 0.80 if spec.kind == "single" else 9.0)]
-    pillow, loft = rest.pick(widths), rest.draw((0.12, 0.165))
-    return Sizes(width, length, mattress, spring, deck, rail, past, post, lip, deck + lip if v.headboard == "none" else top + above,
-                 max(top + foot, deck + lip + 0.18) if v.footboard != "none" else deck + lip, posts, drop, thick, pillow, loft)
+    widths = [w for w, _ in PILLOWS.values() if w <= min(share - 0.02, 0.80 if spec.kind == "single" else 9.0)]
+    pillow, loft = rest.pick(widths), rest.draw((0.15, 0.20))
+    head = top + above + (0.07 if v.crest == "arched" else 0.0)
+    return Sizes(width, length, mattress, spring, deck, rail, past, post, lip, deck + lip if v.headboard == "none" else head,
+                 max(top + foot, deck + lip + 0.18) if v.footboard != "none" else deck + lip, max(posts, head + 0.25), drop, thick, pillow, loft)

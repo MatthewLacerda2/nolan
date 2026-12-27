@@ -104,17 +104,17 @@ class Kind:
 
 KINDS: dict[str, Kind] = {
     "single": Kind("Single bed", {"twin": 3, "twin_xl": 1}, 1,
-                   {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (0.96, 1.82), "length": (1.90, 2.48), "mattress thickness": (0.19, 0.36),
+                   {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (0.96, 1.82), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
                     "weight": (25.0, 160.0)}, 26_000, 150_000),
     "double": Kind("Double bed", {"full": 1, "queen": 3, "king": 1.5}, 2,
-                   {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (1.36, 2.85), "length": (1.90, 2.48), "mattress thickness": (0.19, 0.36),
+                   {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (1.36, 2.85), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
                     "weight": (45.0, 290.0)}, 36_000, 180_000),
 }
 
 MATTRESS: Range = (0.20, 0.34)
 SPRING: Range = (0.13, 0.20)            # a box spring's height
 HIGHEST = 0.86                          # the sleeping height at most: what is over it is taken off the frame
-OVER: dict[str, Range] = {"low": (0.32, 0.50), "tall": (0.50, 0.78)}            # how far a headboard goes over the mattress
+OVER: dict[str, Range] = {"low": (0.44, 0.56), "tall": (0.56, 0.80)}            # how far a headboard goes over the mattress
 TALL: Odds = {"low": 1, "tall": 1.3}
 FOOT_OVER: dict[str, Range] = {"low": (-0.10, 0.02), "high": (0.10, 0.24)}      # and a footboard
 POSTS: Range = (1.45, 2.00)             # how high four posts are

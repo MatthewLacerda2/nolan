@@ -99,7 +99,7 @@ def _posted(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     kinds = {"head": v.headboard, "foot": _foot_kind(v, foot)}
     out: list[Shape] = []
     knobbed = metal or v.feet == "turned"
-    over = 1.35 * s.post
+    over = 1.22 * s.post
     for end in (head, foot):
         kind = kinds[end.name]
         plain = end.top if kind != "none" else top
@@ -174,16 +174,16 @@ def _upholstered(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     out.append(padded("foot rail", (0.0, y0, (low + high) / 2), X, 2 * outer, high - low, ()))
     for name, side in (("left", -1), ("right", 1)):
         # the outline is seen from outside: along Y on the right, and against it on the left
-        out.append(padded(f"side rail {name}", (side * (hx + GAP), (y0 + y1) / 2, (low + top) / 2), (0.0, float(side), 0.0), y1 - y0 - 0.001, s.rail, (rests("foot rail", 0.012),)))
+        out.append(padded(f"side rail {name}", (side * (hx + GAP), (y0 + y1) / 2, (low + top) / 2), (0.0, float(side), 0.0), y1 - y0 + 0.004, s.rail, (rests("foot rail", 0.012),)))
     feet = {"plinth": "square"}.get(v.feet, v.feet)
     thick = min(s.post, s.past - 0.006) if feet != "bun" else s.post - 0.002
     thick = min(thick, 0.022) if feet == "rod" else thick
     for name, side in (("left", -1), ("right", 1)):
         for end, y, on in (("foot", y0 - s.past / 2, "foot rail"), ("head", y1 - 0.10, f"side rail {name}")):
             at = side * (hx + GAP + s.past / 2)
-            out.append(leg(f"{end} foot {name}", (at, y, 0.0), (at, y, low + 0.03), min(thick, s.past - 0.004), FEET[feet], (sunk(on, LAST), beside(f"side rail {name}", 0.03)),
+            out.append(leg(f"{end} foot {name}", (at, y, 0.0), (at, y, low + 0.03), min(thick, s.past - 0.004), FEET[feet], (sunk(on, LAST), beside(f"side rail {name}", 0.036)),
                            feet not in ROUND))
-    out += padded_board(v.headboard, v, s, seeded, outer + (0.056 if v.headboard == "winged" else 0.0), hy + GAP, outer)
+    out += padded_board(v.headboard, v, s, seeded, outer + (0.058 if v.headboard == "winged" else 0.0), hy + GAP, outer)
     return out + _bearers(v, s, seeded, 0.006)
 
 

@@ -57,7 +57,7 @@ def knobs(end: End, tall: float, wide: float, high: float) -> list[Bar]:
 def crest_of(end: End, v: Variants, tall: float) -> tuple[list[Bar], Callable[[float], float]]:
     """The rail along the top, straight or in a bow, and how high its middle is at a place across."""
     rise = min(0.16, 0.30 * (end.top - end.low)) if v.crest == "arched" else 0.0
-    z = end.top - tall / 2 - 0.012 - rise
+    z = end.top - tall / 2 - 0.018 - rise
     if v.frame == "metal":
         z = end.top - tall / 2 - rise - 0.02
     thick = _thick(end, v)
@@ -235,7 +235,7 @@ def padded_board(kind: str, v: Variants, s: Sizes, seeded: Streams, half: float,
             flat = ((0.0, 0.0), (deep + puff + 0.5 * thick, 0.0), (deep + puff + 0.5 * thick, high), (0.30 * deep, high), (0.08 * deep, high - 0.05), (0.0, high - 0.16),
                     (0.0, high / 2))
             shape = about(flat, (deep / 2, high / 2))
-            x = bed + 0.006 if side > 0 else -bed - 0.006 - 0.05
+            x = bed + 0.008 if side > 0 else -bed - 0.008 - 0.05
             out.append(Soft(f"wing {name}", "body", (x, y - deep + deep / 2, low + high / 2), Y, Z, shape, 0.05, (rests("head board", 0.06), *((beside("head quilt", SEWN),) if quilted else ())),
                             edge=0.012, crown=(0.006, 0.006), folds=folds(seeded("wing cloth", name), 0.3, 0.1), filled=80.0))
     return out

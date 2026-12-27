@@ -21,6 +21,8 @@ from core.streams import Stream
 
 CORNER = 0.62           # how long a corner of the foot counts among the folds along the edge, m
 QUARTER = math.pi / 2
+LIFTED = 0.17           # how far past the mattress's flat top a cloth is still lifted by a pillow there, m
+DEEP = 0.02             # what is further under it than this is not measured finely, m
 CELL = 0.07             # of the grid in which the nearest place of a cloth is looked for, m
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
 FAR = 0.11              # what is further than this from a cloth is not near it, m
@@ -109,11 +111,12 @@ class Bump:
     y0: float
     y1: float
     high: float
-    ease: float = 0.10          # over which it rises at its front, m
-    ends: float = 0.09          # and at its ends
+    ease: float = 0.17          # over which it rises at its front, m
+    ends: float = 0.13          # and at its ends
 
     def at(self, x: float, y: float) -> float:
-        return self.high * smooth((y - self.y0) / self.ease) * smooth((x - self.x0) / self.ends) * smooth((self.x1 - x) / self.ends)
+        lies = 1.0 - 0.10 * (2 * (y - self.y0) / (self.y1 - self.y0) - 1) ** 2 - 0.22 * smooth(1.0 - (self.y1 - y) / 0.13)     # it falls to the headboard
+        return lies * self.high * smooth((y - self.y0) / self.ease) * smooth((x - self.x0) / self.ends) * smooth((self.x1 - x) / self.ends)
 
 
 @dataclass(frozen=True)
@@ -164,14 +167,15 @@ class Cloth(Part):
             return self._tucked(p, x, y, e1, e2, lift)
         turn = math.atan2(e2, e1)
         both = math.sin(2 * turn)
-        far = math.hypot(e1, e2) / (1.0 + 0.40 * both * both)      # the corner of the cloth is round, and drawn up by its folds
+        # the corner of the cloth hangs lower than its sides, though less than it would flat, as its folds draw it up
+        far = max(e1, e2) * (1.0 if self.tight else 1.0 + 0.16 * both * both)
         cx, cy = math.copysign(math.cos(turn), p), -math.sin(turn)
         if far < r * QUARTER:
             out, down, hangs = r * math.sin(far / r), r * (1.0 - math.cos(far / r)), 0.0
         else:
             hangs = far - r * QUARTER
             out, down = r, r + hangs
-        lift *= 1.0 - smooth(far / (r * QUARTER))
+        lift *= 1.0 - smooth(far / LIFTED)
         more = 0.0
         if self.folds is not None and hangs > 0:
             swing = hangs / (hangs + 0.10)
@@ -195,8 +199,8 @@ class Cloth(Part):
             out = self._wall(0.0, side, r) + more
         whole = smooth(side / 0.12)
         on += whole * (r * e2 / max(1e-6, self.bed.half[1] * -1.0 + r - self.ends[2]) - on)
-        far = max(0.0, 1.0 - max(e1, e2) / (r * QUARTER))
-        return x + math.copysign(out, p), y - on, self.bed.top + lift * smooth(far) - side - (1.0 - whole) * end
+        lift *= 1.0 - smooth(max(e1, e2) / LIFTED)
+        return x + math.copysign(out, p), y - on, self.bed.top + lift - side - (1.0 - whole) * end
 
     def _wall(self, turn: float, down: float, r: float) -> float:
         """How far out the frame holds it at a depth: it comes to the rail in a slope."""
@@ -271,6 +275,8 @@ class Cloth(Part):
     def lines(self) -> tuple[tuple[float, ...], tuple[float, ...]]:
         """The places across and along that its mesh has points at: closer where it bends, and on every seam."""
         p0, p1, q0, q1 = self.ends
+        if self.on is not None:         # those of the cloth under it, so that neither comes through the other
+            return tuple((lo, *(c for c in some if lo + 0.006 < c < hi - 0.006), hi) for some, lo, hi in zip(self.on.lines, (p0, q0), (p1, q1)))
         (hx, hy), r = self.bed.half, self.round
         a, foot, arc = hx - r, r - hy, r * QUARTER
         seam = self.pitch if self.quilting in ("boxes", "diamonds") else 0.0
@@ -295,6 +301,11 @@ class Cloth(Part):
             ways.append(row)
         high = [[add(low[j][i], scale(ways[j][i], self.filling(ps[i], qs[j]))) for i in range(m)] for j in range(n)]
         return low, high, ways
+
+    def covers(self) -> list[Vec3]:
+        """The points of the cloth it lies on that are under it."""
+        (ps, qs), (p0, p1, q0, q1) = self.on.lines, self.ends
+        return [self.on._faces[1][j][i] for j, q in enumerate(qs) if q0 + 0.01 < q < q1 - 0.01 for i, p in enumerate(ps) if p0 + 0.01 < p < p1 - 0.01]
 
     def upper(self, p: float, q: float) -> Vec3:
         """A place of its upper face, as its mesh has it."""
@@ -330,11 +341,24 @@ class Cloth(Part):
         if found is None:
             return None
         j, i, d = found
-        out = dot(d, self._faces[2][j][i])
-        if j in (0, len(high) - 1) or i in (0, len(high[0]) - 1):
-            if best - out * out > 1e-5:         # past the hem
-                return None
-        return out
+        way = self._faces[2][j][i]
+        out = dot(d, way)
+        rim = j in (0, len(high) - 1) or i in (0, len(high[0]) - 1)
+        if out < -DEEP and not rim:             # well under it, whatever its faces are there
+            return out
+        near = None
+        for b in (j - 1, j):                    # the faces round the nearest point
+            for a in (i - 1, i):
+                if 0 <= b < len(high) - 1 and 0 <= a < len(high[0]) - 1:
+                    one, two, three, four = high[b][a], high[b][a + 1], high[b + 1][a + 1], high[b + 1][a]
+                    for face in ((one, two, three), (one, three, four)):
+                        gap = sub(p, _closest(p, *face))
+                        if near is None or dot(gap, gap) < dot(near, near):
+                            near = gap
+        far, out = dot(near, near), dot(near, way)
+        if rim and (far > 9e-4 or far - out * out > 1e-5):       # past the hem
+            return None
+        return math.copysign(math.sqrt(far), out)
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
@@ -404,6 +428,33 @@ class Cloth(Part):
             one, other = under[border[a]], under[border[b]]
             face((*(last[k] for k in some[::-1]), one, other), (*(places[k] for k in some[::-1]), places[a], places[b]), roles[a])
         return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+def _closest(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3:
+    """The place of a triangle that is nearest to a point."""
+    ab, ac, ap = sub(b, a), sub(c, a), sub(p, a)
+    d1, d2 = dot(ab, ap), dot(ac, ap)
+    if d1 <= 0 and d2 <= 0:
+        return a
+    bp = sub(p, b)
+    d3, d4 = dot(ab, bp), dot(ac, bp)
+    if d3 >= 0 and d4 <= d3:
+        return b
+    vc = d1 * d4 - d3 * d2
+    if vc <= 0 and d1 >= 0 and d3 <= 0:
+        return add(a, scale(ab, d1 / (d1 - d3)))
+    cp = sub(p, c)
+    d5, d6 = dot(ab, cp), dot(ac, cp)
+    if d6 >= 0 and d5 <= d6:
+        return c
+    vb = d5 * d2 - d1 * d6
+    if vb <= 0 and d2 >= 0 and d6 <= 0:
+        return add(a, scale(ac, d2 / (d2 - d6)))
+    va = d3 * d6 - d5 * d4
+    if va <= 0 and d4 >= d3 and d5 >= d6:
+        return add(b, scale(sub(c, b), (d4 - d3) / ((d4 - d3) + (d5 - d6))))
+    whole = va + vb + vc
+    return add(a, add(scale(ab, vb / whole), scale(ac, vc / whole)))
 
 
 def _over(along: float, r: float) -> Vec2:

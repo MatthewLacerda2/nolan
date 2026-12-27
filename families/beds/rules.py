@@ -20,7 +20,7 @@ PERSON = 80.0           # kg
 SITS = 0.12             # from the mattress's edge to the middle of who sits on it, m
 SPAN = 0.115            # between two slats at most
 OVERHANG = 0.13         # and from the last one to the mattress's end
-POKE = 0.005            # what is under a cloth may come through it by, and what is over it go in, as far as its points tell, m
+POKE = 0.002            # what is under a cloth may come through it by, and what is over it go in, m
 HEM = 0.03              # from the lowest hem to the floor
 
 
@@ -92,12 +92,14 @@ def _cloth_problem(plan: Plan) -> Problem | None:
             if part.role == "slats" or cloth.tight and part.role not in ("sheet", "pillow"):     # inside the frame, as a tight cloth is
                 continue
             over = part is not cloth.on and outside(plan, part, cloth)
-            for p in _points(plan, part):
+            if not over and cloth.on is not None and part is not cloth.on:      # there is a cloth between them
+                continue
+            for p in cloth.covers() if part is cloth.on else _points(plan, part):
                 off = cloth.beyond(p)
                 if off is None:
                     continue
                 nearest = max(nearest, off) if not over else nearest
-                if not over and off > POKE + (0.003 if part is cloth.on else 0.0):
+                if not over and off > POKE:
                     return Problem(part.name, "pokes through a cloth", f"{off * 1000:.1f} mm out of the {cloth.name} at {tuple(round(c, 2) for c in p)}")
                 if over and off < -POKE - (0.02 if part.role == "pillow" else 0.0):
                     return Problem(cloth.name, "goes into what stands by it", f"{-off * 1000:.1f} mm into the {part.name} at {tuple(round(c, 2) for c in p)}")
