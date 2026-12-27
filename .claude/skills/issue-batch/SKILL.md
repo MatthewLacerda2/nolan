@@ -165,7 +165,7 @@ Per pull request that turns ready:
 2. **A cloud branch that changes what a generator makes: draw its 48** (`coder-brief.md`,
    *Look at what you make*) in its worktree here, brought up to date (below), in EEVEE, grey
    first. What is plainly wrong goes back as a `Round: review` before a reviewer reads it.
-3. Run `independent-review`, or post `No review: <why>`.
+3. Once CI is green on the head, run `independent-review`, or post `No review: <why>`.
 4. On `Verdict: merge`, take it through `ci-merge`: update from `main` if behind, wait
    for a green CI run on that head, remove the worktree, squash-merge and delete the
    branch.
