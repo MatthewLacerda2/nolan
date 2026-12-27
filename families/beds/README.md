@@ -76,12 +76,14 @@ from the foot to the head of the cloth, as it lies flat. Every object carries `b
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place` (always `indoor`), the `variants` the seed chose (named in `structure.py`; `none`, 0 or false
 for what the bed has not), and
 
-- `dimensions`: over all; `clear_height`, from the floor to the slats, the rails or the deck, 0 on a closed base; the headboard's and the footboard's height, null without;
+- `dimensions`: over all; `clear_height`, from the floor to the lowest of the slats, their beam, the rails or the deck, 0 on a closed base (what stands behind the head or beside the rails does not count); the headboard's and the footboard's height, null without;
 - `mattress`: its `size`, `width`, `length`, `thickness`, and `top_height`, the sleeping height over the floor without the covers;
-- `persons`, and `lie_at` for each, from -X to +X: `position`, the middle of their share on top of the covers, `head`, where their head is on the pillows, and
-  `facing_degrees`, how far they are turned about Z from lying with the head to +Y;
+- `persons`, and `lie_at` for each, from -X to +X: `position`, the middle of their share on top of the covers, `head`, the place under their head, `pillow`, and
+  `facing_degrees`, how far they are turned about Z from lying with the head to +Y. By `pillow` the head is on theirs that `lies` (the upper of two), on the mattress (`none`, a bare bed), or, where all of
+  theirs are propped up to sit against (`leans`), on the rear one **as it would lie**: a game that puts someone to sleep there lays that pillow down, or hides it;
 - `get_in_from`: `side` (`left` is -X, `right` is +X; `foot` too where nothing stands there), where someone stands there and the turn about Z from facing -Y that has them face the bed;
-- `pillow_at`: as a sofa's (`families/seats/README.md`), without a place for a bolster; empty where there is nothing to lean on;
+- `pillow_at`: as a sofa's (`families/seats/README.md`), without a place for a bolster; empty where there is nothing to lean on. The place is halfway between those of the smallest and the largest pillow that
+  go there, so each is within 3.5 cm of what it leans on and stands on, or into it;
 - `weight_kg`, the mattress and the bedding with it, and `materials` (surface and colour per role).
 
 ## Weight
@@ -105,11 +107,13 @@ furniture (`core/furniture/rules.py`); a bed's own are:
 - **Carried.** Under the mattress no gap is wider than 11.5 cm, over its whole length, at the middle and near both sides.
 - **Cloth.** Nothing under a cloth comes through it, and nothing beside or on it goes into it, by more than 2 mm (2 cm for a pillow that lies on it): measured from each point of the
   parts to the faces of the cloth. It lies on the mattress, and no hem is nearer than 3 cm to the floor.
+- **As it is finished.** What is asked of the cloths' own meshes: an underside, which has fewer lines than the upper face, stays under it; most of a cover is within 1 cm of the mattress; none runs on past what it
+  lies on, and a quilt or a throw on a tucked blanket stays out of the frame.
 - **Places.** Each head is on the mattress near its end, and a throw pillow of 36 cm fits at every place that asks for one.
 - **Measured spans** (`Kind.spans`).
 
 `tests/pure_beds.py` sweeps the seeds, `tests/pure_beds_options.py` every option with every other and every combination of every look, `tests/pure_beds_cloth.py` tries a
-cloth by itself.
+cloth by itself, and `tests/pure_beds_measured.py` measures on the finished meshes what the sidecar says, with throw pillows of `families/seats` at `pillow_at`.
 
 ## Files
 
@@ -119,5 +123,6 @@ cloth by itself.
 - `frames.py` what carries the mattress, a recipe per frame; `ends.py` headboards and footboards
 - `bedding.py` mattress, pillows and covers, fitted to whatever frame they lie in; `cloth.py` the cloth itself
 - `plan.py` all of it in order, who lies where, the colours and the sidecar
+- `seen.py` what meshes are from straight above, below or the front, for the sidecar and the rules
 - `measured.py`, `rules.py` what a plan is held to
 - `build.py` the Blender objects and materials; the only module that needs Blender
