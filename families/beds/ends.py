@@ -103,7 +103,7 @@ def filled(kind: str, end: End, v: Variants, seeded: Streams) -> list[Shape]:
     for k in range(count):
         x = -inner + 2 * inner * (k + 0.5) / count
         a, b = (x, end.y, end.low), (x, end.y, at(x))
-        joins = (sunk(rails[0], FIRST), sunk(rails[1], LAST))
+        joins = (sunk(rails[0], FIRST), sunk(rails[1], LAST, 0.10))     # further into a bowed one
         name = f"{end.name} {kind[:-1]} {k}"
         if kind == "slats":
             wide = (0.42 + 0.2 * one) * 2 * inner / count

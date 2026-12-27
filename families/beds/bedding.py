@@ -107,7 +107,7 @@ def pillows(v: Variants, s: Sizes, seeded: Streams, frame: Sequence[Shape]) -> l
             if v.pillows == "double":
                 # its rear on the first one's front, pressed in a little
                 back = _leaning(f"front pillow {k}", s, seeded("pillow cloth", k, 1), x + 1.4 * off, face, 0.95 * high, lean + math.radians(5.0), (f"pillow {k}",))
-                way = 0.80 * high / math.cos(lean)
+                way = 0.75 * high / math.cos(lean)
                 out.append(replace(back, origin=add(back.origin, (0.0, -way, 0.0))))
     if persons == 2:                        # two that touch in the middle of a narrow bed press on each other
         out = [replace(p, joins=(*p.joins, *(beside(q.name, PRESS) for q in out if q.name[-1] == "1" and p.name[-1] == "0"))) for p in out]
@@ -116,8 +116,9 @@ def pillows(v: Variants, s: Sizes, seeded: Streams, frame: Sequence[Shape]) -> l
 
 def front_of(frame: Sequence[Shape], s: Sizes) -> float:
     """Where the headboard's face is, over the mattress."""
+    reach = (0.25 * s.width if s.width > 1.2 else 0.0) + s.pillow / 2 + 0.02        # of the pillows, to either side
     ys = [p.box[0][1] for p in frame if p.name.startswith(("head", "case", "shelf", "divider")) and "knob" not in p.name and p.box[1][2] > s.top + 0.2
-          and p.box[0][0] < 0.3 * s.width and p.box[1][0] > -0.3 * s.width]
+          and p.box[0][0] < reach and p.box[1][0] > -reach]
     return min(ys, default=s.length / 2 + 0.012)
 
 
@@ -138,7 +139,7 @@ def _leaning(name: str, s: Sizes, stream, x: float, face: float, high: float, le
     crown = (high - SEAM) / 2
     up, front = (0.0, math.sin(lean), math.cos(lean)), (0.0, -math.cos(lean), math.sin(lean))
     lift = scale(up, DEEP / 2 - (SINK + 0.004 + 0.97 * crown * math.sin(lean)) / math.cos(lean))
-    pillow = _pillow(name, s, stream, high, add((x, 0.0, s.top), add(scale(front, 0.97 * crown), lift)), up, (rests("mattress", 0.080), *(rests(n, PRESS + 0.030) for n in on)))
+    pillow = _pillow(name, s, stream, high, add((x, 0.0, s.top), add(scale(front, 0.97 * crown), lift)), up, (rests("mattress", 0.080), *(rests(n, PRESS + 0.045) for n in on)))
     pillow = replace(pillow, floor=s.top - 0.002)
     rear = max(y for _, y, z in part_mesh(pillow)[0].verts if z < s.head + 0.01)      # a low headboard ends below its top
     return replace(pillow, origin=add(pillow.origin, (0.0, face - 0.002 - rear, 0.0)))
