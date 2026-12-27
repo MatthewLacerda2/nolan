@@ -123,7 +123,7 @@ DESIGNS = {
     ),
     # a mid-size Japanese one, with any of the three cabs: lower and rounder, a sloping nose between slim swept lamps, round flanks
     "midsize": _design(
-        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.06, 1.2), deck_rise=(0.0, 0.03), size=(0.4, 1.0)),
+        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.03, 1.16), deck_rise=(0.0, 0.03), size=(0.4, 1.0)),
          "extended_cab": Roof("Mid-size, extended cab", 1, rear_run=(0.08, 0.12), cab=(0.9, 1.08), deck_rise=(0.0, 0.03),
                               quarter=1.0),
          "single_cab": Roof("Mid-size, single cab", 1, rear_run=(0.08, 0.12), cab=(0.62, 0.72), deck_rise=(0.0, 0.03), size=(0.0, 0.6))},
@@ -149,7 +149,7 @@ DESIGNS = {
     ),
     # an older square work truck: flat panels, one sealed row of square lamps and grille, steel wheels, a long bed
     "worktruck": _design(
-        {"single_cab": Roof("Work truck, single cab", 1, rear_run=(0.05, 0.07), cab=(0.78, 0.86), deck_rise=(-0.05, -0.03), size=(0.0, 1.0)),
+        {"single_cab": Roof("Work truck, single cab", 1, rear_run=(0.05, 0.07), cab=(0.83, 0.9), deck_rise=(-0.05, -0.03), size=(0.0, 1.0)),
          "extended_cab": Roof("Work truck, extended cab", 1, rear_run=(0.05, 0.07), cab=(1.1, 1.2), deck_rise=(-0.05, -0.03),
                               quarter=1.0, size=(0.45, 1.0))},
         design=Design(
