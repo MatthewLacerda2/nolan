@@ -21,8 +21,9 @@ def _windows(k: shape.Keys, start: float, roof: Roof, seeded: Streams) -> shape.
     its window."""
     half = shape.pillar_width(seeded) / 2
     length = k.y1 - k.y0
-    y_b = max(k.door_edge + seeded("front door").draw((0.185, 0.21)) * length, k.y_ws + 0.2)
-    slide = y_b + seeded("sliding door").draw((0.195, 0.215)) * length
+    # a door is no longer on a long body
+    y_b = max(k.door_edge + min(LONG_DOORS[0], seeded("front door").draw((0.185, 0.21)) * length), k.y_ws + 0.2)
+    slide = y_b + min(LONG_DOORS[1], seeded("sliding door").draw((0.195, 0.215)) * length)
     first, end = y_b + half, k.y_rw - seeded("rear pillar").draw((0.15, 0.25))
     if roof.panes < 2:
         panes = [(first + 0.02, slide - half)][:roof.panes]
@@ -36,20 +37,24 @@ def _windows(k: shape.Keys, start: float, roof: Roof, seeded: Streams) -> shape.
 
 def _layout(kind: Kind, v: Variants, k: shape.Keys, brow: float, seeded: Streams) -> Layout:
     roof = kind.rooflines[v.roof]
+    top = shape.top_line(kind, k, seeded, brow=brow, climb=shape.climb_line(k, v.roof_climb, seeded))
     return shape.body(
-        kind, k, v, seeded, top=shape.top_line(kind, k, seeded, brow=brow), front=shape.nose(kind, k, seeded),
+        kind, k, v, seeded, top=top, front=shape.nose(kind, k, seeded),
         rear=replace(shape.tail(kind, k, seeded), drop=0.01),      # the glass runs on over it
         windows=lambda start: _windows(k, start, roof, seeded), blind=roof.blind,
-        glass_under=k.height - brow if brow > HIGH else math.inf)
+        glass_under=math.inf if v.roof_climb in ("none", "cap") else top.at(k.y_ws + 0.1))
 
 
-HIGH = 0.1      # a roof that climbs more than this behind the windscreen's head is a high one, m
+LONG_DOORS = (1.12, 1.25)       # a front and a sliding door, from the one's front edge to the other's rear one, at most, m
 
 
 def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     roof = kind.rooflines[v.roof]
     k = shape.stance(kind, roof.size, v.options, seeded)
-    brow = seeded("roof brow").draw(kind.roof_brow)         # the screen ends under it
+    capped = v.roof_climb == "cap"
+    if capped:          # the body is a low van's, under the cap
+        k = replace(k, height=k.height - k.raised)
+    brow = seeded("roof brow").draw(kind.roof_brow) + (0.0 if capped else k.raised)         # the screen ends under it
     k = replace(shape.bonnet(kind, replace(k, height=k.height - brow), seeded), height=k.height)
     k = shape.hatch(k, roof, seeded)
     k, lay = shape.settled(k, lambda k: _layout(kind, v, k, brow, seeded))
@@ -60,6 +65,8 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
     dress.rear(car, dress.hatch(car, "twin_rear"), badge=False)
     dress.twin_doors(car)
     dress.load_sides(car, roof.panes)
+    if capped:
+        dress.roof_cap(car)
     dress.exhaust(car)
     dress.sides(car, mirror=(0.2, 0.24))
     dress.options(car)
@@ -68,11 +75,11 @@ def recipe(kind: Kind, v: Variants, seeded: Streams) -> Draft:
 
 # the least and the most found of each on real ones (REFERENCES.md); measured.py reads them off a car
 MEASURED = {
-    "length": (4.035, 5.91), "width": (1.672, 2.05), "height": (1.75, 2.72), "wheelbase": (2.605, 3.665),
-    "height / width": (0.877, 1.365), "wheelbase / length": (0.592, 0.674),
+    "length": (4.035, 6.945), "width": (1.672, 2.05), "height": (1.75, 2.93), "wheelbase": (2.605, 4.325),
+    "height / width": (0.877, 1.47), "wheelbase / length": (0.586, 0.674),
     "front overhang / wheelbase": (0.214, 0.325), "rear overhang / wheelbase": (0.277, 0.408),
     "front share of the overhangs": (0.399, 0.54), "track / width": (0.802, 0.883),
-    "wheel / height": (0.261, 0.392), "tyre width / wheel": (0.287, 0.33), "clearance": (0.139, 0.196),
+    "wheel / height": (0.243, 0.392), "tyre width / wheel": (0.287, 0.33), "clearance": (0.139, 0.196),
     "windscreen foot behind the front axle": (-0.28, 0.05),
 }
 
@@ -128,23 +135,25 @@ DESIGNS = {
         sills=("body",), pressings=("panel", "panel", "ribs"),
         options={"roof_rack": 0.35, "mirror_black": 0.9, "door_crease": 0.6},
     ),
-    # a tall European one: a short steep nose in one line with the screen, a roof to stand under, big slanted lamps
+    # a tall European one, short to very long: a roof to stand under that climbs in a step, in a slope or as a moulded cap,
+    # a nose from a stub to a short bonnet, lamps low in it or tall ones up the wing
     "highroof": _design(
         {"van_blind": Roof("High roof, no glass behind the front doors", 1, rear_run=RUN, blind=True),
-         "van_crew": Roof("High roof, a window in the sliding door", 1, rear_run=RUN, panes=1, blind=True)},
-        {"length": (5.23, 5.91), "width": (1.974, 2.05), "height": (2.387, 2.72), "wheelbase": (3.3, 3.665),
-         "height / width": (1.209, 1.365), "wheelbase / length": (0.62, 0.638)},
+         "van_crew": Roof("High roof, a window in the sliding door", 1, rear_run=RUN, panes=1, blind=True),
+         "van_windowed": Roof("High roof, windows all round", 1, rear_run=RUN, panes=4, blind=True, size=(0.25, 1.0))},
+        {"length": (4.963, 6.945), "width": (1.974, 2.05), "height": (2.254, 2.93), "wheelbase": (3.0, 4.325),
+         "height / width": (1.1, 1.47), "wheelbase / length": (0.586, 0.638)},
         design=Design(
-            wheelbase=(3.33, 3.6), tall=(1.22, 1.33), cowl=(-0.26, -0.18), belt=(0.465, 0.485),
-            width=(1.975, 2.045), overhangs=(0.585, 0.598), front_share=(0.47, 0.495), clearance=(0.17, 0.195),
-            wheel=(0.274, 0.29), tyre=(0.3, 0.328), bonnet=(0.8, 0.85), screen=(44, 49), tumblehome=(5, 7)),
+            wheelbase=(3.15, 4.12), tall=(0.955, 0.985), raised=(0.36, 0.82), cowl=(-0.26, 0.03), belt=(0.59, 0.61),
+            width=(1.975, 2.045), overhangs=(0.59, 0.65), front_share=(0.42, 0.45), clearance=(0.17, 0.195),
+            wheel=(0.352, 0.37), tyre=(0.3, 0.328), bonnet=(0.78, 0.88), screen=(43, 49), tumblehome=(5, 7)),
         cowl_rise=(0.04, 0.07), nose=(0.2, 0.28), nose_drop=(0.07, 0.1), nose_lean=(0.25, 0.4), nose_bow=(0.1, 0.14),
         front_taper=(0.06, 0.09), rear_taper=(0.0, 0.01), tail=(0.04, 0.06), tail_lean=(0.0, 0.02), screen_bow=(0.08, 0.12),
-        roof_brow=(0.42, 0.52), roof_peak=(0.17, 0.22), roof_round=(0.2, 0.28), roof_crown=(0.03, 0.05), bonnet_dome=(0.3, 0.45),
-        bonnet_crown=(0.04, 0.05), shoulder_drop=(0.12, 0.16), bumper_out=0.02, bumper_top=0.46,
+        climbs=("step", "slope", "cap"), roof_peak=(0.2, 0.5), roof_round=(0.2, 0.28), roof_crown=(0.03, 0.05), bonnet_dome=(0.3, 0.45),
+        bonnet_crown=(0.04, 0.05), shoulder_drop=(0.12, 0.16), bumper_out=0.02, bumper_top=0.42,
         shoulders=("soft", "full", "soft"),
-        headlights=("drop", "swept", "tower"), headlight_units=("bowls", "projector", "fluted"), corners=("clear", "amber"),
-        lamp_inner=(0.56, 0.64), lamp_tall=(0.85, 1.0), lamp_wrap=(0.14, 0.22), lamp_most=0.16,
+        headlights=("climb", "drop", "climb", "swept"), headlight_units=("bowls", "projector", "fluted"), corners=("clear", "amber"),
+        lamp_inner=(0.56, 0.64), lamp_tall=(0.85, 1.0), lamp_wrap=(0.14, 0.22), lamp_most=0.2,
         upright_wide=(0.1, 0.13), upright_tall=(0.75, 1.0), surrounds=("trim",),
         grilles=("slot", "arch", "split"), grille_fills=("blades", "slats", "mesh"), grille_frames=("black", "body"),
         intakes=("wide", "slot", "wide"), bumpers=("black", "black", "painted"), handles=("pull",), handle_finishes=("trim",),

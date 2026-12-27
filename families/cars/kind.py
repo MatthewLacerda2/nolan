@@ -97,11 +97,12 @@ class Design:
     bonnet: Range               # bonnet height at the front, before the nose rounding / beltline
     screen: Range               # the windscreen, degrees from horizontal
     tumblehome: Range           # side-glass lean, degrees from vertical
+    raised: Range = (0.0, 0.0)  # what a high roof adds over `tall`, m; nothing is a share of it
 
     @property
     def height(self) -> Range:
         """The least and the most it comes to, m; as `length`."""
-        return self.width[0] * self.tall[0], self.width[1] * self.tall[1]
+        return self.width[0] * self.tall[0] + self.raised[0], self.width[1] * self.tall[1] + self.raised[1]
 
     @property
     def length(self) -> Range:
@@ -109,7 +110,7 @@ class Design:
 
     @property
     def wheel_diameter(self) -> Range:
-        return self.height[0] * self.wheel[0], self.height[1] * self.wheel[1]
+        return (self.width[0] * self.tall[0] * self.wheel[0], self.width[1] * self.tall[1] * self.wheel[1])
 
 
 @dataclass(frozen=True)
@@ -165,6 +166,7 @@ class Kind:
     roof_drop: Range = (0.02, 0.06)     # fall of the roof from its top to the rear glass
     roof_brow: Range = (0.012, 0.012)   # and to the windscreen
     roof_peak: Range = (0.5, 0.5)       # where its top is, from the one screen to the other
+    climbs: tuple[str, ...] = ("none",)     # how a high roof climbs behind the windscreen (shape.CLIMBS)
     roof_round: Range = (0.16, 0.16)    # how far each screen's head is rounded, m
     roof_crown: Range = (0.035, 0.06)   # its fall from the middle to the sides
     roof_edge: Range = (0.05, 0.05)     # width of the turn from the roof to the side, m
@@ -253,3 +255,4 @@ class Variants:
     repeater: str               # wing | none
     exhaust: str                # fittings.TIPS
     pressing: str               # dress.PRESSINGS
+    roof_climb: str             # shape.CLIMBS

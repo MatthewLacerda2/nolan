@@ -157,6 +157,7 @@ def pick_variants(spec: CarSpec) -> Variants:
         repeater=seeded("repeater").pick(kind.repeaters),
         exhaust=seeded("exhaust tip").pick(kind.exhausts),
         pressing=seeded("pressing").pick(kind.pressings),
+        roof_climb=seeded("roof climb").pick(kind.climbs),
     )
 
 

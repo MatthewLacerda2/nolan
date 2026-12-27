@@ -121,15 +121,16 @@ DESIGNS = {
         options={"running_boards": 0.5, "bonnet_ridge": 0.4, "door_crease": 0.5, "mirror_black": 0.3, "fog_lights": 0.5,
                  "bed_cover": 0.25, "bed_cap": 0.2, "tool_box": 0.3, "rail_caps": 0.5},
     ),
-    # a mid-size Japanese one: lower and rounder, a sloping nose between slim swept lamps, round flanks
+    # a mid-size Japanese one, with any of the three cabs: lower and rounder, a sloping nose between slim swept lamps, round flanks
     "midsize": _design(
-        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.09, 1.18), deck_rise=(0.0, 0.03)),
-         "extended_cab": Roof("Mid-size, extended cab", 1, rear_run=(0.08, 0.12), cab=(0.94, 1.04), deck_rise=(0.0, 0.03),
-                              quarter=1.0)},
+        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.06, 1.2), deck_rise=(0.0, 0.03), size=(0.4, 1.0)),
+         "extended_cab": Roof("Mid-size, extended cab", 1, rear_run=(0.08, 0.12), cab=(0.9, 1.08), deck_rise=(0.0, 0.03),
+                              quarter=1.0),
+         "single_cab": Roof("Mid-size, single cab", 1, rear_run=(0.08, 0.12), cab=(0.62, 0.72), deck_rise=(0.0, 0.03), size=(0.0, 0.6))},
         {"length": (5.0, 5.286), "width": (1.75, 1.895), "height": (1.669, 1.879), "wheelbase": (3.0, 3.246),
          "height / width": (0.91, 1.016), "wheelbase / length": (0.587, 0.614)},
         design=Design(
-            wheelbase=(3.12, 3.2), tall=(0.955, 0.985), cowl=(0.3, 0.35), belt=(0.628, 0.64),
+            wheelbase=(3.07, 3.21), tall=(0.955, 0.985), cowl=(0.3, 0.35), belt=(0.628, 0.64),
             width=(1.81, 1.88), overhangs=(0.635, 0.647), front_share=(0.394, 0.407), clearance=(0.2, 0.23),
             wheel=(0.405, 0.425), tyre=(0.309, 0.32), bonnet=(0.86, 0.9), screen=(35, 37), tumblehome=(16, 19)),
         cowl_rise=(0.02, 0.035), wedge=(0.02, 0.04), nose=(0.26, 0.34), nose_drop=(0.06, 0.08), nose_lean=(0.15, 0.28),
@@ -140,8 +141,8 @@ DESIGNS = {
         wheels=("spoke6", "spoke5", "spoke7", "steel"), rims=("silver",),
         headlights=("swept", "wing", "drop"), headlight_units=("bowls", "projector", "bowls"), corners=("clear", "amber"),
         lamp_inner=(0.5, 0.6), lamp_tall=(0.75, 0.9), lamp_wrap=(0.16, 0.26), taillight_cells=("stacked", "rounds", "columns"), upright_wide=(0.12, 0.15), upright_tall=(0.8, 1.0),
-        grilles=("arch", "slot", "split", "tall"), grille_fills=("slats", "mesh", "blades"), grille_frames=("body", "chrome", "slim"),
-        intakes=("wide", "trio", "wide"), bumpers=("painted",), handles=("pull", "flap"), handle_finishes=("body", "trim"),
+        grilles=("arch", "slot", "split", "tall", "wide", "oval"), grille_fills=("slats", "mesh", "blades", "bars"), grille_frames=("body", "chrome", "slim"),
+        intakes=("wide", "trio", "slot"), bumpers=("painted", "painted", "chrome", "black"), handles=("pull", "flap"), handle_finishes=("body", "trim"),
         sills=("body",), repeaters=("wing",), pressings=("none", "ribs", "panel"), bed_depth=(0.44, 0.47),
         options={"arch_flares": 0.45, "running_boards": 0.3, "roll_bar": 0.45, "fog_lights": 0.6, "mirror_black": 0.4,
                  "bed_cover": 0.2, "bed_cap": 0.25, "bonnet_ridge": 0.3},

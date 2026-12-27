@@ -17,7 +17,7 @@ Commands below run from the repository root.
 | `coupe`     | Low two-door with long doors, of four designs, 1.3-1.4 m tall  | `coupe_notch`, `coupe_fastback`            |
 | `suv`       | Tall two-box, high clearance, big wheels, of four designs      | `suv_boxy`, `suv_wagon`, `suv_crossover`, `suv_3door` |
 | `pickup`    | Cab and open bed, of four designs, 4.7-6.0 m                   | `single_cab`, `extended_cab`, `crew_cab`   |
-| `van`       | Tall box behind a short bonnet, of four designs, 4.1-5.8 m     | `van_panel`, `van_blind`, `van_crew`, `van_windowed`, `van_lounge` |
+| `van`       | Tall box behind a short bonnet, of four designs, 4.1-6.9 m     | `van_panel`, `van_blind`, `van_crew`, `van_windowed`, `van_lounge` |
 
 **A kind may hold several `designs`**, each a whole row of its own: proportions, form language, lamps, trim. The
 seed picks one, `--design` asks for one, and the sidecar names it under `variants`. Each is held to the span of its class of real cars where that has at least four (`REFERENCES.md`), else to its kind's:
@@ -48,18 +48,18 @@ seed picks one, `--design` asks for one, and the sidecar names it under `variant
 | `crossover`  | a rising window line to a fast tail, slim lamps, black cladding along its foot         | `suv_crossover`, `suv_wagon` |
 | **pickup**   |                                                                                        |                         |
 | `fullsize`   | long and square: an upright grille between stacked lamps, a chrome bumper, a deep bed  | `crew_cab`, `extended_cab` |
-| `midsize`    | lower and rounder, a sloping nose, swept lamps, painted bumpers                        | `crew_cab`, `extended_cab` |
+| `midsize`    | lower and rounder, a sloping nose, swept lamps, bumpers mostly painted                 | `crew_cab`, `extended_cab`, `single_cab` |
 | `worktruck`  | an older square one: flat panels, square or round lamps, steel wheels, a long bed      | `single_cab`, `extended_cab` |
 | `offroad`    | high over large tyres in black flares, a black bumper, often a skid plate and a roll bar | `crew_cab`, `extended_cab` |
 | **van**      |                                                                                        |                         |
 | `cargo`      | a long square nose with an upright grille, flat sides, chrome                          | `van_panel`, `van_blind` |
-| `highroof`   | a short steep nose under a roof to stand under, no glass in its rear doors             | `van_blind`, `van_crew` |
+| `highroof`   | short to very long under a roof to stand under, which climbs in a step, a slope or as a moulded cap; no glass in its rear doors | `van_blind`, `van_crew`, `van_windowed` |
 | `city`       | a car's round nose before a tall box, small wheels                                     | `van_panel`, `van_crew` |
 | `passenger`  | longer and lower, a fast screen, windows all round, mostly alloy wheels                | `van_windowed`, `van_lounge` |
 
 A van's roofline says where its glass is behind the front doors: `van_panel` in the rear doors only, `van_blind`
 nowhere, `van_crew` in the sliding door too (a `highroof` has it only there), `van_windowed` and `van_lounge` to
-the tail, in three panes a side or two.
+the tail, in three panes a side (four or more on a long `highroof`) or two.
 
 A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 
@@ -71,7 +71,7 @@ seed picks: the roofline (rear glass, deck, cab length, doors, a quarter window,
 also gets where a pillar would leave a blank panel), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
 `front`, `wedge`), headlight shape (`rect`,
 `swept`, `wing`, `drop`, `oval`, `slim`, `round`, `round_pair`, `stack`: two square ones over each other, `tower`: one
-upright lamp of two units over an amber foot), what is inside it
+upright lamp of two units over an amber foot, `climb`: the same, slanted, up the corner past the bonnet's edge), what is inside it
 (`headlight_units`: `lamps.UNITS`, a bright or black housing, and `headlight_corner`,
 the outer end: `lamps.CORNERS`), taillight shape (`rect`, `wrap`, `fin`, `block`, `split`,
 `vertical`, `lobe`, `blade`, `round`, `bar`), its cells (`tails.CELLS`) and its dark or bright surround,
@@ -79,7 +79,7 @@ grille outline (`slot`, `wide`, `split`, `arch`, `oval`, `tall`, `none`), its fi
 (`fittings.FILLS`) and frame (`fittings.FRAMES`), lower intake (`slot`, `wide`, `trio`),
 bumpers (`painted`, `strip`, `strip_side` with door mouldings, `black`,
 `chrome`), the rear plate (on the boot lid or the bumper), door handles (`pull`, `flap`)
-and their finish, the panels pressed into a bed's gate or a van's blind sides (`pressing`: `none`, `panel`, `pair`, `ribs`), a black or painted sill, a repeater on the wing, exhaust tip, wheels
+and their finish, the panels pressed into a bed's gate or a van's blind sides (`pressing`: `none`, `panel`, `pair`, `ribs`), how a high roof climbs behind the windscreen (`roof_climb`: `none`, `step`, `slope`, `cap`), a black or painted sill, a repeater on the wing, exhaust tip, wheels
 (`steel`, `hubcap`, always silver, `spoke5`, `spoke6`, `spoke7`, `spoke10`, `split5`, `lattice`) and the optional parts per kind: roof rails, roof rack,
 lip spoiler, wing, roof spoiler, sunroof, a bright frame round the side windows, a
 crease low on the doors, a ridge along the bonnet, bull bar, rear spare wheel, running
@@ -177,7 +177,7 @@ on its name. `tests/pure_cars.py` measures how far apart the side outlines of th
 
 **A fitted part is placed by the body under it, never by a number that suited one body**: a spare wheel leans with
 its tailgate, a boot's spoiler takes the lid's width, a roof rail follows the roof and ends where it falls, a
-repeater, a handle and a filler clear the flare, the panels pressed into a gate end where its lamps do. `rules.py` measures each of them on the finished car, so a new
+repeater, a handle and a filler clear the flare, the panels pressed into a gate end where its lamps do, a head lamp ends ahead of the arch and its flare. `rules.py` measures each of them on the finished car, so a new
 design that breaks one is refused.
 
 **No module outside `kinds/` asks which kind, design or roofline a car is**: `tests/pure_cars.py` holds
@@ -186,7 +186,7 @@ that (`kind_tests`).
 - `shape.py`: the tools for a body: its key stations and heights (`stance`, `bonnet`, `boot` or
   `hatch`), the line over the car, the nose and the tail, the side windows, and `body`, which draws
   the `Layout` round them.
-  A roof that climbs on behind the windscreen (`glass_under`) leaves the side glass and the doors at the screen's height.
+  A roof that climbs on behind the windscreen (`climb_line`, `glass_under`) leaves the side glass and the doors at the screen's height.
 - `measured.py`: the numbers a car is compared with real ones by, read off its plan. `REFERENCES.md` has
   the real cars and their sources, and what is judged by eye; `MEASURED` in a kind's module is the span
   of each number, and the seed sweep holds every car inside them, whatever the design's ranges say.

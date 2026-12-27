@@ -345,6 +345,7 @@ def roof_cap(on: Surface, y0: float, y1: float, rise: float, slope: float) -> Ma
     rings = [ring(y0 + t * slope, h) for t, h in ((0.0, 0.1), (0.12, 0.32), (0.27, 0.56), (0.44, 0.76), (0.62, 0.9), (0.8, 0.975), (1.0, 1.0))]
     rings += [ring(y0 + slope + (y1 - 0.1 - y0 - slope) * t, 1.0) for t in (0.33, 0.67)]
     rings += [ring(y1 - ahead, 1.0, short) for ahead, short in _turn(0.09)[::-1]]
+    rings.append(ring(y1, 1.0, 0.12))       # flat up to the edge, as in `cap`
     return None, [loft(rings, "body", fan=True)]
 
 

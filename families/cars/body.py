@@ -269,7 +269,8 @@ def half_section(lay: Layout, y: float) -> list[tuple[float, float]]:
     x_belt = min(w - lay.shelf.at(y), x_shoulder - 0.03)
     ze = smoothmax(zb + SHOULDER, zt - lay.crown.at(y), 0.03)
     xc = x_belt - (ze - zb) * lay.tumble       # where the glass meets the top surface
-    rail = softmin(lay.rail.at(y), 0.5 * (ze - zb), 0.02)
+    # half the side stays glass, or under a high roof as much as a low one leaves
+    rail = softmin(lay.rail.at(y), max(0.5 * (ze - zb), ze - zb - 0.55), 0.02)
     z_glass = ze - rail
     x_glass = x_belt - (z_glass - zb) * lay.tumble
     curve = 0.03 * (z_glass - zb)              # side glass is slightly round

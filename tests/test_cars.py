@@ -91,7 +91,7 @@ def _built(spec, plan=None):
 
 
 class EveryKindTests(unittest.TestCase):
-    """Checks that hold for any car, each run on two cars of every design and three of a kind without, every
+    """Checks that hold for any car, each run on two cars or more of every design and three of a kind without, every
     roofline among them, all on the heaviest wheel style: a build takes most of a second, so each car is built
     once. Reaching a kind's ceiling (`rule_objects`) means the car needs optimising, not a shape trimmed to fit."""
 
@@ -99,8 +99,7 @@ class EveryKindTests(unittest.TestCase):
         for kind, design in ROWS:
             roofs = sorted(set((KINDS[kind].rows[design] if design else KINDS[kind]).roofs))
             wheels = max(WHEEL_STYLES, key=lambda w: triangles(plan_car(CarSpec(kind, 0, wheels=w, design=design)).meshes().wheel))
-            self.assertLessEqual(len(roofs), 2 if design else 3, "a roofline of this row is not built here")
-            for seed in range(2 if design else 3):
+            for seed in range(max(len(roofs), 2 if design else 3)):
                 plan, objs, shell = _built(CarSpec(kind, seed, roof=roofs[seed % len(roofs)], wheels=wheels, design=design))
                 rules = [self.rule_cut_shell_is_closed_and_outward, self.rule_shut_lines_are_cut,
                          self.rule_objects, self.rule_glass, self.rule_ground_and_wheels]
@@ -305,8 +304,8 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(fingerprint(), fingerprint())
 
     def test_built_body_is_symmetric(self):
-        """To 2 mm, and at a shut line to less than its width, a bevel at each side of a groove at least as
-        wide, as the boolean may merge a corner across it on one side where the line crosses a crease."""
+        """To 2 mm, and within 2 cm of a shut line's middle to 9 mm: where a line crosses a crease or a pressed panel the
+        boolean may merge a corner on one side of the car and not on the other, off the groove itself too."""
         def tree_of(points):
             points = [Vector((sx * p[0], p[1], p[2])) for p in points for sx in (1, -1)]
             tree = KDTree(len(points))

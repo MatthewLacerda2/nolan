@@ -72,7 +72,7 @@ Least / median / greatest (number of cars). "Front share" is the front overhang'
   | SUV `softroader` | RAV4 II, CR-V I, Forester I, Escape I |
   | pickup `fullsize` | Ram 1500 single and Club, Silverado II, F-150 2004; its width held to the kind's, as four widths within 2 cm leave no range |
   | pickup `midsize` | Frontier II King, Ranger II, Tacoma II Access and Double, L200 IV, Hilux 2005 |
-  | van `highroof` | Sprinter (906) medium roof and high roof, Ducato, Transit |
+  | van `highroof` | Sprinter (906) medium, high and very high roof, Ducato and short Ducato, Transit medium, long and jumbo, Crafter |
   | van `city` | Transit Connect standard and long, Berlingo, Kangoo Express, Caddy III |
   | van `passenger` | Caravan IV, Sienna II, Viano, Caravelle T5 |
   | pickup `worktruck` and `offroad`, van `cargo` | none of four: the kind's span |
@@ -96,7 +96,7 @@ By eye, because nothing was found or it was found on another shape:
 
 - **A van's windscreen**: only minivans were found, 28 to 33 on six, and a panel van stands
   more upright than those, so its angle has no span.
-- A high-roof van's beltline, the height its screen ends at and how fast the roof climbs behind it; how far a step
+- A high-roof van's beltline, the height its screen ends at and how the roof climbs behind it (a step, a slope, a moulded cap); how long a van's doors are; how far a step
   bumper stands out (0.11 m); a bed's wheel houses, the gap between cab and bed.
 - The radii of the nose and the tail in plan (`nose`, `tail`), the pillars' widths and where the doors
   are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
@@ -229,6 +229,11 @@ cars. The published pedestrian-safety corridors of front shapes (IHRA, and Croce
 | Mercedes-Benz Sprinter (906), high roof | 2006 | 5910 x 1993 x 2720 | 3665 | 1710/1716 |  |  | 235/65 R16, 712 |  |  |  | [CE](https://www.carexpert.com.au/mercedes-benz/sprinter/2006/dimensions) |
 | Fiat Ducato | 2007 | 5413 x 2050 x 2524 | 3450 | 1810/1790 |  | 948/1015 | 225/75 R16, 744 |  |  |  | [CE](https://www.carexpert.com.au/fiat/ducato/2007-2-3l-panel-van-fwd-diesel-manual-jogam8ow20090707), front overhang from a [shorter one](https://www.carexpert.com.au/fiat/ducato/2007-base-jjgoo8ok20090302); one extract prints the height as the width |
 | Ford Transit, medium roof | 2006-2007 | 5230 x 1974 x 2387 | 3300 |  |  |  | 205/75 R16, 714 |  |  |  | [CG](https://www.carsguide.com.au/ford/transit/car-dimensions/2007), tyre one of several [listed](https://tirewheelguide.com/sizes/ford/transit/2006/) |
+| Mercedes-Benz Sprinter (906), long, very high roof | 2006 | 6945 x 1993 x 2930 | 4325 |  |  |  |  |  |  |  | [CE](https://www.carexpert.com.au/mercedes-benz/sprinter/2006/dimensions) |
+| Fiat Ducato, short | 2007 | 4963 x 2050 x 2254 | 3000 |  |  |  |  |  |  |  | [getoutlines](https://getoutlines.com/blueprints/8663/2007-fiat-ducato-swb-van-blueprints), height [vanreviewer](https://vanreviewer.co.uk/fiat/ducato/dimensions/3838) |
+| Ford Transit, long, medium roof | 2006 | 5680 x 1974 x 2397 | 3750 |  |  |  |  |  |  |  | [CS](https://www.carsales.com.au/research/ford/transit/2006/no-badge/91476b4e-529c-4be1-bbe4-79b9176d8ad7/) |
+| Ford Transit, jumbo, high roof | 2006 | 6403 x 1974 x 2622 | 3750 |  |  |  |  |  |  |  | [autotrader](https://www.autotrader.com.au/ford/transit/dimensions/2006) |
+| VW Crafter, medium, high roof | 2006 | 5905 x 1993 x 2705 | 3665 |  |  |  |  |  |  |  | [Auto Express](https://www.autoexpress.co.uk/volkswagen/crafter/64673/2008-2016-van), wheelbase [Wikipedia](https://www.wikiwand.com/en/Volkswagen_Crafter) |
 | Ford Transit Connect, standard | 2009 | 4525 x 1795 x 1980 | 2912 |  |  |  | 205/65 R15, 648 |  |  |  | [AD](https://auto-data.net/en/ford-transit-connect-i-facelift-2009-crew-van-l2h2-1.8-tdci-90hp-53414), tyre [Firestone](https://vehicle.firestonecompleteautocare.com/ford/transit-connect/2010/tires) |
 | Ford Transit Connect, long | 2010 | 4587 x 1795 x 2014 | 2912 |  |  |  | 205/65 R15, 648 |  |  |  | [AD](https://auto-data.net/en/ford-transit-connect-i-facelift-2009-crew-van-l2h2-2.0-136hp-automatic-53418) |
 | Citroen Berlingo | 2003 | 4137 x 1724 x 1810 | 2693 |  |  |  |  |  |  |  | [encycarpedia](https://www.encycarpedia.com/citroen/03-berlingo-estate-1-4-mpv) |
@@ -385,5 +390,5 @@ Inside, mm: the length at the floor and the depth from the walls' upper edge. Th
 | Ford Ranger 2004, extended | 1836 | 419 | [Edmunds](https://www.edmunds.com/ford/ranger/2004/supercab/st-100302993/features-specs), [ford-trucks](https://www.ford-trucks.com/?p=2442) |
 | Nissan Frontier 2005, King Cab | 1862 |  | [Edmunds](https://www.edmunds.com/nissan/frontier/2005/king-cab/st-100506234/features-specs) |
 
-The rows marked CE, CS or CG, the Express, the F-150s, the Transit Connects, Berlingo, Kangoo and Caddy came after the medians
+The rows marked CE, CS or CG, the Express, the F-150s, the Transits and Transit Connects, the Crafter, the short Ducato, Berlingo, Kangoo and Caddy came after the medians
 of *Ratios* and *Plain sizes*, which are without them; each kind's `MEASURED` has them.

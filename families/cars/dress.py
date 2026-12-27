@@ -59,9 +59,10 @@ def front(car: Draft) -> None:
     car.points["plate_front"] = rounded_off(fittings.plate_centre(face, plate))
 
 
-FACING = {"round": 1, "round_pair": 2, "stack": 2, "tower": 1}     # head lamps that look straight ahead, each a bowl
+FACING = {"round": 1, "round_pair": 2, "stack": 2, "tower": 1, "climb": 1}     # head lamps that look straight ahead, each a bowl
                         # or two in a pocket of its own and no outer corner: how many of them a side
 LAMP_LONG = 1.5         # a head lamp that is not round, its length over its height at least
+CLIMB = 1.45            # a lamp that climbs the wing, its height over that of one under the bonnet's edge
 LAMP_BACK = 0.2         # the most a head lamp gives up to stay clear of the wheel arch, m
 LAMP_WRAP = {"oval": (0.03, 0.06), "slim": (0.12, 0.2)}     # how far one runs back along the wing where its design does
 LAMP_WRAP_ELSE = (0.08, 0.2)                                # not say, by its shape, m
@@ -77,6 +78,9 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
     hh = min(room, kind.lamp_most, {"slim": lamp.draw((0.045, 0.055)), "round_pair": 0.085}.get(
         shape, room * lamp.draw(kind.lamp_tall)))
     hz = ledge + MARGIN + hh + 2 * (room - hh) * lamp.draw((0.5, 1.0))
+    if shape == "climb":            # it stands on the bumper and goes on up past the bonnet's edge, beside it
+        hh = min(kind.lamp_most, CLIMB * hh)
+        hz = ledge + MARGIN + hh
     inner = w * lamp.draw(kind.lamp_inner)
     wrap = lamp.draw(kind.lamp_wrap or LAMP_WRAP.get(shape, LAMP_WRAP_ELSE))
 
@@ -87,6 +91,8 @@ def head_lamps(car: Draft, ledge: float, top: float) -> tuple[float, float]:
             hw = 0.62 * hh if shape == "tower" else 1.24 * one
             return Place((w - 0.05 - hw - back, y0, hz), (-0.2, 1.0, 0.0)), [Shape("tower", hw, hh)] if shape == "tower" else [
                 Shape("rect", hw, one, 0.0, b) for b in (one + 0.006, -one - 0.006)]
+        if shape == "climb":                # tall at the corner, up along the wing
+            return Place((w - 0.12 - 0.5 * back, on.nose(w - 0.14, hz) + 0.05 - back, hz), (-0.75, 1.0, 0.0)), [Shape("climb", 0.68 * hh, hh)]
         if shape in FACING:
             return Place((w - 0.045 - hh - back, y0, hz), (-0.2, 1.0, 0.0)), [
                 Shape("round", hh, hh), Shape("round", 0.85 * hh, 0.85 * hh, -(1.9 * hh + 0.02))][:FACING[shape]]
@@ -905,6 +911,13 @@ def cab_gap(car: Draft) -> float:
         "y0": y, "y1": y + CAB_GAP, "z": car.lay.floor.at(y) + 0.07, "over": car.k.height + 1.0, "half": car.k.width}))
     car.cab_end = y
     return y + CAB_GAP + BED_WALL
+
+
+def roof_cap(car: Draft) -> None:
+    """The moulded cap of a high roof on a low one, from behind the windscreen to the tail."""
+    k = car.k
+    car.wear("roof_cap", parts.roof_cap, y0=k.y_ws + 0.08, y1=k.y_rw - 0.02, rise=k.raised,
+             slope=k.raised * car.seeded("roof cap").draw((0.9, 1.6)))
 
 
 CAB_GAP = 0.03          # between a cab and its bed, m

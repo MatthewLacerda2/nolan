@@ -35,6 +35,7 @@ SPOILER_SPAN = (0.85, 1.0)  # of a boot's spoiler over its lid
 MAX_RAIL_DRIFT = 0.015      # between the least and the greatest height of a rail over the roof, m
 MAX_RAIL_FALL = 0.06        # from the highest of the roof to a rail's rear foot, m
 SKID_SHOWS = 0.004          # a skid plate stands this far off what is behind and over it, at least, m
+HIGH_ROOF = 0.2             # a roof that rises more than this behind the windscreen is a high one, m
 MIRRORS = 0.6               # what both mirrors add to a car's width, at most, m
 ALWAYS = {"sill", "headlight", "taillight", "plate_front", "plate_rear", "handle", "mirror", "wipers",
           "exhaust"}        # parts every car wears
@@ -213,6 +214,7 @@ def _expected(v):
     names |= {"strip"} if v.bumper.startswith("strip") else set()
     names |= {"repeater"} if v.repeater == "wing" else set()
     names |= {part for option, part in OPTION_PARTS.items() if option in opts}
+    names |= {"roof_cap"} if v.roof_climb == "cap" else set()
     names |= {"spoiler"} if any(o.startswith("spoiler") for o in opts) else set()
     lines = {"door_front", "bonnet", "bumper_front", "bumper_rear", "fuel_filler"}
     return names, lines
@@ -527,7 +529,19 @@ def _built(plan, car):
     seen["exhaust_side"] = "left" if box[0][0] > 0 else "right"
     pressed = sum(name == "pressing" for name, _ in car.cutters) or sum(name == "pressing_door" for name, _ in car.cutters)
     seen["pressing"] = next((name for name, count in PRESSINGS.items() if count == pressed), str(pressed))
+    seen["roof_climb"] = "cap" if "roof_cap" in names else _climb(plan)
     return seen
+
+
+def _climb(plan):
+    """How the roof climbs behind the windscreen, by how far back most of a high one's rise is done."""
+    top, foot = plan.layout.top, plan.layout.zones.windscreen[1]
+    ys = [foot + 0.02 * i for i in range(150)]
+    high = max(map(top.at, ys))
+    rise = high - top.at(foot)
+    if rise < HIGH_ROOF:
+        return "none"
+    return "step" if next(y for y in ys if top.at(y) > high - 0.15 * rise) - foot < 1.35 * rise else "slope"
 
 
 def _fill(pieces):
