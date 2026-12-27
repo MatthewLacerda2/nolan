@@ -83,7 +83,7 @@ One trunk without branches and a crown of fronds. They are data in `palms/kinds.
 
 **The trunk's height leads** (`--trunk-height`), as a palm's trunk does not thicken with age. What a seed picks first (`variants`):
 
-- **trunk**, how it stands: `upright`, `leaning`, `bowed` (nearly along the ground, then up) or `crooked` for a coconut; `upright` or
+- **trunk**, how it stands: `upright`, `leaning`, `bowed` (leaning hard at the foot, then up) or `crooked` for a coconut; `upright` or
   `leaning` for a date; those and `curved` for a fan;
 - **crown**: `full`, `open` or `blown` to one side by the wind; `globe`, `lifted` or `cut` to a feather duster; `globe`, `open` or `tuft`;
 - **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk;
@@ -101,7 +101,16 @@ is a folded blade of 8 triangles on a coconut, which bends, and of 4 on a date p
 Its sidecar has, beside a tree's fields, the `trunk_height` and `crown_center` (where the newest frond leaves), and tells `leaves` (living
 fronds), `dead_leaves` and the `fruit`'s `bunches` and `nuts`; `autumn` is null.
 
-@@W@@
+**Weight**, seeds 40 to 55, at full detail:
+
+| kind | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
+|---|---|---|---|---|---|---|
+| `coconut_palm` | 51,000 | 68,000 | 79,000 | 3.0 MB (3.5) | 70,000 | 350,000 |
+| `date_palm` | 58,000 | 90,000 | 109,000 | 5.6 MB (7.1) | 90,000 | 450,000 |
+| `fan_palm` | 26,000 | 36,000 | 44,000 | 1.6 MB (2.1) | 35,000 | 250,000 |
+
+The tallest with fruit or a skirt takes up to about 93,000, 131,000 and 59,000. A beach of forty coconut palms is under 3 million triangles, a fifth
+of as many street trees. Under `Detail(0.5)` a coconut's leaflets take 4 triangles for 8; fewer leaflets for the far levels are not made yet.
 
 ## Headless generation
 

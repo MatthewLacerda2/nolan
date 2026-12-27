@@ -129,7 +129,7 @@ def _frond(held: _Held, species: Palm, stem: Stem, stalk: float, whole: float, s
 def _half(share: float, stalk: float, rib: tuple[float, float]) -> float:
     if share < stalk:
         return rib[0] + (rib[1] - rib[0]) * (share / stalk) ** 0.6
-    return rib[1] * (1.0 - 0.85 * (share - stalk) / (1.0 - stalk))
+    return rib[1] * (1.0 - 0.75 * (share - stalk) / (1.0 - stalk))
 
 
 def _leaflets(rib: Rib, held: _Held, stalk: float, longest: float, leaf: Feather, species: Palm, dice: Stream) -> tuple[Blade, ...]:
@@ -141,8 +141,8 @@ def _leaflets(rib: Rib, held: _Held, stalk: float, longest: float, leaf: Feather
     open_ = min(1.0, 0.25 + age / 0.08)         # the newest is still folded
     hang = leaf.hang * age ** 1.3 * dice.draw((0.6, 1.3)) + (25.0 if held.dead else 0.0)
     sag = (leaf.sag[0] + (leaf.sag[1] - leaf.sag[0]) * age) * (1.4 if held.dead else 1.0)
-    taken = species.torn * max(0.0, dice.draw((-1.0, 1.0))) * min(1.0, max(0.0, 2 * age - 0.7)) + (0.2 if held.dead else 0.0)
-    gaps = [(dice.share(), dice.draw((0.3, 0.7)) * taken) for _ in range(4)]     # two on each side: the middle, and how wide
+    taken = species.torn * max(0.0, dice.draw((-1.0, 1.0))) * min(1.0, max(0.0, 2 * age - 0.7)) + (0.15 if held.dead else 0.0)
+    gaps = [(dice.share(), dice.draw((0.2, 0.5)) * taken) for _ in range(4)]     # two on each side: the middle, and how wide
     first, last, peak = leaf.profile
     blades = []
     for k in range(count):
