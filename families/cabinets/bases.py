@@ -10,7 +10,7 @@ from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec2
 from core.streams import Streams
 
-from .boards import Assembly, board, shaped
+from .boards import Assembly, Shelf, board, shaped
 from .kinds import LEGS, Range
 from .layout import Rect
 from .structure import Sizes, Variants
@@ -22,8 +22,8 @@ FAR = 1.50              # a longer case has a leg in the middle too, m
 UNDER = "bottom"
 
 
-def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
-    """`foot`: x from, x to, y from, y to."""
+def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> Shelf | None:
+    """`foot`: x from, x to, y from, y to. Gives the shelf low between its legs, if it has one."""
     size, shape, runners = seeded("base size"), seeded("bracket shape").pick(("ogee", "arc", "straight")), seeded("metal runners").chance(0.4)
     a, b, c = size.share(), size.share(), size.share()          # what each measures, as shares of ranges of its own
     if v.base in ("plinth", "skirting"):
@@ -31,13 +31,14 @@ def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect,
     elif v.base == "bracket":
         _bracket(asm, s, foot, shape, _of((0.10, 0.15), a), _of((0.35, 0.50), b), _of((0.002, 0.008), c))
     elif v.base in LEGS:
-        _legs(asm, v, s, foot, low_shelf, _of((0.0, 0.012), a), _of((0.03, 0.07), b))
+        return _legs(asm, v, s, foot, low_shelf, _of((0.0, 0.012), a), _of((0.03, 0.07), b))
     elif v.base == "metal":
-        _metal(asm, s, foot, low_shelf, runners and s.base > 0.10, _of((0.008, 0.05), a))
+        return _metal(asm, s, foot, low_shelf, runners and s.base > 0.10, _of((0.008, 0.05), a))
     elif v.base == "hairpin":
         _hairpin(asm, s, foot, _of((0.015, 0.05), a), _of((0.075, 0.105), b), _of((0.02, 0.05), c))
     elif v.base == "sled":
         _sled(asm, s, foot, _of((0.03, 0.16), a), _of((1.3, 2.6), b))
+    return None
 
 
 def _of(span: Range, share: float) -> float:
@@ -86,7 +87,7 @@ def _bracket(asm: Assembly, s: Sizes, foot: Rect, form: str, wide: float, belly:
         asm.house(shaped(f"base {name}", "frame", "x", a, a + t, cut(y0 + t - 0.001, y1), 0.002, "y"))
 
 
-def _legs(asm: Assembly, v: Variants, s: Sizes, foot: Rect, low_shelf: bool, inset: float, set_in: float) -> None:
+def _legs(asm: Assembly, v: Variants, s: Sizes, foot: Rect, low_shelf: bool, inset: float, set_in: float) -> Shelf | None:
     x0, x1, y0, y1 = foot
     t = s.leg * (1.12 if x1 - x0 > 0.75 else 1.0)
     if v.base == "splayed":
@@ -110,7 +111,7 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, foot: Rect, low_shelf: bool, ins
             at = middle + ky * y
             asm.add(leg(f"leg middle {name}", (0.0, at, 0.0), (0.0, at, z), 0.9 * t, shape, (rests(UNDER),), v.base in ("square", "tapered")))
     if not low_shelf:
-        return
+        return None
     rung = 0.34 * z
     for side, k in (("left", 0), ("right", 1)):
         a, b = legs[k], legs[k + 2]
@@ -123,9 +124,11 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, foot: Rect, low_shelf: bool, ins
         at, first = middle + ky * y, 0 if ky < 0 else 2
         asm.add(Bar(f"rail {name}", "frame", ((-x, at, z - 0.022), (x, at, z - 0.022)), 0.016, 0.030, UP,
                     (sunk(legs[first].name, FIRST), sunk(legs[first + 1].name, LAST)), False))
+    top = rung + 0.013 + 0.016
+    return Shelf("low shelf", -x - 0.004, x + 0.004, middle - keep, middle + keep, top, z - 0.037 - top)
 
 
-def _metal(asm: Assembly, s: Sizes, foot: Rect, low_shelf: bool, low: bool, inset: float) -> None:
+def _metal(asm: Assembly, s: Sizes, foot: Rect, low_shelf: bool, low: bool, inset: float) -> Shelf | None:
     """Four square tubes and the rails between their heads."""
     x0, x1, y0, y1 = foot
     t = s.leg
@@ -146,6 +149,9 @@ def _metal(asm: Assembly, s: Sizes, foot: Rect, low_shelf: bool, low: bool, inse
             on = (rests("runner left"), rests("runner right"))
             asm.house(board("low shelf", "body", (-x - 0.3 * t, middle - y + 0.55 * t, h + 0.35 * t), (x + 0.3 * t, middle + y - 0.55 * t, h + 0.35 * t + 0.016),
                             "z", 0.002, joins=on), ())
+            top = h + 0.35 * t + 0.016
+            return Shelf("low shelf", -x - 0.3 * t, x + 0.3 * t, middle - y + 0.55 * t, middle + y - 0.55 * t, top, z - 0.9 * t - top)
+    return None
 
 
 def _between(name: str, a, b, wide: float, tall: float, one: str, two: str) -> Bar:

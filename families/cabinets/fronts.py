@@ -18,6 +18,7 @@ LET_IN = 0.004          # how far a panel goes into the frame round it, m
 HELD = 0.006
 STILE: tuple[float, float] = (0.040, 0.068)     # how wide the frame of a front is, m
 SEEN = 0.0025           # the bevel of a front's own edges
+HOLE = 0.019            # how far a hole for a hand goes into a front, m
 LOW = 0.150             # a lower drawer beside doors has no frame, m
 MID_RAIL = 1.15         # a taller door has a rail across it, m
 
@@ -30,7 +31,7 @@ class Front:
     cell: str
     drawer: bool
     rect: Rect
-    y0: float
+    y0: float                       # its face, at the middle of its width where it is bowed
     y1: float
     parts: tuple[Shape, ...]
     look: str                       # a front of kinds.FRONTS
@@ -38,6 +39,7 @@ class Front:
     slides: bool = False
     first: bool = False             # the leftmost of those that slide, or the rightmost
     last: bool = False
+    bowed: bool = False
     pulls: tuple[tuple[float, float, float], ...] = ()      # where a hand takes it: x, y, z
 
 
@@ -53,8 +55,8 @@ def look_of(v: Variants, what: str, rect: Rect) -> str:
 
 
 def make_front(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float,
-               on: str, notch: tuple[str, ...] = ()) -> tuple[Shape, ...]:
-    """The parts of one front, resting on the part `on` behind it. `notch` names the edges a hand's hole is cut from."""
+               on: str, notch: str = "") -> tuple[Shape, ...]:
+    """The parts of one front, resting on the part `on` behind it. `notch` names the edge a hand's hole is cut from: head, left or right."""
     start = len(asm.parts)
     x0, x1, z0, z1 = rect
     grain = "x" if drawer else "z"
@@ -79,21 +81,29 @@ def bowed_front(name: str, x0: float, x1: float, z0: float, z1: float, at: Calla
     return shaped(name, "front", "z", z0, z1, chamfered(outline, 0.0035), SEEN, "x", 2, (rests(on),))
 
 
-def _notched(rect: Rect, notch: Sequence[str]) -> tuple[Vec2, ...]:
+def hole(rect: Rect, notch: str) -> Vec2:
+    """The middle of the hole cut from an edge of a front."""
+    x0, x1, z0, z1 = rect
+    if notch == "head":
+        return (x0 + x1) / 2, z1 - HOLE / 2
+    return x1 - HOLE / 2 if notch == "right" else x0 + HOLE / 2, (z0 + z1) / 2
+
+
+def _notched(rect: Rect, notch: str) -> tuple[Vec2, ...]:
     """A front with a half round cut from its head, or from one side of it."""
     x0, x1, z0, z1 = rect
-    r = 0.019
+    r = HOLE
     turn = [math.pi * k / 8 for k in range(9)]
     out: list[Vec2] = [(x0, z0), (x1, z0)]
     middle, half = (z0 + z1) / 2, 0.0
-    if "right" in notch:
+    if notch == "right":
         out += [(x1 - r * math.sin(a), middle - r * math.cos(a)) for a in turn]
     out.append((x1, z1))
-    if "head" in notch:
+    if notch == "head":
         half = min(0.045, 0.25 * (x1 - x0))         # as wide as three fingers
         out += [((x0 + x1) / 2 + half * math.cos(a), z1 - 1.1 * r * math.sin(a)) for a in turn]
     out.append((x0, z1))
-    if "left" in notch:
+    if notch == "left":
         out += [(x0 + r * math.sin(a), middle + r * math.cos(a)) for a in turn]
     return tuple(out)
 

@@ -6,10 +6,10 @@ from core.furniture.parts import FIRST, LAST, REST, Bar, rests, sunk
 from core.mesh import Vec3
 from core.streams import Streams
 
-from ..boards import Assembly, board
+from ..boards import Assembly, Shelf, board
 from ..kinds import Form
 from ..structure import SAG, Sizes, Variants
-from .case import Made, Shelf, _one
+from .case import Made, _one
 
 UP = (0.0, 0.0, 1.0)
 CLEAR = 0.002           # between a shelf or a case and the posts beside it, m
@@ -53,7 +53,7 @@ def frame(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> 
                 joins=tuple(rests(f"post {name} {k}") for name in ("front", "rear") for k in range(len(ends))))
     asm.house(lid, ())
     _brace(asm, v, t, ends, deep - t / 2, levels, thick)
-    made = Made((), tuple(shelves), (), (-half, half, y0, deep), top, tuple(spans), 0.0)
+    made = Made((), tuple(shelves), (), (-half, half, y0, deep), top, tuple(spans), {})
     if not inside:
         return made
     # the case, on the lowest shelf and up to the rungs of the next
@@ -64,9 +64,7 @@ def frame(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> 
     on = next(k for k, p in enumerate(asm.parts) if p.name == "lower bottom")
     if not any(j.how == REST and j.to == "shelf 0" for j in asm.parts[on].joins):
         raise ValueError("the case of a frame is not on its shelf")
-    lowest = replace(shelves[0], z=z1, clear=levels[1] - z1, x0=-half + t, x1=half - t, y0=y0, y1=y1, cell="on the case")
-    return replace(made, fronts=inner.fronts, cells=inner.cells, shelves=(*([lowest] if lowest.clear > 0.12 else []), *inner.shelves, *made.shelves[columns:]),
-                   inner=inner.inner)
+    return replace(made, fronts=inner.fronts, cells=inner.cells, shelves=(*inner.shelves, *made.shelves[columns:]), depths=inner.depths)
 
 
 def _levels(low: float, head: float, count: int, thick: float, tall: float) -> list[float]:

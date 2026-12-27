@@ -38,6 +38,7 @@ class Look:
     top_of: Odds
     base_of: Odds                           # of legs, `same` for the body's; a metal base is of `metal`
     handle_of: Odds
+    posts: str = "same"                     # what the posts of an open frame are of
     edges: Odds = field(default_factory=lambda: {"square": 2, "eased": 2})
 
 
@@ -46,12 +47,12 @@ LOOKS: dict[str, Look] = {
         {"framed": 3, "cane": 3, "glass": 1, "flat": 2, "reeded": 2}, {"inset": 3, "overlay": 1},
         {"plinth": 2, "tapered": 3, "turned": 1, "metal": 1, "square": 1}, {"over": 3, "flush": 1, "moulded": 1, "cornice": 1},
         {"knob": 3, "ring": 2, "cup": 1, "bar": 1}, {"wood": 3, "paint": 2}, {"same": 1}, {"same": 2, "stone": 2}, {"same": 1},
-        {"brass": 4, "steel": 1}, {"eased": 2, "bullnose": 1}),
+        {"brass": 4, "steel": 1}, edges={"eased": 2, "bullnose": 1}),
     "farmhouse": Look(
         {"framed": 4, "raised": 1, "boarded": 3, "louvred": 2, "flat": 2}, {"framed": 3, "inset": 1, "overlay": 1},
         {"plinth": 1, "bracket": 2, "square": 3, "turned": 2, "bun": 1, "skirting": 1, "floor": 1},
         {"over": 3, "moulded": 1, "gallery": 2, "cornice": 3}, {"knob": 4, "cup": 3, "ring": 1, "bar": 1},
-        {"wood": 2, "paint": 4}, {"same": 1}, {"same": 1, "wood": 2}, {"same": 1}, {"metal": 4, "brass": 1, "wood": 1}, {"eased": 2, "square": 1}),
+        {"wood": 2, "paint": 4}, {"same": 1}, {"same": 1, "wood": 2}, {"same": 1}, {"metal": 4, "brass": 1, "wood": 1}, edges={"eased": 2, "square": 1}),
     "mid_century": Look(
         {"flat": 4, "slatted": 2, "cane": 2, "reeded": 1}, {"inset": 3, "overlay": 2},
         {"tapered": 3, "splayed": 4, "metal": 1, "sled": 1, "plinth": 1}, {"flush": 3, "over": 1, "gallery": 0.5},
@@ -61,17 +62,17 @@ LOOKS: dict[str, Look] = {
         {"flat": 3, "framed": 1, "boarded": 2, "louvred": 1}, {"inset": 1, "overlay": 2},
         {"metal": 3, "hairpin": 2, "sled": 2, "floor": 1, "square": 1}, {"flush": 3, "over": 2},
         {"bar": 3, "cup": 2, "ring": 1, "knob": 1}, {"wood": 4, "metal": 2}, {"same": 3, "wood": 1}, {"same": 1, "wood": 1}, {"metal": 1},
-        {"metal": 3, "steel": 1}, {"square": 3, "eased": 1}),
+        {"metal": 3, "steel": 1}, "metal", {"square": 3, "eased": 1}),
     "modern": Look(
         {"flat": 4, "reeded": 3, "slatted": 2, "glass": 1, "framed": 1}, {"overlay": 3, "inset": 1},
         {"floor": 1, "plinth": 3, "sled": 2, "metal": 2, "hairpin": 1, "tapered": 1, "square": 1}, {"flush": 4, "over": 1},
         {"none": 2, "channel": 3, "bar": 3, "cutout": 1, "knob": 1}, {"wood": 2, "paint": 2}, {"same": 4, "wood": 1}, {"same": 4, "stone": 1},
-        {"metal": 1, "same": 1}, {"metal": 3, "steel": 1, "brass": 1}, {"square": 3, "eased": 1}),
+        {"metal": 1, "same": 1}, {"metal": 3, "steel": 1, "brass": 1}, "metal", {"square": 3, "eased": 1}),
     "traditional": Look(
         {"raised": 4, "framed": 2, "flat": 2, "glass": 0.5}, {"framed": 2, "inset": 3},
         {"bracket": 4, "skirting": 2, "bun": 2, "turned": 2, "tapered": 1}, {"moulded": 3, "over": 1, "cornice": 4, "gallery": 0.3},
         {"knob": 3, "bail": 4, "ring": 1}, {"wood": 5, "paint": 1}, {"same": 1}, {"same": 1}, {"same": 1}, {"brass": 4, "wood": 1, "metal": 0.5},
-        {"bullnose": 2, "eased": 1}),
+        edges={"bullnose": 2, "eased": 1}),
 }
 
 

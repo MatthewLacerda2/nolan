@@ -1,10 +1,12 @@
 """Open cubes stacked in columns of different heights, like a stair. Pure Python."""
+from itertools import groupby
+
 from core.streams import Streams
 
-from ..boards import HOUSED, Assembly, board
+from ..boards import HOUSED, Assembly, Shelf, board
 from ..kinds import Form
 from ..structure import Sizes, Variants
-from .case import BACK, BACK_IN, Made, Shelf
+from .case import BACK, BACK_IN, Made
 
 
 def stairs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> Made:
@@ -36,9 +38,13 @@ def stairs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) ->
             if not right and c < columns - 1 and padded[c + 2] == tall:
                 b = x1 + t / 2
             asm.house(board(f"top {c}", "top", (a, -deep, z), (b, deep, z + t), "z"))
-            if tall != max(heights):
-                shelves.append(Shelf(f"on {c + 1}", x0, x1, -deep, deep, z + t, None))
         asm.house(board(f"back {c}", "body", (x0 - HOUSED, deep - BACK_IN, t - HOUSED), (x1 + HOUSED, deep - BACK_IN + BACK, tall * step + HOUSED), "y", 0.0008, "z"))
-    best = heights.index(max(heights))
-    x0 = -half + best * step
-    return Made((), tuple(shelves), (), (x0, x0 + step + t, -deep, deep), max(heights) * step + t, tuple(spans), 0.0)
+    steps = []
+    for tall, run in groupby(range(columns), lambda c: heights[c]):         # neighbours of one height carry one surface
+        first, *more = run
+        end = first + len(more) + 1
+        a = -half + first * step + (t if padded[first] > tall else 0.0)
+        b = -half + end * step + (0.0 if padded[end + 1] > tall else t)
+        steps.append(Shelf(f"on {first + 1}", a, b, -deep, deep, tall * step + t, None))
+    top = max(steps, key=lambda h: h.z)
+    return Made((), (*shelves, *(h for h in steps if h is not top)), (), (top.x0, top.x1, top.y0, top.y1), top.z, tuple(spans), {})

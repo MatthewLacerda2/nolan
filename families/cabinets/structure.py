@@ -76,8 +76,8 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     turning, edge = seeded("turning").pick({"baluster": 2, "ringed": 3}), seeded("edge").pick(look.edges)
     brace = seeded("brace").pick({"cross": 1, "rails": 1})
     panes, slats = seeded("panes").pick({"none": 2, "cross": 1, "grid": 2}), seeded("slats").pick({"upright": 3, "level": 1})
-    if form.recipe == "frame":              # posts of metal, or of wood where the style has them
-        base_of = "metal" if made["style"] in ("industrial", "modern") else "same"
+    if form.recipe == "frame":
+        base_of = look.posts
     glazed = "glazed" in cells or front == "glass"
     wide = max(y.width[1] for y in form.layouts if y.text == made["layout"])
     if top_of == "stone" and (made["top"] in ("cornice", "gallery") or form.height[1] > 1.45 or wide > 2.1):

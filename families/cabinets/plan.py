@@ -71,8 +71,7 @@ class Plan:
         surfaces = {role: f.surface for role, f in self.finishes.items()}
         seen = [p for p in self.parts if p.role != "inside"]
         kg, x, y = weight(seen, self.solids, surfaces)
-        d = self.sizes.depth / 2
-        more = hidden(self.made.cells, self.made.fronts, self.made.inner, d - self.made.inner / 2)
+        more = hidden(self.made.cells, self.made.fronts, self.made.depths)
         whole = kg + sum(m for m, _ in more)
         return whole, kg * x / whole, (kg * y + sum(m * at for m, at in more)) / whole
 
@@ -88,7 +87,7 @@ class Plan:
         made = self.made
         toe = min(p[1] for p in feet(self.solids))
         doors = [(f, self._kg(f)) for f in made.fronts if f.hinge != "none"]
-        return tips(kg, y, toe, self.size[2], drawers(made.fronts, made.cells, made.inner, self._kg), doors)
+        return tips(kg, y, toe, self.size[2], drawers(made.fronts, made.cells, made.depths, self._kg), doors)
 
     @property
     def fixed(self) -> bool:

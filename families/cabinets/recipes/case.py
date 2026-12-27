@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from core.streams import Streams
 
 from ..bases import make_base
-from ..boards import HOUSED, Assembly, board, shaped
+from ..boards import HOUSED, Assembly, Shelf, board, shaped
 from ..fronts import Front, bowed_front, look_of, make_front
 from ..handles import make_handles
 from ..kinds import Form
@@ -27,29 +27,16 @@ SLIDE = 0.003           # between two sliding doors
 
 
 @dataclass(frozen=True)
-class Shelf:
-    """An open cell's floor: where things are put."""
-
-    cell: str
-    x0: float
-    x1: float
-    y0: float
-    y1: float
-    z: float
-    clear: float | None             # up to what is over it; None for the open air
-
-
-@dataclass(frozen=True)
 class Made:
     """What a recipe gives."""
 
     fronts: tuple[Front, ...]
     shelves: tuple[Shelf, ...]
     cells: tuple[Cell, ...]
-    top: Rect                       # x from, x to, y from, y to of its highest board
+    top: Rect                       # x from, x to, y from, y to of what is free on its highest board
     top_z: float
     spans: tuple[tuple[str, float, float], ...]      # (a shelf, how far it goes free, how thick it is)
-    inner: float                    # how deep a closed cell is, behind its front
+    depths: dict[str, tuple[float, float]]          # each cell of a case -> y from, y to of the space in it, behind its front
 
 
 def case(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> Made:
@@ -73,12 +60,15 @@ def case(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> M
         first = _one(asm, plain, s, form, foot, low, z1, top, lower, "", v.base == "floor")
         inset = 0.0 if v.top == "flush" else 0.012
         second = _one(asm, v, s, form, (-half + inset, half - inset, deep - back, deep), z1, s.height - crown, over, upper, "upper ", False)
-        counter = Shelf("counter", first.top[0], first.top[1], first.top[2], deep - back, z1, None)
+        under = s.height - crown - (over if v.top == "over" else 0.0) - z1             # what hangs over the front of the upper case
+        counter = Shelf("counter", *first.top[:3], deep - back, z1, None if v.top == "flush" else under)
         made = Made((*first.fronts, *second.fronts), (*first.shelves, counter, *second.shelves), (*first.cells, *second.cells), second.top, second.top_z,
-                    (*first.spans, *second.spans), first.inner)
+                    (*first.spans, *second.spans), first.depths | second.depths)
     if v.base != "floor":
         front = foot[2] + s.bow + (s.front + OFF if v.fit == "overlay" and any(c.closed for c in made.cells) else 0.0)
-        make_base(asm, v, s, seeded, (foot[0], foot[1], front, foot[3]), form.low_shelf)
+        low_shelf = make_base(asm, v, s, seeded, (foot[0], foot[1], front, foot[3]), form.low_shelf)
+        if low_shelf:
+            made = replace(made, shelves=(*made.shelves, low_shelf))
     return made
 
 
@@ -108,7 +98,8 @@ def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float
     t = _board_for(grid, x1 - x0, s.board)
     kick = z0 + s.base if on_floor else z0
     side = s.frame if framed else t
-    area = (x0 + side, x1 - side, kick + t, roof - (0.8 * s.frame if framed else 0.0))
+    lining = MOULD if fit == "inset" and v.top == "moulded" else 0.0       # what is let in clears the moulding before it
+    area = (x0 + side, x1 - side, kick + t, roof - (0.8 * s.frame if framed else lining))
     between = max(0.75 * s.frame, t) if framed else t
     cells, members = solve(grid, area, side if framed else t, between, s.pitch, s.grade)
     inner_back = y1 - BACK_IN
@@ -126,28 +117,36 @@ def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float
     if on_floor:
         asm.house(board("kick", "body", (x0 + t - HOUSED, yc + 0.035, 0.0), (x1 - t + HOUSED, yc + 0.050, kick + HOUSED), "y"))
     if prefix == "" and form.recipe == "hutch":
-        make_top(asm, replace(v, top="over" if v.top != "flush" else "flush"), s, foot, roof, over)
+        top = make_top(asm, replace(v, top="over" if v.top != "flush" else "flush"), s, foot, roof, over)
     else:
-        make_top(asm, v, s, (x0, x1, y0, y1), roof, over, prefix)
+        top = make_top(asm, v, s, (x0, x1, y0, y1), roof, over, prefix)
     asm.house(board(f"{prefix}back", "body", (x0 + t - HOUSED, y1 - BACK_IN, kick + t - HOUSED), (x1 - t + HOUSED, y1 - BACK_IN + BACK, roof + HOUSED), "y",
                     0.0008, "z"))
+    if lining:
+        deep = inner_back + HOUSED if any(not c.closed for c in cells) else yc + STRIP
+        asm.house(board("lining", "body", (x0 + t - HOUSED, yc, roof - lining), (x1 - t + HOUSED, deep, roof + HOUSED), "z"))
     if framed:
         _face_frame(asm, prefix, foot, 0.0 if on_floor else z0, kick, roof, area, members)
     _members(asm, prefix, fit, yc, inner_back, t, side - t, area, cells, members)
 
     # what fills the cells
-    fronts, shelves, spans = [], [], []
+    fronts, shelves, spans, depths = [], [], [], {}
     for cell in cells:
+        begins = y0 + s.bow + _dark(cell, tf) + DARK if cell.closed else y0 if framed else yc
+        depths[prefix + cell.name] = (begins, inner_back)
         if cell.closed:
             fronts += _close(asm, v, s, prefix, cell, cells, members, fit, area, (x0, x1, kick, roof), y0, tf)
         else:
-            shelves.append(Shelf(prefix + cell.name, cell.x0, cell.x1, yc if not framed else y0, inner_back, cell.z0, cell.height))
+            shelves.append(Shelf(prefix + cell.name, cell.x0, cell.x1, begins, inner_back, cell.z0, cell.height))
             wide = cell.width + (side - t if framed else 0.0)
             spans.append((prefix + cell.name, wide, t))
-    top = next(p for p in asm.parts if p.name == f"{prefix}top")
-    reach = top.half
     return Made(tuple(fronts), tuple(shelves), tuple(replace(c, name=prefix + c.name) for c in cells),
-                (top.origin[0] - reach[0], top.origin[0] + reach[0], top.origin[1] - reach[1], top.origin[1] + reach[1]), z1, tuple(spans), inner_back - yc - DARK)
+                *top, tuple(spans), depths)
+
+
+def _dark(cell: Cell, tf: float) -> float:
+    """How far behind the face of a cell's front the dark board begins: behind both tracks of what slides."""
+    return 0.004 + 2 * tf + SLIDE if cell.what.startswith("slide") else tf
 
 
 def _board_for(grid, width: float, board_: float) -> float:
@@ -237,15 +236,15 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
         middle = (m.x0 + m.x1) / 2 if upright else (m.z0 + m.z1) / 2
         rect.append(middle - sign * g / 2)
         dark.append(value + sign * HOUSED if _is_open(m, cells) else middle)
-    y = y0 + tf
+    y = y0 + _dark(cell, tf)
     tag = f"{prefix}dark {cell.name}"
     slide = int(cell.what[-1]) if cell.what.startswith("slide") else 0
-    if slide:                                   # two tracks behind each other
-        y = y0 + 0.004 + 2 * tf + SLIDE
     half = (x1 - x0) / 2
+
+    def at(x: float) -> float:
+        """The face of the fronts there."""
+        return y0 + s.bow * (x / half) ** 2
     if s.bow:
-        def at(x: float) -> float:
-            return y0 + s.bow * (x / half) ** 2
         a, b = dark[0], dark[1]
         steps = 12
         line = [a + (b - a) * k / steps for k in range(steps + 1)]
@@ -274,9 +273,10 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
             asm.add(bowed_front(name, a, b, r[2], r[3], at, tf, tag))
             parts = (asm.parts[-1],)
         else:
-            notch = () if v.handle != "cutout" else ("head",) if drawer else ("right",) if hinge == "left" else ("left",)
-            parts = make_front(asm, v, name, look, drawer, r, y0, y0 + tf, tag, notch if look == "flat" else ())
-        front = Front(name, prefix + cell.name, drawer, r, y0 if not s.bow else at(max(abs(a), abs(b)) if a * b > 0 else 0.0), y0 + tf, parts, look, hinge)
+            notch = "" if v.handle != "cutout" or look != "flat" else "head" if drawer else "right" if hinge == "left" else "left"
+            parts = make_front(asm, v, name, look, drawer, r, y0, y0 + tf, tag, notch)
+        face = at((a + b) / 2)
+        front = Front(name, prefix + cell.name, drawer, r, face, face + tf, parts, look, hinge, bowed=s.bow > 0)
         out.append(replace(front, pulls=make_handles(asm, v, s, front)))
     return out
 

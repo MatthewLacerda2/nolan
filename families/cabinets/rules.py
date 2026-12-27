@@ -1,6 +1,7 @@
 """The rules a cabinet's plan keeps: `cabinet_problem` gives the first one it breaks. Pure Python; what any piece of furniture
 keeps is in core/furniture/rules.py, and how a tall one is tried in standing.py.
 """
+import math
 from itertools import combinations
 
 from core.furniture.rules import crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem, twist_problem
@@ -23,7 +24,7 @@ SLACK = 1e-6
 
 def cabinet_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
-    return (_front_problem(plan) or _shelf_problem(plan) or twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0])
+    return (_front_problem(plan) or _shelf_problem(plan) or _back_problem(plan) or twist_problem(parts) or fold_problem(parts, lambda board: plan.solids[board.name][0])
             or joint_problem(parts, "cabinet") or crossing_problem(parts) or _standing_problem(plan) or _ratio_problem(plan))
 
 
@@ -66,6 +67,16 @@ def _shelf_problem(plan: Plan) -> Problem | None:
     for name, free, thick in plan.made.spans:
         if free > SAG * thick + 1e-3:
             return Problem(name, "a shelf that sags", f"{free:.3f} m long and {1000 * thick:.0f} mm thick; at most {SAG * thick:.3f}")
+    return None
+
+
+def _back_problem(plan: Plan) -> Problem | None:
+    """A cell without its case's back at its rear."""
+    backs = {p.name: p.box[0][1] for p in plan.parts if p.name.endswith("back")}
+    for cell, (_, rear) in plan.made.depths.items():
+        case = cell.rpartition(" ")[0]              # `upper 1.1.1` is of the upper case
+        if abs(backs.get(f"{case} back".strip(), math.inf) - rear) > SLACK:
+            return Problem(cell, "no back behind a cell", f"the back of its case is not at y = {rear:.3f}")
     return None
 
 

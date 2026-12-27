@@ -6,7 +6,7 @@ the boards are, and the rules then hold them.
 """
 import math
 from collections.abc import Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 from core.furniture.parts import Bar, Shape, Slab, rests
 from core.mesh import Vec2, Vec3
@@ -50,6 +50,19 @@ def corners(part: Slab) -> tuple[Vec3, Vec3]:
     """The box of a board that stands square to the axes."""
     places = [part.place(u, v, w) for u, v in part.outline for w in (0.0, part.thick)]
     return tuple(map(min, zip(*places))), tuple(map(max, zip(*places)))
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """Where things are put: a rectangle that lies wholly on a board."""
+
+    cell: str
+    x0: float
+    x1: float
+    y0: float
+    y1: float
+    z: float
+    clear: float | None             # up to what is over it; None for the open air
 
 
 class Assembly:

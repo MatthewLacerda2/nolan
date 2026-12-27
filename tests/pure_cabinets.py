@@ -29,6 +29,7 @@ from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
 from families.tables.plan import plan_table
 from families.tables.spec import TableSpec
+from tests.cabinets_told import told_problem
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
@@ -106,7 +107,7 @@ def _problem(run: tuple[dict, str | None]) -> str | None:
     options, end = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
         plan = plan_cabinet(CabinetSpec(**options))
-    problem = cabinet_problem(plan) or _variant_problem(plan) or _shelf_problem(plan) or _needle_problem(plan)
+    problem = cabinet_problem(plan) or _variant_problem(plan) or _shelf_problem(plan) or _needle_problem(plan) or told_problem(plan, plan_to_dict(plan))
     if problem:
         return str(problem)
     for name, value in options.items():
@@ -251,14 +252,43 @@ class PlanTests(unittest.TestCase):
                         middle = sum(f["x"]) / 2
                         self.assertEqual(f["pulls"][0][0] > middle, f["hinge"] == "left", f)
 
-    def test_the_top_told_is_the_highest_board(self):
-        for kind in KINDS:
-            for seed in range(8):
-                plan = planned(seed, kind=kind)
-                tops = [p for p in plan.parts if p.role == "top" and p.name.endswith("top")] or [p for p in plan.parts if p.role == "top"]
-                highest = max(v[2] for p in tops for m in plan.solids[p.name] for v in m.verts)
-                if plan.variants.top != "cornice":
-                    self.assertAlmostEqual(plan.made.top_z, highest, places=6, msg=(kind, seed))
+    def test_a_sidecar_that_tells_what_is_not_there_is_caught(self):
+        """What `told_problem` flags, in the sweep and here: each fault made by hand in a good one."""
+        def fault(plan: Plan, change) -> str:
+            told = json.loads(json.dumps(plan_to_dict(plan)))
+            self.assertIsNone(told_problem(plan, told))
+            change(told)
+            return told_problem(plan, told) or ""
+        crowned = planned(1, kind="wardrobe", top="cornice")
+        self.assertIn("top: ", fault(crowned, lambda d: d["top"].update(z=d["top"]["z"] - sum(crowned.sizes.crown))))
+        stairs = next(p for p in (planned(s, kind="bookcase", form="stairs") for s in range(40)) if p.variants.layout == "4 4 2 2")
+        x0, x1 = plan_to_dict(stairs)["top"]["x"]
+        self.assertGreater(x1 - x0, 0.6)                    # both of the highest columns
+        self.assertIn("told 0 times", fault(stairs, lambda d: d["top"].update(x=[x0, (x0 + x1) / 2])))
+        self.assertIn("told 2 times", fault(stairs, lambda d: d["shelves"].append(d["shelves"][0] | {"cell": "again"})))
+        table = planned(1, kind="bedside", form="table")
+        self.assertIn("told 0 times", fault(table, lambda d: d["shelves"].pop()))        # the one low between its legs
+        for kind, handle in (("bookcase", "cutout"), ("bedside", "channel"), ("dresser", "bail"), ("dresser", "none")):
+            plan = planned(3, kind=kind, handle=handle)
+            for by in ((0.0, -0.05, 0.0), (0.0, 0.0, -0.04)) if handle != "none" else ((0.0, -0.05, 0.0),):
+                if handle in ("cutout", "channel") and by[1]:
+                    continue                                # a hole has no depth of its own
+                self.assertIn("its pull", fault(plan, lambda d: d["fronts"][0].update(pulls=[[a + b for a, b in zip(d["fronts"][0]["pulls"][0], by)]])), handle)
+        bow = planned(1, kind="dresser", form="bow")
+        self.assertIn("its face", fault(bow, lambda d: d["fronts"][-1].update(y=d["fronts"][-1]["y"] + 0.01)))
+
+    def test_a_handle_stands_off_a_bowed_front_as_off_a_flat_one(self):
+        """How far before the face each pull is, where it is: what the bow falls back by is not added to it."""
+        for handle in ("knob", "bar", "ring", "bail"):
+            style = "traditional" if handle == "bail" else "bistro"
+            for seed in range(12):
+                bow, flat = (planned(seed, kind="dresser", form=form, style=style, front="flat", handle=handle) for form in ("bow", "chest"))
+                off = flat.made.fronts[0].y0 - flat.made.fronts[0].pulls[0][1]
+                half, reach = bow.sizes.width / 2, bow.sizes.bow
+                middle = -bow.sizes.depth / 2
+                for x, y, _ in (p for f in bow.made.fronts for p in f.pulls):
+                    turn = math.hypot(1.0, 2 * reach * x / half ** 2)
+                    self.assertAlmostEqual((middle + reach * (x / half) ** 2 - y) / turn, off, delta=0.003, msg=(handle, seed))
 
 
 class RuleTests(unittest.TestCase):
@@ -291,6 +321,19 @@ class RuleTests(unittest.TestCase):
         first, second, *rest = over.made.fronts
         low = replace(first, rect=(*first.rect[:2], first.rect[2] - 0.01, first.rect[3]))
         self.assertEqual(self._rule(replace(over, made=replace(over.made, fronts=(low, second, *rest)))), "two fronts overlap")
+
+    def test_a_back_that_is_not_at_the_rear(self):
+        back = next(p for p in self.plan.parts if p.name == "back")
+        x, y, z = back.origin
+        self.assertEqual(self._rule(self.plan, "back", origin=(x, y - 0.1, z)), "no back behind a cell")
+        self.assertEqual(self._rule(replace(self.plan, parts=tuple(p for p in self.plan.parts if p is not back))), "no back behind a cell")
+
+    def test_what_is_let_in_comes_out_under_a_moulding(self):
+        for kind in ("bedside", "dresser", "sideboard"):
+            for seed in range(6):
+                plan = planned(seed, kind=kind, top="moulded", fit="inset")
+                low = min(v[2] for m in plan.solids["moulding"] for v in m.verts)
+                self.assertLess(max(f.rect[3] for f in plan.made.fronts), low)
 
     def test_a_part_off_its_joint(self):
         def moved(name: str, by: tuple[float, float, float]) -> dict:
@@ -326,9 +369,9 @@ class StandingTests(unittest.TestCase):
         plan = planned(2, kind="dresser", form="tall")
         kg, _, y = plan.weight
         toe = min(p[1] for p in feet(plan.solids))
-        own = [standing.Drawer(f, 4.0, 9.0, 0.42) for f in plan.made.fronts if f.drawer]
+        own = [standing.Drawer(f, 4.0, 9.0, plan.made.depths[f.cell][0], 0.42) for f in plan.made.fronts if f.drawer]
         self.assertGreater(len(own), 2)
-        turn = kg * (y - toe) - sum(4.0 * 0.28 - 9.0 * (d.front.y1 + 0.21 - 0.28 - toe) for d in own)
+        turn = kg * (y - toe) - sum(4.0 * 0.28 - 9.0 * (d.y0 + 0.21 - 0.28 - toe) for d in own)
         self.assertEqual(standing.tips(kg, y, toe, 0.70, own, []) is None, turn >= 0)
         self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, clothes=60.0) for d in own], []))
 
