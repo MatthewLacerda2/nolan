@@ -21,7 +21,7 @@ from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.trees import OPEN  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
-from families.trees.kinds import FORMS, KINDS  # noqa: E402
+from families.trees.kinds import KINDS  # noqa: E402
 from families.trees.plan import plan_tree  # noqa: E402
 from families.trees.rules import size_ranges  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
@@ -29,7 +29,6 @@ from tests.glb import read_glb  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
-CEILING = KINDS["london_plane"].triangle_ceiling
 
 
 def _fresh_scene():
@@ -41,14 +40,15 @@ class BuildTests(unittest.TestCase):
         _fresh_scene()
 
     def test_the_heaviest_trees_keep_the_rules_of_every_asset(self):
-        """The thickest trunk with every form: whole, sized as told, and under the ceiling. Reaching the
+        """The thickest trunk of every species and form: whole, sized as told, and under the ceiling. Reaching the
         ceiling means optimising, never trimming the shape."""
-        for form in FORMS:
-            _fresh_scene()
-            plan = plan_tree(TreeSpec(seed=5, form=form, dbh=0.9))
-            objects = build_tree(plan.spec, plan)
-            told = Validation(plan.spec.kind, None, size_ranges(plan), OPEN)
-            self.assertIsNone(built_problem(objects, told, CEILING), form)
+        for kind, species in KINDS.items():
+            for form in species.forms:
+                _fresh_scene()
+                plan = plan_tree(TreeSpec(kind, 5, form=form, dbh=species.dbh[1]))
+                objects = build_tree(plan.spec, plan)
+                told = Validation(kind, None, size_ranges(plan), OPEN)
+                self.assertIsNone(built_problem(objects, told, species.triangle_ceiling), (kind, form))
 
     def test_objects_and_materials(self):
         leafy, bare = build_tree(TreeSpec(seed=1)), build_tree(TreeSpec(seed=2, foliage="bare"))

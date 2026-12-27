@@ -1,4 +1,4 @@
-"""Whether a chair stacks on another of itself: tried, not declared. Pure Python.
+"""Whether a piece stacks on another of itself: tried, not declared. Pure Python.
 
 A second one, straight over the first and a little forward or back, is let down until a part of it meets one of
 the first (`surface_problem`, as the rules look for a crossing). It stacks where it comes down to `PITCH`, and comes

@@ -3,7 +3,8 @@
     blender -b --factory-startup -P families/trees/tools/street.py -- --out street.png
 
 Renders the row twice: `<out>_pavement.png` as a person across the street sees it, and
-`<out>_above.png` from a high window. `--bare` takes the leaves off, `--seed` picks the first tree.
+`<out>_above.png` from a high window. `--bare` takes the leaves off, `--seed` picks the first tree,
+`--species` the kinds, which take turns along the row.
 """
 import argparse
 import os
@@ -20,6 +21,7 @@ from core.preview import render_preview  # noqa: E402
 from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
+from families.trees.kinds import KINDS  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 
 # (archetype, width, floors, seed), placed left to right, their fronts on y = 0
@@ -34,6 +36,7 @@ def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     p = argparse.ArgumentParser(description="Street trees before a row of buildings")
     p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--species", nargs="+", default=["london_plane"], choices=list(KINDS))
     p.add_argument("--bare", action="store_true")
     p.add_argument("--out", default="street.png")
     args = p.parse_args(argv)
@@ -49,7 +52,8 @@ def main():
     bpy.context.view_layer.update()
     front = min((o.matrix_world @ v.co).y for o in objects for v in o.data.vertices)
     for k in range(TREES):
-        for obj in build_tree(TreeSpec(seed=args.seed + k, foliage="bare" if args.bare else "leafy")):
+        for obj in build_tree(TreeSpec(args.species[k % len(args.species)], args.seed + k,
+                                       foliage="bare" if args.bare else "leafy")):
             obj.location = (x * (k + 0.5) / TREES, front - CURB, 0.0)
             objects.append(obj)
     bpy.context.view_layer.update()

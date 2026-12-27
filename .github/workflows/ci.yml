@@ -1,5 +1,7 @@
-# The gates, on every ready pull request and on main. One job, `gates`, running the
-# same `make gates` a coder runs before readying (.claude/skills/ci-merge/SKILL.md).
+# The gates, on every ready pull request and on main: the same `make gates` a coder runs before
+# readying (.claude/skills/ci-merge/SKILL.md), its tests cut into parts that run at once. The
+# job `gates` is the verdict on all of them, and the one check the ruleset of `main` requires.
+# On a draft no part runs and `gates` is red at once: that says "not ready", not "broken".
 name: ci
 
 on:
@@ -17,11 +19,17 @@ permissions:
   contents: read
 
 jobs:
-  gates:
-    # A draft makes no claim, so it gets no run; readying starts one.
+  part:
+    # A draft makes no claim, so its tests do not run; readying it runs them.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15     # a guard, never the fix: the longest part measured took 8
+    strategy:
+      fail-fast: false      # one run names every failure
+      matrix:
+        # How many runners share the tests: one more number, one more part. GitHub runs 20 jobs at
+        # once, so nine a run with `gates` lets two pull requests be tested together.
+        part: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
 
@@ -44,12 +52,33 @@ jobs:
         run: tools/cloud/setup.sh
 
       - name: Gates
-        run: make gates
+        # counted by GitHub, not read from the list, so no part can be missing
+        run: make gates PART=$((${{ strategy.job-index }} + 1))/${{ strategy.job-total }}
 
       - name: Keep the logs of a red run
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: gates-logs
+          name: gates-logs-${{ matrix.part }}
           path: .gates/
           if-no-files-found: ignore
+
+  gates:
+    needs: part
+    # Always, on a draft too. A skipped check counts as passed, and after readying the new `gates`
+    # exists only once every part has ended: until then the draft's red one holds the merge.
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part is green
+        env:
+          DRAFT: ${{ github.event_name == 'pull_request' && github.event.pull_request.draft }}
+          PARTS: ${{ needs.part.result }}
+        run: |
+          echo "draft: $DRAFT, parts: $PARTS"
+          if [ "$DRAFT" = true ]; then
+              echo "::error::a draft has no verdict; ready it"
+              exit 1
+          fi
+          [ "$PARTS" = success ] || { echo "::error::a part failed, was cancelled or did not run; its own job says why"; exit 1; }

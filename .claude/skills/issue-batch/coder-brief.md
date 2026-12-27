@@ -163,7 +163,8 @@ Beyond what changed, why, the effect and the decisions:
 
 - Branch as the brief names it, off the latest `origin/main` (`git fetch origin` first),
   in its own worktree under `.claude/worktrees/` (in a cloud session, in the checkout).
-- Open a **draft** PR on the first commit. Title carries `(#N)`. Body: what changed /
+- Open a **draft** PR on the first commit. Its `gates` check is red until you ready it: a draft
+  has no verdict, and nothing is broken. Title carries `(#N)`. Body: what changed /
   why / effect / decisions, `Closes #N` (one line per issue, each on a line of its own).
 - **A PR that leaves its issue open writes `Refs #N`**, and never puts a closing keyword
   next to a number it doesn't mean to close.

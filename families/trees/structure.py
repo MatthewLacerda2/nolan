@@ -10,13 +10,15 @@ from .crown import Crown
 from .kinds import KINDS
 from .spec import TreeSpec
 
-STEMS: dict[str, tuple[int, ...]] = {"leader": (1,), "fork": (2, 2, 2, 3), "open_head": (4, 4, 5)}
+STEMS: dict[str, tuple[int, ...]] = {"leader": (1,), "fork": (2, 2, 2, 3), "open_head": (4, 4, 5),
+                                "vase": (3, 4, 5, 5, 6)}
 
 
 @dataclass(frozen=True)
 class Variants:
     """What tells two trees apart before their sizes."""
-    form: str           # kinds.FORMS: one stem to the top, a trunk that forks, several stems from one head
+    form: str           # kinds.FORMS: one stem to the top, a trunk that forks, several stems from one head,
+    #                     or from one place, arching out
     stems: int
     crown: str          # the crown's shape, of the species' `crowns`
     balance: str        # even | one_sided
@@ -97,6 +99,6 @@ def plan_frame(spec: TreeSpec, v: Variants) -> Frame:
     root = Root(flare, rise, min(BREAST, 3.0 * rise), round(foot.draw((3.5, 6.5))),
                 foot.draw((0.15, 0.4)), foot.draw((0.0, 6.2832)))
     # a street tree leans to the light, the side its crown grows to
-    fork = clear + seeded("fork height").draw((0.0, 0.9)) + (0.8 if v.stems > 3 else 0.0)   # some leave lower
+    fork = clear + seeded("fork height").draw(species.first_limb) + (0.8 if v.stems > 3 else 0.0)   # some leave lower
     return Frame(dbh, fork, degrees,
                  toward + lean.draw((-0.6, 0.6)), crown, root)

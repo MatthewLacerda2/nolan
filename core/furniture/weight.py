@@ -1,0 +1,41 @@
+"""What a piece of furniture weighs, and where: its parts' meshes by what each is of. Pure Python."""
+from collections.abc import Mapping, Sequence
+
+from core.mesh import Mesh, cross, dot, face_area
+
+from .parts import Bar, Shape
+
+DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
+           "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}        # kg/m3
+WALL = 0.0012           # of a metal tube, m
+SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
+
+
+def weight(parts: Sequence[Shape], solids: Mapping[str, Sequence[Mesh]], surfaces: Mapping[str, str]) -> tuple[float, float, float]:
+    """(kg, x, y) of the centre of mass. `surfaces` is what each role is of; metal of the role `frame` is tube, or
+    folded from sheet where it is not round, and of any other pressed from one sheet."""
+    total = mx = my = 0.0
+    for p in parts:
+        surface = surfaces[p.role]
+        for m in solids[p.name]:
+            v, x, y = _moments(m)
+            density = DENSITY[surface]
+            if surface in ("metal", "steel"):       # it is hollow, or one sheet that the mesh gives two faces
+                wall = SHEET / 2 if p.role != "frame" else WALL if isinstance(p, Bar) and p.round else SHEET
+                density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
+            total, mx, my = total + density * v, mx + density * x, my + density * y
+    return total, mx / total, my / total
+
+
+def _moments(mesh: Mesh) -> tuple[float, float, float]:
+    """A closed mesh's volume, and that times its middle's x and y."""
+    total = mx = my = 0.0
+    for f in mesh.faces:
+        a = mesh.verts[f[0]]
+        for i, j in zip(f[1:-1], f[2:]):
+            b, c = mesh.verts[i], mesh.verts[j]
+            v = dot(a, cross(b, c)) / 6.0
+            total += v
+            mx += v * (a[0] + b[0] + c[0]) / 4
+            my += v * (a[1] + b[1] + c[1]) / 4
+    return total, mx, my

@@ -1,14 +1,15 @@
 """Bent metal tube: legs and seat rails in one bend on each side, a hoop for the back."""
 import math
 
+from core.furniture.lines import bent, rounded
+from core.furniture.members import board, slats_across
+from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec3, cross, norm, scale, sub
 from core.streams import Streams
 
 from ..arms import looped
 from ..back import WEAVES, Field, Holders, fill
-from ..base import board, slats_across, woven_seat
-from ..lines import bent, rounded
-from ..parts import FIRST, LAST, Bar, Shape, rests, sunk
+from ..base import woven_seat
 from ..structure import Sizes, Variants
 
 SEAT = {"solid": 0.013, "slatted": 0.015, "pad": 0.040, "woven": 0.0}
