@@ -1,0 +1,131 @@
+"""What a seed picks for a cabinet before any part: its variants, and the sizes that lead. Pure Python."""
+from dataclasses import dataclass
+
+from core.streams import Streams, streams
+
+from .kinds import CHOICES, KINDS, LEGS, LOOKS, METAL_BASES, Form, Range, divided
+from .layout import parse
+from .spec import CabinetSpec
+
+SAG = 42.0              # an open shelf of wood is no longer than this many times its thickness (REFERENCES.md)
+LEAST_ROW = 0.100       # m
+SPLAY: Range = (6.0, 11.0)      # degrees
+
+
+@dataclass(frozen=True)
+class Variants:
+    """What tells two cabinets apart before their sizes."""
+
+    style: str
+    form: str
+    layout: str         # layout.py
+    base: str
+    top: str
+    front: str
+    fit: str            # inset | framed (in a face frame) | overlay | none
+    handle: str
+    body: str           # what the case is of, a surface of core/furniture/styles.py
+    front_of: str       # what its fronts are of, or none
+    top_of: str
+    base_of: str
+    handle_of: str      # or none
+    edge: str           # the top's: square | eased | bullnose
+    turning: str        # of a turned leg, or none
+    brace: str          # what keeps an open frame from racking: cross | rails; or none
+    panes: str          # what divides its glass: none | cross | grid
+    slats: str          # which way they run: upright | level | none
+
+
+@dataclass(frozen=True)
+class Sizes:
+    """Metres and degrees; the width leads."""
+
+    width: float
+    depth: float
+    height: float
+    board: float        # how thick a side or a shelf is
+    front: float        # and a door or a drawer's front
+    gap: float          # round each front
+    frame: float        # how wide the members of a face frame are
+    base: float         # how high the case stands
+    leg: float          # a leg's thickness
+    splay: float
+    bow: float
+    pitch: float        # the clear height its shelves are set near
+    grade: float        # how much taller each is than the one over it
+
+
+def seeded_by(spec: CabinetSpec) -> Streams:
+    return streams("cabinets", spec.kind, spec.seed)
+
+
+def pick_variants(spec: CabinetSpec) -> Variants:
+    seeded, made = seeded_by(spec), {}
+    for name in CHOICES:
+        made[name] = seeded(f"choice {name}").pick(spec.open(tuple(made.values())))
+    look, form = LOOKS[made["style"]], KINDS[spec.kind].forms[made["form"]]
+    cells, body, front = divided(form, made["layout"]), made["body"], made["front"]
+    front_of, top_of = seeded("front surface").pick(look.front_of), seeded("top surface").pick(look.top_of)
+    base_of, handle_of = seeded("base surface").pick(look.base_of), seeded("handle surface").pick(look.handle_of)
+    turning, edge = seeded("turning").pick({"baluster": 2, "ringed": 3}), seeded("edge").pick(look.edges)
+    brace = seeded("brace").pick({"cross": 1, "rails": 1})
+    panes, slats = seeded("panes").pick({"none": 2, "cross": 1, "grid": 2}), seeded("slats").pick({"upright": 3, "level": 1})
+    if form.recipe == "frame":              # posts of metal, or of wood where the style has them
+        base_of = "metal" if made["style"] in ("industrial", "modern") or body == "metal" else "same"
+        body = "wood" if body == "metal" else body          # its shelves are boards
+    glazed = "glazed" in cells or front == "glass"
+    wide = max(y.width[1] for y in form.layouts if y.text == made["layout"])
+    if top_of == "stone" and (made["top"] in ("cornice", "gallery") or form.height[1] > 1.45 or wide > 2.1):
+        top_of = "same"
+    if front_of == "same" or front in ("none", "glass") and "drawer" not in cells:
+        front_of = body
+    if front_of == "paint" and body == "paint":
+        front_of = body
+    return Variants(
+        **{**made, "body": body}, front_of="none" if front == "none" else front_of, top_of=body if top_of == "same" else top_of,
+        base_of="metal" if made["base"] in METAL_BASES else body if base_of == "same" or made["base"] not in (*LEGS, "posts") else base_of,
+        handle_of="none" if made["handle"] in ("none", "cutout", "channel") else "metal" if made["handle"] == "recess" and handle_of == "wood"
+        else handle_of if made["handle"] in ("knob", "bar", "recess") or handle_of != "wood" else "metal",
+        edge="square" if top_of == "metal" or body == "metal" and top_of == "same" else edge,
+        turning=turning if made["base"] == "turned" else "none", brace=brace if form.recipe == "frame" else "none",
+        panes=panes if glazed else "none", slats=slats if front == "slatted" else "none")
+
+
+def form_of(spec: CabinetSpec, v: Variants) -> Form:
+    return KINDS[spec.kind].forms[v.form]
+
+
+# how high each base holds the case, m
+BASE: dict[str, Range] = {"floor": (0.045, 0.080), "plinth": (0.050, 0.090), "skirting": (0.070, 0.110), "bracket": (0.090, 0.140),
+                          "bun": (0.075, 0.110), "square": (0.10, 0.17), "tapered": (0.13, 0.21), "splayed": (0.14, 0.22), "turned": (0.12, 0.19),
+                          "metal": (0.12, 0.20), "hairpin": (0.15, 0.24), "sled": (0.11, 0.18), "posts": (0.05, 0.20)}
+LEG: dict[str, Range] = {"square": (0.040, 0.052), "tapered": (0.040, 0.050), "splayed": (0.036, 0.046), "turned": (0.048, 0.060), "bun": (0.075, 0.095),
+                         "metal": (0.022, 0.032), "hairpin": (0.010, 0.013), "sled": (0.018, 0.026), "posts": (0.020, 0.030)}
+
+
+def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
+    form, seeded = form_of(spec, v), seeded_by(spec)
+    layout = next(y for y in form.layouts if y.text == v.layout)
+    size, make = seeded("size"), seeded("make")
+    width, depth, height = size.draw(layout.width), size.draw(form.depth), size.draw(form.height)
+    board, front, gap = make.draw((0.018, 0.022)), make.draw((0.018, 0.022)), make.draw((0.0022, 0.0036))
+    frame, base, leg = make.draw((0.036, 0.050)), make.share(), make.draw(LEG.get(v.base, (0.04, 0.05)))
+    splay, bow = make.draw(SPLAY), make.draw(form.bow)
+    pitch, grade = make.draw(form.pitch), make.pick((0.0, 0.0, 0.05, 0.10))
+    if v.base == "posts" and v.base_of != "metal":
+        leg = 1.45 * leg
+    if form.recipe == "case" and v.layout.isdigit():        # square openings, so its height follows
+        pitch = (width - board) / int(v.layout) - board
+        grade = 0.0
+    low, high = form.legs or BASE[v.base]
+    if height < 0.75 and not form.legs:                     # a low piece stands on low feet
+        high = min(high, low + 0.04)
+    base = low + (high - low) * base
+    if form.recipe == "case" and not v.layout.isdigit():    # the lowest row is still tall enough for a drawer
+        rows = [h for h, _ in parse(v.layout)]
+        base = min(base, height - LEAST_ROW * sum(rows) / min(rows) - 0.030 * (len(rows) + 1))
+    if v.fit == "framed":
+        front = 0.020
+    if v.body == "metal":
+        board = front = 0.016
+    return Sizes(width, depth, height, board, front, gap, frame, base, leg, splay, bow, pitch, grade)

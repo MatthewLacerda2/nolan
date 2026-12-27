@@ -13,6 +13,7 @@ from core.mesh import Vec2, Vec3, add, cross, dot, lerp, norm, scale, sub
 from core.rules import Box, box_of, depth_inside
 
 FIRST, LAST, REST = "first", "last", "rest"
+RIM = 3                 # faces over the rounding of a slab's rim, at full detail
 STEP = 0.010            # between two rings of samples along a bar, m
 GRID = 0.016            # and between two samples over a slab
 REACH = 0.075           # an end sunk in a part is in it over this length at most, m
@@ -213,11 +214,13 @@ class Slab(Part):
     edge: float = 0.003             # the rounding of its rim
     curve: tuple[float, float] = (0.0, 0.0)     # how far its middle stands out along x and along y
     dish: float = 0.0               # how deep the top is hollowed; negative for a crown
-    grain: str = "y"                # the axis its grain or its cloth runs along
+    grain: str = "y"                # the axis its grain or its cloth runs along; "z" through its thickness, as in a board
+    #                                 whose outline is its plan
     strips: int = 0                 # a board with a waist: its faces go across it, in rows of so many. Its outline is
     #                                 then so many steps along its foot from the left, its right side up, as many
     #                                 steps back along its head, and its left side down, level with the right one
     grid: float = GRID              # between two samples of it: a large top needs fewer
+    rim: int = RIM                  # faces over the rounding of its rim: 1 for a mere bevel
 
     @cached_property
     def normal(self) -> Vec3:

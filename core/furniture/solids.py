@@ -10,7 +10,6 @@ from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse,
 
 from .parts import FIRST, Bar, Rush, Shape, Slab, Weave
 
-RIM = 3                 # faces over the rounding of a slab's rim, at full detail
 STRAND = 0.0024         # how thick a woven strand is, m
 
 
@@ -107,7 +106,7 @@ def rim_inset(slab: Slab) -> list[Vec2]:
 
 
 def _slab(slab: Slab, detail: Detail) -> Mesh:
-    e, n, count = min(slab.edge, 0.48 * slab.thick), detail.steps(RIM), len(slab.outline)
+    e, n, count = min(slab.edge, 0.48 * slab.thick), detail.steps(slab.rim), len(slab.outline)
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
     # (inset, height from its face, whether that is the top) of each ring round the rim, from the underside up
     rim = [(e * (1 - math.sin(a)), e * (1 - math.cos(a)), False) for a in turns]
@@ -128,12 +127,13 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
     around, up = [0.0], [0.0]
     for p, q in zip(slab.outline, (*slab.outline[1:], slab.outline[0])):
         around.append(around[-1] + math.dist(p, q))
-    for a, b in zip(rings, rings[1:]):      # the rim unrolls by itself, its grain running round
+    for a, b in zip(rings, rings[1:]):      # the rim unrolls by itself, its grain running round, or up it
         up.append(up[-1] + math.dist(mb.verts[a[0]], mb.verts[b[0]]))
         for k in range(count):
             j = (k + 1) % count
             mb.face((a[k], a[j], b[j], b[k]), slab.role)
-            uvs.append(((up[-2], around[k]), (up[-2], around[k + 1]), (up[-1], around[k + 1]), (up[-1], around[k])))
+            round_ = ((up[-2], around[k]), (up[-2], around[k + 1]), (up[-1], around[k + 1]), (up[-1], around[k]))
+            uvs.append(tuple((v, u) for u, v in round_) if slab.grain == "z" else round_)
     for border, top in ((rings[0], False), (rings[-1], True)):
         turn = 1 if top else -1
         if slab.strips:
