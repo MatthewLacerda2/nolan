@@ -36,18 +36,18 @@ INSIDE = {"brass": "#c9a45a"}           # of a metal shade: white, or gilt
 Colour = tuple[str, str]        # and that of its second face
 
 
-def lamp_colours(style: str, surface: str, color_seed: int, shade: bool = False) -> Colour:
-    """The colours of a surface: the ones all furniture of the style has where it shares it, for a lamp's own metal `shade` too, half the time."""
+def lamp_colours(style: str, surface: str, color_seed: int, role: str = "frame") -> Colour:
+    """The colours of a surface: the ones all furniture of the style has where it shares it, but for a metal shade, which has one of its own half the time."""
     paint = streams("lamps", "any", color_seed)
     own = {"linen": LINEN.get(style), "ceramic": CERAMIC.get(style), "blown": BLOWN, "milk": ("#f3efe4", "#f6f4ee"), "clear": ("#e9efec",),
            "tinted": TINTED.get(style, SMOKE), "bulb": ("#fff1d6",), "sleeve": ("#f0ead8", "#f5f2ea")}.get(surface)
     if own:
         first = paint("colour", surface).pick(own)
         return first, first
-    if surface == "rubber":                 # a cord
+    if role == "cord":
         first = paint("cord").pick(("#1b1b1b", "#1b1b1b", "#e9e4d8", "#7a5a38"))
         return first, first
     first = finish_colours(style, "indoor", surface, color_seed)[0]
-    if shade and surface == "metal" and paint("shade apart").chance(0.6):
+    if role == "shade" and surface == "metal" and paint("shade apart").chance(0.6):
         first = paint("shade colour").pick((*colours(style, "outdoor", "metal"), *colours(style, "indoor", "metal")))
-    return first, INSIDE.get(surface) or ("#c9a45a" if shade and paint("gilt inside").chance(0.2) else "#efece2")
+    return first, INSIDE.get(surface) or ("#c9a45a" if role == "shade" and paint("gilt inside").chance(0.2) else "#efece2")

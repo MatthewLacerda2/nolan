@@ -10,6 +10,7 @@ so that a new kind is written down in one place:
 
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cars`](families/cars/README.md): traffic cars
+- [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
@@ -200,7 +201,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's or a table's parts. A leaf's runs 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's, a table's or a lamp's parts. A leaf's runs 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -244,7 +245,7 @@ relative to the main one, so 0.1 makes it ten times larger) or in a decal (rusty
 blotches. A window frame's members are 3 to 10 cm wide, so a chipped-metal texture made for a
 large panel reads there as noise.
 
-**Glass is an opaque, smooth surface with nothing behind it.** It needs something to
+**Glass is an opaque, smooth surface with nothing behind it**, but for a lamp's clear shade. It needs something to
 reflect: a sky and reflection probes. Window and car glass is nearly black in `COLOR_0`,
 so without reflections it is a black panel. The glass materials are `CityGen_glass`,
 `CityGen_curtain` (a glass tower's curtain wall), `CarGen_glass` and `Vessel_glass`. Keep
@@ -276,6 +277,9 @@ a cushion's creases and cord, its strands and its slats are modelled, so `cane`,
 
 A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
 and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.
+
+A lamp's are `Lamp_<role>_<surface>`: the roles `frame`, `body`, `shade`, `sleeve`, `cord`, `bulb` and `feet`, and beside a seat's and a table's surfaces `ceramic` and `blown` (none needed;
+reflections), `linen` (a fine weave), `milk`, `tinted`, `clear`, `sleeve` and `bulb` (none). `Lamp_shade_clear` is the one glass to keep blended, not opaque; what glows is in the sidecar.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing. A palm has the same two; its fruit is of `Tree_leaves` too, so nothing is best there.

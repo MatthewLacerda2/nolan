@@ -23,7 +23,7 @@ from .spec import LampSpec
 from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by
 
 PLAN_VERSION: int = 1
-ROLES = ("frame", "body", "shade", "sleeve", "cord", "bulb")
+ROLES = ("frame", "body", "shade", "sleeve", "cord", "bulb", "feet")
 GLOWS = ("linen", "milk", "tinted")         # the shades that light comes through
 JAW_ROOM = 0.09                             # how far under the table top a clamp goes, m
 MOVES = ("jointed", "gooseneck", "boom")            # the bases that can be stretched out
@@ -100,9 +100,9 @@ def _made(spec: LampSpec, v: Variants, s: Sizes, bulb: str, far: bool = False) -
 def finish(spec: LampSpec, v: Variants, parts: list) -> dict[str, Finish]:
     """What each role is of, by its variants, and its colours, by `color_seed`."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
-    of = {"frame": v.metal, "body": v.body, "shade": v.cover, "sleeve": "sleeve", "cord": "rubber", "bulb": "bulb"}
+    of = {"frame": v.metal, "body": v.body, "shade": v.cover, "sleeve": "sleeve", "cord": "rubber", "feet": "rubber", "bulb": "bulb"}
     there = [role for role in ROLES if any(p.role == role for p in parts)]
-    return {role: Finish(of[role], lamp_colours(v.style, of[role], color_seed, role == "shade")) for role in there}
+    return {role: Finish(of[role], lamp_colours(v.style, of[role], color_seed, role)) for role in there}
 
 
 def plan_to_dict(plan: Plan) -> dict:

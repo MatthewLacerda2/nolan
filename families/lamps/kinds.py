@@ -67,7 +67,7 @@ BASES: dict[str, Base] = {
     "turned": Base("column", (*CLOTH, "bell"), ("wood", "paint"), {"baluster": 2, "ringed": 2, "spool": 1, "tapered": 1}),
     "vase": Base("column", (*CLOTH, "cone", "bell", "dome"), ("ceramic", "blown"),
                  {"ginger": 2, "gourd": 2, "baluster": 2, "orb": 2, "cylinder": 1, "bottle": 2, "urn": 1}),
-    "stick": Base("column", (*STANDING, "bowl"), (), {"plain": 3, "ringed": 2, "double": 1}),
+    "stick": Base("column", (*STANDING, "bowl"), (), {"plain": 3, "ringed": 2, "double": 1, "star": 2}),
     "candlestick": Base("column", (*CLOTH, "bell"), (), {"knopped": 2, "column": 1, "slender": 1}),
     "block": Base("column", (*CLOTH, "cone", "globe", "bare", "dome"), ("stone", "wood", "concrete", "ceramic"), {"cube": 1, "obelisk": 1, "pillar": 2, "round": 1, "slabs": 1}),
     "stack": Base("column", (*CLOTH, "cone", "dome", "globe"), ("wood", "ceramic", "blown", "stone"), {"balls": 2, "graded": 2, "discs": 1}),

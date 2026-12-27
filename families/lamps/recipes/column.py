@@ -6,6 +6,7 @@ from dataclasses import replace
 from core.furniture.lines import bent
 from core.furniture.members import TURNINGS
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
+from core.furniture.supports import flared, glides, star, ways
 from core.furniture.weight import DENSITY
 from core.streams import Streams
 
@@ -97,6 +98,14 @@ def _stick(v: Variants, s: Sizes, seeded: Streams) -> Made:
         rods = [wire(f"rod {k}", ((x, 0.0, 0.5 * thick), (x, 0.0, top - 0.026)), 2 * r * 0.8, (sunk("foot", FIRST), sunk("bridge", LAST)), sides=12)
                 for k, x in enumerate((-gap, gap))]
         return [foot, *rods, bridge], "bridge"
+    if v.form == "star":                # four or five flat arms on the floor for a plate, the stem in their middle
+        count, out = 5 if seeded("stick star").chance(0.5) else 4, s.foot * (1.28 if tall else 1.05)
+        turned, high = ways(count, math.pi / 2), 0.036 if tall else 0.026
+        wide, deep, near = (0.022, 0.013, 0.024) if tall else (0.016, 0.010, 0.018)
+        arms = star("arm", turned, ((near, high), (0.55 * out, 0.62 * high), (out, 0.010)), (wide, deep), (1.0, 0.95, 0.75), sunk("stem", FIRST), 0.002, True)
+        hub = near + 0.007
+        line = [(high - 0.020, hub - 0.006), (high - 0.014, hub), (high + 0.014, hub), (high + 0.022, 0.6 * hub), (high + 0.030, r), (top - 0.016, r), (top - 0.010, NECK), (top, NECK)]
+        return [*arms, *glides(arms, turned, out - 0.012, 0.011, 0.010), spun("stem", "frame", UP, line, sides=20)], "stem"
     line = [(0.5 * thick, 1.9 * r), (thick + 0.010, 1.9 * r), (thick + 0.016, 1.3 * r), (thick + 0.020, r)]
     if v.form == "ringed":
         low, high = thick + 0.034, top - 0.030
@@ -111,8 +120,8 @@ def _candlestick(v: Variants, s: Sizes, seeded: Streams) -> Made:
     r, thick = s.stem * size.draw((1.15, 1.45)), 0.007 if tall else 0.006
     f, rise, top = s.foot * (1.0 if tall else 0.86), size.draw((0.045, 0.075)) * (1.5 if tall else 1.0), s.mount
     line = [(0.5 * thick, 0.88 * f), (thick + 0.004, 0.88 * f), (thick + 0.008, 0.80 * f), (thick + 0.012, 0.80 * f)]
-    line += [(thick + 0.014 + rise * t ** 1.5, r + (0.74 * f - r) * (1 - t) ** 2.4) for t in (0.1, 0.25, 0.42, 0.6, 0.8, 1.0)]
-    z, room = line[-1][0], top - line[-1][0]
+    line += flared(thick + 0.014, rise, r, 0.74 * f - r, (1.5, 2.4), (0.1, 0.25, 0.42, 0.6, 0.8, 1.0))
+    z, room = line[-1][0], top - 0.016 - line[-1][0]
 
     def knop(at: float, out: float, half: float) -> list[tuple[float, float]]:
         return [(z + at * room + half * a, r + (out - 1) * r * b) for a, b in ((-1.0, 0.0), (-0.7, 0.55), (-0.3, 0.95), (0.3, 0.95), (0.7, 0.55), (1.0, 0.0))]
@@ -154,7 +163,7 @@ def _block(v: Variants, s: Sizes, seeded: Streams) -> Made:
         tall = min(0.9 * room, max(share * room, 2.2 * r))
     else:
         tall = min(0.8 * room, 1.6 * r)
-        path, wide, deep, sizes = (0.0, 1.0), 1.6 * r, 1.6 * r, (1.0, 1.0)
+        path, wide, deep, sizes = (0.0, 1.0), max(1.6 * r, 0.115), max(1.6 * r, 0.115), (1.0, 1.0)
     thin = min(1.0, math.sqrt(HEAVIEST / (DENSITY[v.body] * wide * deep * tall * (0.5 if v.form == "obelisk" else 1.0))))
     wide, deep = thin * wide, thin * deep
     body = Bar("body", "body", tuple((0.0, 0.0, t * tall) for t in path), wide, deep, up, (), False, sizes, eased=(FIRST, LAST), edge=0.004)
