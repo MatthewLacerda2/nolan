@@ -54,7 +54,8 @@ def furrowed(verts, thick, grain, bark: dict[str, str], age: float, salt: int, f
 def leaf_colors(leaves: tuple[Leaf, ...], green: str) -> list[Vec3]:
     """One colour a leaf, darker inside the plant and lighter at its edge."""
     r, g, b = linear(green)
-    return [(r * (0.6 + 0.75 * t), g * (0.65 + 0.6 * t), b * (0.7 + 0.35 * t)) for t in (leaf.tone for leaf in leaves)]
+    return [(min(1.0, r * (0.6 + 0.75 * t)), min(1.0, g * (0.65 + 0.6 * t)), min(1.0, b * (0.7 + 0.35 * t)))
+            for t in (leaf.tone for leaf in leaves)]
 
 
 def turned_colors(leaves: tuple[Leaf, ...], green: str, autumn: tuple[str, str], turned: float, salt: int,
@@ -68,7 +69,7 @@ def turned_colors(leaves: tuple[Leaf, ...], green: str, autumn: tuple[str, str],
         color = lerp(fresh, bright, min(1.0, max(0.0, 1.8 * x)))
         color = lerp(color, late, min(1.0, max(0.0, 1.5 * (x - 0.7))))
         shade = 0.62 + 0.65 * leaf.tone
-        out.append(tuple(shade * c for c in color))
+        out.append(tuple(min(1.0, shade * c) for c in color))
     return out
 
 

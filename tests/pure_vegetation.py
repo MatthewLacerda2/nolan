@@ -144,6 +144,11 @@ class PlantTests(unittest.TestCase):
         self.assertEqual(set(leaf_mesh(some, SHAPE).roles), {"leaves"})
         self.assertEqual(len(leaf_colors(some, "#557733")), len(some))
 
+    def test_a_pale_leaf_is_no_brighter_than_white(self):
+        for colors in (leaf_colors(self.leaves, "#ffffff"),
+                       turned_colors(self.leaves, "#ffffff", ("#ffffff", "#ffffff"), 0.5, 3, PATCH)):
+            self.assertEqual(max(c for rgb in colors for c in rgb), 1.0)
+
     def test_leaves_at_a_branchs_end_alone(self):
         stem = self.branches[0]
         length = math.dist(stem.points[0], stem.points[-1])

@@ -539,6 +539,11 @@ class MeshTests(unittest.TestCase):
             self.assertGreater(ratio[1][len(now) // 2], 1.3 * ratio[0][-1], kind)
             self.assertGreater(ratio[1][-1 - len(now) // 20], 1.2 * ratio[1][len(now) // 20], kind)
 
+    def test_the_brightest_autumn_leaf_is_a_colour(self):
+        """The lit edge of this ginkgo's crown is as bright as a leaf gets."""
+        colors = planned(700202, "autumn", "ginkgo", "park").foliage()[1]
+        self.assertEqual(max(c for rgb in colors for c in rgb), 1.0)
+
     def test_leaves_come_down_whole_patches_first(self):
         leaves = planned(1).leaves
         self.assertEqual(thinned(leaves, 0.0, 3, FALLS), leaves)
