@@ -31,6 +31,9 @@ from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
 from families.seats.makers import MAKERS as SEATS
 from families.seats.makers import plan_of, spec_of
+from families.tables.kinds import KINDS as TABLES
+from families.tables.plan import plan_table
+from families.tables.spec import TableSpec
 from families.trees import growth
 from families.trees.kinds import KINDS as TREES
 from families.trees.plan import plan_tree
@@ -71,10 +74,14 @@ def _seat(kind, seed):
     plan_of(spec_of(kind, seed=seed))
 
 
+def _table(kind, seed):
+    plan_table(TableSpec(kind, seed))
+
+
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "seats": (_seat, SEATS),
+            "seats": (_seat, SEATS), "tables": (_table, TABLES),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 

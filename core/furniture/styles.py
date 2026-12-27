@@ -36,8 +36,12 @@ SURFACES: dict[str, Surface] = {
     "canvas": Surface(0.85, 0.0),       # cloth for outdoors
     "rubber": Surface(0.8, 0.0),
     "concrete": Surface(0.85, 0.0),
+    "stone": Surface(0.25, 0.0),        # polished: marble, granite, slate
+    "glass": Surface(0.05, 0.0),
+    "brass": Surface(0.3, 1.0),
 }
-WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete", "canvas"})
+WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete", "canvas",
+                                     "stone", "glass", "brass"})
 
 Colours = dict[str, tuple[str, ...]]        # surface -> what it comes in; of wicker, the pale one first
 CORD: tuple[str, ...] = ("#b89a62", "#c9ae7a", "#a88850")
@@ -46,6 +50,9 @@ RATTAN: tuple[str, ...] = ("#c08a4c", "#a9713a", "#8a5630")
 RUBBER: tuple[str, ...] = ("#1d1d1d",)
 CANVAS: tuple[str, ...] = ("#d9d2c0", "#8b9296", "#3c4a5a", "#6f7f6a", "#b5653f", "#efece3")
 CONCRETE: tuple[str, ...] = ("#a8a49a", "#969389", "#b8b2a4")
+STONE: tuple[str, ...] = ("#e8e5de", "#d3cbbb", "#37383a", "#8d8a84", "#4c5a50", "#7a4a40")
+GLASS: tuple[str, ...] = ("#1c2422",)
+BRASS: tuple[str, ...] = ("#b08d4a",)
 
 
 @dataclass(frozen=True)
@@ -104,7 +111,8 @@ STYLES: dict[str, Style] = {
 
 def colours(style: str, place: str, surface: str) -> tuple[str, ...]:
     """What a surface comes in, in a style, at a place."""
-    anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE, "canvas": CANVAS}
+    anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE, "canvas": CANVAS, "stone": STONE, "glass": GLASS,
+                "brass": BRASS}
     if surface in anywhere:
         return anywhere[surface]
     row = STYLES[style]

@@ -17,9 +17,10 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.sheet import render_sheet  # noqa: E402
+from core.vegetation.seasons import SEASONS  # noqa: E402
 from core.views import DIRECTIONS  # noqa: E402
 from families.trees.build import build_tree  # noqa: E402
-from families.trees.kinds import KINDS, SEASONS, SITES  # noqa: E402
+from families.trees.kinds import KINDS, SITES  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 
 
