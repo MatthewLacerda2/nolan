@@ -1,11 +1,13 @@
 """Two ends that stand by themselves, and a beam or a rod between them: posts on a foot, one or a pair, crossed bars, or legs that
 lean together as a sawhorse's do."""
+from core.furniture.lines import at_height
 from core.furniture.parts import FIRST, LAST, Bar, Shape, sunk
 from core.furniture.supports import crossed, crossing, sawhorse
 from core.streams import Streams
 
-from ..kinds import METALS, Sitter
-from ..structure import Sizes, Variants
+from ..bases import METALS, Sitter
+from ..made import Made
+from ..structure import SPARE, Sizes, Variants
 from ..tops import under
 
 SIDES = ((-1, "left"), (1, "right"))
@@ -15,13 +17,13 @@ ACROSS = (0.0, 0.0, 1.0)
 OWN = {"post": 1.35, "pair": 0.52, "crossed": 1.0, "sawhorse": 0.55}
 
 
-def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
+def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, metal, top = seeded("trestle"), v.frame in METALS, under(v, s)
     stout = size.draw((0.062, 0.080))
     t = (0.045 if metal else stout) * (1.0 if s.height < 0.9 else 0.92)
     if v.form == "crossed":             # a head hides the slanted ends of its two bars
         t = min(t, 0.068)
-    at = s.width / 2 - max(0.15 * s.width, size.draw((0.24, 0.32)))
+    at = max(s.width / 2 - max(0.15 * s.width, size.draw((0.24, 0.32))), sitter.half + SPARE + 0.5 * max(t, 0.045))
     # as far out as the feet of the seats at its sides leave free
     foot = min(size.draw((0.38, 0.44)) * s.depth, s.depth / 2 - sitter.under - sitter.sides - 0.014)
     tall, half = _head(v), s.depth / 2 - size.draw((0.012, 0.026) if v.top == "slats" else (0.020, 0.045))
@@ -31,8 +33,11 @@ def trestle(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
     make = {"post": _posts, "pair": _posts, "crossed": _crossed, "sawhorse": _sawhorse}[v.form]
     for k, side in SIDES:
         parts += make(v, s, OWN[v.form], side, k * at, t, foot, half, top - tall)
-    parts.append(_tie(v, s, seeded, at, t, foot, half, top - tall))
-    return parts, on
+    if v.stretchers == "back":
+        parts.append(_back(v, {p.name: p for p in parts}, t, {"pair": 0.62, "crossed": 0.80, "sawhorse": 0.45}[v.form] * top))
+    else:
+        parts.append(_tie(v, s, seeded, at, t, foot, half, top - tall))
+    return Made(parts, on)
 
 
 def _posts(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, foot: float, half: float, z: float) -> list[Shape]:
@@ -71,6 +76,13 @@ def _sawhorse(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, 
     """Two legs that lean together, tied low down."""
     names = f"leg {side} 0", f"leg {side} 1", f"tie {side}"
     return [*sawhorse(names, (x, x), foot, own * foot, z + 0.018, 0.84 * t, sunk(f"head {side}", LAST), 0.30 * s.height, (0.42 * t, 0.80 * t))]
+
+
+def _back(v: Variants, parts: dict[str, Bar], t: float, z: float) -> Bar:
+    """What ties the two ends of a desk: a board on edge between the uprights behind who sits there, over their knees."""
+    names = {"pair": "post {} 1", "crossed": "cross {} 0", "sawhorse": "leg {} 1"}[v.form]
+    one, two = (parts[names.format(side)] for _, side in SIDES)
+    return Bar("back", "frame", (at_height(one.path, z), at_height(two.path, z)), 0.34 * t, (0.8 if v.form == "crossed" else 1.6) * t, ACROSS, (sunk(one.name, FIRST), sunk(two.name, LAST)), False)
 
 
 def _tie(v: Variants, s: Sizes, seeded: Streams, at: float, t: float, foot: float, half: float, z: float) -> Bar:

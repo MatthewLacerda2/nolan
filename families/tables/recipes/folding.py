@@ -6,12 +6,13 @@ from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.furniture.supports import crossed, crossing
 from core.streams import Streams
 
-from ..kinds import METALS, Sitter
+from ..bases import METALS, Sitter
+from ..made import Made
 from ..structure import Sizes, Variants
 from ..tops import under
 
 
-def folding(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
+def folding(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, metal, top = seeded("folding"), v.frame in METALS, under(v, s)
     deep, thin = (size.draw((0.020, 0.026)), 0.009) if metal else (size.draw((0.040, 0.050)), 0.020)
     r = s.width / 2
@@ -41,4 +42,4 @@ def folding(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
     for n, name in enumerate(("front", "rear")):
         parts.append(Bar(f"stretcher {name}", "frame", (at_height(lines[-1, n], low), at_height(lines[1, n], low)), 0.5 * deep, 0.5 * deep,
                          (0.0, 0.0, 1.0), (sunk(f"leg left {n}", FIRST), sunk(f"leg right {n}", LAST)), sides=10, solid=True))
-    return parts, on
+    return Made(parts, on)

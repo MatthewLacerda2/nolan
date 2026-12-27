@@ -6,9 +6,9 @@ What is behind a front is not modelled, so its weight is worked out here: a draw
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
+from core.furniture.fronts import Front
 from core.furniture.weight import DENSITY
 
-from .fronts import Front
 from .layout import Cell
 
 SCOPE = 0.686           # the least height the standard is for, 27 inches

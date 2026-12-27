@@ -1,15 +1,15 @@
 """Where the seats round a table stand: as many as there is room for, each as far under the top as its feet go before the
-base does, and clear of its neighbours. Pure Python; what a seat takes is a `Sitter` (kinds.py).
+base does, and clear of its neighbours. Pure Python; what a seat takes is a `Sitter` (bases.py).
 """
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 
 from core.furniture.lines import reach_at
-from core.furniture.parts import Shape
-from core.mesh import Vec2, Vec3
+from core.furniture.parts import Bar, Shape
+from core.mesh import Vec2, Vec3, lerp
 
-from .kinds import Sitter
+from .bases import Sitter
 
 TUCK = 0.10             # how far under the edge a seat's front goes where nothing is in its way, m
 GAP = 0.006             # between a seat and the base, and between two seats
@@ -18,6 +18,7 @@ KNEES = 0.25            # how far in from the edge the knees under a top reach
 LAP = 0.20              # and to either side of a place's middle
 SHINS = 0.12            # and nothing stands between them so near the edge
 ANKLE = 0.13            # higher than their feet go over a plate or an arm on the floor
+RING = 9                # samples in a ring of a bar's
 WIDEST = 0.80           # between two who sit side by side
 
 
@@ -108,6 +109,30 @@ def seats(parts: Sequence[Shape], outline: Sequence[Vec2], round_: bool, sitter:
     return _ring(room, most) if round_ else _sides(room, most)
 
 
+def one_seat(parts: Sequence[Shape], outline: Sequence[Vec2], sitter: Sitter) -> tuple[Place, ...]:
+    """The one at the front of a desk: in the middle of the widest stretch that nothing stands in, clear of a return."""
+    room, out, half = Room(parts, outline, sitter), (0.0, -1.0), max(x for x, _ in outline)
+    need = 2 * (sitter.half + GAP)
+    edge = min(room.edge(out, k * half / 10) for k in range(-9, 10))       # of the long top; a return comes further out
+    for tuck in (TUCK, TUCK / 2, sitter.under):
+        closed = [u for w, u, _ in room._turned(out)[0] if w + sitter.sides + GAP > edge - tuck] + [x for x, y in outline if -y > edge + 1e-6]
+        ends = sorted({-half, half, *(max(-half, min(half, u)) for u in closed)})
+        wide, middle = max((b - a, (a + b) / 2) for a, b in zip(ends, ends[1:]))
+        found = room.place(out, middle) if wide >= need else None
+        if found:
+            return (found,)
+    return ()
+
+
+def legroom(parts: Sequence[Shape], place: Place, outline: Sequence[Vec2], sitter: Sitter) -> float:
+    """How deep it is free under a top for the knees and the shins of who sits at a place."""
+    room, top = Room((), outline, sitter), sitter.seat_height[1] + sitter.thigh
+    (ox, oy), edge = place.out, room.edge(place.out, place.along)
+    there = [x * ox + y * oy for p in parts if p.role != "top" for x, y, z in p.samples if ANKLE < z < top and abs(y * ox - x * oy - place.along) < LAP]
+    rear = -room.edge((-ox, -oy), -place.along)
+    return edge - max(there, default=rear)
+
+
 def _ring(room: Room, most: int) -> tuple[Place, ...]:
     s, r = room.sitter, max(x for x, _ in room.outline)
     for n in range(min(most, int(2 * math.pi * r / (2 * s.half))), 1, -1):
@@ -191,11 +216,19 @@ def lies(part: Shape) -> bool:
     return 2 * (top - z) < max(hx - lx, hy - ly)
 
 
+def _just_over(bar: Bar) -> list[Vec3]:
+    """Where a bar passes the height of the ankles: one that leans out may be near the edge there and between no two rings of its samples."""
+    rings = zip(bar.samples, bar.samples[RING:])
+    return [(*lerp(p, q, (ANKLE - p[2]) / (q[2] - p[2]))[:2], ANKLE + 1e-6) for p, q in rings if (p[2] < ANKLE) != (q[2] < ANKLE)]
+
+
 def clear_width(parts: Sequence[Shape], outline: Sequence[Vec2], out: Vec2, sitter: Sitter) -> float | None:
     """The widest room between two things that stand near the edge of one side, where shins go (`_stops_shins`): its two legs, or a
     post in the middle and the upright beside it. None where nothing stands there. A stretcher is not counted, though nobody sits
     where it runs across: the places say where they do."""
-    room = Room([p for p in parts if not lies(p)], outline, sitter)
+    stands = [p for p in parts if not lies(p)]
+    room = Room(stands, outline, sitter)
     edge = room.edge(out, 0.0)
-    near = sorted(u for w, u, z in room._turned(out)[0] if _stops_shins(w, z, edge))
+    cut = [(x * out[0] + y * out[1], y * out[0] - x * out[1], z) for p in stands if isinstance(p, Bar) and p.role != "top" for x, y, z in _just_over(p)]
+    near = sorted(u for w, u, z in (*room._turned(out)[0], *cut) if _stops_shins(w, z, edge))
     return max((b - a for a, b in zip(near, near[1:])), default=None)

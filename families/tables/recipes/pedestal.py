@@ -10,7 +10,8 @@ from core.furniture.supports import flared, glides, spun, star, ways
 from core.mesh import add, scale
 from core.streams import Streams
 
-from ..kinds import METALS, PLATES, Sitter
+from ..bases import METALS, PLATES, Sitter
+from ..made import Made
 from ..structure import SPARE, Sizes, Variants
 from ..tops import cleat_reach, needs_cleats, twin_at, under
 
@@ -18,12 +19,12 @@ Line = list[tuple[float, float]]        # (height, radius)
 CORNERS, REAR = math.pi / 4, math.pi / 2                # which way the first of four arms points, and of three
 
 
-def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
+def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     twin = v.base == "twin"
     foot = v.form if twin else v.base
     parts, on = _one(v, s, seeded, foot, _reach(v, foot, s, seeded, sitter))
     if not twin:
-        return parts, on
+        return Made(parts, on)
     held, names = {p.name for p in on}, [" left", " right"]
     pair = [_moved(p, side, x * twin_at(s)) for x, side in zip((-1, 1), names) for p in parts]
     on = [p for p in pair if any(p.name == name + side for name in held for side in names)]
@@ -31,7 +32,7 @@ def pedestal(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[li
         z, metal = 0.42 * s.height, v.frame in METALS
         pair.append(Bar("beam", "frame", ((-twin_at(s), 0.0, z), (twin_at(s), 0.0, z)), 0.022 if metal else 0.026, 0.030 if metal else 0.07,
                         (0.0, 0.0, 1.0), (sunk("column left", FIRST), sunk("column right", LAST)), False))
-    return pair, on
+    return Made(pair, on)
 
 
 def _moved(part: Shape, side: str, x: float) -> Shape:
@@ -50,6 +51,8 @@ def _reach(v: Variants, foot: str, s: Sizes, seeded: Streams, sitter: Sitter) ->
     edge = half - sitter.under - SPARE
     if foot in PLATES:                  # it lies before the middle of the one seat, or beside that of two
         beside = edge - sitter.sides
+        if v.nest != "none":            # so that the plate of the other does not keep it from under this top
+            share = min(share, 0.56)
         return min(share * half, beside if v.base == "twin" else min(edge - sitter.middle, math.hypot(beside, sitter.core)))
     if v.shape == "square":             # the corners of the top reach far past it
         share *= 1.06
@@ -80,6 +83,8 @@ def _column(line: Line, joins: tuple) -> Bar:
 def _shaft(z: float, top: float, r: float, metal: bool, form: str) -> Line:
     """A column from over its foot to the top: a pipe, with rings or without, or turned."""
     h = top - z
+    if h < 0.15:                            # too short for rings
+        form = "plain"
 
     def ring(at: float, out: float, half: float) -> Line:
         return [(z + at * h - 1.6 * half, r), (z + at * h - half, out * r), (z + at * h + half, out * r), (z + at * h + 1.6 * half, r)]
@@ -152,7 +157,7 @@ def _cross(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: flo
 def _claws(v: Variants, s: Sizes, seeded: Streams, r: float, rc: float, top: float) -> tuple[list[Shape], Line]:
     metal, size, count = v.frame in METALS, seeded("claws"), 3 if v.form == "three" else 4
     deep, thin = (0.050, 0.030) if metal else (0.066, 0.038)
-    hub, bow = size.draw((0.17, 0.24)), size.draw((-0.012, 0.030))
+    hub, bow = size.draw((0.17, 0.24)) * min(1.0, top / 0.55), size.draw((-0.012, 0.030))
     if count == 3:
         r *= 1.12
     rh, parts = max(1.2 * rc, 0.055 if metal else 0.074), []

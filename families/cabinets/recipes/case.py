@@ -6,14 +6,14 @@ round the front is a dark line; what would be behind that is weighed (`plan.hidd
 """
 from dataclasses import dataclass, replace
 
+from core.furniture.boards import HOUSED, Assembly, Shelf, board, shaped
+from core.furniture.fronts import Front, bowed_front, make_front
+from core.furniture.handles import make_handles
 from core.streams import Streams
 
 from ..bases import make_base
-from ..boards import HOUSED, Assembly, Shelf, board, shaped
-from ..fronts import Front, bowed_front, look_of, make_front
-from ..handles import make_handles
 from ..kinds import Form
-from ..layout import Cell, Member, Rect, parse, solve
+from ..layout import DOORS, Cell, Member, Rect, cells_in, parse, solve
 from ..structure import SAG, Sizes, Variants
 from ..tops import MOULD, bowed, make_top
 
@@ -23,6 +23,7 @@ STRIP = 0.066           # how deep a rail between two closed cells is
 FACE = 0.020            # how thick a face frame is
 BACK, BACK_IN = 0.006, 0.010        # the back's thickness, and how far its front is let in from the rear
 CHANNEL = 0.020         # the gap a hand goes in over a front without a handle
+LOW = 0.150             # a lower drawer beside doors has no frame
 SLIDE = 0.003           # between two sliding doors
 
 
@@ -142,6 +143,17 @@ def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float
             spans.append((prefix + cell.name, wide, t))
     return Made(tuple(fronts), tuple(shelves), tuple(replace(c, name=prefix + c.name) for c in cells),
                 *top, tuple(spans), depths)
+
+
+def look_of(v: Variants, what: str, rect: Rect) -> str:
+    """How one front is made, by its variants and what it closes: a low drawer is plain beside framed doors."""
+    if what == "glazed":
+        return "glass"
+    if what != "drawer":
+        return v.front
+    if v.front in ("framed", "raised"):
+        return "flat" if rect[3] - rect[2] < LOW and set(cells_in(v.layout.partition("//")[2] or v.layout)) & set(DOORS) else v.front
+    return v.front if v.front in ("reeded", "slatted") else "flat"
 
 
 def _dark(cell: Cell, tf: float) -> float:
@@ -274,10 +286,10 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
             parts = (asm.parts[-1],)
         else:
             notch = "" if v.handle != "cutout" or look != "flat" else "head" if drawer else "right" if hinge == "left" else "left"
-            parts = make_front(asm, v, name, look, drawer, r, y0, y0 + tf, tag, notch)
+            parts = make_front(asm, name, look, drawer, r, y0, y0 + tf, tag, notch, slats=v.slats, panes=v.panes)
         face = at((a + b) / 2)
         front = Front(name, prefix + cell.name, drawer, r, face, face + tf, parts, look, hinge, bowed=s.bow > 0)
-        out.append(replace(front, pulls=make_handles(asm, v, s, front)))
+        out.append(replace(front, pulls=make_handles(asm, v.handle, s.handle, s.knob, front)))
     return out
 
 
@@ -297,9 +309,9 @@ def _sliding(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, rect
         name = f"front {prefix}{cell.name} {n}"
         r = (a, a + wide, z0, z1)
         look = look_of(v, cell.what, r)
-        parts = make_front(asm, v, name, look, False, r, front_y, front_y + tf, guide if ahead else dark)
+        parts = make_front(asm, name, look, False, r, front_y, front_y + tf, guide if ahead else dark, slats=v.slats, panes=v.panes)
         front = Front(name, prefix + cell.name, False, r, front_y, front_y + tf, parts, look, "none", True, n == 0, n == count - 1)
-        out.append(replace(front, pulls=make_handles(asm, v, s, front, lap)))
+        out.append(replace(front, pulls=make_handles(asm, v.handle, s.handle, s.knob, front, lap)))
     return out
 
 

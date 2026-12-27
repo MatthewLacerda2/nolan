@@ -15,7 +15,7 @@ so that a new kind is written down in one place:
 - [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
 - [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
-- [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
+- [`tables`](families/tables/README.md): tables, desks and coffee tables, indoor and outdoor, and where the seats at them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
 - [`vessels`](families/vessels/README.md): cups, pots and vases
 
@@ -280,7 +280,7 @@ A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, 
 surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `canvas`, `rubber`) which texture it takes;
 a cushion's creases and cord, its strands and its slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
-A table's are `Table_<role>_<surface>`: the roles `frame`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
+A table's are `Table_<role>_<surface>`: the roles `frame`, `body`, `front`, `handle`, `inside`, `top`, `band` and `feet`, and beside those surfaces `stone`, `concrete`, `brass`
 and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are modelled, so their wood wants grain only.
 
 A bed's are `Bed_<role>_<surface>`: `frame`, `panel` (`cane`: its strands are modelled), `slats`, `handle` and `body` as a seat's, and of `fabric` the `spring`, `mattress`,
@@ -371,3 +371,9 @@ holds what it can of this (its docstring says what it cannot see), with a test o
 - `core/parts.py` for loading one-off parts.
 - More families and kinds: the open issues say which.
 - An MCP wrapper around the CLI.
+
+## Licence
+
+Nolan is under the [MIT licence](LICENSE). What you generate with it (the meshes and
+their sidecars) is yours to use in anything, commercial games included, with no credit
+owed.
