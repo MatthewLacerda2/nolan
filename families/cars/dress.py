@@ -250,7 +250,8 @@ def bed_gate_dress(car: Draft, opening: Opening) -> None:
     b = opening.top - 0.03 - hh
     car.wear("gate_handle", fittings.handle, at, a=0.0, b=b, style="flap", role=car.v.handle_finish)
     car.footprint("gate_handle", car.on.face(at), [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)])
-    half = _line_x(opening.line, ledge, opening.top)[0] - 0.06
+    lamps = [x for outline in _tail_prints(car) for x, _, _ in outline if x > 0]     # which may reach onto the gate
+    half = min(_line_x(opening.line, ledge, opening.top)[0] - 0.06, min(lamps) - 0.04)
     press(car, at, (-half, half, ledge + 0.045, b - hh - 0.02))
 
 

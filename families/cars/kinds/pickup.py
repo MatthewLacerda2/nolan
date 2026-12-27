@@ -104,7 +104,7 @@ DESIGNS = {
         {"length": (5.591, 6.025), "height": (1.819, 1.956), "wheelbase": (3.429, 3.886),
          "height / width": (0.902, 0.967), "wheelbase / length": (0.602, 0.645)},
         design=Design(
-            wheelbase=(3.53, 3.7), tall=(0.925, 0.955), cowl=(0.3, 0.36), belt=(0.638, 0.65),
+            wheelbase=(3.53, 3.7), tall=(0.92, 0.935), cowl=(0.3, 0.36), belt=(0.638, 0.65),
             width=(1.985, 2.024), overhangs=(0.605, 0.622), front_share=(0.43, 0.455), clearance=(0.21, 0.24),
             wheel=(0.405, 0.425), tyre=(0.309, 0.33), bonnet=(0.985, 1.0), screen=(36, 41), tumblehome=(13, 16)),
         cowl_rise=(0.03, 0.05), nose=(0.07, 0.1), nose_drop=(0.02, 0.03), nose_lean=(0.0, 0.04), nose_bow=(0.02, 0.04),
@@ -123,15 +123,15 @@ DESIGNS = {
     ),
     # a mid-size Japanese one: lower and rounder, a sloping nose between slim swept lamps, round flanks
     "midsize": _design(
-        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.15, 1.24), deck_rise=(0.0, 0.03)),
+        {"crew_cab": Roof("Mid-size, crew cab", 2, rear_run=(0.08, 0.12), cab=(1.09, 1.18), deck_rise=(0.0, 0.03)),
          "extended_cab": Roof("Mid-size, extended cab", 1, rear_run=(0.08, 0.12), cab=(0.94, 1.04), deck_rise=(0.0, 0.03),
                               quarter=1.0)},
         {"length": (5.0, 5.286), "width": (1.75, 1.895), "height": (1.669, 1.879), "wheelbase": (3.0, 3.246),
          "height / width": (0.91, 1.016), "wheelbase / length": (0.587, 0.614)},
         design=Design(
-            wheelbase=(3.12, 3.2), tall=(0.915, 0.94), cowl=(0.3, 0.35), belt=(0.628, 0.64),
+            wheelbase=(3.12, 3.2), tall=(0.955, 0.985), cowl=(0.3, 0.35), belt=(0.628, 0.64),
             width=(1.81, 1.88), overhangs=(0.635, 0.647), front_share=(0.394, 0.407), clearance=(0.2, 0.23),
-            wheel=(0.42, 0.445), tyre=(0.309, 0.32), bonnet=(0.88, 0.92), screen=(35, 37), tumblehome=(16, 19)),
+            wheel=(0.405, 0.425), tyre=(0.309, 0.32), bonnet=(0.86, 0.9), screen=(35, 37), tumblehome=(16, 19)),
         cowl_rise=(0.02, 0.035), wedge=(0.02, 0.04), nose=(0.26, 0.34), nose_drop=(0.06, 0.08), nose_lean=(0.15, 0.28),
         nose_bow=(0.1, 0.14), front_taper=(0.03, 0.05), screen_bow=(0.05, 0.08), bonnet_crown=(0.035, 0.05),
         bonnet_lift=(0.012, 0.022), bonnet_dome=(0.25, 0.4), barrel=(0.012, 0.02), bumper_out=0.016, bumper_top=0.45,

@@ -319,7 +319,7 @@ class GeometryTests(unittest.TestCase):
             # what is one-sided: the exhaust, the wipers, the fuel filler's line, a van's
             # sliding door
             sliding = any(line.name == "door_sliding" for line in plan.lines)
-            alone_parts = ("exhaust", "wipers", "wiper_rear", *(("handle",) if sliding else ()),
+            alone_parts = ("exhaust", "wipers", "wiper_rear", *(("handle", "door_rail", "handle_rear") if sliding else ()),
                            *(("grip",) if "spare_wheel" in plan.variants.options else ()))
             alone = tree_of([p for line in plan.lines for p, _ in line.path
                              if line.name in ("fuel_filler", "door_sliding")]

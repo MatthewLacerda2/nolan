@@ -136,7 +136,7 @@ DESIGNS = {
          "height / width": (1.209, 1.365), "wheelbase / length": (0.62, 0.638)},
         design=Design(
             wheelbase=(3.33, 3.6), tall=(1.22, 1.33), cowl=(-0.26, -0.18), belt=(0.465, 0.485),
-            width=(1.965, 2.045), overhangs=(0.585, 0.598), front_share=(0.47, 0.495), clearance=(0.17, 0.195),
+            width=(1.975, 2.045), overhangs=(0.585, 0.598), front_share=(0.47, 0.495), clearance=(0.17, 0.195),
             wheel=(0.274, 0.29), tyre=(0.3, 0.328), bonnet=(0.8, 0.85), screen=(44, 49), tumblehome=(5, 7)),
         cowl_rise=(0.04, 0.07), nose=(0.2, 0.28), nose_drop=(0.07, 0.1), nose_lean=(0.25, 0.4), nose_bow=(0.1, 0.14),
         front_taper=(0.06, 0.09), rear_taper=(0.0, 0.01), tail=(0.04, 0.06), tail_lean=(0.0, 0.02), screen_bow=(0.08, 0.12),
@@ -177,7 +177,8 @@ DESIGNS = {
     ),
     # one for passengers: longer and lower, a fast screen, windows all round, alloy wheels
     "passenger": _design(
-        {"van_windowed": Roof("Passenger, windows all round", 1, rear_run=(0.1, 0.16), panes=3)},
+        {"van_windowed": Roof("Passenger, windows all round", 1, rear_run=(0.1, 0.16), panes=3),
+         "van_lounge": Roof("Passenger, two broad windows a side", 1, rear_run=(0.1, 0.16), panes=2)},
         {"length": (4.748, 5.093), "width": (1.901, 1.995), "height": (1.75, 1.959), "wheelbase": (3.0, 3.2),
          "height / width": (0.877, 1.029), "wheelbase / length": (0.595, 0.674)},
         design=Design(
@@ -203,4 +204,4 @@ DESIGNS = {
 }
 
 KIND = replace(COMMON, rooflines={name: roof for row in DESIGNS.values() for name, roof in row.rooflines.items()},
-               roofs=("van_panel", "van_blind", "van_crew", "van_windowed"), designs=DESIGNS)
+               roofs=("van_panel", "van_blind", "van_crew", "van_windowed", "van_lounge"), designs=DESIGNS)
