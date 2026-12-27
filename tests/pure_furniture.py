@@ -125,6 +125,16 @@ class PieceTests(unittest.TestCase):
                 kg, _, _ = weight([part], {part.name: solid}, {"frame": "metal"})
                 self.assertAlmostEqual(kg, DENSITY["metal"] * wall * sum(face_area(mesh, f) for f in mesh.faces))
 
+    def test_solid_metal_weighs_its_volume(self):
+        """A part that says so, of any role; and what turns on a frame is tube, as the frame is."""
+        bar = pedestal()[1]
+        solid = part_mesh(bar)
+        for role in ("frame", "foot"):
+            kg, _, _ = weight([replace(bar, role=role, solid=True)], {bar.name: solid}, {role: "steel"})
+            self.assertAlmostEqual(kg, DENSITY["steel"] * signed_volume(solid[0]))
+        turning = weight([replace(bar, role="swivel")], {bar.name: solid}, {"swivel": "metal"})
+        self.assertEqual(turning, weight([bar], {bar.name: solid}, {"frame": "metal"}))
+
     def test_frames_with_slabs_pass_every_rule(self):
         """What takes any part takes a bar and a slab: a pedestal table and a pair of side panels, weighed and tried."""
         for make in (pedestal, panelled):

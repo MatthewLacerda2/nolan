@@ -1,13 +1,13 @@
 # Seats
 
-Chairs put together from parts, as real ones are: legs, rails, slats, spindles, bent tubes, woven sheets. This is the `seats`
+Chairs, stools and benches put together from parts, as real ones are: legs, rails, slats, spindles, bent tubes, woven sheets. This is the `seats`
 family of Nolan (see the top-level `README.md`); it follows the same rules as the others
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders. Commands below run from the
 repository root.
 
 ## Kinds, builds and designs
 
-A **kind** is what a game asks for: `chair` is the one there is. A **build** is how it holds together, with a recipe each in
+A **kind** is what a game asks for: `chair`, `stool` or `bench`. A **build** is how it holds together, with a recipe each in
 `recipes/`:
 
 | build | What holds it | Legs | Backs |
@@ -17,6 +17,12 @@ A **kind** is what a game asks for: `chair` is the one there is. A **build** is 
 | `bentwood` | a rod of steamed wood, or of cane, bent into rear legs and hoop, and a ring for the seat | bentwood | hoop, woven, slats, open |
 | `tube` | bent metal tube | four_tube, sled, cantilever | woven, panel, ladder, slats, open |
 | `folding` | crossed side frames; metal ones may be one tube bent over the top | folding | ladder, slats, panel, woven |
+| `perch` | a small seat, round, square or a saddle, of one board or of slats on a plate, on legs that spread to where they have to stand; or on a column, or a plate it turns on | turned, round, square, tapered, rod (metal), tripod, a pedestal, a star | none, or a low open, panel, spindles, slats, bow |
+| `sheet` | a pressed seat on legs folded out of sheet, two faces to each | sheet | none |
+| `ends` | a plank on two ends, and a beam between them | trestle (as a sawhorse's), crossed, plank | none |
+| `park` | long slats on two or three supports | cast (iron), strap (bent steel), concrete | ladder, none |
+
+A stool is a `perch`, `joined`, `tube`, `sheet` or `ends`; a bench a `joined`, `ends`, `tube`, `folding` or `park`.
 
 A **design** is a row of `kinds.py`: a build in one style at one place, with the legs, backs, seats, stretchers and materials
 that go together there, and their odds. The seed picks a place, a style, a design, and then from its lists. A new look is a new
@@ -32,6 +38,15 @@ pieces that share those four match in every surface they both have. Which surfac
 **The two sidewalk classics** are both `bistro`, `outdoor`: `--legs bentwood` is the cane chair with a round back and a checked
 weave, `--legs folding` the slatted metal one. Outdoors no build is more than about a third of the seeds.
 
+**A stool's height is chosen first**, as a bar wants a set of one: `low` (43 to 50 cm), `counter` (60 to 68) or `bar` (72 to 80),
+`--height`. The last two have something for the feet, 25 to 32 cm under the seat: a ring, or a stretcher in front. A low one has no
+back, as with one it is a small chair.
+
+**A bench seats two to four**, and is 92 to 175 cm long by that. With arms it is longer, 110 to 240, as each person has 46 cm between
+them at least; one for four may have a middle arm, with two on either side. The rest of it follows from one person's share of its
+width.
+Wide seats have bearers under them, and a crossed back has a bay for each person.
+
 **The seat's width leads**: depth, leg thickness and the back's curve are ratios of it, drawn from the ranges of measured
 chairs (`REFERENCES.md`). A high back leans less than a low one. A design whose real chairs differ from its build gives ranges
 of its own (`Design.sizes`): a rattan chair is deeper than a bentwood, and its armchair 5 cm or more wider than its side chair.
@@ -45,30 +60,44 @@ blender -b --factory-startup -P tools/generate.py -- seats --style bistro --plac
     --count 12 --out-dir out/seats/sidewalk
 ```
 
-Options after `seats`: `--kind`, `--style`, `--place`, `--legs`, `--back`, `--seat`, `--arms yes|no`, `--color-seed`, plus the
+Options after `seats`: `--kind`, `--style`, `--place`, `--legs`, `--back`, `--seat`, `--arms yes|no`, `--height low|counter|bar`
+(stools), `--color-seed`, plus the
 options common to every family. Each of the first ones limits the designs the seed picks from; a combination that no design has
-is refused. In Python: `SeatSpec(kind, seed, color_seed=None, style=None, place=None, legs=None, back=None, seat=None, arms=None)`.
+is refused. In Python: `SeatSpec(kind, seed, color_seed=None, style=None, place=None, legs=None, back=None, seat=None, arms=None,
+height=None)`.
 
 ## Output
 
 Metres, Z up, the seat's middle over the origin, standing on z = 0, facing -Y. A folding chair is open, a stacking one alone.
 
-Objects, those that the chair has: `Frame`, `Seat`, `Back`, `Pad` and `Feet`, with the materials `Seat_<role>_<surface>`
+Objects, those that the seat has: `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, with the materials `Seat_<role>_<surface>`
 (`Seat_frame_wood`, `Seat_seat_wicker`). Each is a set of closed meshes, one per part, sunk in each other at the joints. Colours
 are in `COLOR_0`; a checked weave has two. UVs are in metres, V along the grain, the tube or the strand. Every object
 carries `seat_gen`, `seat_gen_kind`, `seat_gen_style` and `seat_gen_seed` custom properties.
 
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place`, the `variants` the seed chose (`weave`, `stretchers`, `top`
-and `pad` are `none` on a chair without one; a folding chair's stretchers are `rear` or `pair`), `dimensions` (over all; the
-seat's height, width and depth; `arm_height` over the floor, null without arms; `leg_thickness`), `back_angle_degrees`, `folds`,
+and `pad` are `none` on a seat without one; `height` is a stool's; `stretchers` are named in `kinds.py`), `dimensions` (over all; the
+seat's height, width and depth; `arm_height` over the floor, null without arms; `leg_thickness`;
+`footrest_height`, of its top over the floor, null on a seat low enough for the feet to reach that), `back_angle_degrees` (null without a back),
+`persons` and `sit_at` (for each, from -X to +X, the x, y, z of the middle of their share of the seat between its arms; a hollow of up to 9 mm
+in a seat is not taken off the z, a saddle's is), `swivels`, `folds`,
 `stacks` with its `stack_step` (how far one is moved from the one below it: x, y, z, to within a millimetre of where they
-touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet) and `materials` (surface and colour per role).
+touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet, but for a park bench's cast and
+strap supports, which are solid) and `materials` (surface and colour per role).
+
+**A seat that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the back's metal posts) turn, `Frame`
+and `Feet` stand.
 
 ## Weight
 
-Over seeds 0 to 47: 2,700 triangles for the smallest, 5,450 for the median, 41,500 for the largest. The GLB of the median is
+Of the chairs, over seeds 0 to 47: 2,700 triangles for the smallest, 5,450 for the median, 41,500 for the largest. The GLB of the median is
 185 KB (96 KB to 1.5 MB). A chair without a weave takes 2,700 to 7,500, one with a weave 12,000 to 42,000, as each strand
 is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's suggestion is 9,000 and its ceiling 150,000.
+
+| over seeds 0 to 47 | smallest | median | largest | GLB, median | suggestion | ceiling |
+|---|---|---|---|---|---|---|
+| `stool` | 1,100 | 3,100 | 23,400, woven | 108 KB | 6,000 | 100,000 |
+| `bench` | 1,600 | 3,300 | 6,650 | 117 KB | 8,000 | 100,000 |
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
 million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.
@@ -84,15 +113,19 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 - **Folds.** No board or pad is laid over itself: its rounded edge goes in by less than its corners are round, and all of its
   top looks up.
 - **Standing.** Every foot is on z = 0, and the weight falls 3 cm inside the feet: the empty chair's, and 2 cm inside with a person
-  of 80 kg upright, leaning back, forward or to either side.
-- **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair.
+  of 80 kg upright, leaning back, forward or to either side. A stool is leaned on at each edge instead, and a bench at its front, its
+  rear and by one person at either end (`loads` in `kinds.py`).
+- **Room.** Where several sit side by side with arms, no one's middle is nearer than 23 cm to an arm, and as many sit in each stretch.
+- **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair, and by a stool's height; a
+  high stool without a footrest is refused by them.
 
 They read the parts, not the meshes: `Bar.depth` and `Slab.depth` say how far inside a part a point is.
-`tests/pure_seats.py` holds the meshes to the parts, `tests/pure_furniture.py` the shared rules to a plain piece.
+`tests/pure_seats.py` and `tests/pure_seats_stools.py` hold the meshes to the parts, `tests/pure_furniture.py` the shared
+rules to a plain piece.
 
 **Stacking is tried, not declared** (`core/furniture/stacking.py`): a second chair is let down over the first until a part of it would cross one,
-and lifted off again. Four-legged tube chairs stack where their legs stand far enough outside their seat, most without arms. No
-other build is tried.
+and lifted off again. Four-legged tube chairs stack where their legs stand far enough outside their seat, most without arms, and
+sheet-metal stools as a rule. A build says whether it is tried (`Build.stacks`).
 
 ## Files
 
@@ -100,10 +133,10 @@ What knows nothing of a chair is in `core/furniture/`: the parts and their joint
 and slats, lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
 Here:
 
-- `REFERENCES.md` the chairs measured, and the sources
+- `REFERENCES.md` the seats measured, and the sources
 - `kinds.py` builds, designs and odds, as data; `spec.py` `SeatSpec`, validated on construction
 - `structure.py` the choices a seed makes, and the leading sizes
-- `recipes/` a module per build; `base.py` the seats that are not a plain board (cut round the posts, woven, of cord); `back.py`
+- `recipes/` a module per build, and `stance.py`, how far out a small seat's feet have to stand; `base.py` the seats that are not a plain board (cut round the posts, woven, of cord); `back.py`
   the back's surface and what fills it; `arms.py`
 - `plan.py` all of it in order, the measures, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to
