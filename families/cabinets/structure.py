@@ -71,8 +71,7 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     brace = seeded("brace").pick({"cross": 1, "rails": 1})
     panes, slats = seeded("panes").pick({"none": 2, "cross": 1, "grid": 2}), seeded("slats").pick({"upright": 3, "level": 1})
     if form.recipe == "frame":              # posts of metal, or of wood where the style has them
-        base_of = "metal" if made["style"] in ("industrial", "modern") or body == "metal" else "same"
-        body = "wood" if body == "metal" else body          # its shelves are boards
+        base_of = "metal" if made["style"] in ("industrial", "modern") else "same"
     glazed = "glazed" in cells or front == "glass"
     wide = max(y.width[1] for y in form.layouts if y.text == made["layout"])
     if top_of == "stone" and (made["top"] in ("cornice", "gallery") or form.height[1] > 1.45 or wide > 2.1):
@@ -82,7 +81,7 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     if front_of == "paint" and body == "paint":
         front_of = body
     return Variants(
-        **{**made, "body": body}, front_of="none" if front == "none" else front_of, top_of=body if top_of == "same" else top_of,
+        **made, front_of="none" if front == "none" else front_of, top_of=body if top_of == "same" else top_of,
         base_of="metal" if made["base"] in METAL_BASES else body if base_of == "same" or made["base"] not in (*LEGS, "posts") else base_of,
         handle_of="none" if made["handle"] in ("none", "cutout", "channel") else "metal" if made["handle"] == "recess" and handle_of == "wood"
         else handle_of if made["handle"] in ("knob", "bar", "recess") or handle_of != "wood" else "metal",
@@ -123,7 +122,7 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     base = low + (high - low) * base
     if form.recipe == "case" and not v.layout.isdigit():    # the lowest row is still tall enough for a drawer
         rows = [h for h, _ in parse(v.layout)]
-        base = min(base, height - LEAST_ROW * sum(rows) / min(rows) - 0.030 * (len(rows) + 1))
+        base = min(base, height - LEAST_ROW * sum(rows) / min(rows) - (0.038 if v.fit == "framed" else 0.024) * (len(rows) + 1))
     if v.fit == "framed":
         front = 0.020
     if v.body == "metal":

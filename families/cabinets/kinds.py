@@ -112,22 +112,22 @@ LEGGY = ("square", "tapered", "turned", "metal")
 D, DD, DDD = "drawer", "drawer | drawer", "drawer | drawer | drawer"
 
 BEDSIDE: dict[str, Form] = {
-    "chest": Form(5, (0.50, 0.68), (0.36, 0.46), (
+    "chest": Form(5, (0.55, 0.69), (0.36, 0.46), (
         L(f"{D} / {D}", (0.42, 0.60), 3), L(f"{D} / {D} / {D}", (0.42, 0.60), 2), L(f"0.8: {D} / 1.5: open", (0.40, 0.58), 3),
         L(f"0.6: {D} / 1.5: door", (0.40, 0.52), 2), L("door", (0.38, 0.48), 1), L(f"1.2: open / {D}", (0.42, 0.58), 1.5),
-        L(f"0.7: open / {D} / {D}", (0.42, 0.58), 1.5), L(f"open | 1.3* {D}, {D}", (0.56, 0.68), 1), L(f"0.6: {D} / 1.4: pair", (0.54, 0.66), 1))),
-    "table": Form(3, (0.54, 0.70), (0.36, 0.46), (L(D, (0.42, 0.60), 3), L(f"open / {D}", (0.42, 0.58), 1), L("open", (0.40, 0.56), 0.7)),
-                  bases=LEGGY, legs=(0.30, 0.38), low_shelf=True),
+        L(f"0.85: open / {D} / {D}", (0.42, 0.58), 1.5), L(f"open | 1.3* {D}, {D}", (0.56, 0.68), 1), L(f"0.6: {D} / 1.4: pair", (0.54, 0.66), 1))),
+    "table": Form(3, (0.58, 0.70), (0.36, 0.46), (L(D, (0.42, 0.60), 3), L(f"open / {D}", (0.42, 0.58), 1), L("open", (0.40, 0.56), 0.7)),
+                  bases=LEGGY, legs=(0.27, 0.36), low_shelf=True),
     "perched": Form(2, (0.56, 0.67), (0.36, 0.46), (L(D, (0.44, 0.60), 2), L(f"{D} / {D}", (0.44, 0.60), 2), L(f"0.7: open / {D}", (0.44, 0.60), 1)),
                     styles=NEW, bases=("splayed", "hairpin", "sled", "metal", "tapered"), legs=(0.20, 0.27)),
 }
 
 DRESSER: dict[str, Form] = {
-    "low": Form(5, (0.74, 0.92), (0.44, 0.52), (
+    "low": Form(5, (0.74, 0.90), (0.44, 0.52), (
         L(f"{DD} / {DD} / {DD}", (1.15, 1.65), 4), L(f"0.7: {DDD} / {DD} / {DD}", (1.25, 1.65), 3), L(f"{DDD} / {DDD} / {DDD}", (1.50, 1.80), 2),
         L(f"{DD} / {DD}", (1.10, 1.45), 1), L(f"{D}, {D}, {D} | 0.9* door | {D}, {D}, {D}", (1.40, 1.80), 1.5),
-        L(f"{D}, {D}, {D} | 1.3* 0.8 {D}, 1.2 {D} | {D}, {D}, {D}", (1.45, 1.80), 1))),
-    "chest": Form(3, (0.76, 0.98), (0.42, 0.50), (
+        L(f"{D}, {D}, {D} | 1.3* 0.9 {D}, 1.1 {D} | {D}, {D}, {D}", (1.45, 1.80), 1))),
+    "chest": Form(3, (0.80, 1.00), (0.42, 0.50), (
         L(f"{D} / {D} / {D}", (0.76, 1.05), 3), L(f"0.7: {D} / 0.85: {D} / {D} / 1.15: {D}", (0.76, 1.00), 2),
         L(f"0.7: {DD} / {D} / {D}", (0.80, 1.10), 2), L(f"0.7: {DD} / 0.85: {D} / {D} / {D}", (0.80, 1.05), 1))),
     "tall": Form(4, (1.10, 1.38), (0.44, 0.52), (
@@ -139,7 +139,7 @@ DRESSER: dict[str, Form] = {
     "narrow": Form(2, (1.12, 1.38), (0.38, 0.47), (
         L(" / ".join([D] * 6), (0.48, 0.62), 1), L(" / ".join([D] * 7), (0.48, 0.62), 2), L(" / ".join([D] * 5), (0.48, 0.62), 1)),
         tops=("flush", "over", "moulded")),
-    "bow": Form(2.5, (0.80, 1.08), (0.47, 0.55), (
+    "bow": Form(2.5, (0.84, 1.08), (0.47, 0.55), (
         L(f"0.7: {D} / 0.85: {D} / {D} / 1.15: {D}", (0.92, 1.25), 2), L(f"0.7: {DD} / {D} / {D} / {D}", (0.95, 1.25), 2),
         L(f"{D} / {D} / {D}", (0.92, 1.20), 1), L(f"{DD} / {DD} / {DD}", (1.20, 1.50), 1)),
         styles=("traditional", "bistro", "mid_century"), bases=("tapered", "turned", "bun"), tops=("over", "moulded"), bow=(0.045, 0.085)),
@@ -286,7 +286,7 @@ def options(kind: Kind, made: Mapping[str, str]) -> Odds:
         if front == "reeded":
             return {h: n for h, n in out.items() if h in ("knob", "bar", "channel", "none")}
         return out
-    return look.bodies
+    return {b: n for b, n in look.bodies.items() if form.recipe != "frame" or b != "metal"}         # a frame's shelves are boards
 
 
 def _both(odds: Odds, allowed: tuple[str, ...]) -> Odds:

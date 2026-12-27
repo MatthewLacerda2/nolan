@@ -44,16 +44,19 @@ def kind_for(v: Variants, front: Front) -> str:
     return "knob" if v.handle in ("cup", "bail") and not front.drawer else v.handle
 
 
-def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front) -> tuple[Vec3, ...]:
-    """Adds a front's handles; gives where a hand takes it."""
+def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap: float = 0.0) -> tuple[Vec3, ...]:
+    """Adds a front's handles; gives where a hand takes it. `lap`: how far a sliding door goes behind the next."""
     kind, size = kind_for(v, front), seeded("handle")
     draws = [size.share() for _ in range(3)]
     shape = seeded("knob").pick({"ball": 3, "disc": 2, "cone": 1} if v.handle_of != "steel" else {"ball": 1, "disc": 2, "cone": 1})
     spots = places(front, v, kind)
+    room = 1.0                              # to the nearer edge of what it is let into
     if front.slides:
         x0, x1, _, _ = front.rect
         side = front.parts[0].half[0] if front.look in ("cane", "framed", "raised") else 0.045
-        spots = ((x0 + side if front.name.endswith(" 1") else x1 - side, spots[0][1]),)
+        side += 0.0 if front.first or front.last else lap / 2      # in the middle of what the door before it leaves to see
+        room = side - 0.006 - (0.0 if front.first or front.last else lap)
+        spots = ((x1 - side if front.last else x0 + side, spots[0][1]),)
     out = []
     for n, (x, z) in enumerate(spots):
         holder, y, sink = _surface(front, x, z)
@@ -72,9 +75,9 @@ def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front) -> t
             r = 0.019 + 0.006 * draws[0]
             _ring(asm, tag, holder, at, sink, r if front.drawer else min(r, abs(x - front.rect[front.hinge == "left"]) - 0.002), proud)
         elif kind == "bail":
-            _bail(asm, tag, holder, at, sink, 0.070 + 0.026 * draws[0], proud)
+            _bail(asm, tag, front, at, sink, 0.070 + 0.026 * draws[0], proud)
         elif kind == "recess":
-            r = 0.014 + 0.004 * draws[0]
+            r = min(0.014 + 0.004 * draws[0], room)
             asm.add(_stud(tag, at, 0.0014, 0.5 * sink, ((0, 1.0), (1, 1.0)), 2 * r, holder, sides=16))
         out.append((x, y, z))
     if front.look == "flat" and v.handle in ("channel", "cutout") or not out:
@@ -133,9 +136,9 @@ def _cup(asm: Assembly, name: str, holder: str, at: Vec3, wide: float) -> None:
     """A half round shell, open below: solid here, as its inside is seen by nobody who stands."""
     turn = [math.pi * k / 8 for k in range(9)]
     h = 0.40 * wide
-    line = tuple((wide / 2 * math.cos(a), h * (math.sin(a) ** 0.8) - 0.45 * h) for a in turn)
+    line = tuple((wide / 2 * math.cos(a), h * (math.sin(a) ** 0.8) - 0.5 * h) for a in turn)
     out = 0.022
-    asm.add(Slab(name, "handle", (at[0], at[1] + 0.0005, at[2]), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), line, out, (rests(holder),), 0.0055, grain="x"))
+    asm.add(Slab(name, "handle", (at[0], at[1] + 0.0005, at[2]), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0), line, 0.009, (rests(holder),), 0.004, dish=0.009 - out, grain="x"))
 
 
 def _ring(asm: Assembly, name: str, holder: str, at: Vec3, sink: float, r: float, proud: float) -> None:
@@ -148,14 +151,14 @@ def _ring(asm: Assembly, name: str, holder: str, at: Vec3, sink: float, r: float
     asm.add(Bar(name, "handle", line, t, t, (0.0, 1.0, 0.0), (rests(f"{name} stud", 0.01),), True, closed=True, sides=6, solid=True))
 
 
-def _bail(asm: Assembly, name: str, holder: str, at: Vec3, sink: float, wide: float, proud: float) -> None:
+def _bail(asm: Assembly, name: str, front: Front, at: Vec3, sink: float, wide: float, proud: float) -> None:
     """A bent rod that hangs between two studs."""
     x, y, z = at
     out, drop, half = 0.017 + proud, 0.34 * wide, wide / 2
     studs = []
     for n, k in enumerate((-1, 1)):
-        spot = (x + k * half, y, z)
-        stud = _stud(f"{name} stud {n}", spot, out, 0.6 * sink, ((0, 1.0), (0.12, 1.0), (0.2, 0.5), (0.62, 0.5), (0.72, 0.8), (1, 0.6)), 0.016, holder, 10)
+        holder, face, _ = _surface(front, x + k * half, z)          # each on the bow of its front
+        stud = _stud(f"{name} stud {n}", (x + k * half, face, z), out + face - y, 0.6 * sink, ((0, 1.0), (0.12, 1.0), (0.2, 0.5), (0.62, 0.5), (0.72, 0.8), (1, 0.6)), 0.016, holder, 10)
         studs.append(stud.name)
         asm.add(stud)
     line = curved([(x - half, y - 0.76 * out, z), (x - 0.98 * half, y - 1.0 * out, z - 0.62 * drop), (x - 0.5 * half, y - 1.1 * out, z - 0.98 * drop), (x, y - 1.1 * out, z - drop),

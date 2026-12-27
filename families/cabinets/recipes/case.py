@@ -296,8 +296,8 @@ def _sliding(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, prefix: str,
         r = (a, a + wide, z0, z1)
         look = look_of(v, cell.what, r)
         parts = make_front(asm, v, s, name, look, False, r, front_y, front_y + tf, guide if ahead else dark)
-        front = Front(name, prefix + cell.name, False, r, front_y, front_y + tf, parts, look, "none", True)
-        out.append(replace(front, pulls=make_handles(asm, v, seeded, front)))
+        front = Front(name, prefix + cell.name, False, r, front_y, front_y + tf, parts, look, "none", True, n == 0, n == count - 1)
+        out.append(replace(front, pulls=make_handles(asm, v, seeded, front, lap)))
     return out
 
 

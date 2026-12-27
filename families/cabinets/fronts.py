@@ -11,13 +11,14 @@ from core.furniture.parts import Shape, Slab, rests
 from core.mesh import Vec2
 
 from .boards import SAMPLED, Assembly, board, chamfered, shaped
-from .layout import Rect
+from .layout import DOORS, Rect, cells_in
 from .structure import Sizes, Variants
 
 LET_IN = 0.004          # how far a panel goes into the frame round it, m
 HELD = 0.006
 STILE: tuple[float, float] = (0.040, 0.068)     # how wide the frame of a front is, m
 SEEN = 0.0025           # the bevel of a front's own edges
+LOW = 0.150             # a lower drawer beside doors has no frame, m
 MID_RAIL = 1.15         # a taller door has a rail across it, m
 
 
@@ -35,18 +36,19 @@ class Front:
     look: str                       # a front of kinds.FRONTS
     hinge: str = "none"             # left | right, as seen from the front; none for a drawer and what slides
     slides: bool = False
+    first: bool = False             # the leftmost of those that slide, or the rightmost
+    last: bool = False
     pulls: tuple[tuple[float, float, float], ...] = ()      # where a hand takes it: x, y, z
 
 
 def look_of(v: Variants, what: str, rect: Rect) -> str:
     """How one front is made, by its variants and what it closes: a low drawer is plain beside framed doors."""
-    x0, x1, z0, z1 = rect
     if what == "glazed":
         return "glass"
     if what != "drawer":
         return v.front
     if v.front in ("framed", "raised"):
-        return v.front if z1 - z0 > 0.150 and x1 - x0 > 0.22 else "flat"
+        return "flat" if rect[3] - rect[2] < LOW and set(cells_in(v.layout.partition("//")[2] or v.layout)) & set(DOORS) else v.front
     return v.front if v.front in ("reeded", "slatted") else "flat"
 
 
@@ -134,6 +136,7 @@ def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect
     x0, x1, z0, z1 = rect
     wide, tall = x1 - x0, z1 - z0
     m = min(STILE[1], max(STILE[0], 0.13 * wide)) * (0.72 if drawer else 1.0)
+    m = min(m, 0.22 * tall)
     sides = [asm.house(board(f"{name} stile {n}", "front", (a, y0, z0), (a + m, y1, z1), "y", SEEN, "z", 2, back), ())
              for n, a in (("left", x0), ("right", x1 - m))]
     levels = [("bottom", z0, z0 + (m if drawer else 1.15 * m)), ("top", z1 - m, z1)]
@@ -154,9 +157,9 @@ def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect
         role = "panel" if look in ("glass", "cane") else "front"
         panel = asm.house(board(tag, role, lo, hi, "y", 0.0008, grain), frame, HELD)
         if look == "raised":                # its middle stands out again, on a wide bevel
-            e = 0.016
-            if min(b[0] - a[0], b[2] - a[2]) > 4 * e:
-                asm.add(board(f"{tag} field", "front", (a[0] + e, y0 + 0.0015, a[2] + e), (b[0] - e, a[1], b[2] - e), "y", 0.003, grain, 2, (rests(tag),)))
+            e = min(0.016, 0.16 * min(b[0] - a[0], b[2] - a[2]))
+            asm.add(board(f"{tag} field", "front", (a[0] + e, y0 + 0.0015, a[2] + e), (b[0] - e, a[1], b[2] - e), "y", 0.003, grain, 2,
+                          (rests(tag),)))
         if look == "glass" and v.panes != "none":
             _bars(asm, v, tag, panel, a, b, frame, y0)
 
@@ -183,6 +186,7 @@ def _bars(asm: Assembly, v: Variants, tag: str, panel: Slab, a, b, frame: Sequen
     wide, tall = b[0] - a[0], b[2] - a[2]
     across = 1 if v.panes == "cross" else max(1, round(wide / 0.20)) - 1
     up = 1 if v.panes == "cross" else max(1, round(tall / 0.30)) - 1
+    up = up or not across                   # a small pane has one bar at least
     w, face = 0.016, y0 + 0.003
     posts = []
     for k in range(across):

@@ -83,7 +83,7 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low
     size = seeded("legs")
     inset, set_in = size.draw((0.0, 0.012)), size.draw((0.03, 0.07))
     x0, x1, y0, y1 = foot
-    t = s.leg * (1.0 if x1 - x0 < 0.75 else 1.12)
+    t = s.leg * (1.12 if x1 - x0 > 0.75 else 0.72 if v.base == "bun" else 1.0)
     if v.base == "splayed":
         inset = set_in + math.tan(math.radians(s.splay)) * s.base * 0.4
     if v.base == "bun":
@@ -124,7 +124,7 @@ def _legs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect, low
 def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
     """Four square tubes and the rails between their heads."""
     size = seeded("metal base")
-    inset, low = size.draw((0.0, 0.05)), size.chance(0.4)
+    inset, low = size.draw((0.008, 0.05)), size.chance(0.4) and s.base > 0.10
     x0, x1, y0, y1 = foot
     t = s.leg
     x, y = (x1 - x0) / 2 - inset - t / 2, (y1 - y0) / 2 - 0.4 * inset - t / 2
@@ -135,7 +135,7 @@ def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool
     rails = [("front", (-x, middle - y), (x, middle - y), "front left", "front right"), ("rear", (-x, middle + y), (x, middle + y), "rear left", "rear right"),
              ("left", (-x, middle - y), (-x, middle + y), "front left", "rear left"), ("right", (x, middle - y), (x, middle + y), "front right", "rear right")]
     for name, a, b, one, two in rails:
-        asm.add(_between(f"rail {name}", (*a, z - 0.45 * t), (*b, z - 0.45 * t), 0.7 * t, 0.9 * t, f"leg {one}", f"leg {two}", t, (rests(UNDER),)))
+        asm.add(_between(f"rail {name}", (*a, z - 0.45 * t), (*b, z - 0.45 * t), 0.7 * t, 0.9 * t, f"leg {one}", f"leg {two}", t))
     if low or low_shelf:                # and low down at the two ends
         h = 0.30 * z if low_shelf else max(0.02, 0.18 * z)
         for name, a, b, one, two in rails[2:]:
@@ -146,12 +146,12 @@ def _metal(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool
                             "z", 0.002, joins=on), ())
 
 
-def _between(name: str, a, b, wide: float, tall: float, one: str, two: str, t: float, more: tuple = ()) -> Bar:
+def _between(name: str, a, b, wide: float, tall: float, one: str, two: str, t: float) -> Bar:
     """A tube between two uprights `t` thick, its ends a hair short of their middles."""
     length = math.dist(a, b)
     cut = (0.5 * wide + 0.002) / length
     path = tuple(tuple(p + (q - p) * k for p, q in zip(a, b)) for k in (cut, 1 - cut))
-    return Bar(name, "frame", path, wide, tall, UP, (sunk(one, FIRST), sunk(two, LAST), *more), False, edge=0.002)
+    return Bar(name, "frame", path, wide, tall, UP, (sunk(one, FIRST), sunk(two, LAST)), False, edge=0.002)
 
 
 def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect, low_shelf: bool) -> None:
