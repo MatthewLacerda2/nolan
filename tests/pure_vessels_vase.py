@@ -213,6 +213,13 @@ class VaseTests(unittest.TestCase):
                 self.assertAlmostEqual(x, plan.section.profile.outside.widest(z), delta=8e-4, msg=seed)
             self.assertGreater(h.top_z, plan.section.height * 0.6)
 
+    def test_a_dipped_jug_changes_colour_under_its_handle(self):
+        """Seed 103 of the kind, whose dip ended in the joint, and others."""
+        jugs = [plan_pot(_spec(seed=103)), *(plan_pot(_spec(form="jug", seed=s)) for s in range(60))]
+        self.assertEqual(jugs[0].variants.colors, "dipped")
+        for plan in jugs:
+            self.assertLessEqual(plan.section.dip_z, plan.handle.joints()[1][0] + 1e-9)
+
     def test_a_bad_row_is_refused(self):
         with self.assertRaisesRegex(ValueError, "a grip go together"):
             replace(VASES["bottle"], handles=("ear",))

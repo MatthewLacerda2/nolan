@@ -10,7 +10,7 @@ Four families so far, each documented in its own folder:
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
 - `trees`: street trees by species, the London plane first (`families/trees/README.md`)
-- `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
+- `vessels`: cups, planters from a desk pot to a street tub, and vases (`families/vessels/README.md`)
 
 ## Layout
 
@@ -39,7 +39,8 @@ Four families so far, each documented in its own folder:
   - `cars/` traffic cars: generator, contact-sheet tool and docs
   - `trees/` street trees: the London plane, leafy or bare; generator, street tool and docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
-    (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
+    (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to;
+    vases (bottle, cylinder, trumpet, bellied, jug, bud vase, footed)
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
@@ -339,5 +340,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
+- More families, more tree species, and more vessel kinds (bottle, bowl) beside the cup, the planter and the vase.
 - An MCP wrapper around the CLI.

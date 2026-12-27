@@ -104,7 +104,8 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     dip = next((end for a, end in turned.runs if a <= dip <= end), dip)
     waves = low, low + (high - low) * shape.waved
     apart = 0.012 * (top - start) if form.soil else CLOSE
-    dip = min((z for z in joints if abs(z - dip) <= apart), key=lambda z: abs(z - dip), default=dip)
+    if joints and dip > min(joints) - apart:    # a handle's joint is of one colour, so it changes under it
+        dip = min(joints)
     rows = dict(turned.rows) | dict.fromkeys(joints, 0.0)
     if v.feature in WAVES:
         rows = _wave_rows(waves, gauge, len(controls) > 2)
