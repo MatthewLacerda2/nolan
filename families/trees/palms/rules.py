@@ -3,24 +3,34 @@ core/built.py.
 """
 import math
 
-from core.mesh import dot, norm, sub
+from core.mesh import Vec3, dot, norm, sub
 from core.rules import Problem, Range
+from core.vegetation.frond import Rib
 
 from .crown import COSTA
 from .fruit import PLUMP
 from .kinds import Feather
 from .measured import ratios
 from .plan import Plan
+from .trunk import BARE
 
 INSIDE = 1e-6           # a frond starts in the trunk, m
 CLEAR_PAST = 2          # the points of its line from its foot that may still be in it
 SHARPEST = math.cos(math.radians(60))   # the most a rib turns at one point
+HUNG, TOUCHING = 0.8, 1.1       # the most from a stalk's end to the nearest nut, and from a nut to an earlier one, of a nut's length
 PRESSED = 0.72          # two nuts are no nearer than this share of their widths
+ON_RIB = 1e-3           # what `_off` allows: a centimetre or so to the side, m
 SLACK = 0.35            # what the largest a palm measures allows over its lengths, m
 
 
+def _off(rib: Rib, p: Vec3) -> float:
+    """How much longer the way between two neighbouring points of a rib is by way of `p`, m: 0 on the rib."""
+    away = [math.dist(p, q) for q in rib.points]
+    return min(a + b - math.dist(q, r) for a, b, q, r in zip(away, away[1:], rib.points, rib.points[1:]))
+
+
 def palm_problem(plan: Plan) -> Problem | None:
-    return _stem_problem(plan) or _frond_problem(plan) or _fruit_problem(plan) or _ratio_problem(plan)
+    return _stem_problem(plan) or _boot_problem(plan) or _frond_problem(plan) or _fruit_problem(plan) or _ratio_problem(plan)
 
 
 def _stem_problem(plan: Plan) -> Problem | None:
@@ -30,6 +40,13 @@ def _stem_problem(plan: Plan) -> Problem | None:
     for a, b, r in zip(stem.points, stem.points[1:], stem.radii):
         if b[2] <= a[2] or r <= 0.0:
             return Problem("trunk", "no trunk could be", f"at z = {a[2]:.2f}")
+    return None
+
+
+def _boot_problem(plan: Plan) -> Problem | None:
+    for k, boot in enumerate(plan.bark.boots):
+        if boot.gone < BARE:
+            return Problem(f"old leaf base {k}", "on the trunk's bare foot", f"{boot.gone:.2f} m along it, not {BARE} or more")
     return None
 
 
@@ -47,10 +64,12 @@ def _frond_problem(plan: Plan) -> Problem | None:
         for a, b, c in zip(points, points[1:], points[2:]):
             if dot(norm(sub(b, a)), norm(sub(c, b))) < SHARPEST:
                 return Problem(name, "folds back", f"at {tuple(round(x, 2) for x in b)}")
-        step = max(map(math.dist, points, points[1:]))
-        for blade in frond.blades:
-            if min(math.dist(blade.foot, p) for p in points) > step:
-                return Problem(name, "floats", "a leaflet is off its rib")
+        if not (frond.blades or frond.fan):
+            return Problem(name, "bare", "it has neither leaflets nor a fan")
+        if any(_off(frond.rib, blade.foot) > ON_RIB for blade in frond.blades):
+            return Problem(name, "floats", "a leaflet is off its rib")
+        if frond.fan and math.dist(frond.fan.middle, frond.rib.at(frond.stalk)[0]) > ON_RIB:
+            return Problem(name, "floats", "its fan is off the end of its stalk")
     if plan.dims.crown_base < 0.0:
         return Problem("crown", "below the ground", f"a leaf reaches z = {plan.dims.crown_base:.2f}")
     return None
@@ -60,9 +79,17 @@ def _fruit_problem(plan: Plan) -> Problem | None:
     for k, bunch in enumerate(plan.bunches):
         if plan.stem.outside(bunch.stalk.points[0]) > INSIDE:
             return Problem(f"bunch {k}", "floats", "its stalk is off the trunk")
+        if any(_off(bunch.stalk, strand.foot) > ON_RIB for strand in bunch.strands):
+            return Problem(f"bunch {k}", "floats", "a strand is off its stalk")
+        if any(plan.stem.outside(strand.foot) <= 0.0 for strand in bunch.strands):
+            return Problem(f"bunch {k}", "runs into the trunk", "a strand starts in it")
+        if bunch.nuts and min(math.dist(nut.middle, bunch.stalk.points[-1]) / nut.length for nut in bunch.nuts) > HUNG:
+            return Problem(f"bunch {k}", "floats", "its nuts are off its stalk")
         for j, nut in enumerate(bunch.nuts):
             if plan.stem.outside(nut.middle) < 0.3 * nut.length:
                 return Problem(f"nut {k}.{j}", "runs into the trunk", f"its middle is {plan.stem.outside(nut.middle):.3f} m off it")
+            if j and min(math.dist(nut.middle, other.middle) for other in bunch.nuts[:j]) > TOUCHING * nut.length:
+                return Problem(f"nut {k}.{j}", "floats", "it touches no other of its bunch")
             for other in bunch.nuts[:j]:
                 if math.dist(nut.middle, other.middle) < PRESSED * PLUMP * (nut.length + other.length) / 2:
                     return Problem(f"nut {k}.{j}", "runs into another", f"{math.dist(nut.middle, other.middle):.3f} m apart")

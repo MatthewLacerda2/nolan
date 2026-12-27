@@ -86,7 +86,7 @@ One trunk without branches and a crown of fronds. They are data in `palms/kinds.
 - **trunk**, how it stands: `upright`, `leaning`, `bowed` (leaning hard at the foot, then up) or `crooked` for a coconut; `upright` or
   `leaning` for a date; those and `curved` for a fan;
 - **crown**: `full`, `open` or `blown` to one side by the wind; `globe`, `lifted` or `cut` to a feather duster; `globe`, `open` or `tuft`;
-- **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk;
+- **dead** fronds hanging under it (`--dead-fronds none|few|skirt`; only a fan palm has a skirt), and the **boots**, old leaf bases that stay on the trunk, down to a metre from the ground at most;
 - **fruit** (`--fruit yes|no`): coconuts, green to brown by the bunch, or strands of dates; a fan palm has none.
 
 Fronds leave the top by the golden angle, the newest upright, and come down as they age; each bends by its own weight and has its
@@ -151,7 +151,7 @@ carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties (text 
 The sidecar (`plan_to_dict` in `plan.py`) holds the spec, the `species`, the `variants` the seed chose,
 `dimensions` (height, trunk diameter at breast height, crown width, `crown_base`: the clear height
 under the crown, leaves included), `lean_degrees`, the number of `leaves`, `autumn` (how far the leaves have `turned` and what share has `fallen`; null in
-another season) and the colours. The site and the season are in the `spec`.
+another season) and the colours. A branching tree's site and season are in its `spec`; a palm has neither.
 
 ## Weight
 

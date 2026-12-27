@@ -12,13 +12,15 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Detail, face_area, triangles
+from core.mesh import Detail, add, dot, face_area, triangles
 from families.trees.kinds import KINDS, RECIPES
-from families.trees.palms.kinds import PALMS
+from families.trees.palms.crown import skirt_of
+from families.trees.palms.kinds import PALMS, Feather
 from families.trees.palms.plan import Plan, plan_palm, plan_to_dict
 from families.trees.palms.rules import palm_problem, size_ranges
 from families.trees.palms.spec import PalmSpec
-from families.trees.palms.structure import pick_variants
+from families.trees.palms.structure import Stem, pick_variants, plan_stem, seeded_by
+from families.trees.palms.trunk import BARE, Bark, plan_bark, trunk_mesh
 from families.trees.recipes import spec_of
 from tests.sweep import sweep_problems
 
@@ -30,6 +32,20 @@ COCONUT, DATE, FAN = "coconut_palm", "date_palm", "fan_palm"
 @functools.lru_cache(maxsize=None)
 def planned(kind: str = COCONUT, seed: int = 2, **options) -> Plan:
     return plan_palm(PalmSpec(kind, seed, **options))
+
+
+def _trunk(spec: PalmSpec) -> tuple[Stem, Bark]:
+    """A palm's trunk without its crown, which takes the most of a plan's time."""
+    v = pick_variants(spec)
+    stem = plan_stem(spec, v)
+    return stem, plan_bark(v, stem, spec.species, skirt_of(v, stem, seeded_by(spec)), seeded_by(spec))
+
+
+def _upper_side(rib, foot) -> tuple:
+    """The upper side of a rib at the point of its line nearest to a leaflet's foot."""
+    k = min(range(len(rib.points) - 1), key=lambda k: math.dist(rib.points[k], foot) + math.dist(foot, rib.points[k + 1])
+            - math.dist(rib.points[k], rib.points[k + 1]))
+    return rib.at((k + math.dist(rib.points[k], foot) / math.dist(rib.points[k], rib.points[k + 1])) / (len(rib.points) - 1))[2]
 
 
 def _problem(kwargs: dict) -> str | None:
@@ -122,6 +138,29 @@ class PlanTests(unittest.TestCase):
             return sum(math.degrees(math.acos(min(1.0, sum(a * b for a, b in zip(p.along, q.along))))) for p, q in zip(blades, blades[1:]))
         self.assertGreater(spread(DATE), 2 * spread(COCONUT))
 
+    def test_the_leaflets_of_both_sides_face_up(self):
+        """The fold is measured from `face`, so one that looked down would make a gutter of a roof."""
+        for kind in (k for k, palm in PALMS.items() if isinstance(palm.leaf, Feather)):
+            for seed in range(4):
+                for frond in (f for f in planned(kind, seed).fronds if not f.dead):
+                    self.assertGreater(min(dot(b.face, _upper_side(frond.rib, b.foot)) for b in frond.blades), 0.0, (kind, seed, frond.place))
+
+    def test_the_rows_of_a_trunk_are_as_far_apart_as_planned(self):
+        """To its very top, where the line's last step is a short one: on seed 298 nearly nothing."""
+        for kind in PALMS:
+            for seed in (*range(12), 298):
+                stem, bark = _trunk(PalmSpec(kind, seed))
+                for a, b in zip(bark.scars, bark.scars[1:]):
+                    self.assertAlmostEqual(math.dist(stem.at(a)[0], stem.at(b)[0]) / (b - a), 1.0, delta=0.01, msg=(kind, seed, a))
+
+    def test_old_leaf_bases_leave_the_foot_bare(self):
+        """The shortest trunks with the longest skirts, and the seeds that would run them into the ground."""
+        runs = [(s, {"height": 8.0, "dead": dead}) for s in range(20) for dead in PALMS[FAN].dead] + [(s, {}) for s in (1955, 3644, 4108)]
+        for seed, options in runs:
+            stem, bark = _trunk(PalmSpec(FAN, seed, **options))
+            self.assertGreaterEqual(min((boot.gone for boot in bark.boots), default=BARE), BARE, (seed, options))
+            self.assertEqual(min(v[2] for v in trunk_mesh(stem, PALMS[FAN], bark)[0].verts), 0.0)
+
     def test_a_short_palm_holds_its_fronds_over_a_person(self):
         for seed in range(4):
             self.assertGreater(plan_palm(PalmSpec(COCONUT, seed, height=5.5)).dims.crown_base, 1.9)
@@ -185,6 +224,33 @@ class RuleTests(unittest.TestCase):
         for nut, rule in ((second._replace(middle=first.middle), "runs into another"),
                           (second._replace(middle=plan.stem.at(plan.stem.length - 0.5)[0]), "runs into the trunk")):
             self.assertEqual(self._rule(plan, bunches=(bunch._replace(nuts=(first, nut, *rest)), *plan.bunches[1:])), rule)
+
+    def test_what_hangs_is_on_what_carries_it(self):
+        def down(p, by=1.5):
+            return add(p, (0.0, 0.0, -by))
+        coconut, fan, date = planned(fruit=True), planned(FAN), planned(DATE, fruit=True)
+        leaf, palm = coconut.fronds[9], fan.fronds[9]
+        nuts, dates = coconut.bunches[0], date.bunches[0]
+        inside = date.stem.at(date.stem.length - 0.4)[0]
+        leaflets = tuple(b._replace(foot=down(b.foot, 0.3)) for b in leaf.blades)
+        for plan, field, broken, rule in (
+                (coconut, "fronds", leaf._replace(blades=()), "bare"),
+                (coconut, "fronds", leaf._replace(blades=leaflets), "floats"),
+                (coconut, "fronds", leaf._replace(blades=(*leaf.blades[1:], leaflets[0])), "floats"),
+                (fan, "fronds", palm._replace(fan=palm.fan._replace(middle=down(palm.fan.middle))), "floats"),
+                (coconut, "bunches", nuts._replace(nuts=tuple(n._replace(middle=down(n.middle)) for n in nuts.nuts)), "floats"),
+                (coconut, "bunches", nuts._replace(nuts=(*nuts.nuts[:-1], nuts.nuts[-1]._replace(middle=down(nuts.nuts[-1].middle)))), "floats"),
+                (date, "bunches", dates._replace(strands=tuple(s._replace(foot=down(s.foot)) for s in dates.strands)), "floats"),
+                (date, "bunches", dates._replace(stalk=dates.stalk._replace(points=(dates.stalk.points[0], inside)),
+                                                 strands=(dates.strands[0]._replace(foot=inside),)), "runs into the trunk")):
+            parts = getattr(plan, field)
+            k = 9 if field == "fronds" else 0
+            self.assertEqual(self._rule(plan, **{field: (*parts[:k], broken, *parts[k + 1:])}), rule, (plan.spec.kind, rule))
+
+    def test_an_old_leaf_base_on_the_bare_foot(self):
+        plan = next(p for p in (planned(FAN, s) for s in range(20)) if p.bark.boots)
+        low = (*plan.bark.boots, plan.bark.boots[-1]._replace(gone=-0.1))
+        self.assertEqual(self._rule(plan, bark=replace(plan.bark, boots=low)), "on the trunk's bare foot")
 
     def test_a_palm_unlike_a_measured_one(self):
         plan = planned()

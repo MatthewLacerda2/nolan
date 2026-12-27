@@ -1,5 +1,6 @@
 """What a seed picks for a palm before any frond, and its trunk as a line with its radii. Pure Python, no mesh."""
 import math
+from bisect import bisect_right
 from dataclasses import dataclass
 
 from core.mesh import Vec3, add, cross, dot, lerp, norm, scale, sub
@@ -41,9 +42,9 @@ class Stem:
 
     def at(self, gone: float) -> tuple[Vec3, float, Vec3]:
         """The point, the radius and the way up, so many metres along."""
-        place = min(max(gone, 0.0), self.length) / self.length * (len(self.points) - 1)
-        k = min(int(place), len(self.points) - 2)
-        t = place - k
+        gone = min(max(gone, 0.0), self.length)
+        k = min(bisect_right(self.walk, gone), len(self.walk) - 1) - 1      # the last step is shorter than the others
+        t = (gone - self.walk[k]) / (self.walk[k + 1] - self.walk[k])
         one, two = (norm(sub(self.points[min(j + 1, len(self.points) - 1)], self.points[max(j - 1, 0)])) for j in (k, k + 1))
         return lerp(self.points[k], self.points[k + 1], t), self.radii[k] + (self.radii[k + 1] - self.radii[k]) * t, norm(lerp(one, two, t))
 

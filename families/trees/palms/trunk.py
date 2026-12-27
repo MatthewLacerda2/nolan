@@ -21,6 +21,7 @@ DIAMOND = 0.21          # how wide one is, about, m
 LEVEL = 1.1             # the metres of trunk over which its rings turn from level, on the ground, to square to it
 BOOTS = {"none": (0.0, 0.0), "some": (0.35, 1.3), "long": (2.0, 6.0)}       # metres of trunk under the crown that carry them
 PER_METRE = 26          # boots
+BARE = 1.0              # the metres of trunk from the ground that carry none
 FOOT = 0.7              # the height up to which the trunk's foot is darker, m
 TIP = 0.08              # how far the trunk's end stands over its top, m
 
@@ -54,7 +55,7 @@ def plan_bark(v: Variants, stem: Stem, species: Palm, skirt: float, seeded: Stre
     if diamonds:
         scars = [s * stem.length / scars[-1] for s in scars]
     size, under = seeded("boot length"), stem.length - species.clasp - skirt
-    metres = min(size.draw(BOOTS[v.boots]), 0.6 * stem.length)
+    metres = min(size.draw(BOOTS[v.boots]), 0.6 * stem.length, under - BARE)
     boots = []
     for k in range(round(metres * PER_METRE)):
         one = seeded("boot", k)

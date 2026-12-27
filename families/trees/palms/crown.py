@@ -115,7 +115,7 @@ def _frond(held: _Held, species: Palm, stem: Stem, stalk: float, whole: float, s
         e = math.radians(rise)
         points, ups = bent(foot, add(scale(out, math.cos(e)), scale(axis, math.sin(e))),
                            add(scale(axis, math.cos(e)), scale(out, -math.sin(e))), length, steps, held.sag, 0.75, held.turn, held.twist)
-        # dead ones on a trunk lie on it; the living keep off it
+        # all keep off the trunk, dead ones too, but the newest, which stand over its end
         clear = min(stem.outside(q) for q in points[2:]) > OFF_TRUNK if held.age > 0.2 else True
         if clear and min(q[2] for q in points) - hangs > species.clear or rise > 60.0:
             break
@@ -163,7 +163,7 @@ def _leaflets(rib: Rib, held: _Held, stalk: float, longest: float, leaf: Feather
             sign = 1.0 if side else -1.0
             aside = add(scale(across, sign * math.cos(b)), scale(up, math.sin(b)))
             along = norm(add(scale(way, math.cos(a)), scale(aside, math.sin(a))))
-            face = cross(scale(norm(cross(along, cross(way, aside))), 1.0), along)
+            face = scale(cross(aside, way), sign)       # the rib's upper side, tilted with the leaflet: the two halves mirror each other
             face = norm(add(face, scale(cross(along, face), 0.25 * swing)))
             blades.append(Blade(p, along, face, longest * long_ * (1.0 + 0.07 * size), width * (0.55 + 0.45 * long_), sag * long_))
     return tuple(blades)
