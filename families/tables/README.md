@@ -61,9 +61,10 @@ The sidecar (`plan_to_dict` in `plan.py`):
 
 - the spec, `style`, `place`, the `variants` the seed chose, `folds`, `weight_kg`, `materials`; `dimensions` over all.
 - `top`: its shape, width, depth, height and thickness.
-- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, the room for legs in the middle of the front and of
-  an end, between what would stop shins there: what stands within 12 cm of the edge, from 13 cm up to the seat. A plate or a runner on the floor
-  takes none, as feet go over it. Null where nothing stands there; 0 where a stretcher or a post is in the middle, and nobody sits.
+- `room_under`: `height`, up to the lowest rail or cleat over the knees; `width` and `end_width`, the widest room at the front and at an
+  end between two things that stand there, its legs as a rule, or a post in the middle and the upright beside it: what is within 12 cm of the edge,
+  from 13 cm up to the seat. A plate or a runner on the floor takes none, as feet go over it. Null where nothing stands there. A stretcher across a
+  side is not counted, and nobody sits there: `places` says where they do.
 - `seat` (`chair` or `stool`) and `seat_height`, the lowest and the highest it is made for; `seats`, how many; `arms_under`, the height of the
   highest arms that go under.
 - `places`, one per seat, in metres and degrees:
@@ -106,7 +107,7 @@ draws real ones up to tables of their style: it alone knows both families.
 - `REFERENCES.md` the tables measured, and the sources
 - `kinds.py` bases, designs, sizes and odds, as data; `spec.py` `TableSpec`, validated on construction
 - `structure.py` the choices a seed makes, and the leading sizes
-- `recipes/` a module per way of making a base; `tops.py` the tops, their edges and cleats
+- `recipes/` a module per way of making a base, from the parts and supports of `core/furniture/` (`members.py`, `supports.py`); `tops.py` the tops, their edges and cleats
 - `places.py` where the seats go, and the room under the top
 - `plan.py` all of it in order, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to

@@ -38,7 +38,8 @@ pieces that share those four match in every surface they both have. Which surfac
 
 **The two sidewalk classics** are both `bistro`, `outdoor`: `--legs bentwood` is the cane chair with a round back and a checked
 weave, `--legs folding` the slatted metal one. Outdoors no build of chair is more than about a third of
-the seeds; a stool's may be.
+the seeds. One of a stool or a bench may be: half the outdoor stools are a `perch`, and two in five of the benches a `park`. No frame of a sofa or an
+armchair is more than a quarter.
 
 **A stool's height is chosen first**, as a bar wants a set of one: `low` (43 to 50 cm), `counter` (60 to 68) or `bar` (72 to 80),
 `--height`. The last two have something for the feet, 25 to 32 cm under the seat: a ring, or a stretcher in front. A low one has no
@@ -139,9 +140,8 @@ its `seat_width` is that run's, from the arm to the back of the return. `cover` 
 the `side`s and the `thickness` of its cloth. The origin of one that leans is where the plane it leans on meets what it stands on; one that lies
 has it under its middle.
 
-**A seat that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the back's metal posts, and the plate
-under a slatted seat that turns) turn, `Frame`
-and `Feet` stand.
+**A seat that `swivels`**, which only a stool's does, turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the metal posts of its
+back, and the plate under a slatted seat; a stool with neither has no such object) turn, `Frame` and `Feet` stand.
 
 ## Weight
 
@@ -196,7 +196,7 @@ sheet-metal stools as a rule. A build says whether it is tried (`Build.stacks`).
 ## Files
 
 What knows nothing of a chair is in `core/furniture/`: the parts and their joints, their meshes, legs, rails, stretchers, boards
-and slats, lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
+and slats, what is turned, stars, crossed bars and sawhorses (`supports.py`), lines, styles and colours, weight, stacking, and the rules any piece keeps. Its `__init__.py` says how they go together.
 Here:
 
 - `REFERENCES.md` the seats measured, and the sources

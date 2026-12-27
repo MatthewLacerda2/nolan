@@ -171,13 +171,12 @@ def _ends(room: Room, out: Vec2, length: float, n: int, others: Sequence[Place])
 
 
 def knee_room(parts: Sequence[Shape], outline: Sequence[Vec2], places: Sequence[Place], sitter: Sitter) -> float:
-    """The height of what hangs lowest over the knees: a rail, a cleat, or the top itself."""
+    """The height of what hangs lowest over the knees: a rail, a cleat, or the top itself. The block over a turned leg stands beside them."""
     low = min(p.box[0][2] for p in parts if p.role == "top")
     room = Room((), outline, sitter)
     for part in parts:
-        (lx, ly, z), (hx, hy, top) = part.box
-        lies = 2 * (top - z) < max(hx - lx, hy - ly)      # the block over a turned leg stands beside them
-        if lies and part.role != "top" and sitter.seat_height[1] < z < low:
+        z = part.box[0][2]
+        if lies(part) and part.role != "top" and sitter.seat_height[1] < z < low:
             for p in places:
                 (ox, oy), edge = p.out, room.edge(p.out, p.along)
                 if any(x * ox + y * oy > edge - KNEES and abs(y * ox - x * oy - p.along) < LAP for x, y, _ in part.samples):
@@ -186,10 +185,17 @@ def knee_room(parts: Sequence[Shape], outline: Sequence[Vec2], places: Sequence[
     return low
 
 
+def lies(part: Shape) -> bool:
+    """Whether a part is long and low, as a rail or a stretcher is, and does not stand as a leg, a post or a claw does."""
+    (lx, ly, z), (hx, hy, top) = part.box
+    return 2 * (top - z) < max(hx - lx, hy - ly)
+
+
 def clear_width(parts: Sequence[Shape], outline: Sequence[Vec2], out: Vec2, sitter: Sitter) -> float | None:
-    """How wide the room for legs is in the middle of one side, between what would stop their shins (`Room.blocked`); None
-    where nothing there does, 0 where a stretcher or a post stands in the middle."""
-    room = Room(parts, outline, sitter)
+    """The widest room between two things that stand near the edge of one side, where shins go (`_stops_shins`): its two legs, or a
+    post in the middle and the upright beside it. None where nothing stands there. A stretcher is not counted, though nobody sits
+    where it runs across: the places say where they do."""
+    room = Room([p for p in parts if not lies(p)], outline, sitter)
     edge = room.edge(out, 0.0)
-    near = [abs(u) for w, u, z in room._turned(out)[0] if _stops_shins(w, z, edge)]
-    return 2 * min(near) if near else None
+    near = sorted(u for w, u, z in room._turned(out)[0] if _stops_shins(w, z, edge))
+    return max((b - a for a, b in zip(near, near[1:])), default=None)
