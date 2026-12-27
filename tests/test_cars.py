@@ -177,9 +177,10 @@ class EveryKindTests(unittest.TestCase):
             before = needles(body)
             close(body)
             seen.append((before, needles(body)))
-        for kind, seed in (("sedan", 25), ("coupe", 106), ("hatchback", 124)):
+        # the van's has two corners in one place at its end: drawn to a point first, then sewn
+        for kind, seed, wheels in (("sedan", 25, None), ("coupe", 106, None), ("hatchback", 124, None), ("van", 104, "lattice")):
             _fresh_scene()
-            plan = plan_car(CarSpec(kind, seed))
+            plan = plan_car(CarSpec(kind, seed, wheels=wheels))
             seen.clear()
             with self.subTest(kind=kind, seed=seed), mock.patch.object(build, "_close_needles", counted):
                 self.assertIsNone(built_problem(build_car(plan.spec, plan=plan),
