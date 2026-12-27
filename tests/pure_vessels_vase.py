@@ -30,7 +30,7 @@ SEEDS = 1200            # per form
 OPTION_SEEDS = 60       # per form and forced option
 EXTREME_SEEDS = 500     # per form, every size at one end of its range or the other
 MESH_SEEDS = 40         # per form
-WAVED_SEEDS = 150       # per form with flutes or ribs, for the triangles alone
+WAVED_SEEDS = 150       # per form with flutes, ribs or grooves, for the triangles alone
 
 
 def _spec(**kwargs) -> VesselSpec:
@@ -140,6 +140,8 @@ class VaseTests(unittest.TestCase):
             runs += [{"form": name, "seed": s, **o} for o in _options(form) for s in range(OPTION_SEEDS)]
             runs += [{"form": name, "seed": s, "extreme": True} for s in range(EXTREME_SEEDS)]
             runs += [{"form": name, "seed": s, "extreme": True, **o} for o in _options(form) for s in range(40)]
+        runs += [{"form": "bellied", "feature": "bands", "seed": s, "extreme": True} for s in (201, 453)]
+        runs += [{"form": "trumpet", "feature": "bands", "seed": s, "extreme": True} for s in (1026, 1213)]
         found = sweep_problems(_problem, runs, chunk=64)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
         print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s", file=sys.stderr)
@@ -150,17 +152,18 @@ class VaseTests(unittest.TestCase):
         found = sweep_problems(_mesh_problem, runs, chunk=8)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
 
-    def test_flutes_and_ribs_stay_under_the_ceiling(self):
-        """The heaviest corner of the options, whose columns are many on every row: seeds that were over the
-        ceiling, and each waved form with its sizes as drawn and at their ends."""
+    def test_the_heaviest_options_stay_under_the_ceiling(self):
+        """Flutes and ribs have many columns on every row, and grooves many rows: seeds that were over the
+        ceiling, and each form that has them with its sizes as drawn and at their ends."""
         runs = [{"seed": s} for s in (13612, 39611, 22573, 46759)] + [{"form": "bellied", "feature": "ribs", "seed": 738}]
         for run in runs:
             plan = plan_pot(_spec(**run))
             self.assertEqual((plan.variants.form, plan.variants.footprint), ("bellied", "square"), run)
             self.assertEqual(_body_triangles(plan), pot_triangles(plan))
             self.assertLess(_body_triangles(plan), 45000, run)      # with room to spare
-        runs += [{"form": f, "feature": w, "seed": s, "extreme": ends} for f, form in VASES.items() for w in WAVES if w in form.features
+        runs += [{"form": f, "feature": w, "seed": s, "extreme": ends} for f, form in VASES.items() for w in (*WAVES, "grooves") if w in form.features
                  for s in range(WAVED_SEEDS) for ends in (False, True)]
+        runs += [{"form": "cylinder", "feature": "grooves", "seed": s, "extreme": True} for s in (523, 645, 843)]
         found = sweep_problems(_too_many, runs, chunk=32)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
         rows = plan_pot(_spec(seed=13612))

@@ -30,6 +30,7 @@ FINE_OUT: float = 8e-5      # without soil, a point of the outside this near the
 FINE_IN: float = 2.5e-4     # and one of the inside
 WAVED: tuple[float, float] = (0.002, 0.003)     # with flutes or ribs, whose columns are many, those two are at least these shares of its gauge
 WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
+GROOVES: int = 60           # without soil, a wall has this many grooves at most: a slender one's would be hairlines
 CLOSE: float = 0.0007       # and rows are at least this far apart
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
@@ -102,7 +103,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     line = [(p.r, p.z) for p in curve(controls, FINE)] if len(controls) > 2 else controls
     low, high = start + 2.2 * soft + 0.02 * height, top - max(1.6 * soft, 0.03 * height)
 
-    turned = _turned(v, seeded("turned"), low, high, gauge, t)
+    turned = _turned(v, seeded("turned"), low, high, gauge, t, None if form.soil else GROOVES)
     if "widest / rim" in form.spans:
         turned = _kept_in(turned, line, form.spans["widest / rim"][1] * rim.radius)
     dip = start + (top - start) * seeded("dip").draw((0.2, 0.45))
@@ -222,8 +223,8 @@ class _Turned:
     creases: frozenset[float] = frozenset()
 
 
-def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: float) -> _Turned:
-    """One to three raised hoops, or grooves: a few or a whole wall of them."""
+def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: float, limit: int | None) -> _Turned:
+    """One to three raised hoops, or grooves: a few or a whole wall of them, `limit` at most."""
     many, place, wide, deep, apart = (turned.share() for _ in range(5))
     tall = high - low
     if v.feature == "bands":
@@ -235,6 +236,8 @@ def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: f
     elif v.feature == "grooves":
         width, out = (0.012 + 0.012 * wide) * across, -min(0.35 * t, (0.006 + 0.006 * deep) * across)
         gap = (2.2 + 5.0 * apart * apart) * width
+        if limit:
+            gap = max(gap, (tall - width) / (limit - 0.5))
         most = max(1, int((tall - width) / gap) + 1)
         count = most if many > 0.55 else min(most, 2 + int(many * 6))
         first = low + width / 2 + (tall - width - gap * (count - 1)) * (0.5 if count == most else place)

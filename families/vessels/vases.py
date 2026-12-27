@@ -56,7 +56,7 @@ VASES: dict[str, PotForm] = {
         spans={"height / widest": (0.98, 3.3), "mouth / widest": (0.66, 0.97), "foot / widest": (0.60, 1.02)}),
     "trumpet": PotForm(
         "Trumpet: narrow low down, and opening to a wide mouth",
-        height=(0.16, 0.40), aspect=(1.52, 2.70), mouth=(0.92, 0.92), opening=(0.060, 0.200),
+        height=(0.16, 0.40), aspect=(1.54, 2.70), mouth=(0.92, 0.92), opening=(0.060, 0.200),
         shapes=("flare", "lily", "gu"), under=("flat", "flat", "ring"), rims=("plain", "plain", "square", "lip", "rolled"),
         features={"none": 5, "ribs": 2, "flutes": 1.5, "bands": 1, "grooves": 1},
         materials={"glass": 0.50, "ceramic": 0.22, "porcelain": 0.10, "stoneware": 0.08, "metal": 0.10}, table=VASE_MATERIALS,
