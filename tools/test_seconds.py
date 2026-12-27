@@ -39,7 +39,7 @@ def text_of(runs: list[list[str]]) -> str:
             took.setdefault((file, test), []).append(float(seconds))
     if not took:
         raise SystemExit("seconds: no `took` line in the logs of these runs; name others with RUN=")
-    return run_tests.HEAD + "".join(f"{file} {test} {statistics.median_low(seconds):.1f}\n"
+    return run_tests.HEAD + "".join(f"{file} {test} {statistics.median(seconds):.1f}\n"
                                     for (file, test), seconds in sorted(took.items()))
 
 
