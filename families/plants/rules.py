@@ -70,6 +70,8 @@ def _skin_problem(plan: Plan) -> Problem | None:
         for back in (False, True):
             for k in range(count):
                 p = outline.spot(along, (k + 0.5) / count, back).point
+                if outline.cut_away(p):
+                    continue
                 x, y, z = _cell(p)
                 if not any(math.dist(p, tip) < BARE for a in (x - 1, x, x + 1) for b in (y - 1, y, y + 1) for c in (z - 1, z, z + 1)
                            for tip in near.get((a, b, c), ())):

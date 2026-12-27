@@ -29,6 +29,8 @@ from tests.sweep import sweep_problems
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = {Clipped: 40, Loose: 150, Spreading: 150}
 FORCED = 3              # seeds of each form, and of each of its least and greatest sizes
+# a hollow by the upper corner of a sharp block, which was left bare; a stem that showed in the hollow of a cone
+EDGES = [{"kind": "yew", "seed": seed} for seed in (81, 726, 793, 803, 900, 13)]
 PIECE = {"form": "hedge", "width": 0.45, "height": 0.75, "length": 1.0}
 
 
@@ -81,7 +83,7 @@ class SweepTests(unittest.TestCase):
         self._sweep([kind for kind, species in KINDS.items() if isinstance(species, Clipped)], lambda kind: [])
 
     def test_every_seed_at_its_least_and_greatest_size_keeps_the_rules(self):
-        runs = []
+        runs = list(EDGES)
         for kind, species in KINDS.items():
             for form in species.forms if isinstance(species, Clipped) else ():
                 for k, size in enumerate(_sizes(kind, form)):

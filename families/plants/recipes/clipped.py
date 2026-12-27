@@ -17,6 +17,7 @@ from ..shapes import SHAPES
 from ..spec import PlantSpec
 
 CLUMP = 0.06            # stems may touch under this height, m
+LONGER = 1.3            # times a spray's size, where the skin is far from the dark inside
 SLACK = 0.006           # a spray's twig may start this far off the dark inside, m
 OVER = 0.006            # the least a spray is over the ground, m
 FAN = 0.5               # how far a spray points away from the plant's middle, to 1 out of its skin
@@ -135,7 +136,7 @@ PROFILES = {"cone": _cone, "cube": _cube, "hedge": _hedge}
 
 def _spray(outline: Outline, core: float, spot: Spot, tip: float, width: float, spread: float, reach: float, points,
            numbers: tuple[float, ...]) -> Leaf | None:
-    """A spray whose tip is so far under a spot of the outline, further where its twig would start out of the dark inside, `core`
+    """A spray whose tip is so far under a spot of the outline, longer and further where its twig would start out of the dark inside, `core`
     metres under the skin, and lifted where it would touch the ground; `numbers`, four from 0 to 1, turn it. None where the plant is too thin for one."""
     side = norm(cross(spot.out, (0.31, 0.47, 0.83)))
     turn, lean, roll, own = numbers
@@ -158,6 +159,8 @@ def _spray(outline: Outline, core: float, spot: Spot, tip: float, width: float, 
         inward = norm(sub(end, middle))
         if tries < 2:           # by an edge it stands away from the plant's middle
             along = norm(add(along, inward)) if tries == 0 else inward
+        elif tries == 2:        # and on a corner it is a longer one, or the corner would be bare
+            width *= LONGER
         else:
             end = add(end, scale(inward, -out))
     if out > SLACK:
@@ -187,9 +190,11 @@ def sprays(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> 
                 for k in range(count):
                     way, share = along + apart * dice.draw((-0.35, 0.35)), (k + dice.draw((0.15, 0.85))) / count
                     spot = outline.spot(min(max(way, 0.0), 0.999 * outline.rise), share, back)
-                    tip = under + dice.draw((-0.006, 0.014))
-                    leaf = _spray(outline, species.core, spot, tip, dice.draw(species.spray_width), 0.6, shape.reach, shape.points,
-                                  tuple(dice.share() for _ in range(4)))
+                    tip, width = under + dice.draw((-0.006, 0.014)), dice.draw(species.spray_width)
+                    numbers = tuple(dice.share() for _ in range(4))
+                    if outline.cut_away(spot.point):
+                        continue
+                    leaf = _spray(outline, species.core, spot, tip, width, 0.6, shape.reach, shape.points, numbers)
                     if leaf:
                         out.append(leaf._replace(tone=_tone(outline, spot.point, spot.out[2], under, leaf.tone, outline.top)))
     return tuple(out)

@@ -17,6 +17,7 @@ from core.vegetation.paint import noise
 from core.vegetation.wood import ROLE
 
 FADE = 0.3              # m
+CUT = 0.02              # so far outside the outline a spot of it is cut away, m
 THINNEST = 2e-5         # a face of the inside is wider than this, m
 Profile = tuple[tuple[float, float], ...]       # (inset, height) from the foot to the middle of the top
 
@@ -128,7 +129,7 @@ class Outline:
         """From which to which height the plant is thick about its middle; where it goes on, as every piece of its size is."""
         x = self.half[0] * (self.joins[1] - (self.joins[0] and not self.joins[1]))
         low, high = self.plain[0][1], self.plain[-1][1]
-        thick, half = 0.4 * min(self.half[1], 0.5 * (high - low)), 0.5 * (low + high)
+        thick, half = 0.7 * min(self.half[1], 0.5 * (high - low)), 0.5 * (low + high)
         lows = [z for z in (low + (high - low) * k / 40 for k in range(41)) if self.depth((x, 0.0, z)) > thick]
         return (lows[0], lows[-1]) if lows else (half, half)
 
@@ -196,6 +197,10 @@ class Outline:
         by = self.stray((x, -y if back else y, z))
         q = tuple(c + by * w for c, w in zip(p, way))
         return Spot((q[0], -q[1], q[2]), (way[0], -way[1], way[2])) if back else Spot(q, way)
+
+    def cut_away(self, p: Vec3) -> bool:
+        """Whether a spot is none: a hollow by an edge took from the other face the place where it would be."""
+        return bool(self.dents) and self.depth(p) < -CUT
 
     def rows(self, apart: float) -> Iterator[tuple[int, float, float]]:
         """Rows about `apart` metres from each other, from the foot up: their number, their place on the profile, m, and
