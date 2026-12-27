@@ -1,7 +1,7 @@
 """User-facing parameters for one vessel."""
 from dataclasses import dataclass
 
-from .kinds import FEATURES, FORMS, KINDS, MATERIALS
+from .kinds import KINDS, SURFACES
 
 
 @dataclass(frozen=True)
@@ -32,10 +32,8 @@ class VesselSpec:
         forms = sorted(set(KINDS[self.kind].forms))
         if self.form is not None and self.form not in forms:
             raise ValueError(f"form {self.form!r} is not a {self.kind}; choose from {forms}")
-        if self.material is not None and self.material not in MATERIALS:
-            raise ValueError(f"material must be one of {sorted(MATERIALS)}, not {self.material!r}")
-        if self.feature is not None and self.feature not in FEATURES:
-            raise ValueError(f"feature must be one of {FEATURES}, not {self.feature!r}")
+        if self.material is not None and self.material not in SURFACES:
+            raise ValueError(f"material must be one of {sorted(SURFACES)}, not {self.material!r}")
         if self.form is not None:
             problem = self.misfit(self.form)
             if problem:
@@ -46,7 +44,7 @@ class VesselSpec:
 
     def misfit(self, form_name: str) -> str | None:
         """Why the overrides do not fit form `form_name`, or None when they do."""
-        form = FORMS[form_name]
+        form = KINDS[self.kind].rows[form_name]
         if self.material is not None and self.material not in form.materials:
             return (f"a {form_name} is not made of {self.material}; choose from "
                     f"{sorted(form.materials)}")
@@ -55,6 +53,8 @@ class VesselSpec:
                     f"{sorted(set(form.handles))}")
         if self.saucer and form.saucer == 0:
             return f"a {form_name} has no saucer"
+        if self.saucer and self.material and not form.saucer_in(self.material):
+            return f"a {form_name} of {self.material} has no saucer"
         if self.feature is not None:
             fits = {f for m in ([self.material] if self.material else form.materials)
                     for f in form.features_in(m)}

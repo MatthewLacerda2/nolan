@@ -1,4 +1,4 @@
-"""Vessel plan: turns a VesselSpec into the vessel's profile, handle, saucer and sidecar.
+"""A cup's plan: turns a VesselSpec into the cup's profile, handle, saucer and sidecar.
 Pure Python, no bpy.
 
 Conventions: metres, Z up, the vessel stands on z = 0 on its axis. The revolve's seam
@@ -28,7 +28,7 @@ from .profile import Point, Profile, curve, solid
 from .ratios import SPANS
 from .relief import Cut
 from .spec import VesselSpec
-from .structure import Variants, paint_of, pick_variants, seeded_by
+from .structure import Part, Variants, paint_of, pick_variants, seeded_by
 
 PLAN_VERSION: int = 2
 SAUCER_CLEARANCE: float = 0.003     # the least gap between a handle and the saucer under it
@@ -75,6 +75,13 @@ class Plan:
     def mesh(self, detail: Detail = FULL) -> Mesh:
         """The cup's solid, its handle joined to it, made on demand."""
         return cup_mesh(self.profile, self.zones, self.cut, self.handle, detail)
+
+    def parts(self) -> list[Part]:
+        """The cup, and the saucer it stands on."""
+        cup = Part("Cup", self.mesh(), self.variants.material, self.rest_height)
+        if not self.saucer:
+            return [cup]
+        return [cup, Part("Saucer", solid(self.saucer.profile, self.saucer.zones), self.variants.material)]
 
 
 # ---------- colours --------------------------------------------------------
