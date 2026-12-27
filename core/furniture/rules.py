@@ -9,7 +9,7 @@ from collections.abc import Callable, Collection, Mapping, Sequence
 from itertools import combinations
 
 from core.mesh import Mesh, Vec2, dot, extrude, face_normal, sub
-from core.rules import Problem, depth_inside
+from core.rules import FLOOR, Problem, Side, depth_inside
 
 from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Weave, meet, named, surface_problem
 from .soft import Soft
@@ -60,8 +60,9 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     return None
 
 
-def joint_problem(parts: Sequence[Shape], piece: str) -> Problem | None:
-    """A part off what holds it, or further into it than its joint; or one that nothing holds."""
+def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Problem | None:
+    """A part off what holds it, or further into it than its joint; or one that nothing holds. `side` is what the piece is placed
+    against: the floor, or the ceiling or the wall that holds it."""
     by_name = named(parts)
     if len(by_name) < len(parts):
         return Problem(piece, "two parts of one name", str(sorted(by_name)))
@@ -76,14 +77,14 @@ def joint_problem(parts: Sequence[Shape], piece: str) -> Problem | None:
             if joint.how != BESIDE:
                 links[part.name].add(joint.to)
                 links[joint.to].add(part.name)
-    held, new = set(), [name for name, part in by_name.items() if part.box[0][2] < LEVEL]
+    held, new = set(), [name for name, part in by_name.items() if side.way * part.box[0 if side.way > 0 else 1][side.axis] < LEVEL]
     while new:
         name = new.pop()
         if name not in held:
             held.add(name)
             new += sorted(links[name] - held)
     loose = [name for name in by_name if name not in held]
-    return Problem(loose[0], "floats", "nothing it is joined to stands on the ground") if loose else None
+    return Problem(loose[0], "floats", f"nothing it is joined to {'stands on the ground' if side.axis == 2 and side.way > 0 else 'is held up'}") if loose else None
 
 
 def _loose(part: Shape, holder: Shape, joint: Joint) -> Problem | None:
@@ -135,11 +136,17 @@ def hull(points: list[Vec2]) -> list[Vec2]:
     return half(points) + half(points[::-1])
 
 
+def side_problem(solids: Solids, side: Side = FLOOR) -> Problem | None:
+    """A part past the plane the piece is placed against."""
+    near, name, at = min((-side.beyond(v), name, v[side.axis]) for name, meshes in solids.items() for m in meshes for v in m.verts)
+    return Problem(name, side.rule, f"at {'xyz'[side.axis]} = {at:.4f}") if near < -LEVEL else None
+
+
 def ground_problem(parts: Sequence[Shape], solids: Solids, runners: Collection[str] = ()) -> Problem | None:
     """A foot off the floor, or a part below it. `runners` names the closed bars that lie on the floor, as a sled's do."""
-    lowest = min((v[2], name) for name, meshes in solids.items() for m in meshes for v in m.verts)
-    if lowest[0] < -LEVEL:
-        return Problem(lowest[1], "below the ground", f"at z = {lowest[0]:.4f}")
+    problem = side_problem(solids)
+    if problem:
+        return problem
     for part in parts:
         if isinstance(part, Bar):
             cuts = [part.cut(which) for which in part.level]

@@ -15,7 +15,7 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
     --out             GLB output path (optional); a sidecar <out>.json is written next to it
     --preview         PNG preview path (optional)
     --view V ...      what --preview, or a batch's sheet, shows: front (the default, a
-                      three-quarter), side, rear, above, eye-level or close-up (core/views.py).
+                      three-quarter), side, rear, above, below, eye-level or close-up (core/views.py).
                       Several give a picture each from one build, named <name>_<view>.png
     --plain           --preview in one grey, glass darker, so only shape speaks; a batch
                       writes sheet_plain.png beside sheet.png. The GLB keeps its colours
@@ -52,7 +52,7 @@ import tempfile
 import threading
 import time
 import traceback
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -62,7 +62,7 @@ import bpy  # noqa: E402
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.built import built_problem  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Problem  # noqa: E402
+from core.rules import Problem, Side  # noqa: E402
 from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
 from core.views import DEFAULT_VIEW  # noqa: E402
 from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
@@ -103,8 +103,8 @@ def _empty_scene() -> None:
     bpy.ops.wm.read_homefile(use_factory_startup=True, use_empty=True, load_ui=False)
 
 
-def _build(family, args) -> tuple[list, dict]:
-    """One asset in a fresh, empty scene, as a single run builds it: nothing left from
+def _build(family, args) -> tuple[list, dict, Side]:
+    """One asset, its sidecar and what it is placed against, in a fresh, empty scene, as a single run builds it: nothing left from
     an earlier asset can rename this one's objects (`Body.001`) in the GLB. Raises `Refused` for
     one that breaks a rule of its family's plan or of core/built.py, or that fails to build."""
     try:
@@ -121,7 +121,7 @@ def _build(family, args) -> tuple[list, dict]:
         raise Refused(args, problem)
     if breaches := check_sidecar(args.family, doc):
         raise SystemExit("[nolan] " + "; ".join(breaches))
-    return objs, doc
+    return objs, doc, told.side
 
 
 def _parser(found: dict) -> argparse.ArgumentParser:
@@ -185,7 +185,7 @@ def _drawing(family, args, view: str) -> dict:
 def single(family, args) -> None:
     pictures = picture_paths(args, args.preview) if args.preview else {}
     try:
-        objs, sidecar_doc = _build(family, args)
+        objs, sidecar_doc, side = _build(family, args)
     except Refused as err:
         _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.blend)),
                 *pictures.values())
@@ -199,7 +199,7 @@ def single(family, args) -> None:
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
     for view, path in pictures.items():
-        used = render_preview(path, objs, plain=args.plain, **_drawing(family, args, view))
+        used = render_preview(path, objs, plain=args.plain, side=side, **_drawing(family, args, view))
         print(f"[nolan] wrote {path} (drawn with {used})")
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=False)
@@ -209,12 +209,13 @@ def single(family, args) -> None:
 def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     """Build one asset of a batch and write what the run asks for: its GLB and sidecar, and
     its objects into `tmp` for the sheet. The files are written in `tmp` and moved to their
-    names once whole, so a build cut off leaves none there. Returns its manifest entry; a refused
+    names once whole, so a build cut off leaves none there. Returns its manifest entry, and its
+    `side` for the sheet, which `batch` takes out; a refused
     asset has no files, an earlier run's removed, and its entry has a `rule`."""
     one = argparse.Namespace(**{**vars(args), "seed": seed})
     start = time.perf_counter()
     try:
-        objs, doc = _build(family, one)
+        objs, doc, side = _build(family, one)
         total = sum(triangle_counts(objs).values())
         stem = f"{doc['kind']}_{seed}"
         if not args.no_sheet:
@@ -235,7 +236,7 @@ def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     print(f"[nolan] {args.family} {stem}: {_triangle_line(total, family, one)}, "
           f"{time.perf_counter() - start:.1f} s", flush=True)
     return {"seed": seed, "glb": stem + ".glb", "sidecar": stem + ".json",
-            "triangles": total, "variants": doc["variants"]}
+            "triangles": total, "variants": doc["variants"], "side": side}
 
 
 def _kept(tmp: str, seed: int) -> str:
@@ -331,7 +332,7 @@ def batch(family, args, argv: list[str]) -> None:
             else:
                 made = [_batch_asset(family, args, seed, tmp) for seed in chunk]
             entries += made
-            good = [e["seed"] for e in made if "rule" not in e]
+            good = {e["seed"]: Side(*e.pop("side")) for e in made if "rule" not in e}
             if name and good:
                 sheets(family, args, name, good, tmp)
             elif name:
@@ -365,13 +366,14 @@ def sheet_pictures(args, name: str) -> list[tuple[str, str, bool]]:
             for view, path in paths.items() for plain in ((False, True) if args.plain else (False,))]
 
 
-def sheets(family, args, name: str, seeds: Sequence[int], tmp: str) -> None:
-    """The contact sheet `name` of the assets kept in `tmp`, in all its `sheet_pictures`."""
+def sheets(family, args, name: str, good: Mapping[int, Side], tmp: str) -> None:
+    """The contact sheet `name` of the assets kept in `tmp`, `good` by their seeds with what each is placed against, in all its `sheet_pictures`."""
     _empty_scene()
+    seeds = list(good)
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
     for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()
-        used = render_sheet(path, assets, [str(s) for s in seeds], plain=plain,
+        used = render_sheet(path, assets, [str(s) for s in seeds], plain=plain, sides=list(good.values()),
                             **_drawing(family, args, view))
         print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, drawn with {used} "
               f"in {time.perf_counter() - start:.0f} s)")

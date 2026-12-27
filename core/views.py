@@ -12,6 +12,7 @@ DIRECTIONS: dict[str, tuple[float, float, float]] = {
     "side": (1.0, 0.0, 0.12),       # the asset's left side
     "rear": (0.8, 1.0, 0.45),       # rear three-quarter
     "above": (0.25, -0.35, 1.0),
+    "below": (0.6, -1.0, -0.6),     # its underside, with no ground drawn
 }
 EYE_LEVEL, CLOSE_UP = "eye-level", "close-up"
 VIEWS: tuple[str, ...] = (*DIRECTIONS, EYE_LEVEL, CLOSE_UP)

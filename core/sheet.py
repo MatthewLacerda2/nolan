@@ -9,6 +9,7 @@ import numpy as np
 from mathutils import Vector
 
 from .preview import Frame, Renderer, choose_renderer, render_preview, shared_frame
+from .rules import FLOOR, Side
 from .views import DEFAULT_VIEW, DIRECTIONS
 
 COLUMNS, ROWS = 8, 6        # of a full sheet
@@ -133,17 +134,18 @@ def load_asset(path: str) -> list[bpy.types.Object]:
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                  labels: Sequence[str], view: str = DEFAULT_VIEW, samples: int = 16,
                  engine: str | None = None, device: str | None = None,
-                 see_through: Sequence[str] = (), plain: bool = False) -> Renderer:
+                 see_through: Sequence[str] = (), plain: bool = False, sides: Sequence[Side] | None = None) -> Renderer:
     """One picture of `assets` (each a list of objects built at the origin, all in this
     scene), COLUMNS to a row, each with its label (its seed) in the corner.
 
     Every asset is rendered on its own, from the same angle at the same scale, so sizes
     compare, any view of core/views.py works and the graphics card holds one asset at a
-    time. `engine`, `device`, `plain` and `see_through` are `render_preview`'s. Returns
-    what drew the last of them."""
+    time. `engine`, `device`, `plain` and `see_through` are `render_preview`'s, and `sides`
+    its `side` for each asset, the floor for all by default. Returns what drew the last of them."""
     if not assets or len(assets) != len(labels):
         raise ValueError(f"a sheet needs assets and one label each, "
                          f"not {len(assets)} and {len(labels)}")
+    sides = sides or [FLOOR] * len(assets)
     frame = shared_frame(assets, view)
     width, height = _cell_size(frame, view)
     columns = min(COLUMNS, len(assets))
@@ -170,14 +172,14 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                 c.objects.unlink(o)
         with tempfile.TemporaryDirectory(prefix="nolan_sheet_") as tmp:
             cell = os.path.join(tmp, "cell.png")
-            for i, (objs, label) in enumerate(zip(assets, labels)):
+            for i, (objs, label, side) in enumerate(zip(assets, labels, sides, strict=True)):
                 for o in objs:
                     stage.objects.link(o)
                 render.stamp_note_text = label
                 used = render_preview(cell, objs, width=width, height=height,
                                       samples=samples, engine=used.engine, device=used.device,
                                       view=view, see_through=see_through,
-                                      ortho=view in DIRECTIONS, plain=plain, frame=frame)
+                                      ortho=view in DIRECTIONS, plain=plain, frame=frame, side=side)
                 for o in objs:
                     stage.objects.unlink(o)
                 top, left = i // columns * height, i % columns * width
