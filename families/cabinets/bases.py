@@ -48,6 +48,7 @@ def _plinth(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect) -
     back, out = size.draw((0.020, 0.055)), size.draw((0.006, 0.012))
     x0, x1, y0, y1 = foot
     if v.base == "plinth":          # set back, in the shade of the case
+        back = min(back, 0.10 * (y1 - y0))      # or a shallow piece would fall over it
         side = min(back, 0.03)
         at, edge = (x0 + side, x1 - side, y0 + back, y1 - 0.01), 0.0015
     else:                           # a skirting that stands out, its head rounded
@@ -158,6 +159,7 @@ def _hairpin(asm: Assembly, s: Sizes, seeded: Streams, foot: Rect) -> None:
     size = seeded("hairpin")
     inset, wide, lean = size.draw((0.015, 0.05)), size.draw((0.075, 0.105)), size.draw((0.02, 0.05))
     x0, x1, y0, y1 = foot
+    lean = min(lean, inset)                 # its feet stay under the case
     r, z, middle = s.leg / 2, s.base, (y0 + y1) / 2
     places = [(name, kx, ky) for name, kx, ky in CORNERS]
     if x1 - x0 > FAR + 0.15:

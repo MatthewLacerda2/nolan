@@ -67,7 +67,7 @@ def make_front(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, r
     elif look == "slatted":
         _slatted(asm, v, name, rect, y0, y1, back)
     else:
-        _framed(asm, v, name, look, drawer, rect, y0, y1, back)
+        _framed(asm, v, name, look, drawer, rect, y0, y1, next(p for p in asm.parts if p.name == on))
     return tuple(asm.parts[start:])
 
 
@@ -132,18 +132,18 @@ def _slatted(asm: Assembly, v: Variants, name: str, rect: Rect, y0: float, y1: f
         asm.add(board(f"{name} slat {k}", "front", lo, hi, "y", 0.002, "x" if level else "z", joins=(rests(name),)))
 
 
-def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, back: tuple) -> None:
+def _framed(asm: Assembly, v: Variants, name: str, look: str, drawer: bool, rect: Rect, y0: float, y1: float, on: Slab) -> None:
     x0, x1, z0, z1 = rect
     wide, tall = x1 - x0, z1 - z0
     m = min(STILE[1], max(STILE[0], 0.13 * wide)) * (0.72 if drawer else 1.0)
     m = min(m, 0.22 * tall)
-    sides = [asm.house(board(f"{name} stile {n}", "front", (a, y0, z0), (a + m, y1, z1), "y", SEEN, "z", 2, back), ())
+    sides = [asm.house(board(f"{name} stile {n}", "front", (a, y0, z0), (a + m, y1, z1), "y", SEEN, "z", 2), [on])
              for n, a in (("left", x0), ("right", x1 - m))]
     levels = [("bottom", z0, z0 + (m if drawer else 1.15 * m)), ("top", z1 - m, z1)]
     if tall > MID_RAIL and look != "glass":
         at = z0 + 0.40 * tall
         levels.insert(1, ("middle", at - m / 2, at + m / 2))
-    rails = [asm.house(board(f"{name} rail {n}", "front", (x0 + m - 0.001, y0, a), (x1 - m + 0.001, y1, b), "y", SEEN, "x", 2), sides)
+    rails = [asm.house(board(f"{name} rail {n}", "front", (x0 + m - 0.001, y0, a), (x1 - m + 0.001, y1, b), "y", SEEN, "x", 2), [*sides, on])
              for n, a, b in levels]
     grain = "x" if drawer else "z"
     for k, ((_, _, low), (_, high, _)) in enumerate(zip(levels, levels[1:])):

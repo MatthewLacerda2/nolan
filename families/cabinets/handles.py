@@ -68,7 +68,10 @@ def make_handles(asm: Assembly, v: Variants, seeded: Streams, front: Front, lap:
         elif kind == "bar":
             x0, x1, z0, z1 = front.rect
             span = 0.36 * (x1 - x0) if front.drawer else min(0.40 * (z1 - z0), 0.28)
-            _bar(asm, tag, front, at, min(max(0.096, span), 0.34 if front.drawer else 0.28), draws, proud)
+            length = min(max(0.096, span), 0.34 if front.drawer else 0.28)
+            if not front.drawer:            # its head stays under the door's
+                at = (x, y, max(min(z, z1 - 0.025 - length / 2), z0 + 0.025 + length / 2))
+            _bar(asm, tag, front, at, length, draws, proud)
         elif kind == "cup":
             _cup(asm, tag, holder, at, 0.076 + 0.024 * draws[0])
         elif kind == "ring":
