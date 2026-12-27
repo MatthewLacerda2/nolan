@@ -67,8 +67,8 @@ The files every branch is tempted to touch, where two at once is the case to avo
 - everything in `core/`: every family calls it, so a change there is groundwork that
   lands first, alone, and the branches that need it are `Blocked by` it;
 - `tools/generate.py` and the family contract;
-- the root `README.md` (the layout, the conventions, the *Not built yet* list) and
-  `CLAUDE.md`;
+- the root `README.md` (the layout, the conventions) and `CLAUDE.md`. A new kind goes in its family's
+  README alone; only a new family adds its line to the root one;
 - the `Makefile` and `.github/workflows/`.
 
 Name the owner of a shared file in every sibling's brief ("stay out of `core/`").
