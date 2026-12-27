@@ -172,7 +172,7 @@ ARMCHAIR = SoftKind(
     bodies={
         "padded": Body((0.52, 0.585), (0.51, 0.57), (0.42, 0.47), (0.76, 0.88), (0.56, 0.64), (9.0, 15.0), (0.12, 0.16), (0.12, 0.16), (0.11, 0.15)),
         "tub": Body((0.50, 0.57), (0.50, 0.56), (0.42, 0.46), (0.70, 0.80), (0.58, 0.68), (5.0, 8.0), (0.12, 0.15), thick=(0.08, 0.11)),
-        **FRAMED, "wicker": replace(WICKER, share=(0.53, 0.60)),
+        **FRAMED, "wicker": replace(WICKER, share=(0.52, 0.57)),
     },
     looks=(
         Look("bistro", IN, "tub", 2, {"shell": 1}, {"tight": 1, "channelled": 2}, {"one": 1}, {"round": 2, "plinth": 1, "tapered": 1}, HIDE,

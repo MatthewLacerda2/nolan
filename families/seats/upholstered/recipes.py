@@ -209,7 +209,7 @@ def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, si
     front += 0.006 if whole else 0.0
     joins = (rests("base", SEWN), beside("back", SEWN))
     if v.build == "wicker":
-        tilt = side * math.radians(9.0) if kind == "flared" else 0.0
+        tilt = side * math.radians(7.0) if kind == "flared" else 0.0
         long = end - front
         return basket(name, "body", (edge + side * s.arm_wide / 2, (front + end) / 2, foot), (math.cos(tilt), 0.0, -math.sin(tilt)), Y,
                       (s.arm_wide, long, tall / math.cos(tilt)), 0.045, joins, rise=s.slope / long if kind == "sloped" else 0.0)

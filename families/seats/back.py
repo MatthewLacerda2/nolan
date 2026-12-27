@@ -192,6 +192,7 @@ WOVEN = ("woven", "cords", "lines")     # backs of a weave, or of cords strung u
 SPLATS = ("vase", "fiddle", "plain")
 STRIPS = 4                      # across a splat, which bends that way
 SPLAT_EDGE = 0.003              # the rounding of a splat's rim, m
+RUNG = 0.52                     # how thick the slats of a ladder are, over a rail
 GROOVE = 0.004                  # how deep a panel sits in the posts and rails round it, m
 
 
@@ -315,6 +316,6 @@ def _rungs(f: Field, h: Holders, seeded: Streams, share: float, arch: float) -> 
     out = []
     for k in range(count):
         at = first - k * (first - h.low - tall / 2) / max(1, count - 0.4)
-        out.append(crest(f, at, tall * (1.0 if k == 0 else 0.86), 0.52 * h.rail, h.left, h.right, f"slat {k}",
+        out.append(crest(f, at, tall * (1.0 if k == 0 else 0.86), RUNG * h.rail, h.left, h.right, f"slat {k}",
                          short=(0.32 if h.high else 0.24) * h.post, arch=0.0 if h.high else arch * (1.0 if k == 0 else 0.7)))
     return out

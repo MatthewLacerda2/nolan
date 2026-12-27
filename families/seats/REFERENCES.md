@@ -147,7 +147,20 @@ Read from extracts too, some of them a search's own summary of several listings.
 | Ojai, outdoors | teak, 12.7 thick cushions | 40.6 | 71 | 63.5 | 229 wide | [92] |
 | Soho, outdoors | teak club chair | | 69 | 70 | 81 wide | [93] |
 | Hampstead, outdoors | teak | | 60 | 61 | 192 wide | [94] |
+| Wicker sofa, all-weather | woven, aluminium frame, 37 kg | 31.8 without cushions | | 63.5 | 190.5 x 82.5 x 75.5 | [98] |
+| Wicker sofa, black | woven, 22 kg | 33 without cushions | | 67 | 189 x 101.6 x 95 | [99] |
+| Aluminium sofa | metal frame, 40 kg | 46 | | 68 | 230 x 76.5 x 69.6 | [100] |
+| Aluminium and rope sofa | cords, 30 kg | 49, 29 without cushions | 68 | | 213 x 73 x 79 | [101] |
+| Aluminium and rope, three seats | cords, 25 kg | | 63.5 | | 203 x 87 x 81 | [102] |
+| Teak sofa, low | teak, arms 15 wide | 40.6 | | | 66 high, 84 deep | [103] |
+| Teak sofa | teak | 45 | 54.6 | 69 | 180 wide | [104] |
+| Teak corner sofa | teak | 46.7 | | | 278 x 177 x 84 | [105] |
 
+- **What they weigh.** Seven upholstered sofas 213 cm long on frames of hardwood or of wood and board weigh 57 to 67 kg [106]; seat foam is 24 to 40 kg/m3, most
+  often 29 to 32 [107]. So the cushions here stay at 35 kg/m3 and the rest is the frame's: a base weighs 130 kg/m3 and arms and backs 95, all in, set
+  so that a padded sofa for three comes to about 65 kg. A woven box is 45 kg/m3 with its frame, which gives 20 to 45 kg for a straight one.
+- **By eye**, as no figure was found: the section of a flat bar (4 to 6 cm by 1), of posts, beams and boards, how broad a strand of wicker is (2.6 cm here,
+  coarser than the real thing, for the triangles), how far apart cords are, and the rows of a Chesterfield, 10 cm apart.
 - **Guides** say seats 43 to 48 high and 53 to 61 deep, 89 to 97 over all in depth, and 76 to 89 in height [95]. Club and barrel chairs run from
   71 to 94 wide, 63 to 94 deep and 74 to 104 high, their seats 41 to 48 high and their arms 56 to 65 [86][87].
 - The generator draws seats 41 to 49 high and 51 to 60 deep; sofas about 116 to 305 long and up to 108 deep, a little over the deepest
@@ -281,3 +294,16 @@ leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and th
 95. https://livingetc.com/advice/sofa-dimensions
 96. A search for "standard throw pillow sizes", among others https://designingidea.com/throw-pillow-sizes; which guide gave which was not recorded
 97. https://www.tonicliving.com/blogs/blog/pillow-size-101-a-guide-to-decorative-pillow-sizes
+98. https://www.potterybarn.com/products/cammeray-aww-sofa
+99. https://www.potterybarn.com/products/palmetto-all-weather-wicker-sofa-black
+100. https://www.lumens.com/malibu-outdoor-sofa-by-sunset--west-SWT2702212.html
+101. https://luluandgeorgia.com/products/haring-indoor-outdoor-sofa
+102. A listing on https://www.lumens.com, found by a search for "outdoor sofa aluminum frame rope back dimensions"; which was not recorded
+103. https://7thavenue.co/products/2-2-sofa-set-teak-outdoor
+104. A teak sofa on https://www.lumens.com, found by a search for "teak platform outdoor sofa"; which was not recorded
+105. https://www.dwr.com/outdoor-sofas-sectionals/terassi-sectional-sofa/100591070.html
+106. https://www.lumens.com/jane-2-sofa-by-gus-modern-GMDP268890.html, https://www.lumens.com/ashdale-sofa-by-gus-modern-GMDP555253.html,
+     https://www.lumens.com/towne-sofa-by-gus-modern-GMDP376130.html, https://www.luluandgeorgia.com/products/jorge-sofa,
+     https://www.luluandgeorgia.com/products/ansley-sofa, https://www.wayfair.com/furniture/pdp/corrigan-studio-gray-sofa-w116059325.html
+     and a Four Hands sofa on https://www.lumens.com
+107. https://www.simplicitysofas.com/questions_answers/view/32/what-is-the-density-of-sofa-foam and guides found with it; which gave which was not recorded

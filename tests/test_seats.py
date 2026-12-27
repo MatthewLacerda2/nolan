@@ -26,6 +26,9 @@ from families.seats.makers import MAKERS, plan_of, spec_of  # noqa: E402
 from families.seats.plan import plan_seat  # noqa: E402
 from families.seats.rules import size_ranges  # noqa: E402
 from families.seats.spec import SeatSpec  # noqa: E402
+from families.seats.upholstered.kinds import SOFT_KINDS  # noqa: E402
+from families.seats.upholstered.spec import SofaSpec  # noqa: E402
+from families.seats.upholstered.structure import pick  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
@@ -57,13 +60,20 @@ class BuildTests(unittest.TestCase):
 
     def test_every_soft_thing_keeps_the_rules_of_every_asset(self):
         cases = [*({"kind": "sofa", "back": b} for b in ("loose", "tight", "tufted", "channelled", "camel")),
-                 *({"kind": "sofa", "corner": "left", "persons": 5, "arms": "track"}, {"kind": "sofa", "place": "outdoor"}, {"kind": "sofa", "base": "skirt"}),
+                 *({"kind": "sofa", "corner": "left", "persons": 5, "arms": "track"}, {"kind": "sofa", "corner": "left", "place": "outdoor"}, {"kind": "sofa", "base": "skirt"}),
                  *({"kind": "armchair", "back": "wing"}, {"kind": "armchair", "arms": "shell", "back": "channelled"}, {"kind": "armchair", "arms": "open"}),
                  *({"kind": "pillow", "edge": e, "pose": p} for e in ("plain", "piped", "flanged", "fringed") for p in ("lying", "leaning")),
-                 *({"kind": "pillow", "shape": s} for s in ("round", "bolster"))]
+                 *({"kind": "pillow", "shape": s} for s in ("round", "bolster")), {"kind": "pillow", "cover": "leather"}]
+        # and the first seed of each outdoor frame
+        for kind, row in SOFT_KINDS.items():
+            first = {}
+            for seed in range(200):
+                first.setdefault(pick(SofaSpec(kind, seed, place="outdoor"))[0].build, seed)
+            self.assertEqual(set(first), set(row.bodies) - {"padded", "tub"})
+            cases += [{"kind": kind, "place": "outdoor", "seed": seed} for seed in first.values()]
         for options in cases:
             _fresh_scene()
-            maker, plan = MAKERS[options["kind"]], plan_of(spec_of(seed=3, **options))
+            maker, plan = MAKERS[options["kind"]], plan_of(spec_of(**{"seed": 3, **options}))
             told = Validation(plan.spec.kind, None, maker.size_ranges(plan))
             self.assertIsNone(built_problem(build_seat(plan.spec, plan), told, maker.triangles[1]), options)
 

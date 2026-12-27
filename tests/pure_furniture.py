@@ -10,8 +10,8 @@ from collections import Counter
 from dataclasses import replace
 
 from core.furniture.lines import oval
-from core.furniture.members import SHAPES, board, leg, rail, slats_across, stretchers
-from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, beside, deepest, rests, sunk
+from core.furniture.members import SHAPES, basket, board, leg, rail, slats_across, stretchers
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, Weave, beside, deepest, rests, sunk
 from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem,
                                   twist_problem)
 from core.furniture.soft import Dent, Quilt, Soft, Wrap, bowed, folds, placed, scroll, squared
@@ -209,6 +209,32 @@ class SoftTests(unittest.TestCase):
         line = tuple((0.4 - 0.01 * k, 0.02 * k) for k in range(12))
         self.closed(Wrap("shell", "body", line, 0.1, (0.7,) * 12, 0.1, rake=0.1))
         self.closed(Wrap("skirt", "body", ((0.0, 0.0), (0.5, 0.0), (0.5, 0.4), (0.0, 0.4)), 0.01, (0.2,) * 4, 0.006, round=False, closed=True))
+
+        for rows in (1, 2, 3):
+            self.closed(Quilt("quilt", "body", (0.0, 0.0, 0.5), outline=bowed(0.9, 0.32, 0.02), thick=0.03, rows=rows, pitch=(0.18, 0.19), **flat))
+
+    def test_a_basket_and_cords_are_closed_meshes_where_the_part_is(self):
+        x, y = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
+        for more in ({}, {"blind": True}, {"rise": 0.12}, {"ends": (0.1, 0.0)}, {"ends": (0.0, 0.08)}):
+            for size in ((2.0, 0.09, 0.6), (0.12, 0.8, 0.5), (1.4, 0.8, 0.13)):
+                box = basket("box", "body", (0.3, 0.1, 0.2), x, y, size, 0.04, **more)
+                self.closed(box)
+                self.assertGreater(min(box.depth(v) for v in part_mesh(box)[0].verts), -0.0075, (more, size))
+                self.assertGreater(min(box.depth(p) for p in box.samples), -1e-9, (more, size))
+        for ways in ((0,), (1,)):
+            cords = Weave("back", "back", (0.0, 0.0, 0.5), x, y, bowed(0.9, 0.4, 0.02), 0.008, pitch=0.026, strand=0.31, ways=ways)
+            self.assertEqual(len(part_mesh(cords)), round((0.9, 0.4)[ways[0]] / 0.026))
+            self.closed(cords)
+
+    def test_a_part_clear_of_what_holds_it_is_named_without_a_made_up_distance(self):
+        under = replace(cushion("under"), name="under")
+        for up, said in ((0.001, ""), (0.05, "more than 2 mm")):
+            over = replace(cushion("over", blind=("under",)), name="over", origin=(0.0, 0.0, under.box[1][2] + up), joins=(rests("under", 0.02),))
+            problem = str(joint_problem((under, over), "piece"))
+            self.assertIn("floats", problem)
+            self.assertNotIn("9000", problem)
+            if up > 0.01:
+                self.assertIn(said, problem)
 
     def test_a_cushion_is_fuller_in_the_middle_and_falls_to_its_corners(self):
         soft = cushion(folds=folds(streams("furniture", "test", 1)("flat"), 0.0))

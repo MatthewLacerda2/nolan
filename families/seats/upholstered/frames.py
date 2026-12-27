@@ -55,13 +55,14 @@ def framed(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     tall = (top + 0.02 - _z(plane, 0.0, up, behind)) / math.cos(s.lean) - start
     for k, (a, b) in enumerate(even(-half + 0.006, half - 0.006, v.persons)):
         shape = bowed(b - a - 0.003, tall, 0.04, (0.004, 0.006))
-        at = add(scale(up, start + tall / 2), scale(behind, plane + 0.005))
+        at = add(scale(up, start + tall / 2), scale(behind, plane + 0.0015))
         held = (*(((-1.0, 0.0),) if k else ()), *(((1.0, 0.0),) if k < v.persons - 1 else ()))
         made.append(Soft(f"back cushion {k}", "cushion", ((a + b) / 2, *at[1:]), X, up, shape, 0.45 * s.loose,
                          (*(rests(p.name, LOOSE) for p in _touched(backs, solids, plane, up, behind, (a, b), start, tall)),
                           *(j for j in round_), *(beside(f"cushion {n}", PRESS) for n in range(count)),
                           *((beside(f"back cushion {k - 1}", PRESS),) if k else ())), edge=0.009,
-                         crown=(0.006, 0.55 * s.loose), puff=0.56, full=0.010, pressed=held,
+                         crown=(0.0, 0.55 * s.loose), puff=0.56, full=0.010, pressed=held, blind=("under",),        # flat, or it would show through thin slats
+                        
                          folds=folds(seeded("back cushion cloth", "", k), 1.2, 0.25), piped=("top",) if v.piping != "none" else (), grid=squared(shape)))
     foot = add(scale(behind, plane - s.loose + 0.006), scale(up, start))
     room = min(0.3, half / 2 if v.persons > 1 else half)

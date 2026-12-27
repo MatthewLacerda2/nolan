@@ -99,15 +99,15 @@ class SofaPlan(Piece):
         def deep(back: float) -> float:
             """How far a roll that is moved back goes into the back."""
             middle, out = (-(ROLL - (ROLL - 0.008) * math.sin(lean)) / math.cos(lean) + back, ROLL - 0.008), -1.0
-            for x in (-0.16, -0.08, 0.0, 0.08, 0.16):
+            for x in (-0.22, -0.11, 0.0, 0.11, 0.22):
                 for k in range(7):
                     a = math.radians(15 * k - 30)
                     y, z = middle[0] + ROLL * math.cos(a), middle[1] + ROLL * math.sin(a)
                     p = (*turned((x, y), turn, at[:2]), at[2] + z)
                     out = max(out, *(part.depth(p, close=True) for part in rear))
             return out
-        low, high = 0.0, 0.06
-        for _ in range(7):
+        low, high = -0.08, 0.06
+        for _ in range(8):
             half = (low + high) / 2
             low, high = (half, high) if deep(half) < 0.006 else (low, half)
         return (*turned((0.0, low), turn, at[:2]), at[2])

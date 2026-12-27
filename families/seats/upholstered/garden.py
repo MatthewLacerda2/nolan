@@ -11,7 +11,7 @@ from core.furniture.members import SHAPES, leg
 from core.furniture.parts import FIRST, LAST, Bar, Joint, Shape, Slab, rests, sunk
 from core.streams import Streams
 
-from ..back import Field, Holders, fill
+from ..back import RUNG, Field, Holders, fill
 from ..structure import Variants
 from .structure import SoftSizes, SoftVariants
 
@@ -31,23 +31,29 @@ class Frame:
 
 @dataclass(frozen=True)
 class Post:
-    """The section of a back's two posts, and how thick the rails between them are, m."""
+    """The section of a back's two posts, how thick the rails between them are, and how thick the foremost of what is between
+    them, m."""
 
     wide: float
     deep: float
     rail: float
+    face: float
+
+
+def post_of(chair: Variants, wide: float, deep: float, rail: float) -> Post:
+    return Post(wide, deep, rail, RUNG * rail if chair.back == "ladder" else rail)
 
 
 def field_of(s: SoftSizes, half: float, post: Post) -> Field:
-    """The back's middle surface: its rails' front is the plane that the cushions lean on."""
+    """The back's middle surface: the front of what fills it is the plane that the cushions lean on."""
     deck, high = s.seat - s.cushion, half - post.wide / 2 - 0.004
-    y = s.depth / 2 + s.loose + post.rail / 2 / math.cos(s.lean)
+    y = s.depth / 2 + s.loose + post.face / 2 / math.cos(s.lean)
     return Field(y, deck, s.lean, high, high, (s.height - deck) / math.cos(s.lean), 0.0)
 
 
 def _behind(post: Post) -> float:
     """How far behind that surface a post's middle is, whose front is level with the rails'."""
-    return (post.deep - post.rail) / 2 - 0.001
+    return (post.deep - post.face) / 2 - 0.001
 
 
 def foot_y(f: Field, post: Post, z: float) -> float:
@@ -77,7 +83,7 @@ def bars(v: SoftVariants, s: SoftSizes, chair: Variants, seeded: Streams) -> Fra
     size = seeded("bars")
     broad, thin, bend = size.draw((0.040, 0.060)), size.draw((0.009, 0.012)), size.draw((0.014, 0.050))
     half, deck, tall, strap = v.persons * s.share / 2, s.seat - s.cushion, 0.045, 0.005
-    post = Post(0.034, 0.013, 0.010)
+    post = post_of(chair, 0.034, 0.013, 0.010)
     f = field_of(s, half, post)
     armed, flat = v.arms != "none", v.arms == "flat"
     board = 0.022
@@ -121,7 +127,7 @@ def lounge(v: SoftVariants, s: SoftSizes, chair: Variants, seeded: Streams) -> F
     t, tall, board = size.draw((0.064, 0.080)), size.draw((0.075, 0.105)), size.draw((0.022, 0.032))
     half, deck, slat = v.persons * s.share / 2, s.seat - s.cushion, 0.014
     x, zr = half + 0.004 + max(s.arm_wide, t) / 2, deck - slat - tall / 2
-    post = Post(0.6 * t, 0.55 * t, 0.018)
+    post = post_of(chair, 0.6 * t, 0.55 * t, 0.018)
     f = field_of(s, half, post)
     y0, y1 = -s.depth / 2 + t / 2, foot_y(f, post, zr)
     parts: list[Shape] = [leg(f"leg {end} {side}", (k * x, y, 0.0), (k * x, y, s.arm - board), t, SHAPES["square"], (), True)
@@ -159,7 +165,7 @@ def platform(v: SoftVariants, s: SoftSizes, chair: Variants, seeded: Streams) ->
     metal = v.frame in ("metal", "steel")
     beam, tall, over, shelf = 0.040 if metal else 0.055, size.draw((0.045, 0.060)), size.draw((0.014, 0.040)), size.draw((0.28, 0.40))
     flat = v.arms == "flat"
-    post = Post(0.034, 0.016, 0.012) if metal else Post(0.044, 0.036, 0.018)
+    post = post_of(chair, *((0.034, 0.016, 0.012) if metal else (0.044, 0.036, 0.018)))
     f = field_of(s, half, post)
     zh = deck - board / 2
     y0, y1 = -s.depth / 2 - over, foot_y(f, post, zh)

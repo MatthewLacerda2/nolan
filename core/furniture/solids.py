@@ -15,8 +15,8 @@ from .soft_solids import soft_mesh, wrap_mesh
 
 RIM = 3                 # faces over the rounding of a slab's rim, at full detail
 STRAND = 0.0024         # how thick a woven strand is, m
-ROW, RIB = 0.026, 0.05  # of a basket: how broad a strand is, and how far apart the ribs it goes over and under are, m
-WAVE = 0.0035           # and how far it swings to either side of them
+ROW, RIB = 0.026, 0.042  # of a basket: how broad a strand is, and how far apart the ribs it goes over and under are, m
+WAVE = 0.0042           # and how far it swings to either side of them
 
 
 def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
@@ -266,12 +266,12 @@ def _basket(box: Basket) -> Mesh:
             ids.append(mb.vert(box.place(box.spread(u, w), v, w)))
         return ids
     rings = [ring(0.004, 0.0, 0.0, 0)]
-    rings += [ring(0.0, (j + t) / rows, WAVE, j) for j in range(rows) for t in (0.14, 0.86)]
+    rings += [ring(0.0, (j + t) / rows, WAVE, j) for j in range(rows) for t in (0.07, 0.93)]
     if box.blind:
         rings.append(ring(0.0, 1.0, 0.0, 0))
     else:
         count = max(1, int((min(hu, hv) - 0.012) / ROW))
-        rings += [ring((j + t) * ROW, 1.0, WAVE, rows + j, True) for j in range(count) for t in (0.2, 0.86)]
+        rings += [ring((j + t) * ROW, 1.0, WAVE, rows + j, True) for j in range(count) for t in (0.12, 0.93)]
         rings.append(ring(count * ROW, 1.0, 0.0, 0, True))
     around, up, n = [0.0], 0.0, len(rings[0])
     for i, j in zip(rings[1], (*rings[1][1:], rings[1][0])):
