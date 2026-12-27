@@ -31,7 +31,7 @@ from tests.sweep import sweep_problems
 SEEDS = range(24)
 SWEPT, FORCED, EDGES = 1500, 25, 200    # seeds as they come, of each option forced, and with every size at an end
 SHAPED = 200                            # seeds of each back, and of each shape of a splat: a fault there takes one in ten
-SHORT_SPLATS = (*({"seed": s} for s in (4805, 5703, 9546, 9574)), *({"seed": s, "back": "splat"} for s in (65, 349, 444)))
+ONCE_REFUSED = (*({"seed": s} for s in (4805, 5703, 9546, 9574, 19701)), *({"seed": s, "back": "splat"} for s in (65, 349, 444)))
 STRETCHER_PARTS = {"none": "", "ring": "lower ring", "box": "stretcher front, stretcher left, stretcher rear, stretcher right",
                    "h": "stretcher left, stretcher middle, stretcher right", "rear": "stretcher rear",
                    "pair": "stretcher front, stretcher rear"}
@@ -98,7 +98,7 @@ class PlanTests(unittest.TestCase):
             count = SHAPED if name == "back" else FORCED
             runs += [({"seed": s, name: value}, "either" if s % 2 else None)
                      for value in values for s in range(5000, 5000 + count)]
-        runs = [(*run, SPLATS) for run in runs] + [(options, None, SPLATS) for options in SHORT_SPLATS]
+        runs = [(*run, SPLATS) for run in runs] + [(options, None, SPLATS) for options in ONCE_REFUSED]
         runs += [({"seed": s, "back": "splat", "style": "traditional"}, "either" if s % 2 else None, (shape,))
                  for shape in SPLATS for s in range(SHAPED)]
         rattan = {"style": "bistro", "place": "outdoor", "legs": "bentwood"}

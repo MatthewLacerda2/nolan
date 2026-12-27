@@ -49,7 +49,7 @@ def looped(s: Sizes, seeded: Streams, upright: tuple[str, tuple], seat_z: float,
     made: list[Shape] = []
     for x, name, leg in ((-1, "left", legs[0]), (1, "right", legs[1])):
         root = at_height(upright[1] if x < 0 else upright[1][::-1], z)
-        root = (root[0], root[1] - 0.16 * thick, z)
+        root = (root[0] + 0.06 * x * thick, root[1] - 0.16 * thick, z)      # clear of what the frame holds inside it
         foot = at_height(leg[1], seat_z)
         wide = max(abs(root[0]), abs(foot[0])) + out
         path = bent((root, (x * wide, root[1] - 0.07, z), (x * wide, front, z + slope), foot), radius)

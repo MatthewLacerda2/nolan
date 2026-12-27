@@ -240,7 +240,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
         (low, at), half = low_rail(h.low, 0.035), 0.0175
     held = tuple(dict.fromkeys((*held, rests(low, 0.03))))
     v0, v1 = at + half - GROOVE, top - edge + GROOVE
-    inset = tuple(h.post / 2 * (1 - (1 - h.taper) * w / f.top) - GROOVE for w in (v0, v1))
+    groove = GROOVE if h.arm is None else min(GROOVE, 0.23 * h.post)        # an arm ends in the same post
+    inset = tuple(h.post / 2 * (1 - (1 - h.taper) * w / f.top) - groove for w in (v0, v1))
     corner = 0.6 * max(0.0, h.corner - h.post / 2)      # less round than the tube's, to go under it all along the bend
     if v.back == "woven":
         parts.append(sheet(f, v0, v1, 0.006, held, inset, corner, weave=WEAVES[v.weave]))
