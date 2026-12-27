@@ -5,13 +5,14 @@ from dataclasses import replace
 from core.furniture.lines import Profile, at_height, banded, oval, spaced
 from core.furniture.members import SHAPES, TURNINGS, board, leg, stretchers
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
+from core.furniture.supports import spun
 from core.mesh import Vec3
 from core.rules import depth_inside
 from core.streams import Streams
 
 from ..structure import Sizes, Variants
 from .stance import stance
-from .stick import back_of, column, field_of, spun
+from .stick import SIDES, back_of, column, field_of
 
 OUTLINES = {"round": 2.05, "square": 5.0, "saddle": 4.2}        # squareness
 ROD: Profile = ((0, 1.0), (1, 1.0))
@@ -104,7 +105,8 @@ def _legs(v: Variants, s: Sizes, seeded: Streams, seat: Slab, under: float, behi
         spots = [((x * hx, -hy if y < 0 else rear), (x * wide, y * deep)) for y in (-1, 1) for x in (-1, 1)]
     if v.swivels:
         r = 0.095
-        parts.append(spun("hub", ((under - HUB, 0.96 * r), (under - HUB + 0.004, r), (under - 0.004, r), (under + 0.006, r)), r, ()))
+        line = ((under - HUB, 0.96 * r), (under - HUB + 0.004, r), (under - 0.004, r), (under + 0.006, r))
+        parts.append(spun("hub", line, (sunk("seat", LAST),), SIDES))
         spots = [(tuple(c * (r - s.leg / 2 - 0.014) / math.hypot(*head) for c in head), foot) for head, foot in spots]
     legs = []
     for name, (head, foot) in zip(names, spots):
