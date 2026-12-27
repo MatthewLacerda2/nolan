@@ -5,11 +5,10 @@ import math
 
 from core.rules import Problem, Range
 
-from .body import radius_at
-from .handle import BEND, opening, tightest_bend
+from .handle import BEND, Handle, opening, tightest_bend
 from .kinds import FORMS, MATERIALS
 from .plan import SAUCER_CLEARANCE, Plan, clearance, surface_height
-from .profile import from_segment
+from .profile import from_segment, radius_at
 from .ratios import ratio_problem
 
 # Over a form's own ranges, which its rim and height are drawn from:
@@ -53,29 +52,35 @@ def vessel_problem(plan: Plan) -> Problem | None:
     if h:
         if plan.saucer and clearance(h, plan.saucer) < SAUCER_CLEARANCE - 1e-9:
             return Problem("handle", "too near the saucer", f"{clearance(h, plan.saucer) * 1000:.2f} mm")
-        a = h.section[0] / 2
-        lowest = plan.rest_height + min(z for _, z in h.path) - a * 1.3
-        if lowest < 0:
-            return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
-        outer = [(p.r, p.z) for p in outline[1:top + 1]]
-        for x, z in (h.path[0], h.path[-1]):
-            if not outer[0][1] <= z <= outer[-1][1] or abs(x - radius_at(h.wall, z)) > ROOT:
-                return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
-        for x, z in h.path:
-            if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
-                continue        # where it joins the wall
-            if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
-                return Problem("handle", "goes into the body", f"at z = {z:.4f}")
-        if opening(h) < form.opening:
-            return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
-        if tightest_bend(h.path) < BEND * a:
-            return Problem("handle", "pinched in a bend",
-                           f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
-        rings = h.rings()
-        if h.deepest(rings) > BEHIND:
-            return Problem("handle", "dips behind the wall it leaves", f"by {h.deepest(rings) * 1000:.2f} mm")
-        if h.least_facing(rings) < FOLDED:
-            return Problem("handle", "folds where it joins the body", f"its surface faces {h.least_facing(rings):.2f} out")
+        return handle_problem(h, [(p.r, p.z) for p in outline[1:top + 1]], plan.rest_height, form.opening)
+    return None
+
+
+def handle_problem(h: Handle, outer: list[tuple[float, float]], rest: float, room: float) -> Problem | None:
+    """What is wrong with a handle on the made wall `outer` of a vessel that rests at `rest`, `room` its
+    least for the fingers, or None."""
+    a = h.section[0] / 2
+    lowest = rest + min(z for _, z in h.path) - a * 1.3
+    if lowest < 0:
+        return Problem("handle", "below the ground", f"at z = {lowest:.5f}")
+    for x, z in (h.path[0], h.path[-1]):
+        if not outer[0][1] <= z <= outer[-1][1] or abs(x - h.wall.at(z)) > ROOT:
+            return Problem("handle", "floats off the body", f"its end at x = {x:.4f}, z = {z:.4f}")
+    for x, z in h.path:
+        if min(abs(z - h.top_z), abs(z - h.bottom_z)) < 3 * a:
+            continue        # where it joins the wall
+        if outer[0][1] <= z <= outer[-1][1] and x - a < radius_at(outer, z) - 1e-4:
+            return Problem("handle", "goes into the body", f"at z = {z:.4f}")
+    if opening(h) < room:
+        return Problem("handle", "too small for the fingers", f"{opening(h) * 1e6:.0f} mm2")
+    if tightest_bend(h.path) < BEND * a:
+        return Problem("handle", "pinched in a bend",
+                       f"it turns with a radius of {tightest_bend(h.path) * 1000:.1f} mm, half {a * 1000:.1f} mm thick")
+    rings = h.rings()
+    if h.deepest(rings) > BEHIND:
+        return Problem("handle", "dips behind the wall it leaves", f"by {h.deepest(rings) * 1000:.2f} mm")
+    if h.least_facing(rings) < FOLDED:
+        return Problem("handle", "folds where it joins the body", f"its surface faces {h.least_facing(rings):.2f} out")
     return None
 
 

@@ -19,7 +19,6 @@ from unittest import mock
 from core.mesh import Detail, dot, face_normal, norm, scale, signed_volume, sub
 from families import vessels
 from families.vessels.handle import BEND, FLARE, tightest_bend
-from families.vessels.body import radius_at
 from families.vessels.kinds import FEATURES, FORMS, KINDS, MATERIALS, Form
 from families.vessels.plan import SAUCER_CLEARANCE, clearance, plan_to_dict, plan_vessel, zones_of
 from families.vessels.profile import SEGMENTS
@@ -183,7 +182,7 @@ def _broken_bands(kwargs: dict) -> int | None:
     plan = plan_vessel(VesselSpec(**kwargs))
     wall, mesh = plan.handle.wall, plan.mesh()
     crests = [p for p in plan.profile.outline[1:plan.profile.top] if wall[1][1] <= p.z <= wall[-2][1]
-              and p.r - radius_at(wall, p.z) > 3e-4]
+              and p.r - wall.at(p.z) > 3e-4]
     if not crests:
         return -1
     return sum(sum(abs(v[2] - p.z) < 1e-9 and abs(math.hypot(v[0], v[1]) - p.r) < 1e-6 for v in mesh.verts) < SEGMENTS
@@ -413,7 +412,7 @@ class PlanTests(unittest.TestCase):
         def ridged(of, out):        # the wall stands out, or in, just over the handle's top end
             w, a = of.handle.wall, of.handle.section[0] / 2
             z = of.handle.top_z + a
-            ridge = [(radius_at(w, z + d * a) + (0.0 if d else out), z + d * a) for d in (-0.8, 0.0, 0.8)]
+            ridge = [(w.at(z + d * a) + (0.0 if d else out), z + d * a) for d in (-0.8, 0.0, 0.8)]
             rest = [p for p in w if abs(p[1] - z) > 0.8 * a]
             return replace(of, handle=replace(of.handle, wall=tuple(sorted(rest + ridge, key=lambda p: p[1]))))
         thin = plan_vessel(VesselSpec(form="mug", seed=3, feature="grooves"))

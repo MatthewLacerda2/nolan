@@ -10,10 +10,10 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from .body import RZ, radius_at
+from .body import RZ, offset, thinned
 from .pot_structure import PotVariants, form_of
 from .pots import CLADDING, POT_MATERIALS, SHAPES, WAVES
-from .profile import ARC_STEP, Point, Profile, curve, fillet
+from .profile import ARC_STEP, Point, Profile, curve, fillet, radius_at
 from .spec import VesselSpec
 from .structure import seeded_by
 
