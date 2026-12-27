@@ -81,6 +81,20 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
                              "one for a small batch); the files are the same whatever it is")
 
 
+def family_parser(family) -> argparse.ArgumentParser:
+    """The options of `family` alone, its own and the tool's: no arguments give its default asset."""
+    p = argparse.ArgumentParser(add_help=False)
+    family.add_arguments(p)
+    add_common_arguments(p)
+    return p
+
+
+def kinds(family) -> list[str]:
+    """Every kind of `family`: the choices of the option that stores `args.kind`."""
+    return [kind for action in family_parser(family)._actions if action.dest == "kind"
+            for kind in action.choices or ()]
+
+
 def tool_options() -> set[str]:
     """Every option string the tool owns."""
     p = argparse.ArgumentParser(add_help=False)
@@ -104,13 +118,18 @@ def check_family(name: str, family) -> list[str]:
     return problems
 
 
+def check_kinds(name: str, family) -> list[str]:
+    """Whether the family says which kinds it has. One sentence, or none."""
+    if kinds(family):
+        return []
+    return [f"families/{name}/__init__.py: the option that picks the kind has no choices; list the kinds there "
+            f"(choices=sorted(KINDS)), from which `make samples` draws each of them"]
+
+
 def check_validate(name: str, family) -> list[str]:
     """Whether `validate` answers for the family's default asset, one sentence each."""
     where = f"families/{name}/__init__.py"
-    p = argparse.ArgumentParser(add_help=False)
-    family.add_arguments(p)
-    add_common_arguments(p)
-    args = p.parse_args([])
+    args = family_parser(family).parse_args([])
     try:
         told = family.validate(args)
     except Exception as err:  # noqa: BLE001 - any raise is a breach to report
@@ -225,7 +244,8 @@ def main() -> int:
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
-    problems += [] if problems else [m for name, fam in sorted(found.items()) for m in check_validate(name, fam)]
+    problems += [] if problems else [m for name, fam in sorted(found.items())
+                                       for m in check_kinds(name, fam) + check_validate(name, fam)]
     problems += check_test_files() + check_modules()
     for msg in problems:
         print(f"contract: {msg}")

@@ -134,9 +134,11 @@ def load_asset(path: str) -> list[bpy.types.Object]:
 def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                  labels: Sequence[str], view: str = DEFAULT_VIEW, samples: int = 16,
                  engine: str | None = None, device: str | None = None,
-                 see_through: Sequence[str] = (), plain: bool = False, sides: Sequence[Side] | None = None) -> Renderer:
+                 see_through: Sequence[str] = (), plain: bool = False, sides: Sequence[Side] | None = None,
+                 columns: int = COLUMNS, cell_size: tuple[int, int] | None = None) -> Renderer:
     """One picture of `assets` (each a list of objects built at the origin, all in this
-    scene), COLUMNS to a row, each with its label (its seed) in the corner.
+    scene), `columns` to a row, each with its label (its seed) in the corner. A cell is
+    `cell_size` pixels (width, height), by default the shape of the largest asset within CELL_MAX.
 
     Every asset is rendered on its own, from the same angle at the same scale, so sizes
     compare, any view of core/views.py works and the graphics card holds one asset at a
@@ -147,8 +149,8 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
                          f"not {len(assets)} and {len(labels)}")
     sides = sides or [FLOOR] * len(assets)
     frame = shared_frame(assets, view)
-    width, height = _cell_size(frame, view)
-    columns = min(COLUMNS, len(assets))
+    width, height = cell_size or _cell_size(frame, view)
+    columns = min(columns, len(assets))
     rows = math.ceil(len(assets) / columns)
     sheet = np.full((rows * height, columns * width, 4), BLANK, dtype=np.float32)
     sheet[..., 3] = 1.0

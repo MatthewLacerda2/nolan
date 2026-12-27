@@ -25,7 +25,7 @@ PART := 1/1
 export BLENDER PYTHON PART
 PY_DIRS := core families tools tests
 
-.PHONY: help gates python syntax pure contract test-pure test seconds coder clean
+.PHONY: help gates python syntax pure contract test-pure test samples seconds coder clean
 
 help:
 	@echo "make gates    syntax, pure, contract, test-pure, test: what CI blocks on (PART=2/8 for a part of the tests, as CI runs them)"
@@ -35,6 +35,7 @@ help:
 	@echo "make contract every family defines what tools/generate.py uses, declares none of its options, validates its default asset without Blender and has a seed sweep; no test leaves a temp folder; only core/streams.py uses random"
 	@echo "make test-pure every tests/pure_*.py in plain Python, no Blender (T=<file> for one); logs in .gates/"
 	@echo "make test     every tests/test_*.py in headless Blender (T=<file> for one); logs in .gates/"
+	@echo "make samples  the pictures the operator judges the families by, into out/samples (FAMILY=<name> for one, TO=<folder>)"
 	@echo "make seconds  renews tests/seconds.txt, by which CI's parts share the tests, from CI's logs (RUN=\"<id> <id>\" for those runs)"
 	@echo "make coder    start the cloud coder of ISSUE=<n> on its newest brief (ARGS=--dry-run prints it only)"
 	@echo "make clean    remove .gates/, tests/out/ and every __pycache__ (never out/)"
@@ -79,6 +80,10 @@ test-pure: python
 test: T ?= $(sort $(wildcard tests/test_*.py))
 test:
 	@printf '%s\n' $(T) | xargs -n 1 -P $(JOBS) sh tools/run_test.sh
+
+# At most 4 pictures of 6 assets of each family, in a flat folder (tools/samples.py).
+samples: python
+	@$(PYTHON) tools/samples.py $(if $(FAMILY),--family "$(FAMILY)") $(if $(TO),--to "$(TO)")
 
 # What each test takes in CI, by which its parts are dealt out (tools/run_tests.py); by hand, when they
 # end far apart. It reads GitHub, so no gate runs it.

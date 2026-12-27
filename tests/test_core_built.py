@@ -120,7 +120,7 @@ class FamilyTests(unittest.TestCase):
             for seed in ("0", "1"):
                 args = parser.parse_args([*argv, "--seed", seed])
                 with self.subTest(argv=args):
-                    generate._build(contract.families()[args.family], args)     # raises `Refused`
+                    generate.build_asset(contract.families()[args.family], args)     # raises `Refused`
 
 
 if __name__ == "__main__":
