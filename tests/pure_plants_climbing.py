@@ -124,13 +124,19 @@ class PlanTests(unittest.TestCase):
         """One seed in some thousands has such roots, so they are put side by side here."""
         wall, species, seeded = Wall(6.0, 6.0), CLIMBERS["boston_ivy"], streams("plants", "boston_ivy", 1)
         rest = (species, "curtain", False, "none", 0.9, 1.3, seeded)
-        both = stems._from_roots([0.0, 0.03], wall, *rest)
+        both = stems._from_roots([0.0, 0.03], set(), wall, *rest)[0]
         self.assertEqual(through_problem(both.branches).rule, "runs through a stem")
         with mock.patch.object(stems, "_roots", return_value=[0.0, 0.03]):
             one = stems.grow_vines(wall, *rest)
         self.assertEqual(sum(branch.order == STEM for branch in one.branches), 1)
         self.assertIsNone(through_problem(one.branches))
         self.assertAlmostEqual(len(one.taken) / one.within, 0.9, delta=0.02)
+
+    def test_a_side_stem_goes_round_a_thick_one(self):
+        """One of ivy 3797's would run through a trunk; without that step the growth reaches the same share of its wall."""
+        self.assertIsNone(plant_problem(planned("ivy", 3797)))
+        with mock.patch.object(stems, "BARRED", 0):
+            self.assertEqual(plant_problem(plan_plant(PlantSpec("ivy", 3797))).rule, "not what was asked")
 
     def test_a_growth_thins_with_age(self):
         """More leaf on the wall by the roots than at the edge, and thicker stems."""

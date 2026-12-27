@@ -126,7 +126,7 @@ REPLANNED = {
     "plan_section": "vessels: the same section again, with rows of points where a handle meets it",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
     "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
-    "_from_roots": "plants: a climber's growth again without one of its roots, whose stem would touch another's",
+    "_from_roots": "plants: a climber's growth again without a root, or a step, that would run through a thick stem",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }
 

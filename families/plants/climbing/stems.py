@@ -27,6 +27,7 @@ OFF = 0.0015            # from a stem's skin to the wall, m
 THIN = 0.0195           # a side stem is no thicker, m: over 2 cm core's wood would be blended into its parent, and through the wall
 THICKEN = 0.37          # how fast a stem thickens with the places it feeds
 SHARP = math.cos(math.radians(70))      # a stem that would turn more at one place ends there, and another goes on
+BARRED = 12             # steps through a thick stem, at the most, that a growth is made again without
 COIL = 1.7              # and one that would come back on itself, by its length for its span
 # form -> what a metre to the left, to the right and down costs, one up being 1
 WAYS = {"column": (2.7, 2.7, 6.0), "fan": (1.15, 1.15, 3.5), "leaning": (2.6, 0.8, 4.0), "curtain": (1.7, 1.7, 5.0)}
@@ -84,7 +85,8 @@ def _roots(wall: Wall, form: str, seeded: Streams) -> list[float]:
     return out
 
 
-def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: float, roots: list[float], seeded: Streams):
+def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: float, roots: list[float], barred: set[tuple[int, int]],
+             seeded: Streams):
     """The places, the place each is reached from, and the cost to it."""
     salt = int(seeded("rough").draw((0, 1e6)))
     places, cells = _scattered(wall, top, species.apart, seeded)
@@ -101,7 +103,7 @@ def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: floa
         for m in range(i - near, i + near + 1):
             for n in range(j - near, j + near + 1):
                 k = cells.get((m, n))
-                if k is None or done[k]:
+                if k is None or done[k] or (index, k) in barred:
                     continue
                 dx, dz = places[k][0] - a[0], places[k][1] - a[1]
                 far = math.hypot(dx, dz)
@@ -150,21 +152,26 @@ def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[l
 def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners: str, share: float, stout: float,
                seeded: Streams) -> Vines:
     """The stems over `share` of what the species can reach of a wall. Where the thick stems of two roots would touch, one of the
-    roots is left out and the other has the wall."""
-    roots = _roots(wall, form, seeded)
+    roots is left out and the other has the wall; where a side stem would run through a thick one, it goes another way."""
+    roots, barred = _roots(wall, form, seeded), set()
     while True:
-        vines = _from_roots(roots, wall, species, form, mirrored, runners, share, stout, seeded)
+        vines, through = _from_roots(roots, barred, wall, species, form, mirrored, runners, share, stout, seeded)
         stems = [branch for branch in vines.branches if branch.order == STEM]
         touching = next((two for k, two in enumerate(stems) if any(crossing(one, two, 0.0) > 0.0 for one in stems[:k])), None)
         if touching is None:
-            return vines
+            if through is None or len(barred) == BARRED:
+                return vines
+            barred.add(through)
+            continue
         roots = [x for x in roots if x != touching.points[0][0]]
 
 
-def _from_roots(roots: list[float], wall: Wall, species: Climbing, form: str, mirrored: bool, runners: str, share: float, stout: float,
-                seeded: Streams) -> Vines:
+def _from_roots(roots: list[float], barred: set[tuple[int, int]], wall: Wall, species: Climbing, form: str, mirrored: bool, runners: str,
+                share: float, stout: float, seeded: Streams) -> tuple[Vines, tuple[int, int] | None]:
+    """The growth from these roots without the `barred` steps from place to place, and the first of its own that runs through a
+    thick stem."""
     top = min(wall.height - CLEAR, species.climbs)
-    places, before, cost = _reached(wall, species, form, mirrored, top, roots, seeded)
+    places, before, cost = _reached(wall, species, form, mirrored, top, roots, barred, seeded)
     kept, within = _taken(before, cost, share, runners, seeded)
     ends = max((cost[k] for k in kept), default=1.0)
     feeds, after = {k: 1 for k in kept}, {k: [] for k in kept}
@@ -204,7 +211,7 @@ def _from_roots(roots: list[float], wall: Wall, species: Climbing, form: str, mi
             radii.append(r)
             old.append(1.0 - cost[n] / ends)
             sides.append(n)
-            own.append(spots[n])
+            own.append(n)
             way = after[n][:1]
         branches.append(Branch(STEM if grounded else BRANCH, parent, node, tuple(points), tuple(radii), (k,)))        # named by the place it grows to
         ages.append(tuple(old))
@@ -214,13 +221,17 @@ def _from_roots(roots: list[float], wall: Wall, species: Climbing, form: str, mi
             if n is not None:
                 waiting += [(m, index, at) for m in after[n][1:][::-1]]
     # a side stem that would run through one of the thick stems is left out, with what it carries
-    solid, place, out = Stems(tuple(branches)), {-1: -1}, []
+    solid, place, out, through = Stems(tuple(branches)), {-1: -1}, [], None
     for index, branch in enumerate(branches):
-        if branch.parent in place and (branch.order == STEM or not solid.hit(branch)):
+        if branch.order != STEM and solid.hit(branch):
+            through = through or next((before[n], n) for k, n in enumerate(reached[index]) if solid.hit(
+                replace(branch, points=branch.points[k:k + 2], radii=branch.radii[k:k + 2])))
+        elif branch.parent in place:
             place[index] = len(out)
             out.append(index)
-    return Vines(tuple(replace(branches[k], parent=place[branches[k].parent]) for k in out), tuple(ages[k] for k in out),
-                 tuple(p for k in out for p in reached[k]), within)
+    vines = Vines(tuple(replace(branches[k], parent=place[branches[k].parent]) for k in out), tuple(ages[k] for k in out),
+                  tuple(spots[n] for k in out for n in reached[k]), within)
+    return vines, through
 
 
 def _turns_back(points: list[Vec3], p: Vec3) -> bool:
