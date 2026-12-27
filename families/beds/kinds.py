@@ -60,7 +60,6 @@ class Look:
 
 WOODS: Odds = {"wood": 3, "paint": 1}
 WOOD: Odds = {"wood": 1}
-IRON: Odds = {"metal": 1}
 OLD_IRON: Odds = {"metal": 2, "brass": 1}
 TAILS: Odds = {"none": 1, "low": 1, "high": 1}
 LOW_TAILS: Odds = {"none": 2, "low": 1}

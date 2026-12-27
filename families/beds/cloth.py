@@ -175,11 +175,8 @@ class Cloth(Part):
         # the corner of the cloth hangs lower than its sides, though less than it would flat, as its folds draw it up
         far = max(e1, e2) * (1.0 if self.tight or self.bed.ledge else 1.0 + 0.16 * both * both)
         cx, cy = math.copysign(math.cos(turn), p), -math.sin(turn)
-        if far < r * QUARTER:
-            out, down, hangs = r * math.sin(far / r), r * (1.0 - math.cos(far / r)), 0.0
-        else:
-            hangs = far - r * QUARTER
-            out, down = r, r + hangs
+        out, down = _over(far, r)
+        hangs = max(0.0, down - r)
         lift *= 1.0 - smooth(far / LIFTED)
         more = 0.0
         if self.folds is not None and hangs > 0:
@@ -189,8 +186,7 @@ class Cloth(Part):
         down -= 0.5 * more * more / max(0.08, hangs + 0.04) + 0.22 * more
         if self.tight:
             return x + cx * out, y + cy * out, self.bed.top + lift - down
-        wall = self._wall(turn, down, r)
-        out = wall + more
+        out = self._wall(turn, down, r) + more
         return x + cx * out, y + cy * out, self.bed.top + lift - down
 
     def _tucked(self, p: float, x: float, y: float, e1: float, e2: float, lift: float) -> Vec3:
@@ -203,7 +199,7 @@ class Cloth(Part):
             side -= 0.5 * more * more / max(0.08, hangs + 0.04) + 0.22 * more
             out = self._wall(0.0, side, r) + more
         whole = smooth(side / 0.12)
-        on += whole * (r * e2 / max(1e-6, self.bed.half[1] * -1.0 + r - self.ends[2]) - on)
+        on += whole * (r * e2 / max(1e-6, r - self.bed.half[1] - self.ends[2]) - on)
         lift *= 1.0 - smooth(max(e1, e2) / LIFTED)
         return x + math.copysign(out, p), y - on, self.bed.top + lift - side - (1.0 - whole) * end
 
