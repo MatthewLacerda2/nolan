@@ -24,8 +24,7 @@ def stick(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     top = s.seat - (0.028 if pad else 0.0)
     dish = 0.0 if pad else dish
     f, post = _field(v, s, seeded, outline, top)
-    under = {"star": "column", "pedestal": "column"}.get(v.legs, "leg front left")
-    parts: list[Shape] = [board(outline, top, thick, (rests(under, thick),), min(0.45 * thick, 0.012), dish)]
+    parts: list[Shape] = [board(outline, top, thick, (), min(0.45 * thick, 0.012), dish)]
     sunk_to = top - dish - 0.45 * (thick - dish)           # where a leg ends, well inside
     if v.legs in ("star", "pedestal"):
         parts += _column(v, s, seeded, sunk_to)
@@ -122,8 +121,8 @@ def _back(v: Variants, s: Sizes, seeded: Streams, f: Field, post: float, outline
                              sizes=sizes, sides=10))
         stands = v.back in ("spindles", "slats", "splat")
         pad = 0.03 if v.seat == "pad" else 0.0
-        h = Holders(left, right, post, 0.68 * post, 1.12 * post, pad + (0.02 if stands else 0.35 * f.top),
-                    "seat" if stands else None, sink, over=0.012 + 0.5 * post)
+        h = Holders(left, right, post, 0.62 * post, 1.12 * post, pad + (0.02 if stands else 0.35 * f.top),
+                    "seat" if stands else None, sink, taper=0.8, over=0.012 + 0.5 * post)
         parts += fill(v, f, h, seeded)
     if v.arms:
         parts += short_arms(f, s, seeded, left, right, parts, outline, f.z - sink)
@@ -154,7 +153,7 @@ def _bow(f: Field, seeded: Streams, sink: float, thick: float) -> list[Shape]:
         a = math.acos(max(-1.0, min(1.0, -math.copysign(abs(at * 0.86) ** (square / 2), at))))
         u, v = spot(a)
         path, sizes = along(f.at(at * reach * f.low, f.sunk(at * reach * f.low, sink)), f.at(u, v), shape)
-        parts.append(Bar(f"spindle {k}", "back", path, thin, thin, joins=(sunk("seat", FIRST), sunk("bow", LAST)), sizes=sizes,
+        parts.append(Bar(f"spindle {k}", "back", path, thin, thin, joins=(sunk("seat", FIRST), sunk("bow", LAST, 0.11)), sizes=sizes,
                          sides=8))
     return parts
 

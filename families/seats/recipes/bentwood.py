@@ -108,7 +108,7 @@ def _lower_ring(parts: list[Shape], z: float) -> Bar:
 
 
 def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float) -> list[Shape]:
-    inner = tuple((x * (1 - (wide / 2 - 0.006) / (s.width / 2)), y * (1 - (wide / 2 - 0.006) / (s.depth / 2))) for x, y in ring)
+    inner = tuple((x * (1 - (wide / 2 - 0.004) / (s.width / 2)), y * (1 - (wide / 2 - 0.004) / (s.depth / 2))) for x, y in ring)
     if v.seat == "woven":
         return [woven_seat(inner, top - 0.006, (rests("ring", 0.012),), WEAVES["open"])]
     if v.seat == "pad":
@@ -120,7 +120,7 @@ def _seat(v: Variants, s: Sizes, ring: tuple[Vec2, ...], wide: float, top: float
 
 def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, parts: list[Shape], tall: float) -> list[Shape]:
     if v.back == "hoop":            # a second, smaller hoop inside the first, out of the ring
-        within, thin = seeded("inner hoop").draw((0.052, 0.078)), 0.62 * t
+        within, thin = seeded("inner hoop").draw((0.052, 0.078)), 0.56 * t
         line = _hoop(f, thin, within, shoulder, 0.05)
         ring = next(p for p in parts if p.name == "ring")
         foot = [(k * (f.low - within), _behind(ring, f.low - within), f.z - tall / 2) for k in (-1, 1)]
@@ -132,7 +132,7 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
         line = f.across((0.40 + 0.04 * share) * f.top, over=-0.3 * t)
         return [Bar("crest", "back", line, 0.013, 0.08 + 0.04 * share, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False,
                     sizes=tuple(0.55 + 0.45 * math.sin(math.pi * k / (len(line) - 1)) ** 0.5 for k in range(len(line))))]
-    rails = [Bar("low rail", "back", f.across(low, over=-0.3 * t), 0.016, 0.026, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
+    rails = [Bar("low rail", "frame" if v.back == "woven" else "back", f.across(low, over=-0.3 * t), 0.016, 0.026, f.up, (sunk("hoop", FIRST), sunk("hoop", LAST)), round=False)]
     if v.back == "slats":
         for k, u in enumerate((-0.42 * f.low, 0.0, 0.42 * f.low)):
             rails.append(Bar(f"upright {k}", "back", (f.at(u, low), f.at(u, _under_hoop(f, t, shoulder, u))), 0.026 + 0.012 * share,

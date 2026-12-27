@@ -18,8 +18,9 @@ def tube(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     size = seeded("bends")
     t = s.leg * (0.72 if v.legs == "sled" else 1.0)         # a sled's rod is slimmer than a tube
     r, bend, flare = t / 2, size.draw((0.045, 0.072)), size.draw((-0.02, 0.02))
+    bend *= 0.75 if v.legs == "cantilever" else 1.0          # it bends twice in the seat's depth
     # a woven seat starts behind the front bend, which reaches out as much further
-    forward = 0.3 if v.seat != "woven" else 0.8 if v.legs == "cantilever" else 0.75
+    forward = 0.3 if v.seat != "woven" else 0.9 if v.legs == "cantilever" else 0.75
     x, yf, yb = s.width / 2 - r, -s.depth / 2 + r - forward * bend, s.depth / 2 - r + 0.9 * bend
     z = s.seat - SEAT[v.seat] - r                           # the middle of the seat's rails
     parts: list[Shape] = []
@@ -85,7 +86,7 @@ def _cantilever(f: Field, t: float, x: float, yf: float, yb: float, z: float, be
     floor to a cross piece behind."""
     r = t / 2
     top = [f.at(u * f.high, f.top - r) for u in (0, -0.25, -0.5, -0.75, -1)]
-    left = [*top, (-x, f.y, z), (-x, yf, z), (-x, yf + 0.03, r), (-x, yb + 0.02, r)]
+    left = [*top, (-x, f.y, z), (-x, yf, z), (-x, yf + 0.03, r), (-x, yb - 0.01, r)]
     line = bent((*left, *((-a, b, c) for a, b, c in left[::-1])), bend, 8)
     # each point's up lies in the plane its bend is in, so that a flat of the tube never turns to the floor
     ups = []

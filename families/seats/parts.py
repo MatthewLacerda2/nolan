@@ -136,22 +136,41 @@ class Bar(Part):
             along = sub(self.path[j], self.path[i])
             length = math.sqrt(dot(along, along))
             out.append((self.path[i], scale(along, 1.0 / length), length, i, j,
-                        not self.closed and i == 0, not self.closed and i == n - 2))
+                        not self.closed and i == 0, not self.closed and i == n - 2, *self._around(i, j)))
         return tuple(out)
 
-    def nearest(self, p: Vec3) -> tuple[float, float]:
-        """(depth, how far along the line) of a point."""
+    def _around(self, i: int, j: int) -> tuple[tuple[float, ...], float]:
+        """The box that all of the bar between two points, and `TOUCH` round it, lies in; and how far past either
+        point some of it reaches along the line, where it bends there."""
+        reach = math.hypot(self.width, self.height) / 2 * max(self.scales[i], self.scales[j]) + 2 * TOUCH
+        way = norm(sub(self.path[j], self.path[i]))
+        bend = min(abs(dot(way, self.frames[k][0])) for k in (i, j))
+        return (tuple(end(a, b) + sign * reach for a, b in zip(self.path[i], self.path[j]) for end, sign in ((min, -1), (max, 1))),
+                reach * math.sqrt(max(0.0, 1.0 - bend * bend)) + 2 * TOUCH)
+
+    def nearest(self, p: Vec3, close: bool = False) -> tuple[float, float]:
+        """(depth, how far along the line) of a point. `close` looks only where the point may be in the bar or
+        touch it, and gives a depth of -1 where it is in no such place: a quick no, for the many that are not."""
         best, found = 1e18, None
+        x, y, z = p
         for seg in self._segments:
+            if close:
+                x0, x1, y0, y1, z0, z1 = seg[7]
+                if x < x0 or x > x1 or y < y0 or y > y1 or z < z0 or z > z1:
+                    continue
             a, t, length = seg[:3]
             d = sub(p, a)
             s = dot(d, t)
+            if close and not -seg[8] < s < length + seg[8]:
+                continue
             c = min(length, max(0.0, s))
             off = sub(d, scale(t, c))
             far = dot(off, off)
             if far < best:
                 best, found = far, (seg, d, s, c)
-        (a, t, length, i, j, starts, ends), d, s, c = found
+        if found is None:
+            return -1.0, 0.0
+        (a, t, length, i, j, starts, ends, _, _), d, s, c = found
         share = c / length
         size = self.scales[i] + (self.scales[j] - self.scales[i]) * share
         up = norm(lerp(self.frames[i][1], self.frames[j][1], share))
@@ -170,8 +189,8 @@ class Bar(Part):
             depth = min(depth, way * (p[2] - z))
         return depth, self.lengths[i] + c
 
-    def depth(self, p: Vec3) -> float:
-        return self.nearest(p)[0]
+    def depth(self, p: Vec3, close: bool = False) -> float:
+        return self.nearest(p, close)[0]
 
     @cached_property
     def box(self) -> Box:
@@ -212,12 +231,12 @@ class Slab(Part):
     def place(self, u: float, v: float, w: float) -> Vec3:
         return add(self.origin, add(scale(self.x, u), add(scale(self.y, v), scale(self.normal, w))))
 
-    def depth(self, p: Vec3) -> float:
+    def depth(self, p: Vec3, close: bool = False) -> float:
         d = sub(p, self.origin)
         u, v, w = dot(d, self.x), dot(d, self.y), dot(d, self.normal)
         low, high = self.faces_at(u, v)
         up_down = min(w - low, high - w)
-        return up_down if up_down < -0.02 else min(up_down, depth_inside((u, v), self.outline))
+        return up_down if up_down < (-TOUCH if close else -0.02) else min(up_down, depth_inside((u, v), self.outline))
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
@@ -272,7 +291,7 @@ def surface_problem(part: Shape, other: Shape) -> tuple[float, float]:
     (lx, ly, lz), (hx, hy, hz) = other.box
     for p in part.samples:
         if lx - TOUCH < p[0] < hx + TOUCH and ly - TOUCH < p[1] < hy + TOUCH and lz - TOUCH < p[2] < hz + TOUCH:
-            d = other.depth(p)
+            d = other.depth(p, close=True)
             deep = max(deep, d)
             if d > 1e-3 and isinstance(part, Bar):
                 at = part.nearest(p)[1]

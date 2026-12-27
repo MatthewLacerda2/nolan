@@ -77,7 +77,9 @@ def plan_sizes(spec: SeatSpec, v: Variants) -> Sizes:
     back_width = width * (1.0 - size.draw(b.narrower))
     seat, leg, splay = size.draw(b.seat_height), width * size.draw(b.leg[v.frame]), math.radians(size.draw(b.splay))
     height = back.draw(b.height)
+    # a high back leans less, or it would reach far behind the seat
+    upright = 1.0 - 0.35 * (height - b.height[0]) / (b.height[1] - b.height[0])
     if v.arms:
         width, back_width = width + 0.02, back_width + 0.02
-    return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean)), width * back.draw(b.curve),
+    return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),
                  leg, splay, back.draw(kind.arm_height))

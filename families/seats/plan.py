@@ -151,19 +151,20 @@ def finish(spec: SeatSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, F
     paint = streams("seats", spec.kind, spec.seed if spec.color_seed is None else spec.color_seed)
     woven = {"woven": "cane" if v.place == "indoor" else "wicker", "rush": "cord"}
     soft = paint("cloth").pick(("fabric", "fabric", "leather"))
-    top = v.top if v.build not in ("bentwood",) else v.frame
-    of = {"frame": v.frame, "seat": woven.get(v.seat, top), "back": woven["woven"] if v.back == "woven" else v.frame,
+    of = {"frame": v.frame, "seat": woven.get(v.seat, v.top), "back": woven["woven"] if v.back == "woven" else v.frame,
           "pad": soft, "feet": "rubber"}
     if v.back in ("panel", "ladder", "slats", "open") and v.frame in ("metal", "steel"):
         of["back"] = v.top
-    found = {}
+    found, picked = {}, {}
     for role in ("frame", "seat", "back", "pad", "feet"):
         if any(p.role == role for p in parts):
             surface = of[role]
-            shades = colours(v.style, v.place, surface)
-            first = paint("colour", surface).pick(shades)
-            others = tuple(c for c in shades if c != first) or shades
-            found[role] = Finish(surface, (first, paint("second colour", surface).pick(others)))
+            if surface not in picked:
+                shades = colours(v.style, v.place, surface)
+                first = paint("colour", surface).pick(shades)
+                others = tuple(c for c in shades if c != first) or shades
+                picked[surface] = (first, paint("second colour", surface).pick(others))
+            found[role] = Finish(surface, picked[surface])
     return found
 
 
