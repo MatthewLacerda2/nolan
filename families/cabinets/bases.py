@@ -4,13 +4,13 @@ Each is made for a case whose underside is at `s.base`, over the rectangle `foot
 """
 import math
 
+from core.furniture.boards import Assembly, Shelf, board, shaped
 from core.furniture.lines import Profile, bent
 from core.furniture.members import SHAPES, TURNINGS, leg
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec2
 from core.streams import Streams
 
-from .boards import Assembly, Shelf, board, shaped
 from .kinds import LEGS, Range
 from .layout import Rect
 from .structure import Sizes, Variants

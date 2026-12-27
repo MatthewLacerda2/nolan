@@ -1,7 +1,7 @@
 """The top of a case: a board over its sides, what is round its edge, and a cornice. Pure Python."""
+from core.furniture.boards import HOUSED, Assembly, board, chamfered, shaped
 from core.mesh import Vec2
 
-from .boards import HOUSED, Assembly, board, chamfered, shaped
 from .layout import Rect
 from .structure import Sizes, Variants
 
