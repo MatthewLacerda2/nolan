@@ -19,6 +19,7 @@ from ..spec import PlantSpec
 CLUMP = 0.06            # stems may touch under this height, m
 SLACK = 0.006           # a spray's twig may start this far off the dark inside, m
 OVER = 0.006            # the least a spray is over the ground, m
+FAN = 0.5               # how far a spray points away from the plant's middle, to 1 out of its skin
 LAYERS = ((1.0, 0.0), (1.45, 0.028))    # of sprays: how much further apart than the outer ones, and how far under them, m
 
 
@@ -79,6 +80,7 @@ def cut(spec: PlantSpec, v: Variants, size: Size) -> Outline:
         profile, corner = ball(b, low, h, 1.0 - tuck, fullness), b
     else:
         profile, corner = PROFILES[v.form](v.shape, b, h, low, tuck, soft)
+        corner = max(corner, min(1.2 * spec.species.core, 0.6 * b))       # or no spray has room to stand on the corner
     joins = {"joined": (True, True), "left": (True, False), "right": (False, True)}.get(spec.ends, (False, False))
     # a piece that goes on has at that end the section of every other of its size, whatever its seed
     plain = PROFILES["hedge"]("flat", b, h, 0.04, 0.2, 0.5)[0] if v.form == "hedge" else profile
@@ -137,10 +139,12 @@ def _spray(outline: Outline, core: float, spot: Spot, tip: float, width: float, 
     side = norm(cross(spot.out, (0.31, 0.47, 0.83)))
     other, turn = cross(spot.out, side), dice.draw((0.0, 2 * math.pi))
     way = add(scale(side, math.cos(turn)), scale(other, math.sin(turn)))
-    along = norm(add(add(spot.out, scale(way, spread * math.sqrt(dice.share()))), (0.0, 0.0, 0.12)))
     roll, own, inner = dice.draw((0.0, 2 * math.pi)), dice.share(), min(p[1] for p in points)
     end = add(spot.point, scale(spot.out, -tip))
     middle = outline.middle(end)
+    # out of the skin and away from the middle both, so that sprays fan out round an edge and no seam opens there
+    fan = add(spot.out, scale(norm(sub(end, middle)), FAN))
+    along = norm(add(add(norm(fan), scale(way, spread * math.sqrt(dice.share()))), (0.0, 0.0, 0.12)))
     for tries in range(8):
         flat = norm(cross(along, way))
         face = add(scale(flat, math.cos(roll)), scale(cross(along, flat), math.sin(roll)))
@@ -182,7 +186,7 @@ def sprays(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> 
                     way, share = along + apart * dice.draw((-0.35, 0.35)), (k + dice.draw((0.15, 0.85))) / count
                     spot = outline.spot(min(max(way, 0.0), 0.999 * outline.rise), share, back)
                     tip = under + dice.draw((-0.006, 0.014))
-                    leaf = _spray(outline, species.core, spot, tip, dice.draw(species.spray_width), 0.75, shape.reach, shape.points, dice)
+                    leaf = _spray(outline, species.core, spot, tip, dice.draw(species.spray_width), 0.6, shape.reach, shape.points, dice)
                     if leaf:
                         out.append(leaf._replace(tone=_tone(outline, spot.point, spot.out[2], under, leaf.tone, outline.top)))
     return tuple(out)

@@ -23,7 +23,7 @@ PLAN_VERSION: int = 1
 CORE_CELL = 0.07        # m
 TURNS = 0.4             # the size of the parts of a bush whose leaves turn together, m
 INNER = 0.84            # the dome under a head's florets, of the head's size
-CORE_SHADE = 0.16       # how light the inside is, of the leaves' green
+CORE_SHADE = 0.1        # how light the inside is, of the leaves' green
 
 
 @dataclass(frozen=True)

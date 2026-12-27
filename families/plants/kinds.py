@@ -97,7 +97,7 @@ KINDS: dict[str, Species] = {
                "cone": Form((0.5, 0.95), (1.1, 2.2), (1.7, 2.9), ("slender", "domed", "straight")),
                "cube": Form((0.5, 1.1), (0.5, 1.2), (0.8, 1.4), ("sharp", "soft", "tapered")),
                "hedge": Form((0.45, 0.9), (0.8, 1.9), (1.2, 2.8), ("flat", "domed", "battered"), (0.6, 4.0))},
-        spray="yew", spray_width=(0.04, 0.052), apart=0.037, shoot_width=(0.032, 0.041), core=0.06, plants=0.45, stem=(0.011, 0.018),
+        spray="yew", spray_width=(0.04, 0.052), apart=0.034, shoot_width=(0.036, 0.046), core=0.085, plants=0.45, stem=(0.011, 0.018),
         greens=("#2c4427", "#2f4a2c", "#38502b", "#26402a"), fresh="#6d8a3c", winter="#46482a", bark=YEW_BARK,
         triangle_suggestion=175_000, triangle_ceiling=3_500_000),
     "hydrangea": Loose(

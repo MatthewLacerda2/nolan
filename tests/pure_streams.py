@@ -29,6 +29,9 @@ from families.buildings.tower_top import UNIT_PITCH, _plant
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.plants.kinds import KINDS as PLANTS
+from families.plants.plan import plan_plant
+from families.plants.spec import PlantSpec
 from families.seats.kinds import KINDS as SEATS
 from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
@@ -46,8 +49,8 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw
-FEWER = {"trees": 6}
+# but for the trees, whose plans take seconds, and the bushes: their species are data, so another kind reaches no other draw
+FEWER = {"trees": 6, "plants": 12}
 SHARE = 4           # a seed moves one in so many of its streams, so each is moved a few times
 
 
@@ -70,6 +73,10 @@ def _tree(kind, seed):
     plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0], site=("street", "park")[seed % 2], season="autumn"))
 
 
+def _plant_of(kind, seed):
+    plan_plant(PlantSpec(kind, seed, season="autumn"))
+
+
 def _seat(kind, seed):
     plan_seat(SeatSpec(kind, seed))
 
@@ -81,7 +88,7 @@ def _table(kind, seed):
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "seats": (_seat, SEATS), "tables": (_table, TABLES),
+            "plants": (_plant_of, PLANTS), "seats": (_seat, SEATS), "tables": (_table, TABLES),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 

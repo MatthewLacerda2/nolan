@@ -21,7 +21,7 @@ from ..spec import PlantSpec
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 CLUMP = 0.12            # stems may touch under this height, m
 OVER = 0.006            # the least a leaf is over the ground, m
-BARE = 0.17             # of a stem's length without leaves, about
+BARE = 0.12             # of a stem's length without leaves, about
 PATCH = 0.3             # the size of the parts of a bush whose leaves fall together, m
 DRY_HEADS = 0.45        # the odds that a head is still there in winter
 
@@ -63,7 +63,7 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
     turn, toward, dense, gap = dice.draw((0.0, 6.2832)), dice.draw((0.0, 6.2832)), dice.draw(species.stems), dice.draw((0.45, 0.7))
     half = size.spread / 2
     count = max(9, round(dense * math.pi * half * half))
-    drop = {"mounded": 0.42, "upright": 0.16, "open": 0.3}[v.form]
+    drop = {"mounded": 0.42, "upright": 0.3, "open": 0.3}[v.form]
     lop = 0.24 if v.balance == "one_sided" else 0.05
     tall = {round(count * share) for share in (0.12, 0.45)[:1 + (gap > 0.6)]} if v.leader == "stray" else ()
     stems: list[Branch] = []
@@ -74,14 +74,14 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
         x, y = reach * math.cos(way), reach * math.sin(way)
         if v.form == "open" and math.hypot(x - gap * half * math.cos(toward + 2.2), y - gap * half * math.sin(toward + 2.2)) < 0.42 * half:
             continue
-        high = (size.height - 0.08) * (1.0 - drop * out ** 2.4) * own.draw((0.84, 1.0))
+        high = (size.height - 0.08) * (1.0 - drop * out ** 2.4 - 0.12 * (out > 0.8 and k % 3 == 0) * (1.0 + drop)) * own.draw((0.84, 1.0))
         if k in tall:
             high = size.height * own.draw((1.1, 1.24))
-        near = 0.3 * reach + 0.02
+        near = 0.42 * reach + 0.02
         foot = (near * math.cos(way), near * math.sin(way), 0.0)
         sway = tuple(0.03 * own.draw((-1.0, 1.0)) for _ in range(2))
         thick = own.draw(species.stem) * (0.7 + 0.3 * high)
-        line = _curve(foot, (x, y, high), own.draw((1.5, 2.2)), sway)
+        line = _curve(foot, (x, y, high), own.draw((1.2, 1.9)), sway)
         stem = Branch(STEM, -1, 0, line, tuple(max(0.0028, thick * (1.0 - 0.066 * j)) for j in range(10)), (k,))
         if all(crossing(stem, other, CLUMP) <= 0.0 for other in stems):
             stems.append(stem)

@@ -12,11 +12,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from core.mesh import Mesh, MeshBuilder, Vec3
+from core.mesh import Mesh, MeshBuilder, Vec3, add, face_area, scale, sub
 from core.vegetation.paint import noise
 from core.vegetation.wood import ROLE
 
 FADE = 0.3              # m
+THINNEST = 2e-5         # a face of the inside is wider than this, m
 Profile = tuple[tuple[float, float], ...]       # (inset, height) from the foot to the middle of the top
 
 
@@ -121,7 +122,7 @@ class Outline:
     def middle(self, p: Vec3) -> Vec3:
         """The nearest place to a point on the plant's middle where that is thick: a line along a hedge, or up a tall plant."""
         a, b = self.half
-        x = p[0] if any(self.joins) else min(max(p[0], b - a), a - b)
+        x = min(max(p[0], -a if self.joins[0] else b - a), a if self.joins[1] else a - b)
         return x, 0.0, min(max(p[2], self._heart[0]), self._heart[1])
 
     def inside(self, p: Vec3, under: float) -> float:
@@ -167,8 +168,8 @@ class Outline:
         t, size = (along - gone[k]) / (gone[k + 1] - gone[k]), math.hypot(d1 - d0, z1 - z0)
         return d0 + (d1 - d0) * t, z0 + (z1 - z0) * t, (z1 - z0) / size, (d1 - d0) / size
 
-    def spot(self, along: float, share: float, back: bool, under: float = 0.0) -> Spot:
-        """The place so many metres up the profile and so far round the front half, or the back one; `under` metres under the surface."""
+    def spot(self, along: float, share: float, back: bool) -> Spot:
+        """The place so many metres up the profile and so far round the front half, or the back one."""
         inset, z, out, up = self._at(along, self.profile)
         x, y, nx, ny = self._place(inset, share)
         if any(self.joins) and self._own(x) < 1.0:
@@ -176,9 +177,7 @@ class Outline:
             y += (other - inset) if ny < 0.0 else 0.0
         way = (nx * out, ny * out, up)
         p = (x, y, z)
-        by = self.stray((x, -y if back else y, z)) - under
-        if under > 0.0 and out > 0.0:           # where the plant is thin its inside stops short of the middle
-            by = max(by, -0.6 * (self.half[1] - inset) / out)
+        by = self.stray((x, -y if back else y, z))
         q = tuple(c + by * w for c, w in zip(p, way))
         return Spot((q[0], -q[1], q[2]), (way[0], -way[1], way[2])) if back else Spot(q, way)
 
@@ -190,6 +189,17 @@ class Outline:
             along = (row + 0.5) * self.rise / count
             yield row, along, self.girth(self._at(along, self.profile)[0])
 
+    def _sunk(self, spot: Spot, under: float) -> Vec3:
+        """The place under a spot of the outline that is `under` metres from the whole of it, or as deep as a thin part goes."""
+        p = add(spot.point, scale(spot.out, -min(under, 0.6 * math.dist(spot.point, self.middle(spot.point)))))
+        for _ in range(6):
+            short = -self.inside(p, under)
+            if short < 1e-3:
+                break
+            to = sub(self.middle(p), p)
+            p = add(p, scale(to, min(0.8, short / max(1e-6, math.hypot(*to)))))
+        return p
+
     def core(self, under: float, cell: float) -> Mesh:
         """The dark inside of the plant, `under` metres under its surface: what shows between its sprays, so that no gap is seen
         through. Closed but for the ends where it goes on, which the next piece closes."""
@@ -197,7 +207,7 @@ class Outline:
         rows = max(4, math.ceil(self.rise / cell))
         round_ = max(3, math.ceil(self.girth(0.0) / cell))
         last = min(self.rise - 0.4 * self.half[1], self.rise * (1.0 - 0.5 / rows))
-        grid = {back: [mesh.ring([self.spot(last * k / rows, s / round_, back, under).point for s in range(round_ + 1)])
+        grid = {back: [mesh.ring([self._sunk(self.spot(last * k / rows, s / round_, back), under) for s in range(round_ + 1)])
                        for k in range(rows + 1)] for back in (False, True)}
 
         def quads(one: list[int], two: list[int], turned: bool, cap: bool = False) -> None:
@@ -208,7 +218,10 @@ class Outline:
                     corners[-1] = one[0]
                 elif cap and s == round_ - 1 and not self.joins[1]:
                     corners = [one[s], one[s + 1], two[s]]
-                mesh.face(corners[::-1] if turned else corners, ROLE)
+                # at the tip of a cone the rings come together: a face with no width is left out
+                points = [mesh.verts[i] for i in corners]
+                if 2.0 * face_area(mesh, corners) > THINNEST * max(map(math.dist, points, points[1:] + points[:1])):
+                    mesh.face(corners[::-1] if turned else corners, ROLE)
         for back in (False, True):
             for one, two in zip(grid[back], grid[back][1:]):
                 quads(one, two, back)
