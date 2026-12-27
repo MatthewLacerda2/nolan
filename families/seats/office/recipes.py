@@ -13,7 +13,7 @@ from ..structure import Sizes, Variants
 from .arms import arms
 from .backs import GONE, SEWN, back, headrest, spine_of, support
 from .base import standing
-from .bent import BentQuilt, BentSoft, narrowed
+from .bent import BentQuilt, BentSoft, narrowed, pad_outline
 from .structure import OfficeSizes, OfficeVariants
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
@@ -53,15 +53,15 @@ def office(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> Made:
 def _seat(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> tuple[Slab, list[Shape], float]:
     """The plate, the cushion on it, whose front falls away, and the height of the plate's underside."""
     size = seeded("seat shape")
-    fall, corner, narrower, curl = size.draw((0.026, 0.042)), size.draw((0.06, 0.105)), size.draw((0.04, 0.14)), size.draw((0.10, 0.35))
+    fall, square, narrower, curl = size.draw((0.026, 0.042)), size.draw((3.2, 5.5)), size.draw((0.04, 0.14)), size.draw((0.10, 0.35))
     ribbed = v.back == "ribbed"
     crown = 0.004 if ribbed else 0.30 * s.cushion
     thick = max(0.7 * s.cushion, 0.052) if ribbed else 0.70 * s.cushion
     low = s.seat - thick - (0.022 if ribbed else crown)
-    flat = bowed(s.width, s.depth, corner, (-0.004, -0.012))
+    flat, grid = pad_outline(s.width, s.depth, square)
     bends = {"fall": (WATERFALL - s.depth / 2, fall), "curl": curl}
     parts: list[Shape] = [BentSoft("cushion", "cushion", (0.0, 0.0, low), X, Y, narrowed(flat, narrower, s.depth), thick, (rests("pan", 0.02),), edge=0.013, crown=(0.0, crown), full=0.010,
-                                   grid=squared(flat), folds=folds(seeded("seat cloth"), 0.2 if ribbed else 0.7, s.width / 2), piped=("top",) if v.piping != "none" else (),
+                                   grid=grid, square=square, folds=folds(seeded("seat cloth"), 0.2 if ribbed else 0.7, s.width / 2), piped=("top",) if v.piping != "none" else (),
                                    filled=45.0, **bends)]
     if ribbed:
         wide, deep = s.width * (1 - narrower) - 0.05, s.depth - 0.04
@@ -72,7 +72,7 @@ def _seat(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> tuple[Slab, lis
     front, rear, half = WATERFALL - s.depth / 2 + 0.005, s.depth / 2 - 0.03, s.width / 2 * (1 - narrower) - 0.03
     middle = (front + rear) / 2
     plate = tuple((x, y - middle) for x, y in rounded(((-half, front), (half, front), (0.94 * half, rear), (-0.94 * half, rear)), (0.05,) * 4, 0.2))
-    pan = Slab("pan", "swivel", (0.0, middle, low + 0.002 - PLATE), X, Y, plate, PLATE, (rests("mechanism"),), 0.004, rim=2)
+    pan = Slab("pan", "shell", (0.0, middle, low + 0.002 - PLATE), X, Y, plate, PLATE, (rests("mechanism"),), 0.004, rim=2)
     return pan, parts, low + 0.002 - PLATE
 
 
@@ -82,16 +82,16 @@ def _works(v: OfficeVariants, s: OfficeSizes, seeded: Streams, under: float, hol
     half, long, knob = size.draw((0.075, 0.092)), size.draw((0.105, 0.125)), size.draw((0.016, 0.024))
     top = under + 0.0005
     shape = rounded(((-0.7 * half, -long), (0.7 * half, -long), (half, 0.0), (half, long), (-half, long), (-half, 0.0)), (0.02, 0.02, 0.03, 0.012, 0.012, 0.03), 0.2)
-    parts: list[Shape] = [Works("mechanism", "swivel", (0.0, 0.0, top - WORKS), X, Y, shape, WORKS, (), 0.009, rim=2)]
+    parts: list[Shape] = [Works("mechanism", "works", (0.0, 0.0, top - WORKS), X, Y, shape, WORKS, (), 0.009, rim=2)]
     low = top - WORKS
     line = ((low - 0.030, 0.8), (low - 0.027, 1.0), (low - 0.010, 0.94), (low - 0.008, 0.45), (low + 0.010, 0.45))
-    parts.append(Bar("tension knob", "swivel", tuple((0.0, -0.068, z) for z, _ in line), 2 * knob, 2 * knob, Y, (sunk("mechanism", LAST),), sizes=tuple(r for _, r in line), sides=16))
+    parts.append(Bar("tension knob", "works", tuple((0.0, -0.068, z) for z, _ in line), 2 * knob, 2 * knob, Y, (sunk("mechanism", LAST),), sizes=tuple(r for _, r in line), sides=16))
     ends = seeded("lever reach").draw((0.90, 1.02)) * s.width / 2
     for k, x in enumerate((1, -1)[:v.levers]):
         z, y = low + 0.013, -0.035
         path = bent(((x * 0.05, y, z), (x * (ends - 0.07), y - 0.006, z), (x * ends, y - 0.012, z - 0.004)), 0.05)
         n = len(path)
-        parts.append(Bar(f"lever {k}", "swivel", (*path, (x * (ends + 0.012), y - 0.013, z - 0.005), (x * (ends + 0.05), y - 0.016, z - 0.008)), 0.008, 0.006, Z, (sunk("mechanism", FIRST),),
+        parts.append(Bar(f"lever {k}", "works", (*path, (x * (ends + 0.012), y - 0.013, z - 0.005), (x * (ends + 0.05), y - 0.016, z - 0.008)), 0.008, 0.006, Z, (sunk("mechanism", FIRST),),
                          sizes=(*(1.0,) * n, 2.6, 2.2), eased=(LAST,), sides=8))
     return parts, top - 0.5 * WORKS
 

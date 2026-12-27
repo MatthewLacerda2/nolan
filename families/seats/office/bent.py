@@ -49,12 +49,18 @@ class _Bent:
 
 @dataclass(frozen=True)
 class BentSoft(_Bent, Soft):
-    """A bent cushion, shell or net. `wide` is the outline's width by v, as shares of the widest, which its crown follows."""
+    """A bent cushion, shell or net. `shape` is that of a back `tall` high, whose width its crown follows (`width_at`)."""
 
-    wide: Line = ()
+    shape: str = ""
+    tall: float = 1.0
+    square: float = 0.0             # of an outline of `pad_outline`, whose crown comes down to nothing all round it; 0 for another's
 
     def share(self, u: float, v: float) -> float:
-        return super().share(u / read(self.wide, v), v) if self.wide else super().share(u, v)
+        u /= width_at(self.shape, v / self.tall) if self.shape else 1.0
+        if not self.square:
+            return super().share(u, v)
+        off = (abs(u / self.half[0]) ** self.square + abs(v / self.half[1]) ** self.square) ** (1.0 / self.square)
+        return max(0.0, 1.0 - off ** 2.6) ** self.puff
 
     def faces_at(self, u: float, v: float) -> tuple[float, float]:
         out = self.carried(u, v)
@@ -71,14 +77,31 @@ class BentQuilt(_Bent, Quilt):
         return low, high + self.carried(u, v)
 
 
-SHARES: dict[str, Line] = {         # how wide a back is up its height, from -0.5 to 0.5, as shares of the widest
-    "square": ((-0.5, 0.94), (0.0, 1.0), (0.5, 0.97)),
-    "tapered": ((-0.5, 1.0), (-0.1, 1.0), (0.5, 0.78)),
-    "broad": ((-0.5, 0.72), (0.25, 1.0), (0.5, 0.98)),
-    "waisted": ((-0.5, 0.93), (-0.22, 0.80), (0.28, 1.0), (0.5, 0.94)),
-    "rounded": ((-0.5, 0.88), (-0.1, 1.0), (0.5, 0.70)),
-}
-CORNERS: dict[str, tuple[float, float]] = {"square": (0.05, 0.0), "tapered": (0.06, 0.012), "broad": (0.07, 0.016), "waisted": (0.065, 0.016), "rounded": (0.10, 0.03)}
+def width_at(shape: str, t: float) -> float:
+    """How wide a back of a shape is up its height, `t` from -0.5 to 0.5, as a share of its widest."""
+    t = min(0.5, max(-0.5, t))
+    if shape == "tapered":
+        return 1.0 - 0.24 * (t + 0.5) ** 1.8
+    if shape == "broad":            # narrow at its foot
+        return 0.74 + 0.26 * math.sin(math.pi / 2 * min(1.0, (t + 0.5) / 0.85))
+    if shape == "waisted":
+        return 0.91 - 0.09 * math.cos(2 * math.pi * (t + 0.22))
+    if shape == "rounded":          # as an egg
+        return 1.0 - 0.95 * abs(t + 0.08) ** 2.4
+    return 1.0 - 0.16 * t * t
+
+
+SQUARE: dict[str, float] = {"square": 7.0, "tapered": 5.5, "broad": 4.5, "waisted": 5.0, "rounded": 2.9}       # how square each is, 2 for an ellipse
+
+
+def pad_outline(wide: float, deep: float, square: float) -> tuple[tuple[Vec2, ...], tuple[int, int]]:
+    """An outline between an ellipse (2) and a rectangle, its corners in as many points as they are round; and the grid that fits in it."""
+    flat = bowed(wide, deep, 0.03, step=0.036)
+    out = []
+    for u, v in flat:
+        k = ((2 * abs(u) / wide) ** square + (2 * abs(v) / deep) ** square) ** (-1.0 / square)
+        out.append((k * u, k * v))
+    return tuple(out), squared(flat)
 
 
 @dataclass(frozen=True)
@@ -128,7 +151,8 @@ class Spine:
 
     def reach(self, s: float) -> float:
         """Half its width at a place."""
-        return self.half * read(SHARES[self.shape], (s - self.middle) / self.tall)
+        t, n = (s - self.middle) / self.tall, SQUARE[self.shape]
+        return self.half * width_at(self.shape, t) * max(0.0, 1.0 - abs(2 * t) ** n) ** (1.0 / n)
 
     def rim(self, side: int, s: float) -> Vec3:
         """The middle of a frame that is bent to its outline, at a place of its left (-1) or its right side: on the straight between two
@@ -146,16 +170,14 @@ class Spine:
 
     def outline(self, smaller: float = 0.0) -> tuple[tuple[Vec2, ...], tuple[int, int]]:
         """That of the back, or one `smaller` all round, about the middle of it; and the grid that fits in it."""
-        corner, bow = CORNERS[self.shape]
-        wide, tall = 2 * (self.half - smaller), self.tall - 2 * smaller
-        flat = bowed(wide, tall, max(0.03, corner - 0.5 * smaller), (0.0, -bow))
-        return tuple((u * read(SHARES[self.shape], v / self.tall), v) for u, v in flat), squared(flat)
+        flat, grid = pad_outline(2 * (self.half - smaller), self.tall - 2 * smaller, SQUARE[self.shape])
+        return tuple((u * width_at(self.shape, v / self.tall), v) for u, v in flat), grid
 
     def soft(self, name: str, role: str, out: float, thick: float, joins: tuple[Joint, ...], smaller: float = 0.0, **more) -> BentSoft:
         """A part in the back's outline, its rear face `out` of the surface."""
         outline, grid = self.outline(smaller)
         return BentSoft(name, role, add((0.0, self.y, self.z), add(scale(self.up, self.middle), scale(self.front, out))), X, self.up, outline, thick, joins,
-                        bend=self.along(self.middle), curl=self.curl, grid=grid, wide=tuple((t * self.tall, f) for t, f in SHARES[self.shape]), **more)
+                        bend=self.along(self.middle), curl=self.curl, grid=grid, shape=self.shape, tall=self.tall, square=SQUARE[self.shape], **more)
 
     def along(self, s: float) -> Line:
         """Its bend as seen from a place of it."""

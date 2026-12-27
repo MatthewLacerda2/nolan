@@ -2,6 +2,7 @@
 import math
 from dataclasses import dataclass, replace
 
+from core.furniture.lines import curved
 from core.furniture.parts import FIRST, LAST, Bar, Joint, Shape, Slab, beside, rests, sunk
 from core.furniture.supports import glides, spun, star, ways
 from core.mesh import Vec2, Vec3, add, scale
@@ -49,7 +50,8 @@ def standing(v: OfficeVariants, s: OfficeSizes, seeded: Streams, top: float) -> 
     first = 1.04 * wide / 2 / math.tan(math.pi / ARMS)
     line = tuple((first + (s.reach + 0.017 - first) * t, tip + rise * f) for t, f in
                  ((0.0, 1.0), (0.3, 0.5 + 0.5 * row.arch), (0.55, row.arch), (0.88, 0.10), (1.0, 0.0)))
-    arms = star("base arm", out, line, row.section, row.sizes, sunk("hub", FIRST), row.edge)
+    fine = curved([(d, z, size) for (d, z), size in zip(line, row.sizes)], 3)
+    arms = star("base arm", out, tuple(p[:2] for p in fine), row.section, tuple(p[2] for p in fine), sunk("hub", FIRST), row.edge)
     if row.round:
         arms = [replace(a, round=True) for a in arms]
     middle, half = line[0][1], tall / 2 + 0.008

@@ -23,6 +23,7 @@ from core.rules import Validation  # noqa: E402
 from families.seats.build import build_seat  # noqa: E402
 from families.seats.kinds import KINDS  # noqa: E402
 from families.seats.makers import MAKERS, plan_of, spec_of  # noqa: E402
+from families.seats.office import kinds as desk  # noqa: E402
 from families.seats.plan import plan_seat  # noqa: E402
 from families.seats.rules import size_ranges  # noqa: E402
 from families.seats.spec import SeatSpec  # noqa: E402
@@ -64,6 +65,8 @@ class BuildTests(unittest.TestCase):
                  *({"kind": "armchair", "back": "wing"}, {"kind": "armchair", "arms": "shell", "back": "channelled"}, {"kind": "armchair", "arms": "open"}),
                  *({"kind": "pillow", "edge": e, "pose": p} for e in ("plain", "piped", "flanged", "fringed") for p in ("lying", "leaning")),
                  *({"kind": "pillow", "shape": s} for s in ("round", "bolster")), {"kind": "pillow", "cover": "leather"}]
+        cases += [{"kind": "office", "back": b} for b in desk.BACKS] + [{"kind": "office", "base": b} for b in desk.BASES]
+        cases += [{"kind": "office", "arms": a} for a in desk.ARMS] + [{"kind": "office", "type": "drafting"}, {"kind": "office", "headrest": True}]
         # and the first seed of each outdoor frame
         for kind, row in SOFT_KINDS.items():
             first = {}
@@ -91,6 +94,17 @@ class BuildTests(unittest.TestCase):
                     if p.variants.swivels)
         names = {o.name for o in build_seat(plan.spec, plan)}
         self.assertEqual(names, {"Frame", "Seat", "Pad", "Back", "Swivel"})
+
+    def test_what_turns_on_an_office_chair_is_in_its_own_objects(self):
+        """The sidecar names them, and each has its origin on the column's axis."""
+        for kind in desk.TYPES:
+            _fresh_scene()
+            plan = plan_of(spec_of("office", seed=1, type=kind))
+            objects = {o.name: o for o in build_seat(plan.spec, plan)}
+            turns = set(MAKERS["office"].sidecar(plan)["turns"])
+            self.assertEqual(set(objects) - turns, {"Frame", "Column", "Feet"}, kind)
+            self.assertIn("Swivel", turns)
+            self.assertTrue(all(tuple(o.location) == (0.0, 0.0, 0.0) for o in objects.values()))
 
     def test_a_checked_weave_has_two_colours(self):
         plans = (plan_seat(SeatSpec(seed=s, seat="woven", place="outdoor")) for s in range(50))

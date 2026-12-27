@@ -78,10 +78,10 @@ LOOKS: tuple[Look, ...] = (
 )
 
 BODIES: dict[str, Body] = {
-    "task": Body((0.465, 0.50), (0.445, 0.48), (0.475, 0.50), (0.09, 0.125), (0.46, 0.58), (0.86, 0.97), (8.0, 13.0), (0.058, 0.075), (0.19, 0.24), (0.295, 0.325)),
-    "executive": Body((0.50, 0.54), (0.455, 0.49), (0.485, 0.515), (0.08, 0.10), (0.66, 0.76), (0.90, 1.0), (7.0, 10.0), (0.085, 0.11), (0.19, 0.235), (0.305, 0.335)),
-    "conference": Body((0.47, 0.52), (0.45, 0.48), (0.46, 0.49), (0.08, 0.12), (0.35, 0.47), (0.90, 1.0), (8.5, 13.0), (0.055, 0.075), (0.18, 0.225), (0.285, 0.32)),
-    "drafting": Body((0.44, 0.49), (0.43, 0.465), (0.70, 0.745), (0.19, 0.25), (0.36, 0.50), (0.84, 0.97), (7.0, 11.0), (0.055, 0.075), (0.19, 0.235), (0.31, 0.335)),
+    "task": Body((0.465, 0.50), (0.445, 0.48), (0.475, 0.50), (0.09, 0.125), (0.46, 0.57), (0.86, 0.97), (7.0, 10.3), (0.066, 0.086), (0.19, 0.24), (0.295, 0.325)),
+    "executive": Body((0.50, 0.53), (0.455, 0.49), (0.485, 0.515), (0.08, 0.10), (0.66, 0.75), (0.90, 1.0), (5.5, 8.4), (0.085, 0.11), (0.19, 0.235), (0.305, 0.335)),
+    "conference": Body((0.47, 0.52), (0.435, 0.465), (0.46, 0.49), (0.08, 0.12), (0.35, 0.47), (0.90, 1.0), (8.0, 12.0), (0.062, 0.082), (0.18, 0.225), (0.285, 0.32)),
+    "drafting": Body((0.44, 0.49), (0.43, 0.465), (0.70, 0.745), (0.19, 0.25), (0.36, 0.50), (0.84, 0.97), (7.0, 11.0), (0.062, 0.080), (0.19, 0.235), (0.31, 0.335)),
     "wooden": Body((0.455, 0.495), (0.44, 0.465), (0.455, 0.485), (0.06, 0.10), (0.38, 0.49), (1.0, 1.0), (12.0, 17.0), (0.0, 0.0), (0.18, 0.21), (0.30, 0.325)),
 }
 FOOTRING: Range = (0.40, 0.44)      # under the seat, m
@@ -90,16 +90,16 @@ WHEEL: Range = (0.025, 0.031)       # the radius of one
 
 SPANS: dict[str, dict[str, Range]] = {
     "task": {"seat height": (0.45, 0.53), "seat depth": (0.37, 0.51), "seat width": (0.45, 0.53), "height": (0.88, 1.32), "width over all": (0.58, 0.75),
-             "depth over all": (0.58, 0.76), "arm height": (0.62, 0.79)},
+             "depth over all": (0.56, 0.78), "arm height": (0.62, 0.79)},
     "executive": {"seat height": (0.45, 0.54), "seat depth": (0.40, 0.53), "seat width": (0.48, 0.57), "height": (1.09, 1.33), "width over all": (0.61, 0.76),
                   "depth over all": (0.62, 0.80), "arm height": (0.64, 0.79)},
-    "conference": {"seat height": (0.44, 0.53), "seat depth": (0.36, 0.49), "seat width": (0.45, 0.55), "height": (0.77, 1.02), "width over all": (0.56, 0.75),
-                   "depth over all": (0.56, 0.74), "arm height": (0.61, 0.76)},
-    "drafting": {"seat height": (0.68, 0.79), "seat depth": (0.35, 0.47), "seat width": (0.42, 0.53), "height": (1.02, 1.28), "width over all": (0.60, 0.75),
+    "conference": {"seat height": (0.44, 0.53), "seat depth": (0.36, 0.49), "seat width": (0.45, 0.55), "height": (0.77, 1.02), "width over all": (0.54, 0.75),
+                   "depth over all": (0.56, 0.77), "arm height": (0.61, 0.76)},
+    "drafting": {"seat height": (0.68, 0.79), "seat depth": (0.35, 0.47), "seat width": (0.42, 0.53), "height": (1.02, 1.28), "width over all": (0.58, 0.75),
                  "depth over all": (0.60, 0.74), "arm height": (0.86, 1.04), "footrest under the seat": (0.36, 0.48)},
-    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.40, 0.49), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.72),
+    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.38, 0.49), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.72),
                "depth over all": (0.56, 0.75), "arm height": (0.62, 0.72)},
 }
 EDGE, DOWN, OUT = 0.06, 600.0 / GRAVITY, 20.0       # who sits on an edge: how far in from it, kg, and the newtons they push outward with
 MARGIN = 0.02                       # how far inside its feet the weight falls, m
-TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 12_000, 80_000
+TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 18_000, 90_000

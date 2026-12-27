@@ -28,7 +28,8 @@ class OfficeVariants:
     shroud: int         # the steps of the sleeve round the column; 0 for a bare one
     levers: int
     frame: str          # what the base is of, a surface of styles.py
-    shell: str          # and what holds the seat, the back and the arms
+    shell: str          # what holds the seat, the back and the arms
+    board: str          # and the shells under the seat and behind the back
     cover: str          # the padding; none without any
     piping: str         # none | self | contrast
 
@@ -71,13 +72,17 @@ def pick(spec: OfficeSpec) -> OfficeVariants:
     # a loop's feet are where the struts would pass
     held = {"bar": 1, "yoke": 1} if arms == "loop" else {"bar": 2, "yoke": 2, "struts": 3}
     support = "posts" if carved else seeded("support").pick(held)
-    shape = "none" if carved else seeded("back shape").pick(tuple(s for s in SHAPES if s != "none" and (s != "waisted" or back in ("mesh", "padded"))))
+    # a panel is a rectangle, and wants a back that is nearly one
+    shapes = ("square", "broad") if back in ("tufted", "ribbed") else ("square", "tapered", "broad", "rounded") if back == "rolls" else SHAPES[:-1]
+    shape = "none" if carved else seeded("back shape").pick(shapes)
     headrest = seeded("headrest").chance(look.headrest) if spec.headrest is None else spec.headrest
     piped, contrast = seeded("piped").chance(look.piped) and back in ("padded", "tufted"), seeded("contrast").chance(look.contrast)
+    shell = seeded("shell surface").pick(look.shells)
+    board = "none" if carved else shell if shell != "steel" else "wood" if look.style == "mid_century" else "plastic"      # no mirror
     padded = seeded("wooden seat pad").chance(0.4)
     return OfficeVariants(look.style, "indoor", of, back, shape, support, arms, base, "glides" if seeded("glides").chance(look.glides) else "castors", headrest,
                           of == "drafting", 0 if carved else seeded("shroud").pick((0, 2, 3)), seeded("levers").pick((1, 2)), frame,
-                          seeded("shell surface").pick(look.shells), "none" if carved and not padded else seeded("cover").pick(look.covers),
+                          shell, board, "none" if carved and not padded else seeded("cover").pick(look.covers),
                           "none" if not piped else "contrast" if contrast else "self")
 
 

@@ -37,6 +37,10 @@ from families.plants.plan import plan_plant
 from families.plants.spec import PlantSpec
 from families.seats.makers import MAKERS as SEATS
 from families.seats.makers import plan_of, spec_of
+from families.seats.office import base as office_base
+from families.seats.office.spec import OfficeSpec
+from families.seats.office.structure import pick as pick_office
+from families.seats.office.structure import plan_sizes
 from families.tables.kinds import KINDS as TABLES
 from families.tables.plan import plan_table
 from families.tables.spec import TableSpec
@@ -297,6 +301,18 @@ class PlaceTests(unittest.TestCase):
                             if p.role == "cushion"} for n in (2, 3))
             self.assertEqual(short, {name: long[name] for name in short})
             self.assertGreater(len(long), len(short))
+
+    def test_a_castor_left_out_leaves_the_others_as_they_turn(self):
+        def turned(count):
+            with mock.patch.object(office_base, "ARMS", count):
+                sizes = plan_sizes(OfficeSpec(seed=3), pick_office(OfficeSpec(seed=3)))
+                parts = office_base.standing(pick_office(OfficeSpec(seed=3, headrest=False)), sizes, streams("seats", "office", 3), 0.4)
+            # the way each castor's axle points
+            return [tuple(round(a - b, 9) for a, b in zip(p.path[-1], p.path[0])) for p in parts if p.name.endswith("wheel 1")]
+        four, five = turned(4), turned(5)
+        self.assertEqual((len(four), len(five)), (4, 5))
+        self.assertEqual(four, five[:4])
+        self.assertEqual(len(set(five)), 5)
 
     def test_a_limb_cut_off_leaves_the_others_alone(self):
         """A tree's limbs, and what grows on them, hang on where each leaves its stem."""

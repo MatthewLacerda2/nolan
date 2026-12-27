@@ -49,9 +49,8 @@ class OfficePlan(Piece):
 
     @cached_property
     def sitting(self) -> tuple[float, float, float]:
-        """The middle of the seat, on its top."""
-        over = [p for p in self.parts if p.name in ("cushion", "seat panel", "seat", "pad")]
-        return 0.0, 0.0, max(p.origin[2] + p.faces_at(-p.origin[0], -p.origin[1])[1] for p in over)
+        """The middle of the seat, on its top as it is drawn: a crease of the cloth may be finer than its mesh."""
+        return 0.0, 0.0, max(_over_axis(m) for m in self.of("cushion", "seat panel", "seat", "pad"))
 
     @property
     def seat_range(self) -> tuple[float, float]:
@@ -64,6 +63,19 @@ class OfficePlan(Piece):
         return [role.capitalize() for role in self.finishes if role not in STANDS]
 
 
+def _over_axis(mesh: Mesh) -> float:
+    """How high a mesh reaches on the column's axis."""
+    best = 0.0
+    for f in mesh.faces:
+        a = mesh.verts[f[0]]
+        for b, c in ((mesh.verts[i], mesh.verts[j]) for i, j in zip(f[1:-1], f[2:])):
+            # the axis is in a triangle where it is on one side of all three of its edges, seen from above
+            one, two, three = (p[0] * q[1] - q[0] * p[1] for p, q in ((b, c), (c, a), (a, b)))
+            if min(one, two, three) >= 0.0 and one + two + three > 1e-15:
+                best = max(best, (one * a[2] + two * b[2] + three * c[2]) / (one + two + three))
+    return best
+
+
 def plan_office(spec: OfficeSpec) -> OfficePlan:
     variants = pick(spec)
     sizes = plan_sizes(spec, variants)
@@ -74,7 +86,7 @@ def plan_office(spec: OfficeSpec) -> OfficePlan:
 def finish(spec: OfficeSpec, v: OfficeVariants, parts: tuple) -> dict[str, Finish]:
     """What each role is of, and its colours, by `color_seed`: as every piece of furniture of its style is coloured."""
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
-    of = {"frame": v.frame, "column": "steel" if v.frame == "steel" else "metal", "feet": "plastic" if v.feet == "castors" else "rubber", "swivel": v.shell, "seat": "wood",
+    of = {"frame": v.frame, "column": "plastic" if v.shroud else "metal" if v.frame == "metal" or v.type == "wooden" else "steel", "feet": "plastic" if v.feet == "castors" else "rubber", "works": "metal" if v.type == "wooden" else "plastic", "swivel": v.shell, "shell": v.board, "seat": "wood",
           "cushion": v.cover, "back": "mesh", "pad": v.cover if v.type == "executive" and v.cover == "leather" else "plastic"}
     there = [role for role in of if any(p.role == role for p in parts)]
     painted = {surface: finish_colours(v.style, v.place, surface, color_seed) for surface in dict.fromkeys(of[r] for r in there)}

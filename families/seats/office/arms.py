@@ -1,9 +1,10 @@
 """The arms of an office chair, but for a wooden one's: from under the seat out and up beside it. Pure Python."""
 from core.furniture.lines import bent
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
-from core.furniture.soft import Soft, bowed, folds, squared
+from core.furniture.soft import folds
 from core.streams import Streams
 
+from .bent import BentSoft, pad_outline
 from .structure import OfficeSizes, OfficeVariants
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
@@ -16,7 +17,7 @@ def arms(v: OfficeVariants, s: OfficeSizes, seeded: Streams, under: float) -> li
     long, wide, soft, y = size.draw((0.23, 0.28)), size.draw((0.066, 0.088)), size.draw((0.0, 1.0)), size.draw((-0.005, 0.02))
     top, padded = s.seat + s.arm, v.type == "executive"
     thick = 0.024 + (0.018 if padded else 0.008) * soft
-    foot, out = top - thick - 0.006, s.width / 2 + 0.034 + 0.010 * soft
+    foot, out = top - thick - 0.006, s.width / 2 + 0.028 + 0.010 * soft
     made: list[Shape] = []
     for x, name in ((-1, "left"), (1, "right")):
         if v.arms == "loop":
@@ -41,7 +42,7 @@ def arms(v: OfficeVariants, s: OfficeSizes, seeded: Streams, under: float) -> li
                      Bar(f"arm post {name}", "swivel", ((middle, y + 0.01, split - 0.045), (middle, y + 0.01, foot + 0.4 * thick)), 0.018, 0.042, Y,
                          (sunk(f"arm sleeve {name}", FIRST), sunk(f"arm {name}", LAST)), False, edge=0.006)]
             held = None
-        shape = bowed(wide, long, 0.45 * wide, (0.0, 0.0), 0.05)
-        made.append(Soft(f"arm {name}", "pad", (middle, y - 0.005, foot), X, Y, shape, thick, (held,) if held else (), edge=0.009, crown=(0.0, 0.006), full=0.003, grid=squared(shape),
-                         folds=folds(seeded("arm cloth", name), 0.15, 0.1), filled=300.0))
+        shape, grid = pad_outline(wide, long, 3.0)
+        made.append(BentSoft(f"arm {name}", "pad", (middle, y - 0.005, foot), X, Y, shape, thick, (held,) if held else (), edge=0.009, crown=(0.0, 0.006), full=0.003, grid=grid,
+                         folds=folds(seeded("arm cloth", name), 0.15, 0.1), square=3.0, filled=300.0))
     return made

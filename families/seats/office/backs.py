@@ -6,7 +6,7 @@ from core.furniture.soft import Folds, bowed, folds
 from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
-from .bent import CORNERS, THIN, X, BentQuilt, Line, Spine
+from .bent import THIN, X, BentQuilt, Line, Spine
 from .kinds import SOLID
 from .structure import OfficeSizes, OfficeVariants
 
@@ -48,13 +48,13 @@ def back(v: OfficeVariants, s: OfficeSizes, seeded: Streams, spine: Spine, thick
     if v.back == "mesh":
         return _net(v, seeded, spine), "back frame", 0.0
     if v.type != "executive" and v.back not in SOLID:
-        shell = spine.soft("back shell", "swivel", 0.0, SHELL, (), 0.010, edge=0.004)
+        shell = spine.soft("back shell", "shell", 0.0, SHELL, (), 0.010, edge=0.004)
         pad = spine.soft("back", "cushion", SHELL - 0.002, thick - SHELL, (rests("back shell", 0.02), beside("cushion", PRESS)), edge=0.011, crown=(0.0, 0.024), full=0.008,
                          folds=cloth, piped=piped)
         return [shell, pad], "back shell", SHELL / 2
     solid = v.back in SOLID
     body = spine.soft("back", "cushion", 0.0, thick, (beside("cushion", PRESS),), edge=0.018, crown=(0.012, 0.004 if solid else 0.030), full=0.008,
-                      folds=cloth if not solid else Folds(), piped=piped, filled=90.0)
+                      folds=cloth if not solid else Folds(), piped=piped, filled=140.0)
     parts: list[Shape] = [body]
     if v.back == "rolls":
         parts += _rolls(v, seeded, spine, thick)
@@ -77,13 +77,13 @@ def _net(v: OfficeVariants, seeded: Streams, spine: Spine) -> list[Shape]:
 
 def _rolls(v: OfficeVariants, seeded: Streams, spine: Spine, thick: float) -> list[Shape]:
     """Cushions one over another up the back, each by itself, the one on top the fullest where it is for the head."""
-    low, high = 0.012 if spine.low < 0 else spine.low + 0.012, spine.high - 0.022
+    low, high = 0.012 if spine.low < 0 else spine.low + 0.012, spine.high - (0.050 if spine.shape == "rounded" else 0.026)
     count = max(2, round((high - low) / seeded("rolls").draw((0.10, 0.19))))
     out: list[Shape] = []
     step = (high - low) / count
     for k in range(count):
         s = low + (k + 0.5) * step
-        wide = 2 * min(spine.reach(s - step / 2), spine.reach(s + step / 2)) - 0.034
+        wide = 2 * min(spine.reach(s - step / 4), spine.reach(s + step / 4)) - 0.034
         full = 0.030 if k == count - 1 and v.type == "executive" else 0.022
         out.append(spine.patch(f"back roll {k}", "cushion", 0.0, s, thick - 0.012, wide, step - 0.002, 0.020, min(0.03, 0.3 * step),
                                (rests("back", PRESS), beside("cushion", PRESS), *((beside(f"back roll {k - 1}", PRESS),) if k else ())), follow=False, edge=0.008,
@@ -115,7 +115,7 @@ def support(v: OfficeVariants, s: OfficeSizes, seeded: Streams, spine: Spine, ho
     """From the mechanism, in whose middle at the height z it starts, back and up behind the back to what `holder` is."""
     size = seeded("back support")
     # below where the back's sides run into its rounded top
-    end, wide = min(size.draw((0.17, 0.25)) * min(1.0, spine.high / 0.42), spine.high - CORNERS[spine.shape][0] - 0.085), size.draw((0.045, 0.065))
+    end, wide = min(size.draw((0.17, 0.25)) * min(1.0, spine.high / 0.42), spine.high - 0.32 * spine.tall), size.draw((0.045, 0.065))
     net = v.back == "mesh"
     # the net's edge is in the frame they go into, and a panel's underside deep in the padding
     near = (beside("back", 0.02),) if net else (beside("back panel", 0.03),) if v.back in ("tufted", "ribbed") else ()
@@ -131,7 +131,7 @@ def support(v: OfficeVariants, s: OfficeSizes, seeded: Streams, spine: Spine, ho
             low_y = max(clear, spine.at(u, low, -BEHIND)[1])
             last = (add(spine.rim(x, side - 0.05), scale(spine.front, -0.02)), spine.rim(x, side)) if net else (spine.at(u, side, -BEHIND), spine.at(u, side, into))
             path = bent(((x * 0.055, 0.07, z), (x * 0.075, 0.125, z), (u, low_y, z), *last), 0.045 if net else 0.03)
-            out.append(Bar(f"back strut {name}", "swivel", path, 0.017, 0.017, None, (sunk("mechanism", FIRST), sunk(holder, LAST, 0.11), *near), sides=10))
+            out.append(Bar(f"back strut {name}", "swivel", path, 0.017, 0.017, None, (sunk("mechanism", FIRST), sunk(holder, LAST, 0.14), *near), sizes=_drawn_in(len(path), False), sides=10))
         return out
     steps = [spine.at(0.0, t, -BEHIND) for t in _steps(max(0.02, spine.low), end)]
     if v.support == "bar":
@@ -153,8 +153,15 @@ def support(v: OfficeVariants, s: OfficeSizes, seeded: Streams, spine: Spine, ho
         side_ += mid if x < 0 else mid[::-1]
         if x < 0:
             side_.append(spine.at(0.0, fork - 0.008, -BEHIND))
-    yoke = Bar("back yoke", "swivel", bent(side_, 0.05 if net else 0.02), 0.020, 0.020, None, (sunk(holder, FIRST, 0.11), sunk(holder, LAST, 0.11), rests("back bar", 0.03), *near), sides=10)
+    path = bent(side_, 0.05 if net else 0.02)
+    yoke = Bar("back yoke", "swivel", path, 0.020, 0.020, None, (sunk(holder, FIRST, 0.11), sunk(holder, LAST, 0.11), rests("back bar", 0.03), *near), sizes=_drawn_in(len(path), True), sides=10)
     return [stem, yoke]
+
+
+def _drawn_in(count: int, both: bool) -> tuple[float, ...]:
+    """A tube's sizes: slimmer at the end, or both, that goes into the back, so that it does not come out in front."""
+    ends = (0.55, 0.85)
+    return (*(ends if both else (1.0, 1.0)), *(1.0,) * (count - 4), *ends[::-1])
 
 
 def _steps(low: float, high: float) -> list[float]:
