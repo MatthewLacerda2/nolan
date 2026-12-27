@@ -185,10 +185,9 @@ every finding against the code first (by reading, as the reviewer did), then:
    that could be stronger, a style nit: fold it in only when it costs a line, otherwise
    drop it, and don't file it. A reviewer told to look hard always finds more; most of
    it is noise for this project.
-   A **blind spot**, a case that only a run can settle, is sorted by what it would be if
-   it is true: a must-fix failure that a default seed or an option can reach goes back to
-   the coder with its spec, to run and to test; any other is dropped. The record says
-   which.
+   A **blind spot**, a case that only a run can settle, is sorted the same way, as if it
+   were true: what would then be must-fix goes back to the coder with its spec, to run
+   and to test; any other is dropped. The record says which.
 1. **Must-fix** findings go back to the coder, never to the orchestrator's own hands:
    a coder still listed is resumed with `SendMessage`; otherwise a new `Brief` comment
    with a `Round: review` line and a fresh coder (`issue-batch`, *The brief is a comment
