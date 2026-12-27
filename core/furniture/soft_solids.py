@@ -245,14 +245,15 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
     (hu, hv), n = part.half, detail.steps(TUFT)
     tufts = part.pattern == "tufts"
 
-    def cuts(half: float, step: float) -> list[tuple[float, int | None]]:
-        """Places across it and which line of the pattern each is; the ones by the rim are of none."""
-        most = int((half - 0.02) / step)
-        inner = [(k * step, k) for k in range(-most, most + 1)]
-        ends = [half, half - 0.004, *([half - 0.016] if half - 0.016 > inner[-1][0] + 0.006 else [])]
-        return [(-c, None) for c in ends] + inner + [(c, None) for c in ends[::-1]]
+    def cuts(half: float, step: float, off: float = 0.0) -> list[tuple[float, int | None]]:
+        """Places across it and which line of the pattern each is, the first of which is `off` below the middle; the ones by the rim
+        are of none."""
+        most = int((half + off) / step) + 1
+        inner = [(k * step - off, k) for k in range(-most, most + 1) if abs(k * step - off) <= half - 0.02 + 1e-9]
+        low, high = ([half, half - 0.004, *([half - 0.016] if half - 0.016 > reach + 0.006 else [])] for reach in (-inner[0][0], inner[-1][0]))
+        return [(-c, None) for c in low] + inner + [(c, None) for c in high[::-1]]
     us = cuts(hu, part.pitch[0] / n)
-    vs = cuts(hv, part.pitch[1] / n if tufts else 0.08)
+    vs = cuts(hv, part.pitch[1] / n, part.shift * part.pitch[1]) if tufts else cuts(hv, 0.08)
     mb, uvs = MeshBuilder(), []
     top = [mb.ring([part.place(u, v, part.faces_at(u, v)[1]) for u, _ in us]) for v, _ in vs]
     for j in range(len(vs) - 1):

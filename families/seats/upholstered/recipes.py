@@ -7,7 +7,7 @@ import math
 from dataclasses import dataclass, replace
 
 from core.furniture.lines import Profile, rounded
-from core.furniture.members import SHAPES, leg
+from core.furniture.members import SHAPES, basket, leg
 from core.furniture.parts import LAST, Shape, beside, rests, sunk
 from core.furniture.soft import Dent, Quilt, Soft, Wrap, about, bowed, folds, placed, scroll, squared
 from core.mesh import Vec2, Vec3, add, scale
@@ -23,6 +23,7 @@ PRESS = 0.045           # and a cushion into what it lies on or leans on
 SINK = 0.02             # how far the back's foot is let into the base
 BUN: Profile = ((0, 0.5), (0.08, 0.72), (0.34, 1.0), (0.58, 0.92), (0.74, 0.56), (0.8, 0.56), (0.84, 0.78), (1, 0.78))
 SHAPE: dict[str, Profile] = {**SHAPES, "bun": BUN, "rod": ((0, 1.0), (1, 1.0)), "skirt": ((0, 1.0), (1, 1.0))}
+BASE_FILLED, BODY_FILLED = 130.0, 95.0     # what a base weighs with its frame and springs, and an arm or a back, kg/m3
 PADDED = 0.045          # how far a tufted or channelled panel stands out of the back
 
 
@@ -40,10 +41,10 @@ class Lean:
 
 @dataclass(frozen=True)
 class Place:
-    """Someone's: the middle of their share of the seat, and the quarter turns they face from the front."""
+    """Someone's: the middle of their share of the seat, and how many degrees about Z they are turned from facing -Y."""
 
     at: Vec2
-    quarter: int = 0
+    facing: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -51,6 +52,7 @@ class Made:
     parts: tuple[Shape, ...]
     places: tuple[Place, ...]
     leans: tuple[Lean, ...]
+    wide: float             # the seat's cushions from side to side; of a corner sofa along its long run, to the other's back
 
 
 @dataclass(frozen=True)
@@ -83,7 +85,7 @@ def padded(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     parts = _run(v, s, seeded, run)
     room = min(0.3, half / 2 if v.persons > 1 else half)
     spots = (0.0,) if v.persons == 1 else (-half + room, half - room)
-    return Made(tuple(parts), tuple(Place(((a + b) / 2, 0.0)) for a, b in run.backs), tuple(_lean(v, s, x) for x in spots))
+    return Made(tuple(parts), tuple(Place(((a + b) / 2, 0.0)) for a, b in run.backs), tuple(_lean(v, s, x) for x in spots), 2 * half)
 
 
 def _back_foot(v: SoftVariants, s: SoftSizes) -> float:
@@ -146,14 +148,21 @@ def _corner(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
         sewn.append(replace(p, joins=(*p.joins, *(beside(n, limit) for n in sorted(names)))) if p.role != "frame" else p)
     room = min(0.3, main * s.share / 2)
     middles = [(a + b) / 2 for a, b in spans(even(-half, split, main), side)]
+    # who sits in the corner looks out of it, their legs between the two runs
     corner = side * (half - s.loose + split) / 2
-    places = [*(Place((x, 0.0)) for x in middles), Place((corner, 0.0))]
+    places = [*(Place((x, 0.0)) for x in middles), Place((corner, 0.0), -45.0 * side)]
     for a, b in spans(even(-more, more, rest), side):
         x = (a + b) / 2
-        places.append(Place(placed_at((x, 0.0), quarter, shift), quarter))
+        places.append(Place(placed_at((x, 0.0), quarter, shift), -90.0 * side))
     leans = [_lean(v, s, side * (-half + room))]
     leans.append(replace(_lean(v, s, side * (more - min(0.3, more))), quarter=quarter, shift=shift))
-    return Made((*parts, *sewn), tuple(places), tuple(leans))
+    return Made((*parts, *sewn), tuple(places), tuple(leans), 2 * half)
+
+
+def turned(p: Vec2, degrees: float, shift: Vec2 = (0.0, 0.0)) -> Vec2:
+    """A place turned about Z, counter-clockwise from above, then moved."""
+    c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+    return c * p[0] - s * p[1] + shift[0], s * p[0] + c * p[1] + shift[1]
 
 
 def placed_at(p: Vec2, quarter: int, shift: Vec3) -> Vec2:
@@ -168,8 +177,10 @@ def _run(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run) -> list[Shape
     piped = v.piping != "none"
     (a, b), front = run.base, y0 + 0.012
     outline = bowed(b - a, rear - front, 0.022)
-    base = Soft("base", "body", ((a + b) / 2, (front + rear) / 2, s.legs), X, Y, outline, deck - s.legs, edge=0.014, full=0.004,
-                blind=("under", "top"), grid=squared(outline), filled=90.0, folds=folds(seeded("base cloth", run.tag), 0.3))
+    base = basket("base", "body", ((a + b) / 2, (front + rear) / 2, s.legs), X, Y, (b - a, rear - front, deck - s.legs), 0.03,
+                  blind=True) if v.build == "wicker" else \
+        Soft("base", "body", ((a + b) / 2, (front + rear) / 2, s.legs), X, Y, outline, deck - s.legs, edge=0.014, full=0.004,
+                blind=("under", "top"), grid=squared(outline), filled=BASE_FILLED, folds=folds(seeded("base cloth", run.tag), 0.3))
     parts: list[Shape] = [base]
     walls: list[str] = []                       # what stands round the cushions
     for side, kind in zip((-1, 1), run.arms):
@@ -197,6 +208,11 @@ def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, si
     end = _back_foot(v, s) + 0.7 * s.thick if v.wide_back else rear - 0.006
     front += 0.006 if whole else 0.0
     joins = (rests("base", SEWN), beside("back", SEWN))
+    if v.build == "wicker":
+        tilt = side * math.radians(9.0) if kind == "flared" else 0.0
+        long = end - front
+        return basket(name, "body", (edge + side * s.arm_wide / 2, (front + end) / 2, foot), (math.cos(tilt), 0.0, -math.sin(tilt)), Y,
+                      (s.arm_wide, long, tall / math.cos(tilt)), 0.045, joins, rise=s.slope / long if kind == "sloped" else 0.0)
     if kind == "sloped":
         low, high = tall - 0.35 * s.slope, tall + 0.65 * s.slope
         deep = end - front
@@ -204,7 +220,7 @@ def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, si
         shape = about(rounded(corners, (0.022, 0.022, 0.035, 0.4, 0.05), 0.05), (0.0, 0.45 * tall))
         inner = edge if side > 0 else edge - s.arm_wide
         return Soft(name, "body", (inner, (front + end) / 2, foot + 0.45 * tall), Y, Z, shape, s.arm_wide, joins, edge=0.018, crown=(0.010, 0.010),
-                    full=0.004, folds=cloth, piped=("under", "top") if piped else (), filled=70.0)
+                    full=0.004, folds=cloth, piped=("under", "top") if piped else (), filled=BODY_FILLED)
     grid = None
     if kind == "rolled":
         middle = (0.5 * s.arm_wide, tall - 1.25 * s.roll)
@@ -218,7 +234,7 @@ def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, si
             shape = tuple((x + side * 0.055 * ((z + tall / 2) / tall) ** 2, z) for x, z in shape)
         origin = (edge + side * s.arm_wide / 2, end, foot + tall / 2)
     return Soft(name, "body", origin, X, Z, shape, end - front, joins, edge=0.012 if piped else 0.018, crown=(0.0, 0.010), full=0.006, puff=0.7,
-                blind=("under",), folds=cloth, piped=("top",) if piped else (), grid=grid, filled=70.0)
+                blind=("under",), folds=cloth, piped=("top",) if piped else (), grid=grid, filled=BODY_FILLED)
 
 
 def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[str], piped: bool) -> list[Shape]:
@@ -229,6 +245,11 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
     long, wide, middle = (top - z) / math.cos(s.lean), b - a, (a + b) / 2
     joins = (rests("base", SEWN),)
     cloth = folds(seeded("back cloth", run.tag), 0.5, 0.35)
+    if v.build == "wicker":
+        # both backs of a corner lean away from it, so each is as much longer there the higher
+        out = long * math.sin(s.lean)
+        at = add(add(foot, scale(behind, s.thick / 2)), (middle, 0.0, 0.0))
+        return [basket("back", "body", at, X, behind, (wide, s.thick, long), 0.04, joins, ends=(out if run.corner < 0 else 0.0, out if run.corner > 0 else 0.0))]
     size = seeded("back shape", run.tag)
     shape_share, pitch = size.draw((0.0, 1.0)), size.draw((0.0, 1.0))
     rolled = v.back == "tufted" and v.arms == "rolled"
@@ -238,7 +259,7 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
         shape = about(scroll(stem, long, s.roll), mid)
         at = add(add(foot, scale(up, mid[1])), scale(behind, mid[0]))
         parts = [Soft("back", "body", (a, *at[1:]), behind, up, shape, wide, joins, edge=0.012, crown=(0.006, 0.006), folds=cloth,
-                      piped=("under", "top") if piped else (), filled=70.0)]
+                      piped=("under", "top") if piped else (), filled=BODY_FILLED)]
     else:
         flat = bowed(wide, long, 0.045)
         shape = flat
@@ -253,28 +274,29 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
         at = add(add(foot, scale(up, long / 2)), scale(behind, s.thick))
         parts = [Soft("back", "body", (middle, *at[1:]), X, up, shape, s.thick, joins, edge=0.022, crown=(0.008, 0.034 if soft else 0.004),
                       full=0.006, folds=cloth, piped=("top",) if piped and soft else (), blind=() if soft else ("top",),
-                      grid=squared(flat), filled=70.0)]
+                      grid=squared(flat), filled=BODY_FILLED)]
     if v.back in ("tufted", "channelled"):
         low = s.seat - 0.035
         high = z + (long - (0.75 * s.roll if rolled else 0.05)) * math.cos(s.lean)
         x0, x1 = run.backs[0][0] + 0.004, run.backs[-1][1] - 0.004
         tall = (high - low) / math.cos(s.lean)
-        across, rows = round((x1 - x0) / (0.15 + 0.05 * pitch)), max(1, round(tall / 0.24))
+        across, rows = round((x1 - x0) / (0.15 + 0.05 * pitch)), rows_of(tall, rolled)
         at = add(add(foot, scale(up, (low - z) / math.cos(s.lean) + tall / 2)), scale(behind, 0.010))
-        step = ((x1 - x0) / across, tall / rows * 0.96)
+        step = ((x1 - x0) / across, column(tall, rows))
         if v.back == "channelled":
             step = ((x1 - x0) / (round((x1 - x0) / (0.09 + 0.04 * pitch)) // 2 * 2 + 1), 0.2)     # an odd number, a seam at each end
         parts.append(Quilt("quilt", "body", ((x0 + x1) / 2, *at[1:]), X, up, bowed(x1 - x0, tall, 0.02), 0.024,
                            (rests("back", PRESS), *(beside(n, PRESS) for n in arms)), pattern="tufts" if v.back == "tufted" else "channels",
-                           pitch=step, deep=0.034, folds=folds(seeded("quilt cloth", run.tag), 0.25)))
+                           pitch=step, rows=rows, deep=0.034, folds=folds(seeded("quilt cloth", run.tag), 0.25)))
     if rolled:                          # the padding runs on along the inner sides of the arms
         for name in arms:
             side = -1 if name == "arm left" else 1
             x, y0, y1 = (run.backs[0][0] if side < 0 else run.backs[-1][1]), -s.depth / 2 + 0.035, _back_foot(v, s) - 0.030
             low, high = s.seat - 0.03, s.arm - 0.8 * s.roll
-            step = ((y1 - y0) / max(2, round((y1 - y0) / 0.18)), (high - low) / max(1, round((high - low) / 0.24)) * 0.96)
+            rows = rows_of(high - low, True)
+            step = ((y1 - y0) / max(2, round((y1 - y0) / 0.18)), column(high - low, rows))
             parts.append(Quilt(f"quilt {name}", "body", (x + side * 0.008, (y0 + y1) / 2, (low + high) / 2), (0.0, -side, 0.0), Z, bowed(y1 - y0, high - low, 0.02),
-                               0.012, (rests(name, PRESS), beside("back", PRESS), beside("quilt", PRESS)), pitch=step, deep=0.026,
+                               0.012, (rests(name, PRESS), beside("back", PRESS), beside("quilt", PRESS)), pitch=step, rows=rows, deep=0.026,
                                folds=folds(seeded("arm quilt cloth", run.tag, name), 0.2)))
     if v.back == "wing":
         for name, side in (("wing left", -1), ("wing right", 1)):
@@ -293,6 +315,16 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
                               crown=(0.010, 0.010), folds=folds(seeded("wing cloth", name), 0.6, 0.1), piped=("under", "top") if piped else (),
                               filled=60.0))
     return parts
+
+
+def rows_of(tall: float, chesterfield: bool) -> int:
+    """How many rows of buttons a tufted panel has by its height: they stand closer on a Chesterfield."""
+    return min(3, max(1, round(tall / (0.105 if chesterfield else 0.20))))
+
+
+def column(tall: float, rows: int) -> float:
+    """From a button to the next one over it, two rows up."""
+    return 0.96 * tall if rows == 1 else 2 * tall / (rows + 0.3)
 
 
 def _seats(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, walls: list[str], piped: bool) -> list[Shape]:
@@ -437,7 +469,7 @@ def tub(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
     out = _inside(line, r - 0.02)
     middle = (0.0, (front + rear) / 2 - 0.04)
     shape = about((*_front(out, 0.0), *out), middle)
-    base = Soft("base", "body", (*middle, s.legs), X, Y, shape, deck - s.legs, (), edge=0.012, blind=("under", "top"), filled=90.0,
+    base = Soft("base", "body", (*middle, s.legs), X, Y, shape, deck - s.legs, (), edge=0.012, blind=("under", "top"), filled=BASE_FILLED,
                 folds=folds(seeded("base cloth", ""), 0.2))
     # the shell leans out, so there is more room at the cushion's height
     lift = rake * (deck - s.legs)
@@ -459,7 +491,7 @@ def tub(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
             foot = (u + math.copysign(0.5 * splay, u), w + 0.5 * k * splay, 0.0)
             parts.append(leg(name, foot, (u, w, s.legs + 0.03), s.leg, SHAPE[v.base], (sunk("base", LAST), beside("shell", 0.04)), v.base not in ("round", "bun", "rod")))
     face = rear - r - room + rake * (deck - s.legs)
-    return Made(tuple(parts), (Place((0.0, 0.0)),), (Lean(0.0, (face - 0.004, deck), s.lean, s.height),))
+    return Made(tuple(parts), (Place((0.0, 0.0)),), (Lean(0.0, (face - 0.004, deck), s.lean, s.height),), 2 * inner)
 
 
 def _length(line: list[Vec2]) -> float:

@@ -48,6 +48,8 @@ class SofaSpec:
         row = SOFT_KINDS[self.kind]
         if self.corner is not None:
             return self.corner != "none"
+        if self.seat == "two_over_three":       # is of a straight sofa for three
+            return False
         if self.persons is None or self.persons in row.persons and self.persons in row.corner_persons:
             return None
         return self.persons in row.corner_persons
@@ -55,6 +57,8 @@ class SofaSpec:
     def looks(self) -> tuple[Look, ...]:
         """The kind's looks that the overrides fit."""
         row, corner = SOFT_KINDS[self.kind], self.cornered
+        if corner and (not row.corner_persons or self.seat == "two_over_three") or self.seat == "two_over_three" and self.persons not in (None, 3):
+            return ()
         if self.persons is not None and corner is not None and self.persons not in (row.corner_persons if corner else row.persons):
             return ()
         arms = {a for a in ARMS if a != "none"} if self.arms is True else {self.arms} if self.arms else set(ARMS)
@@ -66,4 +70,5 @@ class SofaSpec:
                      and not (corner and not k.corner) and not (corner and self.back is not None and self.back not in CORNER_BACKS))
 
 
+WHOLE = ("padded", "wicker")            # the builds with a body of base, arms and back
 CORNER_BACKS = ("loose", "tight")       # what a corner's back may be: the others end in the middle of it

@@ -193,13 +193,18 @@ class Quilt(Soft):
     Its underside is blind."""
 
     pattern: str = "tufts"
-    pitch: Vec2 = (0.18, 0.13)      # between two buttons of a row, and two rows; of channels only the first is used
+    pitch: Vec2 = (0.18, 0.13)      # between two buttons of a row, and two of a column, which skips a row; of channels only the first
+    #                                 is used
+    rows: int = 1                   # of buttons, each half a step beside the one under it
     deep: float = 0.03              # how far the padding stands out between them
 
     def faces_at(self, u: float, v: float) -> tuple[float, float]:
         edge = min(self.half[0] - abs(u), self.half[1] - abs(v))
         rim = math.sqrt(max(0.0, 1.0 - (1.0 - min(1.0, max(0.0, edge) / 0.045)) ** 2))
-        a, b = u / self.pitch[0], v / self.pitch[1]
+        a, b = u / self.pitch[0], v / self.pitch[1] + self.shift
+        if self.rows > 1:           # past the last row of buttons the pleats run straight on to the edge
+            last = (self.rows - 1) / 4
+            b = min(self.shift + last, max(self.shift - last, b))
         if self.pattern == "channels":
             stands = abs(math.cos(math.pi * a)) ** 0.55
         else:
@@ -207,16 +212,20 @@ class Quilt(Soft):
         return 0.0, self.thick + rim * (0.3 + 0.7 * stands) * self.deep + self.folds.relief(u, v, self.half) * rim
 
     @property
+    def shift(self) -> float:
+        """Of the pattern up the panel, a share of the pitch, that puts its rows of buttons round the middle."""
+        return 0.0 if self.rows % 2 else 0.25
+
+    @property
     def studs(self) -> tuple[Vec2, ...]:
         """Where its buttons are: where the pleats of the padding meet."""
         if self.pattern != "tufts":
             return ()
-        (pu, pv), (hu, hv), out = self.pitch, self.half, []
-        for j in range(-int(2 * hv / pv), int(2 * hv / pv) + 1):
-            for i in range(-int(2 * hu / pu) - 1, int(2 * hu / pu) + 2):
-                u, v = (i + 0.5 * (j % 2)) * pu, j * pv / 2
-                if abs(u) < hu - 0.04 and abs(v) < hv - 0.04:
-                    out.append((u, v))
+        (pu, pv), hu, out = self.pitch, self.half[0], []
+        for j in range(self.rows):
+            v = (j - (self.rows - 1) / 2) * pv / 2
+            aside = round(2 * (v / pv + self.shift)) % 2
+            out += [(u, v) for u in ((i + 0.5 * aside) * pu for i in range(-int(2 * hu / pu) - 1, int(2 * hu / pu) + 2)) if abs(u) < hu - 0.04]
         return tuple(out)
 
 

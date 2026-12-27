@@ -2,7 +2,7 @@
 
 A pillow lies flat or leans. **One that leans** has its origin where the plane it leans on meets what it stands on, so that it is
 put to a sofa by that sofa's `pillow_at` as it is; `lean` asks for the angle there. One that lies has it under its middle. It goes
-with every piece of its style, place and colour seed (`colours`); by itself it is simply a pillow.
+with every piece of its style, place, cover and colour seed (`colours`); by itself it is simply a pillow.
 """
 import math
 from dataclasses import asdict, dataclass, replace
@@ -26,6 +26,7 @@ PLAN_VERSION: int = 1
 SHAPES: tuple[str, ...] = ("square", "oblong", "round", "bolster")
 EDGES: tuple[str, ...] = ("plain", "piped", "flanged", "fringed")
 POSES: tuple[str, ...] = ("lying", "leaning")
+COVERS: dict[str, str] = {"fabric": "indoor", "leather": "indoor", "canvas": "outdoor"}      # what a sofa is covered in, and where
 SINK = 0.010                    # how far its foot is pressed flat, m
 PRESSED = 0.006                 # and how far it goes into what it leans on
 TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 5_000, 40_000
@@ -60,6 +61,7 @@ class PillowSpec:
     color_seed: int | None = None
     style: str | None = None
     place: str | None = None
+    cover: str | None = None            # of the sofa it goes with
     shape: str | None = None
     edge: str | None = None
     pose: str | None = None
@@ -70,10 +72,12 @@ class PillowSpec:
             raise ValueError(f"a PillowSpec is of a pillow, not {self.kind!r}")
         if self.seed < 0 or (self.color_seed or 0) < 0:
             raise ValueError("seed and color_seed must be non-negative")
-        for name, known in (("style", STYLES), ("place", PLACES), ("shape", SHAPES), ("edge", EDGES), ("pose", POSES)):
+        for name, known in (("style", STYLES), ("place", PLACES), ("shape", SHAPES), ("edge", EDGES), ("pose", POSES), ("cover", COVERS)):
             value = getattr(self, name)
             if value is not None and value not in known:
                 raise ValueError(f"{name} must be one of {sorted(known)}, not {value!r}")
+        if self.cover and self.place not in (None, COVERS[self.cover]):
+            raise ValueError(f"no sofa {self.place} is covered in {self.cover}")
         if self.lean is not None and (self.pose == "lying" or not 3.0 <= self.lean <= 35.0):
             raise ValueError(f"a pillow that leans does so by 3 to 35 degrees, and one that lies by none; got {self.lean} and {self.pose}")
         if self.shape and self.edge and self.edge not in EDGE_ODDS[self.shape]:
@@ -84,6 +88,7 @@ class PillowSpec:
 class PillowVariants:
     style: str
     place: str
+    cover: str          # of the sofa it goes with; what it is of itself is in the plan's finishes
     shape: str
     edge: str
     buttons: int
@@ -112,7 +117,8 @@ class PillowPlan(Piece):
 
 def plan_pillow(spec: PillowSpec) -> PillowPlan:
     seeded = seeded_by(spec)
-    place = spec.place or "indoor"
+    place = spec.place or COVERS.get(spec.cover, "indoor")
+    cover = spec.cover or ("fabric" if place == "indoor" else "canvas")
     style = spec.style or seeded("style").pick({s: row.places[place] for s, row in STYLES.items()})
     shape = spec.shape or seeded("shape").pick({s: w for s, w in SHAPE_ODDS.items() if spec.edge in (None, *EDGE_ODDS[s])})
     edge = spec.edge or seeded("edge").pick(EDGE_ODDS[shape])
@@ -120,7 +126,7 @@ def plan_pillow(spec: PillowSpec) -> PillowPlan:
     pose = spec.pose or ("leaning" if spec.lean is not None else seeded("pose").pick(POSES))
     if shape in ("round", "bolster") or buttons or pose == "lying":
         dented = False
-    v = PillowVariants(style, place, shape, edge, buttons, dented, pose, seeded("match").pick(MATCHES))
+    v = PillowVariants(style, place, cover, shape, edge, buttons, dented, pose, seeded("match").pick(MATCHES))
     wide, tall = seeded("size").pick(SIZES[shape])
     body = seeded("body")
     full, lean = body.draw((0.32, 0.44)), body.draw((14.0, 24.0))
@@ -194,11 +200,12 @@ def _mixed(one: str, two: str, share: float) -> str:
 
 
 def finish(spec: PillowSpec, v: PillowVariants, seeded) -> dict[str, Finish]:
-    """The colours: from those of the sofa of its style, place and colour seed. Its own seed says how it goes with that, so that
-    several on one sofa differ."""
-    surface = "fabric" if v.place == "indoor" else "canvas"
+    """The colours: from those of the sofa of its style, place, cover and colour seed. Its own seed says how it goes with that, so
+    that several on one sofa differ. On leather only one of the sofa's own cloth is leather; the others are fabrics that go with it."""
+    fabric = "fabric" if v.place == "indoor" else "canvas"
+    surface = v.cover if v.match == "cloth" else fabric
     color_seed = spec.seed if spec.color_seed is None else spec.color_seed
-    sofa = finish_colours(v.style, v.place, surface, color_seed)[0]
+    sofa = finish_colours(v.style, v.place, v.cover, color_seed)[0]
     paint = streams("furniture", "pillow", color_seed)
     dark = sum(int(sofa[i:i + 2], 16) for i in (1, 3, 5)) < 330
     if v.match == "cloth":
@@ -206,7 +213,7 @@ def finish(spec: PillowSpec, v: PillowVariants, seeded) -> dict[str, Finish]:
     elif v.match == "tone":
         main = _mixed(sofa, "#f4efe4" if dark else "#2a2622", 0.38)
     else:
-        others = [c for c in (*shades_of(v.style, v.place, surface), *ACCENTS) if _apart(c, sofa) > 90]
+        others = [c for c in (*shades_of(v.style, v.place, fabric), *ACCENTS) if _apart(c, sofa) > 90]
         main = paint("accent", spec.seed).pick(others)
     light = sum(int(main[i:i + 2], 16) for i in (1, 3, 5)) > 480
     trim = {"cloth": main, "tone": _mixed(main, "#2a2622", 0.45), "accent": sofa if _apart(sofa, main) > 60 else "#e6dcc6"}

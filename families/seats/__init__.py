@@ -7,7 +7,7 @@ import argparse
 import functools
 
 DESCRIPTION = "Chairs, stools, benches, sofas, armchairs and throw pillows in six styles, indoor and outdoor"
-OPTIONS = ("style", "place", "legs", "back", "seat", "arms", "height", "base", "persons", "corner", "shape", "edge", "pose", "lean")
+OPTIONS = ("style", "place", "legs", "back", "seat", "arms", "height", "base", "persons", "corner", "cover", "shape", "edge", "pose", "lean")
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -15,7 +15,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from .kinds import BACKS, KINDS, LEGS, SEATS
     from .makers import MAKERS
     from .upholstered import kinds as soft
-    from .upholstered.pillow import EDGES, POSES, SHAPES
+    from .upholstered.pillow import COVERS, EDGES, POSES, SHAPES
     from core.furniture.styles import PLACES, STYLES
     parser.add_argument("--kind", default="chair", choices=sorted(MAKERS))
     parser.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the seed's")
@@ -32,6 +32,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--base", default=None, choices=soft.BASES, help="what a sofa or an armchair stands on (default: the seed's)")
     parser.add_argument("--persons", type=int, default=None, help="how many a sofa seats: 2 to 4, or 4 or 5 round a corner (default: the seed's)")
     parser.add_argument("--corner", default=None, choices=soft.CORNERS, help="the side, seen from the front, on which a sofa turns a corner")
+    parser.add_argument("--cover", default=None, choices=sorted(COVERS), help="of a pillow: what the sofa it goes with is covered in, as its sidecar says (default: a cloth)")
     parser.add_argument("--shape", default=None, choices=SHAPES, help="a pillow's (default: the seed's)")
     parser.add_argument("--edge", default=None, choices=EDGES, help="a pillow's (default: the seed's, among the shape's)")
     parser.add_argument("--pose", default=None, choices=POSES, help="a pillow's (default: the seed's)")

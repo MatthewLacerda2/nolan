@@ -186,7 +186,9 @@ class Holders:
 
 WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
                            "open": {"pitch": 0.013, "strand": 0.55},
-                           "broad": {"pitch": 0.032, "strand": 0.93}}      # of a sofa, whose cushions hide most of it
+                           "broad": {"pitch": 0.032, "strand": 0.93},      # of a sofa, whose cushions hide most of it
+                           "upright": {"pitch": 0.026, "strand": 0.31, "ways": (0,)}, "across": {"pitch": 0.026, "strand": 0.31, "ways": (1,)}}
+WOVEN = ("woven", "cords", "lines")     # backs of a weave, or of cords strung up or across a frame
 SPLATS = ("vase", "fiddle", "plain")
 STRIPS = 4                      # across a splat, which bends that way
 SPLAT_EDGE = 0.003              # the rounding of a splat's rim, m
@@ -198,13 +200,13 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     size = seeded("back rails")
     share, arch, slim = size.draw((0.0, 1.0)), size.draw((0.0, 0.022)), size.draw((0.8, 1.0))
     round_rails = v.build == "tube"
-    rails = "frame" if v.back == "woven" else "back"         # what a weave is stretched in is not woven
+    rails = "frame" if v.back in WOVEN else "back"         # what a weave is stretched in is not woven
     if h.post < 0.015:          # a flat bar is too thin to hold a rail that rises from it
         arch = 0.0
     if v.back == "ladder":
         return _rungs(f, h, seeded, share, arch)
     tall = 0.048 + 0.05 * share if v.back != "open" else 0.075 + 0.07 * share
-    if v.back in ("panel", "woven"):
+    if v.back in ("panel", *WOVEN):
         tall, arch = 0.75 * tall, 0.0
     if v.back == "cross" and v.persons > 1:         # posts of one height end in the crest
         arch = 0.0
@@ -264,8 +266,8 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
     groove = GROOVE if h.arm is None else min(GROOVE, 0.23 * h.post)        # an arm ends in the same post
     inset = tuple(h.post / 2 * (1 - (1 - h.taper) * w / f.top) - groove for w in (v0, v1))
     corner = 0.6 * max(0.0, h.corner - h.post / 2)      # less round than the tube's, to go under it all along the bend
-    if v.back == "woven":
-        parts.append(sheet(f, v0, v1, 0.006, held, inset, corner, weave=WEAVES[v.weave]))
+    if v.back in WOVEN:
+        parts.append(sheet(f, v0, v1, 0.006 if v.back == "woven" else 0.008, held, inset, corner, weave=WEAVES[v.weave]))
     elif v.seat == "pad":
         parts.append(sheet(f, v0, v1, min(0.026, (0.6 if h.arm else 1.5) * h.rail), held, inset, corner, role="pad", crown=0.012,
                            edge=0.009))

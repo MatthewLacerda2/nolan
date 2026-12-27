@@ -6,7 +6,7 @@ from core.furniture.styles import STYLES
 from core.streams import Streams, streams
 
 from .kinds import ARM_WIDE, EDGE_ROLL, SOFT_KINDS, WINGS, Look
-from .spec import CORNER_BACKS, SofaSpec
+from .spec import CORNER_BACKS, WHOLE, SofaSpec
 
 
 @dataclass(frozen=True)
@@ -15,7 +15,7 @@ class SoftVariants:
 
     style: str
     place: str
-    build: str          # kinds.py: padded | tub | framed
+    build: str          # kinds.py: padded | tub | wicker | joined | tube | lounge | bars | platform
     arms: str
     back: str
     seat: str           # the cushions under who sits on it
@@ -25,6 +25,7 @@ class SoftVariants:
     frame: str          # what the legs or the frame are of, a surface of styles.py
     cover: str          # and the cushions and the body
     piping: str         # none | self | contrast
+    shelf: str          # the side, as seen from the front, on which a platform goes on past the cushions: none | left | right
     pillowy: bool       # its back cushions are filled like pillows, without a wall round them
     wide_back: bool     # the back runs on behind the arms
     whole_base: bool    # the base runs on under the arms
@@ -72,22 +73,23 @@ def pick(spec: SofaSpec) -> tuple[SoftVariants, Look]:
     side = (spec.corner or side) if corner else "none"
     arms = spec.arms if isinstance(spec.arms, str) else seeded("arms").pick({a: w for a, w in look.arms.items() if a != "none" or not spec.arms and spec.back != "wing"})
     back = spec.back or seeded("back").pick({b: w for b, w in look.backs.items() if (not corner or b in CORNER_BACKS) and (b != "wing" or arms != "none")})
-    persons = spec.persons or seeded("persons").pick(row.corner_persons if corner else row.persons)
-    seat = spec.seat or seeded("seat").pick(look.seats)
-    if seat == "two_over_three" and persons != 3:
-        seat = "each"
+    persons = spec.persons or 3 if spec.seat == "two_over_three" else spec.persons or seeded("persons").pick(row.corner_persons if corner else row.persons)
+    seat = spec.seat or seeded("seat").pick({k: w for k, w in look.seats.items() if k != "two_over_three" or persons == 3 and not corner})
     base = spec.base or seeded("base").pick(look.bases)
     frame = seeded("frame surface").pick(look.frames)
-    if base == "plinth" and frame == "metal":       # enamel is for legs
+    if base == "plinth" and frame == "metal" and place == "indoor":       # enamel is for legs
         frame = "wood"
     piped, contrast = seeded("piped").chance(look.piped), seeded("contrast").chance(look.contrast)
     none = {"none": 1}
-    # behind the arms the back needs a base under it that is as wide
-    wide_back = seeded("wide back").chance(0.45) and arms != "none" and back != "wing"
-    whole_base = seeded("whole base").chance(0.25) or wide_back
+    # behind the arms the back needs a base under it that is as wide; an open frame and a tub have neither
+    body = look.build in WHOLE and arms != "none"
+    wide_back = seeded("wide back").chance(0.45) and body and back != "wing"
+    whole_base = body and (seeded("whole base").chance(0.25) or wide_back)
+    pillowy = seeded("pillowy").chance(0.45) and look.build in WHOLE and back == "loose"
+    shelf = seeded("shelf").pick(("none", "left", "right")) if look.build == "platform" and arms == "none" and persons in (2, 3) else "none"
     return SoftVariants(style, place, look.build, arms, back, seat, base, seeded("legs").pick(look.legs or none),
                         seeded("fill").pick(look.fills or none), frame, seeded("cover").pick(look.covers),
-                        "none" if not piped else "contrast" if contrast else "self", seeded("pillowy").chance(0.45),
+                        "none" if not piped else "contrast" if contrast else "self", shelf, pillowy,
                         wide_back, whole_base, persons, side), look
 
 
@@ -117,5 +119,7 @@ def plan_sizes(spec: SofaSpec, v: SoftVariants, look: Look) -> SoftSizes:
         thin = 0.055 + 0.02 * leg
     elif v.base == "square":
         thin *= 1.25
+    if look.build in ("bars", "lounge", "platform"):        # the back stands well over the arms
+        height = max(height, high + 0.10)
     return SoftSizes(share, depth, seat, height, high, wide, roll, slope, math.radians(lean), cushion, loose if v.back == "loose" else 0.0,
                      thick * (0.85 if v.back == "loose" else 1.0), legs, thin)

@@ -15,6 +15,7 @@ from core.rules import Box, box_of, depth_inside
 FIRST, LAST, REST, BESIDE = "first", "last", "rest", "beside"
 STEP = 0.010            # between two rings of samples along a bar, m
 GRID = 0.016            # and between two samples over a slab
+BASKET_GRID = 0.04      # or over a basket, which is large
 REACH = 0.075           # an end sunk in a part is in it over this length at most, m
 TOUCH = 0.002           # a part that rests on another goes this far into it at most, m
 
@@ -277,6 +278,50 @@ class Weave(Slab):
     pitch: float = 0.015            # between two strands
     strand: float = 0.88            # a strand's width, as a share of that
     checks: bool = False            # the strands across are of the second colour
+    ways: tuple[int, ...] = (0, 1)  # which strands it has: those along y (0) and those along x (1). With one way they are cords,
+    #                                 round and straight, side by side
+
+
+@dataclass(frozen=True)
+class Basket(Slab):
+    """A hollow box of coarse weave, as a wicker sofa is made of: `outline` its plan, a rectangle whose corners are rounded by
+    `corner` (`basket` makes it), woven all the way up and over its top. Its `thick` is its height."""
+
+    corner: float = 0.03
+    rise: float = 0.0               # how much its top climbs along y
+    ends: Vec2 = (0.0, 0.0)         # how much further out its two ends along x are at the top than at the foot
+    blind: bool = False             # its top is seen by nobody: flat
+    filled: float = 45.0            # what it weighs with the frame inside, kg/m3
+
+    def faces_at(self, u: float, v: float) -> tuple[float, float]:
+        return 0.0, self.thick + self.rise * v
+
+    def spread(self, u: float, w: float, back: bool = False) -> float:
+        """Where a place of the outline is at a height, as its ends lean out; or `back` from there."""
+        (a, b), h, t = self.ends, self.half[0], w / self.thick
+        low, wide = -h - a * t, 1.0 + (a + b) * t / (2 * h)
+        return (u - low) / wide - h if back else low + (u + h) * wide
+
+    def depth(self, p: Vec3, close: bool = False) -> float:
+        d = sub(p, self.origin)
+        u, v, w = dot(d, self.x), dot(d, self.y), dot(d, self.normal)
+        up_down = min(w, self.thick + self.rise * v - w)
+        return up_down if up_down < (-TOUCH if close else -0.02) else min(up_down, depth_inside((self.spread(u, w, True), v), self.outline))
+
+    @cached_property
+    def samples(self) -> tuple[Vec3, ...]:
+        out, rows = [], max(2, math.ceil(self.thick / BASKET_GRID))
+        for p, q in zip(self.outline, (*self.outline[1:], self.outline[0])):
+            steps = max(1, math.ceil(math.dist(p, q) / BASKET_GRID))
+            for u, v in (lerp((*p, 0.0), (*q, 0.0), k / steps)[:2] for k in range(steps)):
+                heights = [self.faces_at(u, v)[1] * k / rows for k in range(rows + 1)]
+                out += [self.place(self.spread(u, w), v, w) for w in heights]
+        nu, nv = (max(2, math.ceil(2 * h / BASKET_GRID)) for h in self.half)
+        for i in range(1, nu):
+            for j in range(1, nv):
+                u, v = self.half[0] * (2 * i / nu - 1), self.half[1] * (2 * j / nv - 1)
+                out += [self.place(self.spread(u, w), v, w) for w in self.faces_at(u, v)]
+        return tuple(out)
 
 
 @dataclass(frozen=True)

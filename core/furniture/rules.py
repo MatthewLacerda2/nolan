@@ -11,7 +11,7 @@ from itertools import combinations
 from core.mesh import Mesh, Vec2, dot, extrude, face_normal, sub
 from core.rules import Problem, depth_inside
 
-from .parts import BESIDE, REST, Bar, Joint, Shape, Slab, Weave, meet, named, surface_problem
+from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Weave, meet, named, surface_problem
 from .soft import Soft
 from .solids import rim_inset
 
@@ -39,7 +39,7 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     """A board or a pad whose rounded rim is drawn in by more than its corners are round, or whose faces are laid
     over each other: some of its top looks down, or of its underside up. `mesh_of` gives a board's mesh."""
     for part in parts:
-        if not isinstance(part, Slab) or isinstance(part, Weave):
+        if not isinstance(part, Slab) or isinstance(part, (Weave, Basket)):
             continue
         soft = isinstance(part, Soft)       # its wall swells and its cloth creases, so it is only to be nowhere turned over
         try:
@@ -92,7 +92,9 @@ def _loose(part: Shape, holder: Shape, joint: Joint) -> Problem | None:
             return None
         deep = max(surface_problem(part, holder)[0], surface_problem(holder, part)[0])
         if joint.how == REST and deep < -GAP:
-            return Problem(part.name, "floats", f"{min(-deep, 9.0) * 1000:.1f} mm off the {joint.to} it rests on")
+            # a part of which nothing is near the other tells no distance
+            far = f"{-deep * 1000:.1f} mm" if -deep < 10 * TOUCH else f"more than {TOUCH * 1000:.0f} mm"
+            return Problem(part.name, "floats", f"{far} off the {joint.to} it rests on")
         if deep > joint.limit:
             return Problem(part.name, "goes too far into what holds it",
                            f"{deep * 1000:.1f} mm into the {joint.to}, not {joint.limit * 1000:.1f}")

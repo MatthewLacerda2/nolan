@@ -9,12 +9,14 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sub, sweep
 
-from .parts import FIRST, Bar, Rush, Shape, Slab, Weave
+from .parts import FIRST, Bar, Basket, Rush, Shape, Slab, Weave
 from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
 RIM = 3                 # faces over the rounding of a slab's rim, at full detail
 STRAND = 0.0024         # how thick a woven strand is, m
+ROW, RIB = 0.026, 0.05  # of a basket: how broad a strand is, and how far apart the ribs it goes over and under are, m
+WAVE = 0.0035           # and how far it swings to either side of them
 
 
 def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
@@ -27,6 +29,8 @@ def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
         return wrap_mesh(part, detail)
     if isinstance(part, Weave):
         return _weave(part)
+    if isinstance(part, Basket):
+        return [_basket(part)]
     if isinstance(part, Rush):
         return _rush(part, detail)
     return [_slab(part, detail)]
@@ -197,14 +201,17 @@ def _spans(outline: tuple[Vec2, ...], axis: int, at: float) -> tuple[float, floa
 
 def _weave(sheet: Weave) -> list[Mesh]:
     """Two sets of flat strands, each over and under those of the other, in the middle of the slab, their ends cut
-    along its outline."""
+    along its outline. With strands one way only, straight cords."""
     counts = [max(3, round(2 * h / sheet.pitch)) for h in sheet.half]
     pitch = [2 * h / n for h, n in zip(sheet.half, counts)]
     width, rise = sheet.strand * min(pitch), 0.52 * STRAND
     section = [(-width / 2, 0.0), (-width / 4, -STRAND / 2), (width / 4, -STRAND / 2),
                (width / 2, 0.0), (width / 4, STRAND / 2), (-width / 4, STRAND / 2)]
+    cords = len(sheet.ways) == 1
+    if cords:
+        section = [(u, v * 0.87 * width / STRAND) for u, v in section]
     out = []
-    for axis in (0, 1):
+    for axis in sheet.ways:
         side = 1 if axis == 0 else -1
 
         def spot(across: float, on: float, w: float) -> Vec3:
@@ -220,7 +227,7 @@ def _weave(sheet: Weave) -> list[Mesh]:
             cuts = [_spans(sheet.outline, axis, middle - side * u) or span for u, _ in section]
             crossings = ((k, (k + 0.5) * pitch[1 - axis] - sheet.half[1 - axis]) for k in range(counts[1 - axis]))
             room = 0.3 * pitch[1 - axis]
-            inside = [(k, on) for k, on in crossings if max(c[0] for c in cuts) + room < on < min(c[1] for c in cuts) - room]
+            inside = [] if cords else [(k, on) for k, on in crossings if max(c[0] for c in cuts) + room < on < min(c[1] for c in cuts) - room]
             path = [spot(middle, span[0], 0.0), *(spot(middle, on, side * (1 if (i + k) % 2 else -1) * rise) for k, on in inside),
                     spot(middle, span[1], 0.0)]
             second = sheet.checks and axis == 1
@@ -228,6 +235,63 @@ def _weave(sheet: Weave) -> list[Mesh]:
             first, last = ([spot(middle - side * u, cut[end], w) for (u, w), cut in zip(section, cuts)] for end in (0, 1))
             out.append(replace(strand, verts=(*first, *strand.verts[len(section):-len(section)], *last)))
     return out
+
+
+def _basket(box: Basket) -> Mesh:
+    """Its strands go round it one over another, each out over one rib and in behind the next, the one above it the other way: rings
+    of points that swing out and in by turns, two to a strand. They run on over its top, inward, and end in a flat strip."""
+    (hu, hv), rows = box.half, max(2, round(box.thick / ROW))
+    along = [max(1, round(2 * (h - box.corner) / RIB)) for h in (hv, hu)]
+    mb, uvs = MeshBuilder(), []
+
+    def plan(drawn: float) -> list[tuple[Vec2, Vec2]]:
+        """(place, way out) round the outline drawn in: as many points however far."""
+        r = max(box.corner - drawn, 0.003)
+        cu, cv, arcs = hu - drawn - r, hv - drawn - r, []
+        for k, (su, sv) in enumerate(((1, -1), (1, 1), (-1, 1), (-1, -1))):
+            ways = [(math.cos(a), math.sin(a)) for a in (math.pi / 2 * (k - 1 + i / 2) for i in range(3))]
+            arcs.append([((su * cu + r * a, sv * cv + r * b), (a, b)) for a, b in ways])
+        out = []
+        for k, arc in enumerate(arcs):
+            (p, way), (q, _), n = arc[-1], arcs[(k + 1) % 4][0], along[k % 2]
+            out += arc + [((p[0] + (q[0] - p[0]) * i / n, p[1] + (q[1] - p[1]) * i / n), way) for i in range(1, n)]
+        return out
+
+    def ring(drawn: float, height: float, wave: float, turn: int, top: bool = False) -> list[int]:
+        ids = []
+        for k, ((u, v), (a, b)) in enumerate(plan(drawn)):
+            off = wave if (k + turn) % 2 else -wave
+            w = height * (box.thick + box.rise * v) + (off if top else 0.0)
+            u, v = (u, v) if top else (u + off * a, v + off * b)
+            ids.append(mb.vert(box.place(box.spread(u, w), v, w)))
+        return ids
+    rings = [ring(0.004, 0.0, 0.0, 0)]
+    rings += [ring(0.0, (j + t) / rows, WAVE, j) for j in range(rows) for t in (0.14, 0.86)]
+    if box.blind:
+        rings.append(ring(0.0, 1.0, 0.0, 0))
+    else:
+        count = max(1, int((min(hu, hv) - 0.012) / ROW))
+        rings += [ring((j + t) * ROW, 1.0, WAVE, rows + j, True) for j in range(count) for t in (0.2, 0.86)]
+        rings.append(ring(count * ROW, 1.0, 0.0, 0, True))
+    around, up, n = [0.0], 0.0, len(rings[0])
+    for i, j in zip(rings[1], (*rings[1][1:], rings[1][0])):
+        around.append(around[-1] + math.dist(mb.verts[i], mb.verts[j]))
+    for one, two in zip(rings, rings[1:]):
+        more = up + math.dist(mb.verts[one[0]], mb.verts[two[0]])
+        for k in range(n):
+            j = (k + 1) % n
+            mb.face((one[k], one[j], two[j], two[k]), box.role)
+            uvs.append(((up, around[k]), (up, around[k + 1]), (more, around[k + 1]), (more, around[k])))
+        up = more
+    for border, turn in ((rings[0], -1), (rings[-1], 1)):
+        mb.face(border[::turn], box.role)
+        uvs.append(tuple(_plan_of(box, mb.verts[i]) for i in border[::turn]))
+    return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+def _plan_of(slab: Slab, p: Vec3) -> Vec2:
+    d = sub(p, slab.origin)
+    return sum(a * b for a, b in zip(d, slab.x)), sum(a * b for a, b in zip(d, slab.y))
 
 
 def _rush(seat: Rush, detail: Detail) -> list[Mesh]:
