@@ -53,6 +53,7 @@ class Outline:
     wave: float                         # how far shears stray, over a hand's breadth or two, m
     sway: float                         # and over the whole plant
     dents: tuple[Dent, ...] = ()
+    steady: float = 0.0                 # so far under the top it begins to stray less, down to nothing: by a cone's tip, m
 
     @property
     def top(self) -> float:
@@ -94,6 +95,8 @@ class Outline:
             t = math.dist(p, dent.middle) / dent.radius
             if t < 1.0:
                 off -= dent.depth * (1.0 - t * t) ** 2
+        if self.steady > 0.0:
+            off *= min(1.0, max(0.0, self.top - p[2]) / self.steady)
         return off * (self._own(p[0]) if any(self.joins) else 1.0)
 
     @functools.cached_property

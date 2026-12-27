@@ -2,7 +2,7 @@
 its thinner foot. Pure Python, no mesh.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
 from core.streams import Streams
@@ -87,7 +87,7 @@ def cut(spec: PlantSpec, v: Variants, size: Size) -> Outline:
     plain = PROFILES["hedge"]("flat", b, h, 0.04, 0.2, 0.5)[0] if v.form == "hedge" else profile
     wave = {"crisp": 0.004, "grown": 0.008, "tufted": 0.007}[v.trim] + 0.006 * dice.share()
     sway = (0.055 if v.flaw == "leaning" else 0.02) * min(size.width, h)
-    outline = Outline((a, b), corner, profile, plain, joins, int(dice.draw((0, 1e6))), wave, sway)
+    outline = Outline((a, b), corner, profile, plain, joins, int(dice.draw((0, 1e6))), wave, sway, steady=0.4 * h if v.form == "cone" else 0.0)
     if v.flaw != "hollow":
         return outline
     dents = []
@@ -96,7 +96,7 @@ def cut(spec: PlantSpec, v: Variants, size: Size) -> Outline:
         spot = outline.spot(outline.rise * where.draw((0.2, 0.48) if v.form == "cone" else (0.3, 0.75)), where.share(), where.share() < 0.4)
         wide = where.draw((0.28, 0.42)) * min(size.width, h) * (0.7 if v.form == "cone" else 1.0)
         dents.append(Dent(spot.point, wide, where.draw((0.25, 0.4)) * wide))
-    return Outline(outline.half, corner, profile, plain, joins, outline.salt, wave, sway, tuple(dents))
+    return replace(outline, dents=tuple(dents))
 
 
 def _cone(shape: str, b: float, h: float, low: float, tuck: float, soft: float) -> tuple[Profile, float]:
