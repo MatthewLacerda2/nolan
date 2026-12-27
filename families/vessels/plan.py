@@ -9,7 +9,8 @@ be on. With a saucer, the saucer stands on z = 0 and the cup on the saucer, at
 Order of work in plan_vessel:
   form, material and structure, the seeded choices (structure.py) -> the body: foot, wall and
   what it carries, rim and inside (body.py, relief.py) -> the saucer -> the handle's path
-  (handle.py) -> colours -> sidecar.
+  (handle.py) -> the body again, with the handle's rows; all of it again at another scale where
+  that finished cup holds too much or too little -> colours -> sidecar.
 
 Every part and every choice draws from a stream of its own (`core.streams`), so changing
 how one draws leaves the others alone, and `color_seed` changes colours only.
@@ -170,24 +171,43 @@ def _fit_above(v: Variants, body: Body, spec: VesselSpec, saucer: Saucer) -> Han
     raise ValueError(f"no {v.handle} handle fits above the saucer (spec {spec})")
 
 
-def plan_vessel(spec: VesselSpec) -> Plan:
-    v = pick_variants(spec)
-    body = plan_body(v, spec)
+def _resized(v: Variants, body: Body, spare: float = 0.0) -> float | None:
+    """The scale at which `body` holds what a real cup of its form holds, or None where it does by
+    `spare` of its range's ends or more."""
     lo, hi = FORMS[v.form].capacity
-    for _ in range(4):      # sized so it holds what a real one of its form holds
-        ml = capacity(body.profile) * 1e6
-        if lo * 1.005 <= ml <= hi * 0.995:      # with room for the points a handle's join adds
-            break
-        target = min(max(ml, lo * 1.04), hi * 0.96)
-        body = plan_body(v, spec, body.scale * (target / ml) ** (1 / 3))
+    ml = capacity(body.profile) * 1e6
+    if lo * (1 + spare) <= ml <= hi * (1 - spare):
+        return None
+    return body.scale * (min(max(ml, lo * 1.04), hi * 0.96) / ml) ** (1 / 3)
+
+
+def _furnished(v: Variants, body: Body, spec: VesselSpec) -> tuple[Body, Handle | None, Saucer | None]:
+    """`body` with its handle and saucer: planned again, with rows of points where the handle joins it."""
     saucer = plan_saucer(v, body, spec) if v.saucer else None
     if saucer and v.handle != "none":
         handle = _fit_above(v, body, spec, saucer)
     else:
         handle = plan_handle(v, body, spec)
-    if handle:              # again, with rows of points where the handle joins it
+    if handle:
         body = plan_body(v, spec, body.scale, tuple(z for ends in handle.joints() for z in ends))
         handle = replace(handle, wall=body.wall)
+    return body, handle, saucer
+
+
+def plan_vessel(spec: VesselSpec) -> Plan:
+    v = pick_variants(spec)
+    bare = plan_body(v, spec)
+    for _ in range(4):      # near its size first, so a handle is only fitted to a cup it suits
+        scale = _resized(v, bare, spare=0.005)
+        if scale is None:
+            break
+        bare = plan_body(v, spec, scale)
+    body, handle, saucer = _furnished(v, bare, spec)
+    for _ in range(4):      # then the finished cup, as a handle's rows move what it holds a little
+        scale = _resized(v, body)
+        if scale is None:
+            break
+        body, handle, saucer = _furnished(v, plan_body(v, spec, scale), spec)
     band = body.band if v.colors == "rim_band" else min(0.0015, body.rim_thickness)
     zones = zones_of(body.profile, body.height, band, body.base_top if v.foot != "stem" else 0.0)
     outline = body.profile.outline

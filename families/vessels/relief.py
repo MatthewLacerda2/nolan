@@ -123,10 +123,10 @@ def _bands(band, lo: float, tall: float, ends: tuple[float, ...]) -> Relief:
     fits = [p for p in places if p[0] >= width][:1] or [p for p in [max(places, default=(0.0, 0.0))] if p[0] >= LEAST_BAND]
     if fits:
         tall, lo = fits[0]
-        width = min(width, tall)
-        out = min(out, 0.35 * width)
-        count = min(count, 1 + int((tall - width) / (1.6 * width)))
-        gap = min(gap, (tall - width) / max(1, count - 1))
+        out = min(out, 0.35 * min(width, tall))
+    width = min(width, tall)        # as many as the place takes, and no farther apart
+    count = min(count, 1 + int((tall - width) / (1.6 * width)))
+    gap = min(gap, (tall - width) / max(1, count - 1))
     room = tall - width - gap * (count - 1)
     centres = [lo + width / 2 + room * first + gap * i for i in range(count)]
     across = (-1.0, -0.88, -0.5, 0.0, 0.5, 0.88, 1.0)
