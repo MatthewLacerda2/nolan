@@ -1,10 +1,9 @@
-"""Vessel kinds, their forms and materials, as plain data. plan.py reads these; nothing
-here touches bpy.
+"""Vessel kinds, and the forms and materials of cups, as plain data. Nothing here touches bpy.
 
 A **kind** is what a game asks for (`cup`); its **forms** are the archetypes a seed picks
 among (a mug, a teacup, a goblet), each a row below with its own dimension ranges and
-the structural options it draws from. Later kinds (vase, bottle, bowl) are rows of
-KINDS beside `cup`, with forms of their own.
+the structural options it draws from. A kind has a table of forms of its own, cups' here (`FORMS`)
+and pots' in `pots.py`, and the recipe that makes them (`recipes.py`).
 
 Dimensions are metres, measured on real vessels (REFERENCES.md, which says what is judged
 by eye; `ratios.py` holds the proportions). A (lo, hi) pair is a range the seed draws from.
@@ -15,7 +14,10 @@ Every kind declares two triangle counts: `triangle_suggestion`, what a typical s
 takes (a signal, printed beside the actual count), and `triangle_ceiling`, a hard limit
 the tests hold for the heaviest spec. Reaching it means optimising, never trimming.
 """
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from .pots import PLANTERS, PotForm
 
 Range = tuple[float, float]
 
@@ -56,7 +58,7 @@ BOWLS: dict[str, Bowl] = {
 
 @dataclass(frozen=True)
 class Material:
-    """One material role: every vessel of it shares one Blender material."""
+    """What cups of one of SURFACES have in common."""
     label: str
     min_rim: float          # the thinnest rim the material holds, m
     rim_taper: Range        # rim thickness / wall thickness, never under min_rim
@@ -64,19 +66,23 @@ class Material:
     base_round: Range       # the underside's outer edge radius
     floor_round: Range      # the inner floor's corner radius
     handle_section: float   # handle section scale (a metal handle is a thin strip)
-    roughness: float
-    metallic: float
     schemes: dict[str, float]       # how it is coloured, and the odds
     palette: tuple[tuple[str, float], ...]      # (hex, weight)
     max_rim: float = 1.0    # the thickest rim it is given, m
     no_features: tuple[str, ...] = ()       # what a wall this thin cannot carry
 
 
+# what a vessel is made of: (roughness, metallic) of the Blender material that all of them share
+SURFACES: dict[str, tuple[float, float]] = {
+    "ceramic": (0.22, 0.0), "glass": (0.02, 0.0), "metal": (0.3, 1.0), "plastic": (0.45, 0.0),
+    "terracotta": (0.88, 0.0), "concrete": (0.82, 0.0), "coated": (0.42, 0.0), "wood": (0.6, 0.0),
+}
+
+
 MATERIALS: dict[str, Material] = {
     "ceramic": Material(
         "Glazed ceramic (stoneware, porcelain)", min_rim=0.0018, rim_taper=(0.72, 0.85), rims=RIMS,
         base_round=(0.002, 0.004), floor_round=(0.006, 0.012), handle_section=1.0,
-        roughness=0.22, metallic=0.0,
         schemes={"solid": 4, "two_tone": 3, "rim_band": 1.5, "bare_foot": 2},
         palette=(("#f4f2ec", 12), ("#ece4d2", 5), ("#1d1d1f", 4), ("#26354f", 3),
                  ("#8fa38c", 2.5), ("#b8573a", 2), ("#d9c7a3", 2), ("#6f7e8c", 2),
@@ -84,7 +90,6 @@ MATERIALS: dict[str, Material] = {
     "glass": Material(
         "Glass (opaque surface by convention)", min_rim=0.001, rim_taper=(0.4, 0.6), max_rim=0.0015, rims=("plain", "cut", "flared"),
         base_round=(0.001, 0.002), floor_round=(0.003, 0.008), handle_section=1.1,
-        roughness=0.02, metallic=0.0,
         schemes={"solid": 10, "rim_band": 1},
         # darker than clear glass is said to be: opaque, it reads as glass by what it reflects,
         # and on a pale body the reflections drown
@@ -94,14 +99,12 @@ MATERIALS: dict[str, Material] = {
         "Metal (stainless steel, pewter, copper)", min_rim=0.0006, rim_taper=(1.0, 1.0), rims=("plain", "rolled", "flared"),
         no_features=("grooves", "facets", "flutes", "ribs", "swirl"),
         base_round=(0.001, 0.002), floor_round=(0.003, 0.006), handle_section=0.55,
-        roughness=0.3, metallic=1.0,
         schemes={"solid": 1},
         palette=(("#c9ccce", 10), ("#a9abab", 4), ("#8c8f91", 3), ("#c27a52", 2),
                  ("#c9a45c", 1.5))),
     "plastic": Material(
         "Plastic (melamine, polypropylene)", min_rim=0.0012, rim_taper=(0.8, 0.95), rims=RIMS,
         base_round=(0.0015, 0.003), floor_round=(0.004, 0.008), handle_section=0.9,
-        roughness=0.45, metallic=0.0,
         schemes={"solid": 7, "two_tone": 3},
         palette=(("#e63b2e", 2), ("#2f7fd8", 2), ("#3aa55c", 2), ("#f2c230", 2),
                  ("#f28c28", 1.5), ("#8e5bc6", 1), ("#f2f2ee", 3), ("#2a2a2c", 1.5),
@@ -136,6 +139,10 @@ class Form:
         """The features it takes in a material, with their odds."""
         return {f: odds for f, odds in self.features.items()
                 if f not in MATERIALS[material].no_features}
+
+    def saucer_in(self, material: str) -> bool:
+        """Whether it may have a saucer in a material."""
+        return self.saucer > 0
 
     def __post_init__(self) -> None:
         for name, choices, allowed in (("walls", self.walls, tuple(BOWLS) if self.stems else WALLS), ("feet", self.feet, FEET),
@@ -238,21 +245,31 @@ class Kind:
     """What a game asks for; the seed picks one of its forms."""
     label: str
     description: str
+    recipe: str                     # of recipes.RECIPES
+    rows: Mapping[str, Form | PotForm]
     forms: tuple[str, ...]          # the forms the seed picks among, repeated for odds
     triangle_suggestion: int
     triangle_ceiling: int
-    options: dict[str, float] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        bad = sorted(set(self.forms) - set(FORMS))
+        bad = sorted(set(self.forms) - set(self.rows))
         if bad:
             raise ValueError(f"kind {self.label!r}: unknown forms {bad}")
+        made_of = {m for form in self.rows.values() for m in form.materials}
+        if made_of - set(SURFACES):
+            raise ValueError(f"kind {self.label!r}: no surface for {sorted(made_of - set(SURFACES))}")
 
 
 KINDS: dict[str, Kind] = {
     "cup": Kind(
         "Cup", "A drinking vessel: mug, teacup, espresso cup, tumbler, goblet or beaker",
+        recipe="cup", rows=FORMS,
         forms=("mug", "mug", "mug", "teacup", "teacup", "espresso", "espresso", "tumbler",
                "tumbler", "goblet", "goblet", "beaker"),
         triangle_suggestion=9000, triangle_ceiling=45000),
+    "planter": Kind(
+        "Planter", "What a plant grows in: flowerpot, cylinder, bowl, jar, urn, tub or trough",
+        recipe="pot", rows=PLANTERS,
+        forms=("classic", "classic", "cylinder", "cylinder", "bowl", "jar", "urn", "tub", "tub", "trough"),
+        triangle_suggestion=10000, triangle_ceiling=60000),
 }

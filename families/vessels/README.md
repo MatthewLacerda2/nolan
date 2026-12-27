@@ -1,7 +1,7 @@
 # Vessels
 
-Things spun around an axis, built from a profile (`profile.py`): the family is
-piloted on one kind, **cups**; vases, bottles and bowls are later kinds beside it. This is
+**Cups**, spun around an axis from a profile (`profile.py`), and **planters**, the pots that plants grow
+in, spun or carried round a square; vases, bottles and bowls are later kinds beside them. This is
 the `vessels` family of Nolan (see the top-level `README.md`); it follows the same rules
 as the others (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at
 the renders. Commands below run from the repository root.
@@ -9,12 +9,16 @@ the renders. Commands below run from the repository root.
 ## Kinds and forms
 
 A **kind** is what a game asks for; its **forms** are the archetypes a seed picks among,
-each a row of data in `kinds.py` (`FORMS`) with its own dimension ranges, structural
-options and odds. A new form is a new row; a new kind is a row of `KINDS` naming its forms.
+each a row of data with its own dimension ranges, structural options and odds: a cup's in `kinds.py`
+(`FORMS`), a planter's in `pots.py` (`PLANTERS`). A new form is a new row; a new kind is a row of
+`KINDS` with its table of forms and the recipe that makes them (`recipes.py`).
 
 | kind | forms (seed picks; `--form` forces one) |
 |------|-----------------------------------------|
 | `cup` | `mug`, `teacup`, `espresso`, `tumbler`, `goblet`, `beaker` |
+| `planter` | `classic`, `cylinder`, `bowl`, `jar`, `urn`, `tub`, `trough` |
+
+## Cups
 
 | form | What it is | Height (drawn) | Rim (drawn) | Brim-full | Materials |
 |------|------------|--------|-----|-----------|-----------|
@@ -61,6 +65,34 @@ times that, which the tests hold for every form with every handle, every feature
 stem that swells into bowl and foot, a near-mirror surface and a palette darker than clear
 glass, as reflections drown on a pale body.
 
+## Planters
+
+One size leads, the **opening's width**, as nurseries sell pots by; the rest are shares of it or of the
+rim (`pots.py`), held to real proportions (each form's `spans`, `REFERENCES.md`).
+
+| form | What it is | Opening | Materials |
+|------|------------|---------|-----------|
+| `classic` | tapered flowerpot under a thick rim, often in a drain saucer | 10-60 cm | terracotta, ceramic, concrete |
+| `cylinder` | straight-sided, round or with six or eight flat faces, also on legs or in a stand | 11-52 cm | ceramic, concrete, coated, metal, terracotta |
+| `bowl` | low and wide, on a foot, a pedestal, legs or a stand | 24-60 cm | concrete, ceramic, terracotta, coated |
+| `jar` | bellied, drawn in to its mouth | 12-42 cm | ceramic, terracotta |
+| `urn` | classical, on a turned pedestal and a square plinth | 24-55 cm | concrete, coated, terracotta |
+| `tub` | square: boarded, with or without corner posts, or cast or folded | 28-60 cm | wood, concrete, coated, metal |
+| `trough` | a long window box, 2.4 to 5.2 times as long as deep | 40-120 cm long | wood, terracotta, concrete, coated, metal |
+
+The seed picks the wall (`SHAPES`), what it **stands on** (`flat`, `ring`, `plinth`, `feet`, `pedestal`,
+`legs`, `stand`), its **rim** (`plain`, `square`, `collar`, `rolled`, `lip`) and its **feature**: turned
+`bands` or `grooves`, `flutes` or `ribs` that run up the wall, and in wood `boards`, `slats` or
+`panels`, with corner posts under a `ball`, a `pyramid` or nothing. `coated` is painted metal or cast iron,
+`concrete` also cast stone and fibre cement.
+
+**One cross-section, two ways to make it solid.** `section.py` draws foot, wall, rim and inside; `footprint.py`
+turns it, or carries it round a square, a long box or a polygon, so all share rims, feet and materials.
+`trim.py` puts on what is neither: woodwork, plinth, feet, stand.
+
+**No soil and no plant are made.** The inside is modelled to 3.3 cm under the soil's height and closed there,
+so an empty planter looks filled up inside. A game sizes its plant and its soil to the sidecar's `opening`.
+
 ## Headless generation
 
 ```sh
@@ -68,6 +100,8 @@ blender -b --factory-startup -P tools/generate.py -- vessels --kind cup --seed 3
     --out out/vessels/cup_3.glb --preview out/vessels/cup_3.png
 blender -b --factory-startup -P tools/generate.py -- vessels --kind cup --count 100 \
     --out-dir out/vessels/cups
+blender -b --factory-startup -P tools/generate.py -- vessels --kind planter --form tub --material wood \
+    --count 12 --out-dir out/vessels/tubs
 ```
 
 Options after `vessels`: `--kind`, `--form`, `--material`, `--handle`, `--saucer yes|no`,
@@ -78,7 +112,21 @@ forms an override fits (`--handle d` gives a mug). In Python:
 
 ## Output
 
-Metres, Z up, the cup stands on z = 0 on its axis. The revolve's seam faces +Y (the back),
+**A planter** stands on z = 0 on its axis, its front to -Y, a trough along X. Objects: `Planter`, with its
+feet, plinth or woodwork as closed pieces of the one mesh, its origin at its underside; `Saucer` or `Stand`
+under it, on z = 0. Materials are `Vessel_<material>`: a stand's is wood or coated.
+Its sidecar has the cup's `spec`, `form`, `variants`, `material`, `parts`, `rest_height` and `colors`, and:
+
+- `opening`: `shape` (`round`, `square` or `long`), `width` (along X) and `depth` (along Y) of the inside at the
+  soil's height, `height` of the soil and `floor`, where the inside is closed, both over the ground. A pot with
+  six or eight flat faces is `round`: its `width` is the round that fits in it, from flat to flat. In a tub or a
+  trough with corner posts (`variants.posts`) the opening is the whole box, and the posts stand up to 2.7 cm into
+  its corners;
+- `dimensions`: `height`, `width` and `depth` of it all, saucer and stand included; `pot_height`, `rim_width`,
+  `base_width` and `max_width` of the pot alone, across its depth; `wall`;
+- `saucer` (`width`, `depth`, `height`, `rest_height`) or null, `stand` (`material`, `legs`, `height`) or null.
+
+**A cup**: metres, Z up, the cup stands on z = 0 on its axis. The revolve's seam faces +Y (the back),
 so **the handle is on +X**; the front (-Y) is where a print would go.
 
 Objects: `Cup`, one closed mesh. The handle keeps its section through every bend, spreads
@@ -91,7 +139,7 @@ With a saucer, `Saucer` is its own object, origin at its centre on z = 0, and th
 origin (on the axis at its underside) is at `rest_height`. The inside of the cup is
 modelled (it is seen); glass is an opaque surface, as everywhere in Nolan.
 
-Materials are shared per role, `Vessel_ceramic`, `Vessel_glass`, `Vessel_metal`,
+Materials are shared per role (`SURFACES` in `kinds.py`), `Vessel_ceramic`, `Vessel_glass`, `Vessel_metal`,
 `Vessel_plastic`, with the cup's colours in the corner colour attribute `COLOR_0`.
 UVs: one `UVMap` in metres, around and along the profile and along the handle. Every object
 carries `vessel_gen`, `vessel_gen_kind`, `vessel_gen_form` and `vessel_gen_seed` custom
@@ -107,17 +155,25 @@ height, the flat the cup stands on, `rest_height`) or null, and the colours.
 
 ## Files
 
-- `REFERENCES.md` the real cups and glasses measured, with their sources
-- `kinds.py` kinds, forms, bowls and materials as data
-- `ratios.py` the measured spans of each form's proportions, and the rule that holds them
+- `REFERENCES.md` the real cups, glasses and pots measured, with their sources
+- `kinds.py` the kinds, the surfaces, and the forms, bowls and materials of cups, as data
+- `recipes.py` what makes, checks and describes the vessels of each kind
+- `ratios.py` the measured spans of each cup form's proportions, and the rule that holds them
 - `spec.py` `VesselSpec`, validated on construction
-- `structure.py` the choices a seed makes, before any size
+- `structure.py` the choices a seed makes for a cup, before any size
 - `body.py` foot, wall, rim and inside, to a profile; a goblet's foot, stem and bowl
 - `relief.py` what a wall carries: turned features, and the cuts taken out of the solid
 - `handle.py` the handle's line and the rings of its surface
 - `join.py` body and handle as one mesh
 - `plan.py` all of it in order, the saucer, the colours and the sidecar
-- `profile.py` the cross-section and the rules of its wall, and the solid it turns into
+- `profile.py` the cross-section and the rules of its wall, the solid it turns into, and `Line`, which reads a
+  made wall at any height: what stands against one is measured with it, not with the profile's points
 - `path.py` the curves a handle's line is made of
-- `rules.py` what every plan is held to, in the sweep and on each one the command line makes
+- `rules.py` what every cup's plan is held to, in the sweep and on each one the command line makes
+- `pots.py` the forms, wall shapes, feet, rims and materials of pots, as data
+- `pot_structure.py` the choices a seed makes for a pot
+- `section.py` a pot's cross-section; `footprint.py` what it is carried round, its flutes and ribs
+- `trim.py` woodwork, plinths, feet and stands
+- `pot.py` a pot's plan: all of these in order, the saucer, the opening, the colours and the sidecar
+- `pot_rules.py` what every pot's plan is held to
 - `build.py` the Blender objects and materials; the only module that needs Blender
