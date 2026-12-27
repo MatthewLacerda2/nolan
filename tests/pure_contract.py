@@ -5,6 +5,7 @@ and passes. Run with plain Python:
 
 A sidecar's keys need a built asset: tests/test_generate.py.
 """
+import argparse
 import os
 import types
 import unittest
@@ -48,7 +49,7 @@ class ContractTests(unittest.TestCase):
                 validate=print, PREVIEW_CYCLES=views))
             self.assertEqual(len(found), problems, found)
 
-    def test_every_family_validates_its_default_asset_without_blender(self):
+    def test_every_family_validates_each_kind_by_its_defaults_without_blender(self):
         for name, family in contract.families().items():
             self.assertEqual(contract.check_validate(name, family), [], name)
 
@@ -69,6 +70,41 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.check_validate("fake", fake), [])
         fake.add_arguments = lambda p: None
         self.assertIn("args.kind", contract.check_validate("fake", fake)[0])
+
+    def test_every_family_lists_its_kinds(self):
+        for name, family in contract.families().items():
+            self.assertEqual(contract.check_kinds(name, family), [], name)
+
+    def test_a_family_that_does_not_list_its_kinds_is_flagged(self):
+        fake = _family(add_arguments=lambda p: p.add_argument("--species", dest="kind", choices=("oak", "elm")))
+        self.assertEqual((contract.kinds(fake), contract.check_kinds("fake", fake)), (["oak", "elm"], []))
+        for silent in (lambda p: p.add_argument("--kind"), lambda p: p.set_defaults(kind="oak")):
+            problems = contract.check_kinds("fake", _family(add_arguments=silent))
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("has no choices", problems[0])
+
+    def test_a_family_of_more_kinds_than_its_samples_hold_is_flagged(self):
+        for count, problems in ((24, []), (25, ["fake: 25 kinds and room for 24"])):
+            many = [f"kind_{i}" for i in range(count)]
+            found = contract.check_kinds("fake", _family(add_arguments=lambda p: p.add_argument("--kind", choices=many)))
+            self.assertEqual([p[:len(problems[0])] for p in found], problems)
+
+    def test_a_kind_that_the_defaults_do_not_make_is_flagged(self):
+        def add_arguments(p):
+            p.add_argument("--kind", default="oak", choices=("oak", "hedge"))
+            p.add_argument("--length", type=float)
+
+        def validate(args):
+            if args.kind == "hedge" and args.length is None:
+                raise ValueError("a hedge needs a length")
+            return Validation(args.kind, None, ((0.0, 1.0),) * 3)
+        fake = _family(add_arguments=add_arguments, validate=validate)
+        problems = contract.check_validate("fake", fake)
+        self.assertEqual(len(problems), 1, problems)
+        for words in ("a hedge needs a length", "the default hedge", "default=None in add_arguments"):
+            self.assertIn(words, problems[0])
+        fake.validate = lambda args: validate(argparse.Namespace(kind=args.kind, length=args.length or 2.0))
+        self.assertEqual(contract.check_validate("fake", fake), [])
 
     def test_every_family_has_a_seed_sweep(self):
         for name in contract.families():

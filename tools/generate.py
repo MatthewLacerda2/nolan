@@ -96,14 +96,14 @@ def _factory_settings() -> None:
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
-def _empty_scene() -> None:
+def empty_scene() -> None:
     """A new, empty file. Blender's own settings are read once a process: with them it starts all
     its add-ons again, which takes longer than building a cup."""
     _factory_settings()
     bpy.ops.wm.read_homefile(use_factory_startup=True, use_empty=True, load_ui=False)
 
 
-def _build(family, args) -> tuple[list, dict, Side]:
+def build_asset(family, args) -> tuple[list, dict, Side]:
     """One asset, its sidecar and what it is placed against, in a fresh, empty scene, as a single run builds it: nothing left from
     an earlier asset can rename this one's objects (`Body.001`) in the GLB. Raises `Refused` for
     one that breaks a rule of its family's plan or of core/built.py, or that fails to build."""
@@ -111,7 +111,7 @@ def _build(family, args) -> tuple[list, dict, Side]:
         told = family.validate(args)
         problem = told.problem
         if not problem:
-            _empty_scene()
+            empty_scene()
             objs, doc = family.generate(args)
             problem = built_problem(objs, told, family.triangle_targets(args)[1])
     except Exception as err:
@@ -173,7 +173,7 @@ def picture_paths(args, path: str) -> dict[str, str]:
     return {v: path if len(views) == 1 else f"{stem}_{v}{end}" for v in views}
 
 
-def _drawing(family, args, view: str) -> dict:
+def drawing(family, args, view: str) -> dict:
     """What a preview and a sheet are both told: the view, the engine, the device and
     see_through."""
     needs_cycles = view in getattr(family, "PREVIEW_CYCLES", ())
@@ -185,7 +185,7 @@ def _drawing(family, args, view: str) -> dict:
 def single(family, args) -> None:
     pictures = picture_paths(args, args.preview) if args.preview else {}
     try:
-        objs, sidecar_doc, side = _build(family, args)
+        objs, sidecar_doc, side = build_asset(family, args)
     except Refused as err:
         _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.blend)),
                 *pictures.values())
@@ -199,7 +199,7 @@ def single(family, args) -> None:
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
     for view, path in pictures.items():
-        used = render_preview(path, objs, plain=args.plain, side=side, **_drawing(family, args, view))
+        used = render_preview(path, objs, plain=args.plain, side=side, **drawing(family, args, view))
         print(f"[nolan] wrote {path} (drawn with {used})")
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=False)
@@ -215,7 +215,7 @@ def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     one = argparse.Namespace(**{**vars(args), "seed": seed})
     start = time.perf_counter()
     try:
-        objs, doc, side = _build(family, one)
+        objs, doc, side = build_asset(family, one)
         total = sum(triangle_counts(objs).values())
         stem = f"{doc['kind']}_{seed}"
         if not args.no_sheet:
@@ -368,13 +368,13 @@ def sheet_pictures(args, name: str) -> list[tuple[str, str, bool]]:
 
 def sheets(family, args, name: str, good: Mapping[int, Side], tmp: str) -> None:
     """The contact sheet `name` of the assets kept in `tmp`, `good` by their seeds with what each is placed against, in all its `sheet_pictures`."""
-    _empty_scene()
+    empty_scene()
     seeds = list(good)
     assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
     for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()
         used = render_sheet(path, assets, [str(s) for s in seeds], plain=plain, sides=list(good.values()),
-                            **_drawing(family, args, view))
+                            **drawing(family, args, view))
         print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, drawn with {used} "
               f"in {time.perf_counter() - start:.0f} s)")
 
