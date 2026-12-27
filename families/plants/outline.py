@@ -34,6 +34,13 @@ class Spot(NamedTuple):
     out: Vec3
 
 
+def _sides(profile: Profile) -> tuple[tuple[float, ...], ...]:
+    """The lines of a profile, for the distance to them: where each starts, its way, and its length, squared too. Under its foot stand
+    a plant's stems, which counts as inside, so the first goes down from there."""
+    points = ((profile[0][0], -1.0), *profile)
+    return tuple((a, b, c - a, d - b, (c - a) ** 2 + (d - b) ** 2, math.hypot(c - a, d - b)) for (a, b), (c, d) in zip(points, points[1:]))
+
+
 @dataclass(frozen=True)
 class Outline:
     half: tuple[float, float]           # of its length along X and its width along Y, at its widest, m
@@ -88,6 +95,10 @@ class Outline:
                 off -= dent.depth * (1.0 - t * t) ** 2
         return off * (self._own(p[0]) if any(self.joins) else 1.0)
 
+    @functools.cached_property
+    def _sides(self) -> tuple[tuple[float, ...], ...]:
+        return _sides(self.profile)
+
     def depth(self, p: Vec3) -> float:
         """Metres from a point to the outline, negative outside it."""
         x, y = abs(p[0]), abs(p[1])
@@ -97,18 +108,18 @@ class Outline:
             inset = b - y
         else:
             inset = self.corner - math.hypot(max(qx, 0.0), max(qy, 0.0)) - min(max(qx, qy), 0.0)
-        profile = self._profile(p[0])
-        best, side = 1e18, 1.0
-        under = ((profile[0][0], -1.0), *profile)            # under its foot stand its stems: that is inside
-        for (d0, z0), (d1, z1) in zip(under, profile):
-            dd, dz = d1 - d0, z1 - z0
-            t = min(1.0, max(0.0, ((inset - d0) * dd + (p[2] - z0) * dz) / (dd * dd + dz * dz)))
-            u, v = inset - d0 - t * dd, p[2] - z0 - t * dz
+        z, best, side = p[2], 1e18, 1.0
+        for d0, z0, dd, dz, square, length in self._sides if not any(self.joins) else _sides(self._profile(p[0])):
+            u, v = inset - d0, z - z0
+            t = (u * dd + v * dz) / square
+            t = 0.0 if t < 0.0 else 1.0 if t > 1.0 else t
+            u, v = u - t * dd, v - t * dz
             far = u * u + v * v
-            within = (u * dz - v * dd) / math.hypot(dd, dz)
-            # nearest to a corner, both its sides are as far: the one it is more squarely before says which way out is
-            if far < best - 1e-12 or (far < best + 1e-12 and abs(within) > abs(side)):
-                best, side = far, within
+            if far < best + 1e-12:
+                within = (u * dz - v * dd) / length
+                # nearest to a corner, both its sides are as far: the one it is more squarely before says which way out is
+                if far < best - 1e-12 or abs(within) > abs(side):
+                    best, side = far, within
         far = math.sqrt(best)
         return (far if side > 0.0 else -far) + self.stray(p)
 
@@ -129,7 +140,10 @@ class Outline:
 
     def inside(self, p: Vec3, under: float) -> float:
         """How far a point is into the dark inside, `under` metres under the skin or, by the tip of a cone, as deep as it goes."""
-        return self.depth(p) - max(0.0, min(under, 0.8 * self.depth((self.middle(p)[0], 0.0, p[2]))))
+        deep = self.depth(p)
+        if deep >= under:
+            return deep - under
+        return deep - max(0.0, min(under, 0.8 * self.depth((self.middle(p)[0], 0.0, p[2]))))
 
     def _place(self, inset: float, share: float) -> tuple[float, float, float, float]:
         """A point of the front half of the rectangle, `share` of the way from its -X end to its +X end, and the way out."""
