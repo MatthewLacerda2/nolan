@@ -19,10 +19,9 @@ from unittest import mock
 from core.mesh import Detail, dot, face_normal, norm, scale, signed_volume, sub
 from families import vessels
 from families.vessels.handle import BEND, FLARE, tightest_bend
-from families.vessels.body import radius_at
 from families.vessels.kinds import FEATURES, FORMS, KINDS, MATERIALS, Form
 from families.vessels.plan import SAUCER_CLEARANCE, clearance, plan_to_dict, plan_vessel, zones_of
-from families.vessels.profile import SEGMENTS
+from families.vessels.profile import SEGMENTS, Line
 from families.vessels.ratios import SPANS, ratio_problem, ratios
 from families.vessels.relief import ARCH_REACH, CUTS
 from families.vessels.rules import rim_measured, size_ranges, vessel_problem
@@ -181,9 +180,9 @@ def _foot_strays(plan, mesh) -> float:
 def _broken_bands(kwargs: dict) -> int | None:
     """How many of a cup's raised bands do not go round the made mesh whole, a point in every column."""
     plan = plan_vessel(VesselSpec(**kwargs))
-    wall, mesh = plan.handle.wall, plan.mesh()
+    wall, mesh = plan.handle.wall.points, plan.mesh()
     crests = [p for p in plan.profile.outline[1:plan.profile.top] if wall[1][1] <= p.z <= wall[-2][1]
-              and p.r - radius_at(wall, p.z) > 3e-4]
+              and p.r - plan.handle.wall.at(p.z) > 3e-4]
     if not crests:
         return -1
     return sum(sum(abs(v[2] - p.z) < 1e-9 and abs(math.hypot(v[0], v[1]) - p.r) < 1e-6 for v in mesh.verts) < SEGMENTS
@@ -413,9 +412,9 @@ class PlanTests(unittest.TestCase):
         def ridged(of, out):        # the wall stands out, or in, just over the handle's top end
             w, a = of.handle.wall, of.handle.section[0] / 2
             z = of.handle.top_z + a
-            ridge = [(radius_at(w, z + d * a) + (0.0 if d else out), z + d * a) for d in (-0.8, 0.0, 0.8)]
-            rest = [p for p in w if abs(p[1] - z) > 0.8 * a]
-            return replace(of, handle=replace(of.handle, wall=tuple(sorted(rest + ridge, key=lambda p: p[1]))))
+            ridge = [(w.at(z + d * a) + (0.0 if d else out), z + d * a) for d in (-0.8, 0.0, 0.8)]
+            rest = [p for p in w.points if abs(p[1] - z) > 0.8 * a]
+            return replace(of, handle=replace(of.handle, wall=Line(tuple(sorted(rest + ridge, key=lambda p: p[1])))))
         thin = plan_vessel(VesselSpec(form="mug", seed=3, feature="grooves"))
         pared = replace(thin.profile, outer=thin.profile.outer, inner=tuple(
             replace(p, r=p.r + 0.0025) if p.r and p.z > thin.dims.floor_z + 0.004 else p for p in thin.profile.inner))
@@ -484,7 +483,7 @@ class PlanTests(unittest.TestCase):
         self.assertIsInstance(replace(mug, materials={"metal": (1.0, (0.0008, 0.001))}), Form)
 
     def test_spec_refuses_what_a_form_does_not_take(self):
-        for kwargs in ({"kind": "vase"}, {"seed": -1}, {"form": "bowl"},
+        for kwargs in ({"kind": "bucket"}, {"seed": -1}, {"form": "bowl"},
                        {"form": "tumbler", "handle": "ear"}, {"form": "mug", "saucer": True},
                        {"form": "teacup", "material": "glass"},
                        {"form": "tumbler", "feature": "none"}, {"feature": "lid"},
