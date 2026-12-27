@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from core.mesh import FULL, Detail, Mesh, moved, triangles
 
 from .footprint import Footprint, Waves, shell
+from .kinds import KINDS
 from .pot_structure import PotVariants, form_of, pick_pot
 from .pots import CLADDING, POT_MATERIALS, WAVES
 from .profile import Point, Profile
@@ -86,7 +87,7 @@ class PotPlan:
     def parts(self) -> list[Part]:
         """The pot, and the saucer or the stand it is on."""
         v = self.variants
-        out = [Part("Planter", self.mesh(), v.material, self.rest_height)]
+        out = [Part(KINDS[self.spec.kind].label, self.mesh(), v.material, self.rest_height)]
         if self.saucer:
             out.append(Part("Saucer", shell(self.saucer.profile, self.saucer.footprint, "outer"), v.material))
         if self.stand:
