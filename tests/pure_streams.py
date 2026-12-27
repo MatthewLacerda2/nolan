@@ -29,6 +29,9 @@ from families.buildings.tower_top import UNIT_PITCH, _plant
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.seats.kinds import KINDS as SEATS
+from families.seats.plan import plan_seat
+from families.seats.spec import SeatSpec
 from families.trees import growth
 from families.trees.kinds import KINDS as TREES
 from families.trees.plan import plan_tree
@@ -61,9 +64,14 @@ def _tree(kind, seed):
     plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0]))      # the thinnest: the same parts, fewer of each
 
 
+def _seat(kind, seed):
+    plan_seat(SeatSpec(kind, seed))
+
+
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
+            "seats": (_seat, SEATS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 
