@@ -12,7 +12,7 @@ from functools import cached_property
 from core.mesh import Vec2, Vec3, add, cross, dot, lerp, norm, scale, sub
 from core.rules import Box, box_of, depth_inside
 
-FIRST, LAST, REST = "first", "last", "rest"
+FIRST, LAST, REST, BESIDE = "first", "last", "rest", "beside"
 STEP = 0.010            # between two rings of samples along a bar, m
 GRID = 0.016            # and between two samples over a slab
 REACH = 0.075           # an end sunk in a part is in it over this length at most, m
@@ -22,7 +22,8 @@ TOUCH = 0.002           # a part that rests on another goes this far into it at 
 @dataclass(frozen=True)
 class Joint:
     """What holds a part. `how`: its FIRST or LAST end is sunk whole in the part `to`, over no more than
-    `limit` metres of it; or it RESTs on that part, or in a groove of it, no deeper than `limit`."""
+    `limit` metres of it; or it RESTs on that part, or in a groove of it, no deeper than `limit`; or it stands BESIDE that part, which may
+    press it in by `limit` and does not hold it up, as two cushions do."""
 
     to: str
     how: str
@@ -35,6 +36,10 @@ def sunk(to: str, how: str, limit: float = REACH) -> Joint:
 
 def rests(to: str, limit: float = TOUCH) -> Joint:
     return Joint(to, REST, limit)
+
+
+def beside(to: str, limit: float) -> Joint:
+    return Joint(to, BESIDE, limit)
 
 
 @dataclass(frozen=True)

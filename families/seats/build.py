@@ -18,7 +18,7 @@ from .spec import SeatSpec
 
 PREFIX: str = "Seat_"
 TAG: str = "seat_gen"           # custom property set on every generated object
-HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard
+HARD: float = math.radians(80)  # an edge that turns more than this is shaded hard
 
 
 def _object(role: str, mesh: Mesh, finish: Finish, collection) -> bpy.types.Object:

@@ -1,4 +1,5 @@
-"""The meshes of the parts (`parts.py`). Pure Python, and the only module here that takes a `Detail`.
+"""The meshes of the parts (`parts.py`). Pure Python, and with `soft_solids.py`, which makes those of the
+soft ones, the only module here that takes a `Detail`.
 
 Each is closed. UVs are in metres, V along the grain, the tube or the cloth. A face's role is the zone that
 paints it: `<part's role>`, or `<part's role> 2` in a second colour.
@@ -9,6 +10,8 @@ from dataclasses import replace
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sub, sweep
 
 from .parts import FIRST, Bar, Rush, Shape, Slab, Weave
+from .soft import Soft, Wrap
+from .soft_solids import soft_mesh, wrap_mesh
 
 RIM = 3                 # faces over the rounding of a slab's rim, at full detail
 STRAND = 0.0024         # how thick a woven strand is, m
@@ -18,6 +21,10 @@ def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
     """The closed meshes of one part."""
     if isinstance(part, Bar):
         return [_bar(part, detail)]
+    if isinstance(part, Soft):
+        return soft_mesh(part, detail)
+    if isinstance(part, Wrap):
+        return wrap_mesh(part, detail)
     if isinstance(part, Weave):
         return _weave(part)
     if isinstance(part, Rush):
