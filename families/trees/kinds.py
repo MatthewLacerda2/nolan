@@ -163,16 +163,16 @@ HONEY_LOCUST = Species(
             Order(0.1, (0.17, 0.3), (40.0, 70.0), 0.25, (0.28, 0.5), 0.22, 0.0, 0.3)),
     share=2.3,
     leaf="pinnate",
-    leaf_width=(0.1, 0.125),
-    leaf_spacing=0.03,
+    leaf_width=(0.085, 0.1),
+    leaf_spacing=0.022,
     cluster=0,
     leaf_area=(1.25, 1.55),
     petiole=(0.02, 0.05),
     flaking=False,
     bark={"foot": "#3d352e", "old": "#41382f", "pale": "#75685a", "twig": "#54412f"},
     greens=("#86a146", "#7c9a3f", "#90a94f", "#739139"),
-    triangle_suggestion=300_000,
-    triangle_ceiling=1_200_000,
+    triangle_suggestion=475_000,
+    triangle_ceiling=2_000_000,
 )
 
 PIN_OAK = Species(
@@ -203,7 +203,7 @@ PIN_OAK = Species(
             Order(0.1, (0.12, 0.2), (45.0, 75.0), 0.2, (0.2, 0.38), 0.18, 0.05, 0.3)),
     share=2.2,
     leaf="lobed",
-    leaf_width=(0.1, 0.125),
+    leaf_width=(0.09, 0.11),
     leaf_spacing=0.03,
     cluster=0,
     leaf_area=(2.2, 2.5),
@@ -211,8 +211,8 @@ PIN_OAK = Species(
     flaking=False,
     bark={"foot": "#3a3631", "old": "#3f3a35", "pale": "#706a61", "twig": "#4e4033"},
     greens=("#4a6b2c", "#42632a", "#547531", "#3c5a27"),
-    triangle_suggestion=350_000,
-    triangle_ceiling=1_500_000,
+    triangle_suggestion=425_000,
+    triangle_ceiling=2_000_000,
 )
 
 GINKGO = Species(
@@ -251,8 +251,8 @@ GINKGO = Species(
     flaking=False,
     bark={"foot": "#4d463c", "old": "#544c40", "pale": "#8d8272", "twig": "#6e604f"},
     greens=("#7a9a3e", "#6f9038", "#86a348", "#668634"),
-    triangle_suggestion=150_000,
-    triangle_ceiling=700_000,
+    triangle_suggestion=250_000,
+    triangle_ceiling=1_500_000,
 )
 
 AMERICAN_ELM = Species(
@@ -291,8 +291,8 @@ AMERICAN_ELM = Species(
     flaking=False,
     bark={"foot": "#413b34", "old": "#474038", "pale": "#7f766a", "twig": "#4f4033"},
     greens=("#4f7030", "#47682c", "#5a7b36", "#406028"),
-    triangle_suggestion=450_000,
-    triangle_ceiling=2_000_000,
+    triangle_suggestion=550_000,
+    triangle_ceiling=2_500_000,
 )
 
 KINDS: dict[str, Species] = {"london_plane": LONDON_PLANE, "honey_locust": HONEY_LOCUST, "pin_oak": PIN_OAK,

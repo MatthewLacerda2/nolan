@@ -13,20 +13,31 @@ its leaf, its colours and its two triangle counts. Species share the recipe whil
 | kind | What it is | Trunk | Height | Crown |
 |------|------------|-------|--------|-------|
 | `london_plane` | New York's large street tree: a stout trunk in patches of cream, olive and brown, a high wide crown, broad lobed leaves | 0.35-0.9 m | about 14-29 m | about 9-26 m wide |
+| `honey_locust` | open and feathery: several stems or a crooked one, spreading tiers with sky between, leaves of many leaflets | 0.2-0.6 m | about 9-19 m | about 7-20 m wide |
+| `pin_oak` | a pyramid on a straight leader, its low limbs drooping, the middle ones level, the high ones rising; leaves cut into pointed lobes | 0.25-0.8 m | about 12-26 m | about 7-20 m wide |
+| `ginkgo` | narrow, sparse and spiky: a few stiff limbs at a steep angle, studded with spurs, fan leaves in clusters on them | 0.25-0.65 m | about 11-19 m | about 5-14 m wide |
+| `american_elm` | a vase: the trunk divides low into stems that rise, arch over and hang at their ends | 0.4-1.1 m | about 15-28 m | about 13-28 m wide |
 
 **The trunk's diameter leads.** Height, crown width and crown length follow it as they do on measured trees
-(`REFERENCES.md`), each a little off the mean; a tree further off than measured ones are is refused.
+(`REFERENCES.md`), each a little off the mean; a tree further off than measured ones are is refused. The plane's
+regressions are published ones; the other four species' are drawn through a few trees each, which that file lists.
 
-What a seed picks first is structure:
+A species is data. Where one grows unlike the plane it is by a property that any may have: how far over its start a
+limb ends (`limb_goal`; a negative one hangs), how late a stem bends to its end and how far it arches over it (`pull`,
+`arch`), how evenly the limbs fill the crown (`limb_reach`), twigs that turn down (`Order.rise`) or are spurs
+(`cluster`), the leaf's shape (`leaf.SHAPES`) and whether the bark flakes.
+
+What a seed picks first is structure, from what its species has:
 
 - **form** (`--form` forces one): `leader`, one stem to the top with limbs up its sides; `fork`, a trunk that
-  divides into two or three; `open_head`, four or five stems rising from one place;
-- **crown**: `rounded`, `spreading` or `oval`; **balance**: `even`, or `one_sided`, reaching to the light;
+  divides into two or three; `open_head`, four or five stems rising from one place; `vase`, three to six that arch out.
+  A plane and a honey locust have the first three, a ginkgo the first two, a pin oak `leader`, an elm `vase`;
+- **crown**: one of the species' three (a plane's `rounded`, `spreading` or `oval`); **balance**: `even`, or `one_sided`, reaching to the light;
 - **trunk**: `upright`, `leaning`, or `swept`, leaning and curving up again;
 - how many limbs, where each leaves and where on the crown's edge it ends.
 
-It is a street tree: its low branches are pruned to clear people and traffic. Over seeds 0 to 499 the lowest
-branch hangs 2.95 to 5.4 m up, 4.15 at the median (`dimensions.crown_base` in the sidecar). It stands on the
+It is a street tree: its low branches are pruned to clear people and traffic. The lowest
+branch hangs 2.4 to 6 m up, 3.2 to 4.3 at the median, by the species (`dimensions.crown_base` in the sidecar). It stands on the
 ground with a flared foot; no root, tree pit or guard.
 
 ## Headless generation
@@ -35,7 +46,9 @@ ground with a flared foot; no root, tree pit or guard.
 blender -b --factory-startup -P tools/generate.py -- trees --seed 3 \
     --out out/trees/plane_3.glb --preview out/trees/plane_3.png
 blender -b --factory-startup -P tools/generate.py -- trees --count 12 --out-dir out/trees/planes
-blender -b --factory-startup -P families/trees/tools/street.py -- --out out/trees/street.png
+blender -b --factory-startup -P tools/generate.py -- trees --kind american_elm --seed 3 --out out/trees/elm_3.glb
+blender -b --factory-startup -P families/trees/tools/street.py -- --species pin_oak ginkgo --out out/trees/street.png
+blender -b --factory-startup -P families/trees/tools/species.py -- --out out/trees/species.png
 ```
 
 Options after `trees`: `--kind`, `--form`, `--trunk-diameter` (metres at breast height), `--foliage leafy|bare`
@@ -49,10 +62,12 @@ Metres, Z up, the trunk's foot at the origin on z = 0: rusty's wind sways a poin
 Objects: `Bark`, all the wood, and `Leaves`, when it has them, with the materials `Tree_bark` and
 `Tree_leaves`. Both are open meshes. A branch is a tube that starts inside the wood that carries it; where it is
 thicker than 4 cm the two are drawn onto one smooth surface and share its normals, so no joint shows. A leaf
-is five triangles, a stalk and three folded lobes, seen from both sides (`Tree_leaves` is double-sided).
+is a stalk and a few folded triangles, seen from both sides (`Tree_leaves` is double-sided): 5 on a plane or a ginkgo,
+6 on a pin oak, 2 on an elm, whose stalk is too short to draw, and 12 on a honey locust: 11 leaflets, each for about two
+of a real leaf's 20 to 30 (`REFERENCES.md` has the count).
 
-Colours are in the corner colour attribute `COLOR_0`: the patches of the bark, which are larger than a tiling
-texture, and a green per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
+Colours are in the corner colour attribute `COLOR_0`: the patches of a plane's bark and the furrows of
+the others', which are larger than a tiling texture, and a green per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
 along it, in metres; on a leaf U runs across the blade and V along it, 0 to 1. Every object
 carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties.
 
@@ -62,12 +77,20 @@ under the crown, leaves included), `lean_degrees`, the `foliage`, the number of 
 
 ## Weight
 
-This is the full level of detail, for a tree a few steps away. Over seeds 0 to 47: 82,000 triangles for the smallest,
-227,000 for the median and 421,000 for the largest, a little under half of it wood; the thickest trunk
-reaches about 612,000. The GLB of the median tree is 15 MB (5 to 29 MB), a bare one's 5 MB. The kind's
-suggestion is 250,000 and its ceiling 1,000,000.
+This is the full level of detail, for a tree a few steps away.
 
-**A street of thirty at this level is 7 million triangles**: too much to draw them all so. A street wants a handful of
+| kind | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
+|---|---|---|---|---|---|---|
+| `london_plane` | 82,000 | 227,000 | 421,000 | 15 MB (29) | 250,000 | 1,000,000 |
+| `honey_locust` | 111,000 | 485,000 | 829,000 | 49 MB (83) | 475,000 | 2,000,000 |
+| `pin_oak` | 172,000 | 432,000 | 837,000 | 38 MB (76) | 425,000 | 2,000,000 |
+| `ginkgo` | 108,000 | 256,000 | 432,000 | 18 MB (31) | 250,000 | 1,500,000 |
+| `american_elm` | 261,000 | 563,000 | 973,000 | 40 MB (71) | 550,000 | 2,500,000 |
+
+Over seeds 0 to 47 for the plane, 0 to 15 for the others. The smaller a species' leaf, the more of them cover the same
+crown: an elm has about 145,000. A tree of the thickest trunk takes more than the most here (a pin oak up to about 1,260,000).
+
+**A street of thirty at this level is 7 to 17 million triangles**: too much to draw them all so. A street wants a handful of
 different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The
 plan is ready for those levels: the skeleton and the leaves are data, and `Detail` cuts the wood coarser.
 
@@ -90,9 +113,10 @@ make geometry from it.
 - `crown.py` the crown's envelope
 - `growth.py` the skeleton: every branch's line and radii
 - `foliage.py` where the leaves sit and how they turn
-- `wood.py`, `leaf.py` the meshes; `paint.py` their colours
+- `wood.py`, `leaf.py` the meshes, the latter with each species' leaf shape; `paint.py` their colours
 - `plan.py` all of it in order, the measures and the sidecar
 - `measured.py` a tree's sizes against measured ones, and the spans they are held to
 - `rules.py` what every plan is held to, in the sweep and on each one the command line makes
 - `build.py` the Blender objects and materials; the only module that needs Blender
-- `tools/street.py` trees before a row of the family's buildings
+- `tools/street.py` trees of one or several species before a row of the family's buildings
+- `tools/species.py` one sheet of several species, to tell them by their outlines

@@ -337,5 +337,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- More families, more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup.
+- More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup.
 - An MCP wrapper around the CLI.
