@@ -115,9 +115,9 @@ Over seeds 0 to 15, in summer, built and exported on a cloud session's processor
 | `yew` | 71,000 | 143,000 | 286,000 | 14.2 MB (28.7) | 3.2 (5.8) | 150,000 | 3,500,000 |
 | `hydrangea` | 17,000 | 49,000 | 79,000 | 4.1 MB (6.5) | 0.8 (1.2) | 50,000 | 600,000 |
 | `juniper` | 51,000 | 93,000 | 144,000 | 8.8 MB (13.8) | 1.9 (3.2) | 95,000 | 1,200,000 |
-| `ivy` | 11,000 | 73,000 | 114,000 | 5.2 MB (8.1) | 0.9 (2.4) | 55,000 | 3,000,000 |
-| `boston_ivy` | 7,000 | 19,000 | 69,000 | 1.1 MB (4.2) | 0.7 (1.9) | 20,000 | 1,000,000 |
-| `bougainvillea` | 12,000 | 64,000 | 206,000 | 5.1 MB (17.5) | 0.6 (4.1) | 70,000 | 2,500,000 |
+| `ivy` | 25,000 | 52,000 | 81,000 | 3.7 MB (5.8) | 0.6 (1.0) | 55,000 | 3,000,000 |
+| `boston_ivy` | 6,400 | 17,000 | 70,000 | 1.0 MB (4.3) | 0.3 (1.1) | 20,000 | 1,000,000 |
+| `bougainvillea` | 15,000 | 69,000 | 167,000 | 5.7 MB (14.3) | 0.8 (1.9) | 70,000 | 2,500,000 |
 
 A clipped plant's weight follows its skin: about 57,000 triangles for a metre of boxwood hedge 45 cm by 75, 108,000 for a metre of yew 60 cm by 1.2 m. The
 heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 779,000 (yew). This is the full level of detail, for a plant a few steps away.
@@ -126,9 +126,9 @@ A climber's weight follows the wall it takes (its seconds are the plan's too):
 
 | kind | Triangles for a square metre grown over | A brownstone's front, `--cover 0.6` | The heaviest: 8 by 15 m, `--cover 0.95` |
 |---|---|---|---|
-| `ivy` | 5,300 | 128,000, 9.2 MB, 1.5 s | 692,000, 49.6 MB, 8 s |
-| `boston_ivy` | 1,900 | 42,000, 2.4 MB, 1.3 s | 218,000, 13.3 MB, 4.3 s |
-| `bougainvillea` | 8,500 | 113,000, 9.7 MB, 1.1 s | 454,000, 38.7 MB, 5 s (it takes 8 m of the height) |
+| `ivy` | 5,700 | 130,000, 9.3 MB, 1.6 s | 689,000, 49.3 MB, 8 s |
+| `boston_ivy` | 1,900 | 40,000, 2.3 MB, 0.7 s | 217,000, 13.3 MB, 3.4 s |
+| `bougainvillea` | 8,600 | 106,000, 8.8 MB, 1.3 s | 456,000, 38.8 MB, 5.5 s (it takes 8 m of the height) |
 
 ## How it grows
 
