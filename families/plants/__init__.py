@@ -30,6 +30,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--length", type=float, default=None, help="of a hedge, in metres (default: the seed's)")
     parser.add_argument("--ends", default=None, choices=ENDS,
                         help="of a hedge: both clipped (the default), both joined to the next piece, or the one that is joined")
+    parser.add_argument("--flower", default=None, choices=sorted({c for s in KINDS.values() for c in getattr(s, "flowers", ())}),
+                        help="a hydrangea's colour (default: the colour seed's)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -43,7 +45,7 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
-                     width=args.width, height=args.height, length=args.length, ends=args.ends)
+                     width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower)
 
 
 @functools.lru_cache(maxsize=1)

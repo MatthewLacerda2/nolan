@@ -44,6 +44,38 @@ class Clipped(Species):
     stem: Range                         # the radius of a stem at the ground, for each metre of the plant's girth and height
 
 
+@dataclass(frozen=True, kw_only=True)
+class Loose(Species):
+    """Many stems from the ground, leaves in pairs along them and a flower head on their ends."""
+    spread: Range                       # m
+    slender: Range                      # its height for its spread
+    stems: Range                        # to a square metre of the ground under it
+    stem: Range                         # the radius at the ground, m
+    internode: Range                    # from pair to pair, m
+    leaf: str                           # of shapes.SHAPES
+    leaf_width: Range                   # m
+    petiole: Range
+    head: Range                         # a flower head's radius, m
+    floret: Range                       # across one flower, m
+    flowers: Mapping[str, tuple[str, str]]      # a bush's colour -> its two shades
+    faded: tuple[str, str]              # what they turn to in autumn
+    dry: str                            # and are in winter
+    autumn: tuple[tuple[str, str], ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class Spreading(Species):
+    """Long low branches from one foot, in layers, with sprays along them."""
+    spread: Range                       # m
+    sizes: Mapping[str, Range]          # form -> its height for its spread
+    least: float                        # height, m
+    mains: Range
+    main: Range                         # a branch's radius at the ground, for each metre of its length
+    spray: str
+    spray_width: Range                  # m
+    apart: float                        # from spray to spray along a branch, m
+
+
 BOX_BARK = {"foot": "#5a4f40", "old": "#75684f", "pale": "#a39575", "twig": "#7a7146"}
 YEW_BARK = {"foot": "#4a3326", "old": "#6b4632", "pale": "#93654a", "twig": "#5d5a35"}
 
@@ -57,6 +89,32 @@ KINDS: dict[str, Species] = {
                "cube": Form((0.35, 0.8), (0.35, 0.85), (0.85, 1.25), ("sharp", "soft", "tapered")),
                "hedge": Form((0.3, 0.6), (0.3, 0.9), (0.7, 2.4), ("flat", "domed", "battered"), (0.5, 4.0))},
         spray="box", spray_width=(0.038, 0.05), apart=0.03, shoot_width=(0.034, 0.05), core=0.05, plants=0.3, stem=(0.008, 0.013),
-        greens=("#4f6b2a", "#45632b", "#58702f", "#3f5c2c"), fresh="#86a03c", winter="#6a6a33", bark=BOX_BARK,
-        triangle_suggestion=40_000, triangle_ceiling=1_000_000),
+        greens=("#4f6b2a", "#45632b", "#58702f", "#3f5c2c"), fresh="#748f3a", winter="#6a6a33", bark=BOX_BARK,
+        triangle_suggestion=50_000, triangle_ceiling=1_500_000),
+    "yew": Clipped(
+        label="Yew", forms={"hedge": 4, "cone": 2, "cube": 2, "ball": 1},
+        sizes={"ball": Form((0.5, 1.1), (0.45, 1.15), (0.8, 1.15), ("round", "flattened", "full")),
+               "cone": Form((0.5, 0.95), (1.1, 2.2), (1.7, 2.9), ("slender", "domed", "straight")),
+               "cube": Form((0.5, 1.1), (0.5, 1.2), (0.8, 1.4), ("sharp", "soft", "tapered")),
+               "hedge": Form((0.45, 0.9), (0.8, 1.9), (1.2, 2.8), ("flat", "domed", "battered"), (0.6, 4.0))},
+        spray="yew", spray_width=(0.04, 0.052), apart=0.037, shoot_width=(0.034, 0.045), core=0.06, plants=0.45, stem=(0.011, 0.018),
+        greens=("#2c4427", "#2f4a2c", "#38502b", "#26402a"), fresh="#6d8a3c", winter="#46482a", bark=YEW_BARK,
+        triangle_suggestion=175_000, triangle_ceiling=3_500_000),
+    "hydrangea": Loose(
+        label="Bigleaf hydrangea", forms={"mounded": 3, "upright": 2, "open": 2},
+        spread=(0.9, 1.9), slender=(0.68, 1.0), stems=(17.0, 27.0), stem=(0.0055, 0.0085), internode=(0.065, 0.1),
+        leaf="broad", leaf_width=(0.075, 0.115), petiole=(0.02, 0.04), head=(0.07, 0.11), floret=(0.034, 0.042),
+        flowers={"blue": ("#6f8fd0", "#9a90d6"), "pink": ("#d9799f", "#e8a5b8"), "white": ("#eeeee2", "#dfe6c8"),
+                 "green": ("#c9d69a", "#e6e8c4")},
+        faded=("#a08a6a", "#9b6f72"), dry="#8d7452", autumn=(("#b09a3a", "#8a5a34"), ("#a8923c", "#7c4a4a"), ("#8f8a3e", "#6f4040")),
+        greens=("#4c7030", "#557a36", "#44682f", "#5f7f3a"), winter="#6a6a33",
+        bark={"foot": "#75664f", "old": "#927e60", "pale": "#b39e7c", "twig": "#9a8460"},
+        triangle_suggestion=45_000, triangle_ceiling=600_000),
+    "juniper": Spreading(
+        label="Spreading juniper", forms={"arching": 2, "tiered": 3, "carpet": 2},
+        spread=(1.0, 2.4), sizes={"arching": (0.5, 0.68), "tiered": (0.3, 0.45), "carpet": (0.09, 0.15)}, least=0.14,
+        mains=(12, 19), main=(0.007, 0.011), spray="scale", spray_width=(0.07, 0.095), apart=0.042,
+        greens=("#5f7f78", "#688a7c", "#6b8451", "#7f8f45", "#567a66"), winter="#6f6a62",
+        bark={"foot": "#4f3d31", "old": "#6e5442", "pale": "#94755c", "twig": "#7a6a45"},
+        triangle_suggestion=90_000, triangle_ceiling=1_200_000),
 }

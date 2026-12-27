@@ -7,18 +7,22 @@ the sidecar. `color_seed` changes colours only.
 import math
 from dataclasses import asdict, dataclass
 
-from core.mesh import FULL, Detail, Mesh, Vec3, lerp
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
 from core.vegetation.leaf import leaf_mesh, lowest
-from core.vegetation.paint import furrowed, leaf_colors, linear
+from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
+from core.vegetation.seasons import Autumn, pick_autumn
 from core.vegetation.wood import wood_mesh
 
-from .growth import Growth, paint_of
+from .growth import Growth, Head, paint_of, seeded_by
+from .kinds import Loose
 from .recipes import grow
 from .shapes import SHAPES
 from .spec import PlantSpec
 
 PLAN_VERSION: int = 1
 CORE_CELL = 0.07        # m
+TURNS = 0.4             # the size of the parts of a bush whose leaves turn together, m
+INNER = 0.84            # the dome under a head's florets, of the head's size
 CORE_SHADE = 0.16       # how light the inside is, of the leaves' green
 
 
@@ -34,6 +38,9 @@ class Colors:
     leaf: str
     fresh: str
     salt: int
+    autumn: tuple[str, str] | None = None           # what a bush that sheds its leaves turns to
+    flower: str | None = None                       # its colour by name, and the two shades it is of
+    flowers: tuple[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +49,7 @@ class Plan:
     growth: Growth
     dims: Dims
     colors: Colors
+    autumn: Autumn | None = None        # in that season, of one that sheds its leaves
 
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The stems' mesh, a clipped plant's dark inside with it, the colour of each of its vertices, and the normals of those
@@ -59,10 +67,45 @@ class Plan:
         """The foliage's mesh and the colour of each vertex."""
         meshes, colors = [], []
         for part in self.growth.foliage:
-            shape, each = SHAPES[part.shape], leaf_colors(part.pieces, getattr(self.colors, part.green))
+            c, shape = self.colors, SHAPES[part.shape]
+            each = (turned_colors(part.pieces, c.leaf, c.autumn, self.autumn.turned, c.salt, TURNS) if self.autumn
+                    else leaf_colors(part.pieces, getattr(c, part.green)))
             meshes.append(leaf_mesh(part.pieces, shape))
             colors += [c for c in each for _ in range(shape.corners)]
         return joined(meshes), colors
+
+    def flowers(self) -> tuple[Mesh, list[Vec3]]:
+        """The flower heads' mesh, a dome under the florets of each so that no gap shows, and the colour of each vertex."""
+        one, two = map(linear, self.colors.flowers)
+        shape, meshes, colors = SHAPES["floret"], [], []
+        for head in self.growth.heads:
+            own = noise(head.middle, 0.05, self.colors.salt)            # each head a shade of its own between the two
+            dome = _dome(head)
+            meshes += [leaf_mesh(head.florets, shape, "flowers"), dome]
+            for leaf in head.florets:
+                share = min(1.0, max(0.0, own + 0.5 * (leaf.tone - 0.6)))
+                colors += [tuple(min(1.0, (0.68 + 0.4 * leaf.tone) * c) for c in lerp(one, two, share))] * shape.corners
+            colors += [tuple(0.42 * c for c in lerp(one, two, own))] * len(dome.verts)
+        return joined(meshes), colors
+
+
+def _dome(head: Head) -> Mesh:
+    """The closed inside of a flower head."""
+    mesh = MeshBuilder()
+    one = norm(cross(head.axis, (0.31, 0.95, 0.05)))
+    two = cross(head.axis, one)
+
+    def ring(wide: float, high: float) -> list[int]:
+        middle = add(head.middle, scale(head.axis, INNER * head.rise * high))
+        return mesh.ring([add(middle, add(scale(one, INNER * head.radius * wide * math.cos(t)), scale(two, INNER * head.radius * wide * math.sin(t))))
+                          for t in (2 * math.pi * s / 8 for s in range(8))])
+    rings = [ring(0.8, -0.28), ring(1.0, 0.1), ring(0.75, 0.68)]
+    for a, b in zip(rings, rings[1:]):
+        mesh.band(a, b, "flowers")
+    mesh.fan(rings[-1], "flowers", add(head.middle, scale(head.axis, INNER * head.rise)))
+    mesh.fan(rings[0][::-1], "flowers", head.middle)
+    solid = mesh.mesh()
+    return Mesh(solid.verts, solid.faces, solid.roles, tuple(((0.5, 0.5),) * len(face) for face in solid.faces))
 
 
 def joined(meshes: list[Mesh]) -> Mesh:
@@ -80,9 +123,14 @@ def plan_plant(spec: PlantSpec) -> Plan:
     growth, paint, species = grow(spec), paint_of(spec), spec.species
     dice = paint("paint")
     salt, dull = int(dice.draw((0, 1e6))), dice.draw((0.45, 0.7))
-    leaf, fresh = paint("green").pick(species.greens), species.fresh
+    leaf, fresh = paint("green").pick(species.greens), getattr(species, "fresh", "")
+    if isinstance(species, Loose):
+        flower = spec.flower or paint("flower").pick(tuple(species.flowers))
+        shades = {"summer": species.flowers[flower], "autumn": species.faded, "winter": (species.dry, _toward(species.dry, "#5c4a36", 0.4))}
+        colors = Colors(leaf, fresh, salt, paint("autumn colours").pick(species.autumn), flower, shades[spec.season])
+        return Plan(spec, growth, measure(growth), colors, pick_autumn(seeded_by(spec)) if spec.season == "autumn" else None)
     if spec.season == "winter":
-        leaf, fresh = (_toward(c, species.winter, dull) for c in (leaf, fresh))
+        leaf, fresh = (_toward(c, species.winter, dull) if c else c for c in (leaf, fresh))
     return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt))
 
 
@@ -96,6 +144,8 @@ def measure(growth: Growth) -> Dims:
     """The plant's sizes, foliage and flowers included."""
     ends = [tuple(b + SHAPES[part.shape].reach * leaf.width * a for a, b in zip(leaf.along, leaf.base))
             for part in growth.foliage for leaf in part.pieces]
+    ends += [add(head.middle, scale(head.axis, head.rise)) for head in growth.heads]
+    ends += [floret.base for head in growth.heads for floret in head.florets]
     points = ends + [p for branch in growth.branches for p in branch.points]
     xs, ys, zs = zip(*points)
     hedge = growth.outline and growth.outline.half[0] > growth.outline.half[1]
@@ -121,7 +171,8 @@ def plan_to_dict(plan: Plan) -> dict:
         "stems": sum(branch.parent < 0 for branch in growth.branches),
         "leaf_pieces": sum(len(part.pieces) for part in growth.foliage),
         "flower_heads": len(growth.heads),
-        "colors": {"leaves": plan.colors.leaf, "bark": dict(plan.spec.species.bark)},
+        "autumn": plan.autumn and {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)},
+        "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark)},
     }
 
 

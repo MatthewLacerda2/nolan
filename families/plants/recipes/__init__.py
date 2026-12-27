@@ -1,10 +1,10 @@
 """One module per way of growing: `grow(spec) -> Growth`. Which one a species has is its class in kinds.py."""
 from ..growth import Growth
-from ..kinds import Clipped
+from ..kinds import Clipped, Loose, Spreading
 from ..spec import PlantSpec
-from . import clipped
+from . import clipped, loose, spreading
 
-RECIPES = {Clipped: clipped}
+RECIPES = {Clipped: clipped, Loose: loose, Spreading: spreading}
 
 
 def grow(spec: PlantSpec) -> Growth:

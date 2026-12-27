@@ -26,6 +26,9 @@ def build_plant(spec: PlantSpec, plan: Plan | None = None,
     if plan.growth.foliage:
         leaves = role_material(f"{PREFIX}leaves", 0.5, 0.0, double_sided=True)
         objects.append(painted("Leaves", *plan.leaves(), leaves, collection))
+    if plan.growth.heads:
+        petals = role_material(f"{PREFIX}flowers", 0.7, 0.0, double_sided=True)
+        objects.append(painted("Flowers", *plan.flowers(), petals, collection))
     for obj in objects:
         stamp(obj, TAG, kind=spec.kind, seed=spec.seed)
     return objects

@@ -66,6 +66,35 @@ def _needle_spray(pairs: int = 7, inside: float = INSIDE) -> Shape:
     return p.shape()
 
 
-SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(),
+def _scale_spray(pairs: int = 6) -> Shape:
+    """A flat plume of cords clad in scales, the longest a third of the way out; no single scale is drawn."""
+    p = _Pieces()
+    p.blade((0.0, -0.12, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 1.95, 0.12, 0.1)
+    for k in range(pairs):
+        long = 0.62 * (1.0 - 0.75 * abs(k / (pairs - 1) - 0.25))
+        for side in (-1.0, 1.0):
+            y = 0.05 + 0.24 * k + (0.09 if side > 0 else 0.0)
+            p.blade((0.0, y, 0.0), (0.72 * side, 1.0, 0.24 - 0.3 * (k % 2)), (0.0, 0.0, 1.0), long, 0.15, 0.12)
+    return p.shape()
+
+
+def _broad() -> Shape:
+    """A hydrangea's leaf: a broad oval with a sunk rib and a tip that hangs."""
+    edge = ((0.38, 0.28, 0.07), (0.5, 0.7, 0.05), (0.34, 1.12, -0.08))
+    points = ((0.0, 0.0, 0.0), (0.0, 0.5, -0.03), (0.0, 1.0, -0.12), (0.0, 1.52, -0.32), *edge, *((-x, y, z) for x, y, z in edge))
+    return Shape(points, ((0, 4, 1), (4, 5, 1), (1, 5, 2), (5, 6, 2), (2, 6, 3), (0, 1, 7), (7, 1, 8), (1, 2, 8), (8, 2, 9), (2, 3, 9)))
+
+
+def _floret() -> Shape:
+    """Four broad petals, a little cupped, about its middle."""
+    p = _Pieces()
+    for k in range(4):
+        turn = 0.5 * math.pi * k + 0.25 * math.pi
+        p.blade((0.0, 0.0, 0.0), (math.cos(turn), math.sin(turn), 0.16), (0.0, 0.0, 1.0), 0.56, 0.52, 0.08)
+    return p.shape()
+
+
+SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale": _scale_spray(), "broad": _broad(),
+                            "floret": _floret(),
                             # what has grown since the last clipping, on a twig that reaches further in
                             "box shoot": _box_spray(6, 1.3 / 0.55 * INSIDE), "yew shoot": _needle_spray(9, 1.3 / 0.55 * INSIDE)}

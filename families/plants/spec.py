@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 from core.vegetation.seasons import SEASONS
 
-from .kinds import ENDS, KINDS, Clipped, Species
+from .kinds import ENDS, KINDS, Clipped, Loose, Species
 
 
 @dataclass(frozen=True)
@@ -13,7 +13,8 @@ class PlantSpec:
     `seed` picks the structure and the sizes; `color_seed` the colours only (None = same as `seed`). `form` is one of
     the species'. A clipped plant is cut to `width` and `height`, in metres; a hedge, whose width is its thickness, to
     `length` too, and `ends` says which of its ends are clipped and which go on into the next piece: `clipped`,
-    `joined` (both go on), or the one that goes on, `left` (-X) or `right`. What is None the seed draws."""
+    `joined` (both go on), or the one that goes on, `left` (-X) or `right`. `flower` is one of the colours of a
+    species that has them. What is None the seed draws."""
 
     kind: str = "boxwood"
     seed: int = 0
@@ -24,6 +25,7 @@ class PlantSpec:
     height: float | None = None
     length: float | None = None
     ends: str | None = None
+    flower: str | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -40,6 +42,9 @@ class PlantSpec:
         given = {name: value for name, value in given.items() if value is not None}
         if self.form is not None and self.form not in species.forms:
             raise ValueError(f"a {species.label} is one of {sorted(species.forms)}, not {self.form!r}")
+        if self.flower is not None and self.flower not in getattr(species, "flowers", ()):
+            raise ValueError(f"a {species.label}'s flowers are {sorted(species.flowers)}, not {self.flower!r}"
+                             if isinstance(species, Loose) else f"a {species.label} has no flowers to colour")
         if not given:
             return
         if not isinstance(species, Clipped):
