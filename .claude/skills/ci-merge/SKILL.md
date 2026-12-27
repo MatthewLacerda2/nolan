@@ -70,7 +70,9 @@ of looking green.
   part is. On a draft it is red (*Draft or ready*); any other red one is read in the red
   part's own job, and rerun here with that part's `PART=` or the file's `T=`.
 - **When the parts end far apart, `make seconds`** renews that file from CI's newest runs on
-  `main`. GitHub's machines differ in speed, so the same deal ends somewhat uneven all the same.
+  `main`, or from a branch's own with `RUN=`. A new family is when it is due: its long tests are
+  not known yet, count as ordinary ones and can meet in one part. GitHub's machines differ in
+  speed, so a level deal ends somewhat uneven all the same.
 - **When they all grow long, add a number to the workflow's `part` list.** That does not
   shorten a single test: one that nears a part's length is split in the test file.
 - **A bug fix's test must fail without the fix.** Check it by hand before readying:
