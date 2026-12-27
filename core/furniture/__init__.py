@@ -5,6 +5,7 @@ A family's recipe returns a list of parts (`parts.py`: a `Bar`, a `Slab`), each 
 family's plan and rules:
 
 - `solids.part_mesh(part, detail)` gives a part's closed meshes, `solids.joined` one mesh of a role's.
+- `supports.py` is what carries a piece from the middle or from two ends: `spun`, `star` and `glides`, `crossed`, `sawhorse`.
 - `soft.py` is what is soft: a `Soft` is a cushion, a pillow or a padded arm, from an outline of `bowed` and `Folds` drawn from a
   stream; a `Quilt` a tufted or channelled panel, a `Wrap` padding that stands on a line. They are parts like the others, with
   joints whose `limit` says how far they may press in; `beside` is the joint of two that press and do not hold each other.

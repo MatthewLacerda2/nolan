@@ -3,6 +3,7 @@ import math
 
 from core.furniture.lines import at_height
 from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
+from core.furniture.supports import crossed, crossing
 from core.streams import Streams
 
 from ..kinds import METALS, Sitter
@@ -26,11 +27,11 @@ def folding(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[lis
     z = top - rail / 2
     lines = {}
     for k, side in ((-1, "left"), (1, "right")):
-        for n, (lean, x) in enumerate(((1, a), (-1, a - thin))):        # the outer one from the front up to the rear
-            line = lines[k, n] = ((k * x, -lean * foot, 0.0), (k * x, lean * head, z))
-            joins = (rests(f"head rail {'rear' if lean > 0 else 'front'}", 0.03), *((rests(f"leg {side} 0"),) if n else ()))
-            parts.append(Bar(f"leg {side} {n}", "frame", line, deep, thin, (1.0, 0.0, 0.0), joins, False, level=(FIRST,), edge=0.002, solid=True))
-        middle = z * foot / (foot + head)
+        held = rests("head rail rear", 0.03), rests("head rail front", 0.03)      # the outer one goes from the front up to the rear
+        pair = crossed(f"leg {side}", (k * a, k * (a - thin)), foot, head, z, (deep, thin), held, 0.002, True)
+        lines[k, 0], lines[k, 1] = (p.path for p in pair)
+        parts += pair
+        middle = crossing(foot, head, z)
         parts.append(Bar(f"pin {side}", "frame", ((k * (a - 1.5 * thin - 0.003), 0.0, middle), (k * (a + 0.5 * thin + 0.003), 0.0, middle)),
                          0.45 * deep, 0.45 * deep, (0.0, 0.0, 1.0), (rests(f"leg {side} 0", 0.03), rests(f"leg {side} 1", 0.03)),
                          eased=(FIRST, LAST), sides=10, solid=True))
