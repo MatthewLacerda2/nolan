@@ -41,7 +41,8 @@ Each is sized to an opening, a planter's or a vase's, and is its own asset: eith
 | `cut_flowers` | tulips, roses, daisies (gerberas), eucalyptus | `bunch` | `tulips`, `roses`, `daisies`, `eucalyptus`, `mixed` | 0.8-26 cm | 8-60 cm over the mouth |
 
 **Give it the pot's opening.** The options are the fields of `opening` in the sidecar of a `vessels` planter or vase: `--opening` its `width`,
-`--opening-shape` its `shape`, `--opening-depth` its `depth`, `--opening-height` its `height`, with which leaves that hang end 3 cm over the ground.
+`--opening-shape` its `shape`, `--opening-depth` its `depth`, `--opening-height` its `height`, with which leaves that hang end 3 cm over the ground, and `--opening-mouth` its
+`mouth`, with which the plant keeps clear of a jar or a globe that closes in over its soil; without that, of a rim's bead.
 Without them the seed draws a round one of a usual size. A long opening gets a row of plants. A size the species does not grow in is refused.
 In Python, `spec_for(kind, seed, opening)` (`spec.py`) takes the sidecar's `opening` as it is.
 
@@ -49,8 +50,10 @@ Cut flowers also take the vase's inside, **measured from its floor**: `--depth` 
 `neck_height` less `floor`. As many flowers are put in as go through the narrowest place, one in a bud vase.
 
 **The origin is in the middle of the opening**, at the soil's surface or the vase's mouth: put it at the pot's `opening.height`, over the pot's own origin on the ground.
-Nothing goes through the wall: a brim is taken to stand up to 6 cm over the soil, posts at a square or long one's corners up to 18, and rim and
-belly to reach up to 13.5 cm past the opening. Leaves may hang below z = 0 outside that (`dimensions.below`).
+Nothing goes through the wall: a brim is taken to stand up to 6 cm over the soil, posts at a square or long one's corners up to 20, and rim and
+belly to reach up to 18.5 cm past the opening, less in a small pot. Leaves may hang below z = 0 outside that (`dimensions.below`).
+
+**The soil of a pot with six or eight flat faces is a round one**, the one that fits in it: its sidecar says `round`, and so its corners stay open.
 
 What a seed picks besides the form: how full it is, how its leaves' heights go, its balance, a bare or a leafy foot, a straight or a crooked trunk, how old
 its leaves are, which flowers are mixed. They look the same in every `--season`.
@@ -84,8 +87,8 @@ blender -b --factory-startup -P families/plants/tools/potted.py -- --kind monste
 ```
 
 Options after `plants`: `--kind`, `--form`, `--season summer|autumn|winter`, `--width`, `--height`, `--length`, `--ends`, `--flower`, `--opening`, `--opening-shape`,
-`--opening-depth`, `--opening-height`, `--depth`, `--neck`, `--neck-height`, `--color-seed`, plus the options common to every family. In Python: `PlantSpec(kind, seed, color_seed=None, form=None, season="summer", width=None, height=None,
-length=None, ends=None, flower=None, opening=None, opening_shape=None, opening_depth=None, opening_height=None, neck=None, neck_height=None, depth=None)`.
+`--opening-depth`, `--opening-height`, `--opening-mouth`, `--depth`, `--neck`, `--neck-height`, `--color-seed`, plus the options common to every family. In Python: `PlantSpec(kind, seed, color_seed=None, form=None, season="summer", width=None, height=None,
+length=None, ends=None, flower=None, opening=None, opening_shape=None, opening_depth=None, opening_height=None, opening_mouth=None, neck=None, neck_height=None, depth=None)`.
 
 ## Output
 
@@ -106,7 +109,8 @@ across it and V along it, 0 to 1, each leaf of a spray by itself; on wood in met
 
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `species`, `season`, `variants`, `dimensions` (height, spread, and `clear_radius`, for the engine's collider:
 nine tenths of the foliage stand within it of the foot, or of a hedge's middle line; and of a potted one `below`, how far under z = 0 it reaches), `opening` of a potted one, `outline` of a clipped one (length, width, height, and `joins`: which
-of its ends, `left` or `right`, go on), `stems`, `leaf_pieces`, `flower_heads`, `autumn` and the colours.
+of its ends, `left` or `right`, go on), `stems` (a monstera's pole is none), `leaf_pieces`, `flower_heads`, `autumn` and the colours: `leaves` is the one that most leaves have, and `skins`, of a
+potted one, every colour of its large leaves, petals and green stalks. They are the ones it is painted from.
 
 ## Weight
 
@@ -118,7 +122,6 @@ Over seeds 0 to 15, in summer, built and exported on a cloud session's processor
 | `yew` | 71,000 | 143,000 | 286,000 | 14.2 MB (28.7) | 3.2 (5.8) | 150,000 | 3,500,000 |
 | `hydrangea` | 17,000 | 49,000 | 79,000 | 4.1 MB (6.5) | 0.8 (1.2) | 50,000 | 600,000 |
 | `juniper` | 51,000 | 93,000 | 144,000 | 8.8 MB (13.8) | 1.9 (3.2) | 95,000 | 1,200,000 |
-
 | `snake_plant` | 1,700 | 8,700 | 23,000 | 0.3 MB (0.7) | 0.5 (1.2) | 9,000 | 450,000 |
 | `monstera` | 4,600 | 6,000 | 8,200 | 0.2 MB (0.3) | 0.1 (0.5) | 6,000 | 150,000 |
 | `rubber_plant` | 3,300 | 6,800 | 15,000 | 0.2 MB (0.5) | 0.1 (0.2) | 8,000 | 200,000 |
@@ -143,6 +146,7 @@ heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 
 - **Spreading** (`recipes/spreading.py`). Long branches to every side, the lowest the longest, shorter ones to either side of them, sprays along all.
 
 - **Potted** (`recipes/`: `swords`, `stalked`, `caned`, `fronded`, `rosettes`, `standard`). A leaf that would touch the pot is held higher, step by step, and left out where that is not enough.
+  A monstera's stalk that starts behind its pole comes round it. In a row, limbs and stalks keep off the trunks and poles of the plants beside.
 - **Bunch** (`recipes/bunch.py`). Each stem keeps its own line from the vase's middle out, so none crosses another; the flowers spread to a dome as wide as they need.
 
 A stem that would run through another is left out; a juniper's long branch turns aside first.

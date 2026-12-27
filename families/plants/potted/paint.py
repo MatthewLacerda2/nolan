@@ -2,6 +2,7 @@
 Python.
 """
 import math
+from collections import Counter
 from collections.abc import Mapping
 
 from core.mesh import Mesh, Vec3, lerp, scale
@@ -14,38 +15,51 @@ from .broad import Broad, Sheets
 from .kinds import Bunch, Rosettes, Swords
 from .kinds import Potted as Species
 
-STEM_GREEN = ("#4c6b35", "#6f8f48")
-ROSE_LEAF, EUCALYPTUS, DISC = "#3a5a30", "#7f9d8d", "#c99a2c"
-FRESH = "#8aa84e"           # a leaf that has just opened
+# skins that are the same on every plant: a daisy's middle, a leaf that has just opened, and a green stalk's foot and tip
+OWN: dict[str, tuple[str, ...]] = {"rose leaf": ("#3a5a30",), "eucalyptus": ("#7f9d8d",), "disc": ("#c99a2c",), "fresh": ("#8aa84e",),
+                                   "stalk": ("#4c6b35", "#6f8f48")}
 
 
-def pick_skins(species: Species, form: str, paint: Streams) -> Mapping[str, tuple[str, ...]]:
-    """How this plant is coloured: `leaf`, or each flower of a bunch."""
-    if isinstance(species, Bunch):
-        return {name: paint("petals", name).pick(shades) for name, shades in species.skins.items()}
-    if not species.skins:           # small leaves, of its `greens`
+def main_skin(potted: Potted) -> str:
+    """The skin that most of its leaves have; of a bunch without any, its stalks'."""
+    worn = Counter(leaf.skin for leaf in potted.leaves)
+    return "leaf" if potted.fronds else min(worn, key=lambda skin: (-worn[skin], skin)) if worn else "stalk"
+
+
+def pick_skins(species: Species, growth: Growth, green: str, paint: Streams) -> Mapping[str, tuple[str, ...]]:
+    """How this plant is coloured: the colours of each skin that its large leaves, petals and green stalks have, and of no other.
+    `green` is for what has no colours of its own; a plant of small leaves alone is all of that."""
+    potted, form = growth.potted, growth.variants.form
+    if growth.foliage:
         return {}
-    return {"leaf": paint("leaves").pick(species.skins.get(form, species.skins.get("", ())))}
+    worn = {leaf.skin for leaf in (*potted.leaves, *potted.petals)}
+    worn |= {name for name, has in (("leaf", potted.fronds), ("disc", potted.discs), ("stalk", potted.stalks or any(leaf.stalk for leaf in potted.leaves))) if has}
+    out = {}
+    for name in sorted(worn):
+        if name in species.skins:
+            out[name] = paint("petals", name).pick(species.skins[name])
+        elif name == "leaf" and not isinstance(species, Bunch):
+            out[name] = paint("leaves").pick(species.skins.get(form, species.skins.get("", ())))
+        else:
+            out[name] = OWN.get(name, (green,))
+    return out
 
 
 class Tints:
     """The colour of a point of a leaf or a petal."""
 
-    def __init__(self, species: Species, skins: Mapping[str, tuple[str, ...]], leaf: str, salt: int) -> None:
-        self.species, self.salt, self.green = species, salt, linear(leaf)
+    def __init__(self, species: Species, skins: Mapping[str, tuple[str, ...]], salt: int) -> None:
+        self.salt = salt
         self.skins = {name: tuple(map(linear, shades)) for name, shades in skins.items()}
-        self.other = {"sepal": linear(leaf), "rose leaf": linear(ROSE_LEAF), "eucalyptus": linear(EUCALYPTUS), "fresh": linear(FRESH)}
         self.leaf = self._bands if isinstance(species, Swords) else self._tipped if isinstance(species, Rosettes) else self._ribbed
 
     def __call__(self, leaf: Broad, out: float, along: float) -> Vec3:
         shade = 0.68 + 0.5 * leaf.tone
-        if leaf.skin in self.skins and leaf.skin != "leaf":
-            foot, tip = self.skins[leaf.skin]
-            return tuple(min(1.0, (0.78 + 0.26 * leaf.tone) * c) for c in lerp(foot, tip, min(1.0, 0.25 * leaf.tone + 0.75 * along ** 1.5)))
-        if leaf.skin in self.other:
-            return scale(self.other[leaf.skin], shade)
-        if "leaf" not in self.skins:        # a tulip's
-            return scale(self.green, shade)
+        worn = self.skins[leaf.skin]
+        if len(worn) == 1:                  # one green
+            return scale(worn[0], shade)
+        if leaf.skin != "leaf":             # a petal
+            return tuple(min(1.0, (0.78 + 0.26 * leaf.tone) * c) for c in lerp(*worn, min(1.0, 0.25 * leaf.tone + 0.75 * along ** 1.5)))
         return tuple(min(1.0, shade * c) for c in self.leaf(leaf, out, along))
 
     def _ribbed(self, leaf: Broad, out: float, along: float) -> Vec3:
@@ -95,7 +109,7 @@ def _frond_mesh(fronds: tuple[Frond, ...], green: Vec3, rib: Vec3) -> tuple[Mesh
 def leaf_sheets(potted: Potted, growth: Growth, tints: Tints, bark: Vec3) -> Sheets:
     """Every leaf and green stalk of a plant."""
     sheets = Sheets()
-    dark, pale = map(linear, STEM_GREEN)
+    dark, pale = tints.skins.get("stalk", ((0.0,) * 3,) * 2)
     for leaf in potted.leaves:
         if leaf.stalk:
             foot = lerp(dark, bark, 0.35) if leaf.carrier >= 0 else dark

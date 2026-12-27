@@ -12,6 +12,7 @@ from ..spec import PlantSpec
 from ._bare import NO_ROOT
 
 PLACES = 60             # tried for each rosette of a cluster
+LEAST = 0.013           # the smallest rosette's radius, m
 Round = tuple[float, float, float]      # where a rosette stands, and its radius
 
 
@@ -32,7 +33,7 @@ def _rounds(v: Variants, c: int, half: float, largest: float, seeded: Streams) -
     """Rosettes side by side in a round of radius `half`: a wide one takes more than a rosette grows to cover."""
     dice, room = seeded("plant", c), half - KEEP - 0.003
     span = {"single": (0.84, 0.97), "offsets": (0.6, 0.76), "cluster": (0.48, 0.64)}[v.form]
-    main = min(room * dice.draw(span), largest * dice.draw((0.8, 1.0)))
+    main = max(LEAST, min(room * dice.draw(span), largest * dice.draw((0.8, 1.0))))
     off, way = (room - main) * dice.draw((0.0, 0.0) if v.form == "single" else (0.4, 1.0)), dice.draw((0.0, 6.2832))
     out = [(off * math.cos(way), off * math.sin(way), main)]
     if v.form == "single" and main > 0.6 * room:
@@ -40,7 +41,7 @@ def _rounds(v: Variants, c: int, half: float, largest: float, seeded: Streams) -
     small = (0.34, 0.6) if v.form == "offsets" else (0.45, 0.98)
     for k in range(6 + min(34, round(7 * (room / main) ** 2))):
         own = seeded("rosette", c, k)
-        radius = max(0.013, main * own.draw(small))
+        radius = max(LEAST, main * own.draw(small))
         spots = []
         for _ in range(PLACES):
             far, way = (room - radius) * own.share() ** 0.42, own.draw((0.0, 6.2832))
@@ -56,7 +57,7 @@ def grow(spec: PlantSpec) -> Growth:
     seeded, species, v, opening = seeded_by(spec), spec.species, pick_variants(spec), opening_of(spec)
     leaves: list[Broad] = []
     for c, (middle, half) in enumerate(opening.cells()):
-        for k, (x, y, radius) in enumerate(_rounds(v, c, half, species.largest, seeded)):
+        for k, (x, y, radius) in enumerate(_rounds(v, c, half - opening.inward, species.largest, seeded)):
             dice = seeded("spiral", c, k)
             count = round(dice.draw(species.leaves) * (0.62 + 0.38 * min(1.0, radius / 0.05)))
             turn, broadness = dice.draw((0.0, 6.2832)), dice.draw(species.broad) * (0.82 if v.leaf == "narrow" else 1.15)

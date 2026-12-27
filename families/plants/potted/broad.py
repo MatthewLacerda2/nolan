@@ -55,7 +55,7 @@ class Stalk(NamedTuple):
 
 class Broad(NamedTuple):
     outline: str                # of OUTLINES
-    carrier: int                # the branch it grows on, or -1 for the soil or a flower's stalk
+    carrier: int                # the branch it grows on, or -1 for the soil or a flower's stalk; of a petal, that stalk (growth.py)
     stalk: Stalk | None         # from there to the blade
     line: tuple[Vec3, ...]      # the blade's rib, evenly spaced
     ups: tuple[Vec3, ...]       # and its upper side at each point
@@ -66,7 +66,7 @@ class Broad(NamedTuple):
     wave: float                 # how far its margin sways up and down, of half its width
     phase: float
     tone: float                 # 0 the darkest to 1 the lightest of its colour
-    skin: str                   # of the plant's `skins`
+    skin: str                   # of the plant's `skins` (paint.py)
     cuts: tuple[tuple[int, int], ...] = ()      # of each side, past each lobe: the point of the vein where the cut starts; the last for none
     holes: tuple[tuple[int, int], ...] = ()     # of each side, past each lobe: 1 for a hole by the rib
     plump: float = 0.0          # how thick it is in its middle, of its width; 0 for a sheet

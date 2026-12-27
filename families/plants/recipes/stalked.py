@@ -14,12 +14,15 @@ from core.vegetation.frond import bent
 from ..growth import Growth, Potted, seeded_by
 from ..kinds import Species
 from ..potted.broad import OUTLINES, Broad, Stalk, broad
-from ..potted.held import GOLDEN, hang_of, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.held import GOLDEN, hang_of, into, line_clears, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.opening import Opening
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
 
 STEM_WIDE = 0.011       # a stem's radius, m
 POLE = 0.02             # and a pole's
+BESIDE = 0.003          # a stem and a stalk keep so far off a pole, m
+TURNS = 8               # ways tried for a plant none of whose stems has room
 UNCUT = 0.15            # a leaf shorter than this is whole, m
 
 
@@ -41,14 +44,21 @@ def _stem(points: tuple[Vec3, ...], wide: float, taper: float, place: tuple[int,
     return Branch(STEM, -1, 0, points, tuple(wide * (1.0 - taper * k / last) for k in range(last + 1)), place)
 
 
-def _stems(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, seeded: Streams) -> list[Branch]:
-    """What the leaves grow on, and first the pole where there is one."""
+def _stems(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, seeded: Streams, opening: Opening) -> list[Branch]:
+    """What the leaves grow on, and first the pole where there is one: clear of the stems `taken` by the plants beside it, and of the pot.
+    None where there is no room for any."""
     if v.form == "pole":
         high = 0.78 * reach
         pole = _stem((*((middle, 0.0, high * k / 8) for k in range(9)), (middle, 0.0, high + 0.002)), POLE, 0.0, (c, 0))
-        off = POLE + STEM_WIDE + 0.003
+        off = POLE + STEM_WIDE + BESIDE
         x, y = middle + off * math.cos(turn), off * math.sin(turn)
         return [pole, _stem(tuple((x, y, 0.96 * high * k / 12) for k in range(13)), STEM_WIDE, 0.4, (c, 1))]
+    ways = (_standing(v, c, middle, half, taken, reach, turn + 2.0 * math.pi * k / TURNS, seeded, opening) for k in range(TURNS))
+    return next(filter(None, ways), [])
+
+
+def _standing(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, seeded: Streams, opening: Opening) -> list[Branch]:
+    """Those stems without a pole that have room, spread round the plant from `turn` on."""
     out = []
     for k, (way, far) in enumerate(round_spots(1 if v.form == "spreading" else 2 + (half > 0.14), turn)):
         own = seeded("stem", c, k)
@@ -58,7 +68,7 @@ def _stems(v: Variants, c: int, middle: float, half: float, taken: list[Branch],
         on = toward(way, math.pi / 2 - (lean if v.form == "spreading" else 0.5 * lean))
         points = bent(start, on, over(on), max(long, 0.1), 6, -0.35 if v.form == "spreading" else 0.0)[0]
         stem = _stem(points, STEM_WIDE * (0.8 + 0.5 * half / 0.2), 0.3, (c, k))
-        if all(crossing(stem, other, 0.03) <= 0.0 for other in (*taken, *out)):
+        if all(crossing(stem, other, 0.03) <= 0.0 for other in (*taken, *out)) and line_clears(points, stem.radii[0], opening):
             out.append(stem)
     return out
 
@@ -84,24 +94,42 @@ def grow(spec: PlantSpec) -> Growth:
     seeded, species, v, opening = seeded_by(spec), spec.species, pick_variants(spec), opening_of(spec)
     branches: list[Branch] = []
     leaves: list[Broad] = []
+    poles: list[int] = []
+    plants = []
     for c, (middle, half) in enumerate(opening.cells()):
         dice = seeded("plant", c)
         reach = min(max(dice.draw(species.tall) * 2 * half, species.reach[0]), species.reach[1])
         count = round(dice.draw(species.leaves) * (0.75 + 0.35 * min(1.0, half / 0.2)))
         toward_light, spun = dice.draw((0.0, 6.2832)), dice.draw((0.0, 6.2832))
-        stems = _stems(v, c, middle, half, branches, reach, dice.draw((0.0, 6.2832)), seeded)
-        first = len(branches)
+        stems = _stems(v, c, middle, half, branches, reach, dice.draw((0.0, 6.2832)), seeded, opening)
+        bearing = list(range(len(branches), len(branches) + len(stems)))
         branches += stems
-        bearing = [first + k for k in range(len(stems))][v.form == "pole":]
+        if v.form == "pole":
+            poles.append(bearing.pop(0))
+        plants.append((count if bearing else 0, bearing, reach, spun, toward_light))
+    # the leaves last, as a stalk keeps off the poles of the plants beside it too
+    for c, (count, bearing, reach, spun, toward_light) in enumerate(plants):
         largest = min(max(0.37 * reach, species.blade[0]), species.blade[1])
         for k in range(count):
             leaves += _leaf(spec, v, species, seeded, (c, k), (k + 0.5) / count, bearing[k % len(bearing)], branches, reach, largest,
-                            spun, toward_light, opening)
-    return Growth(v, STEM_ROOT, 0.03, tuple(branches), (), potted=Potted(opening, tuple(leaves)))
+                            spun, toward_light, opening, [branches[pole] for pole in poles])
+    return Growth(v, STEM_ROOT, 0.03, tuple(branches), (), potted=Potted(opening, tuple(leaves), poles=tuple(poles)))
+
+
+def _round_pole(foot: Vec3, way: float, pole: Branch, half: float) -> tuple[float, float]:
+    """(the azimuth in which a stalk `half` as thick sets out from a stem beside a pole, how far it turns on its way), to end up
+    pointing `way`: one that would go through the pole sets out past its side and comes round it."""
+    x, y = foot[0] - pole.points[0][0], foot[1] - pole.points[0][1]
+    away = math.atan2(y, x)
+    off = (way - away + math.pi) % (2.0 * math.pi) - math.pi            # 0 straight away from the pole, pi into it
+    free = math.pi - math.asin(min(1.0, (pole.radii[0] + half + BESIDE) / math.hypot(x, y)))
+    if abs(off) <= free:
+        return way, 0.0
+    return away + math.copysign(free, off), off - math.copysign(free, off)
 
 
 def _leaf(spec: PlantSpec, v: Variants, species: Species, seeded: Streams, place: tuple[int, int], young: float, index: int, branches: list[Branch],
-          reach: float, largest: float, spun: float, light: float, opening) -> list[Broad]:
+          reach: float, largest: float, spun: float, light: float, opening: Opening, poles: list[Branch]) -> list[Broad]:
     """One leaf, `young` 0 for the oldest to 1; none where it has no room."""
     dice, stem = seeded("leaf", *place), branches[index]
     way = spun + GOLDEN * place[1] + dice.draw((-0.3, 0.3))
@@ -120,14 +148,15 @@ def _leaf(spec: PlantSpec, v: Variants, species: Species, seeded: Streams, place
     curl, wave, phase, tone = dice.draw((0.05, 0.22)), dice.draw((0.02, 0.07)), dice.draw((0.0, 6.2832)), 0.25 + 0.5 * young + dice.draw((-0.2, 0.25))
     askew = dice.draw((-0.45, 0.45))
     cuts, holes = _cuts(length, v, seeded("leaf cuts", *place))
+    half = 0.0028 + 0.0075 * length
+    out, bow = _round_pole(foot, way, poles[place[0]], half) if poles else (way, 0.0)
 
     def made(up: float) -> Broad:
-        on = toward(way, min(1.5, rise + up * (1.45 - rise)))
-        points, _ = bent(foot, on, over(on), stalk, 7, 0.45 * (1.0 - up))
-        half = 0.0028 + 0.0075 * length
+        on = toward(out, min(1.5, rise + up * (1.45 - rise)))
+        points, _ = bent(foot, on, over(on), stalk, 7, 0.45 * (1.0 - up), turn=bow * math.cos(rise))
         down = toward(way + askew, pitch * (1.0 - up))
         return broad("monstera", points[-1], down, tilted(down, over(down), turned), length, species.broad * length, carrier=index,
                      stalk=Stalk(points, tuple(half * (1.0 - 0.035 * k) for k in range(8))), sag=sag, twist=twist, turn=turn, fold=fold, curl=curl,
                      wave=wave, phase=phase, tone=min(1.0, max(0.0, tone)), cuts=cuts, holes=holes)
-    leaf = raised(made, opening, hang_of(spec, opening))
+    leaf = raised(made, opening, hang_of(spec, opening), lambda leaf: into(leaf.stalk, poles) <= 0.0)
     return [leaf] if leaf else []

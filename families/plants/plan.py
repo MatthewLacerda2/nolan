@@ -15,12 +15,12 @@ from core.vegetation.leaf import leaf_mesh
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
 from core.vegetation.wood import wood_mesh
 
-from .growth import Disc, Growth, Head, paint_of
+from .growth import Disc, Growth, Head, paint_of, seeded_by
 from .kinds import Loose
 from .potted.broad import Sheets
 from .potted.kinds import Potted
 from .potted.opening import soil_mesh
-from .potted.paint import DISC, Tints, leaf_sheets, pick_skins
+from .potted.paint import Tints, leaf_sheets, main_skin, pick_skins
 from .recipes import grow
 from .shapes import SHAPES
 from .spec import PlantSpec
@@ -48,7 +48,7 @@ class Colors:
     autumn: tuple[str, str] | None = None           # what a bush that sheds its leaves turns to
     flower: str | None = None                       # its colour by name, and the two shades it is of
     flowers: tuple[str, str] | None = None
-    skins: Mapping[str, tuple[str, ...]] = field(default_factory=dict)      # of large leaves and petals (potted/paint.py)
+    skins: Mapping[str, tuple[str, ...]] = field(default_factory=dict)      # all that large leaves, petals and green stalks are painted from (potted/paint.py)
 
 
 @dataclass(frozen=True)
@@ -68,12 +68,12 @@ class Plan:
         if growth.heads or potted and potted.petals:
             out["flowers"] = self.flowers()
         if potted and not potted.opening.vase:
-            out["soil"] = soil_mesh(potted.opening, self.colors.salt)
+            out["soil"] = soil_mesh(potted.opening, int(seeded_by(self.spec)("soil").draw((0, 1e6))))      # its shape: not the colour seed's
         return out
 
     @functools.cached_property
     def _tints(self) -> Tints:
-        return Tints(self.spec.species, self.colors.skins, self.colors.leaf, self.colors.salt)
+        return Tints(self.spec.species, self.colors.skins, self.colors.salt)
 
     @functools.cached_property
     def _large(self) -> Sheets:
@@ -127,7 +127,7 @@ class Plan:
             sheets.leaf(petal, self._tints)
         for disc in self.growth.potted.discs:
             dome = _dome(disc)
-            low, high = (scale(linear(DISC), share) for share in (0.55, 1.0))
+            low, high = (scale(self._tints.skins["disc"][0], share) for share in (0.55, 1.0))
             sheets.add(dome, [low if k < 16 else high for k in range(len(dome.verts))])
         return sheets.mesh()
 
@@ -166,14 +166,15 @@ def plan_plant(spec: PlantSpec) -> Plan:
     growth, paint, species = grow(spec), paint_of(spec), spec.species
     dice = paint("paint")
     salt, dull = int(dice.draw((0, 1e6))), dice.draw((0.45, 0.7))
-    leaf, fresh = paint("green").pick(species.greens), getattr(species, "fresh", "")
+    leaf, fresh = paint("green").pick(species.greens) if species.greens else "", getattr(species, "fresh", "")
     if isinstance(species, Loose):
         flower = spec.flower or paint("flower").pick(tuple(species.flowers))
         shades = {"summer": species.flowers[flower], "autumn": species.faded, "winter": (species.dry, _toward(species.dry, "#5c4a36", 0.4))}
         colors = Colors(leaf, fresh, salt, paint("autumn colours").pick(species.autumn), flower, shades[spec.season])
         return Plan(spec, growth, measure(growth), colors)
     if isinstance(species, Potted):         # indoors, or evergreen: the same in every season
-        return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt, skins=pick_skins(species, growth.variants.form, paint)))
+        skins = pick_skins(species, growth, leaf, paint)
+        return Plan(spec, growth, measure(growth), Colors(skins[main_skin(growth.potted)][0] if skins else leaf, fresh, salt, skins=skins))
     if spec.season == "winter":
         leaf, fresh = (_toward(c, species.winter, dull) if c else c for c in (leaf, fresh))
     return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt))
@@ -229,9 +230,9 @@ def plan_to_dict(plan: Plan) -> dict:
                                 "joins": [name for name, on in zip(("left", "right"), outline.joins) if on]},
         "opening": potted and {"shape": potted.opening.shape, "width": round(potted.opening.width, 5), "depth": round(potted.opening.depth, 5),
                                "in": "vase" if potted.opening.vase else "soil"},
-        "stems": len(potted.stalks) if potted and potted.stalks else sum(branch.parent < 0 for branch in growth.branches),
+        "stems": len(potted.stalks) if potted and potted.stalks else sum(branch.parent < 0 for branch in growth.branches) - len(potted.poles if potted else ()),
         "leaf_pieces": len(potted.leaves) + len(potted.fronds) if potted and not growth.foliage else sum(len(part.pieces) for part in growth.foliage),
-        "flower_heads": len(growth.heads),
+        "flower_heads": len({petal.carrier for petal in potted.petals}) if potted else len(growth.heads),
         "autumn": growth.autumn and {"turned": round(growth.autumn.turned, 2), "fallen": round(growth.autumn.fallen, 2)},
         "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark),
                    "skins": {name: list(shades) for name, shades in plan.colors.skins.items()}},

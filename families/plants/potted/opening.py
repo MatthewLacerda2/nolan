@@ -1,7 +1,7 @@
 """The opening a potted plant is sized to, the wall round it that nothing may go through, and the soil in it. Pure Python.
 
-The origin is in the middle of the soil's surface. A sidecar of `families/vessels` says how wide an opening is and no more, so the
-wall is a band round it, as wide as the widest rim and belly that its planters have at that size.
+The origin is in the middle of the soil's surface. A sidecar of `families/vessels` says how wide an opening is, and how far the wall
+stands in over its soil; outside, the wall is a band round it, as wide as the widest rim and belly that its planters have at that size.
 """
 import math
 from collections.abc import Iterable
@@ -12,11 +12,14 @@ from core.vegetation.paint import linear, noise
 
 SHAPES: tuple[str, ...] = ("round", "square", "long")
 BRIM = 0.06             # a planter's wall stands at most this far over its soil, m
-POSTS = 0.18            # but for the posts at the corners of a square or a long one, with what they end in
-POST = (0.032, 0.09)    # which stand so far into the opening from its corner, and out of it, m
+# but for the posts at the corners of a square or a long one: how high they stand over it with what they end in, and how far into the opening
+# from its corner, and out of it; each so much, and so much of the opening's depth more, but at most the last, m
+POST_HIGH, POST_IN, POST_OUT = (0.05, 0.32, 0.2), (0.003, 0.062, 0.032), (0.036, 0.065, 0.09)
 OVER = 0.02             # and a vase's over the height its mouth is measured at
 KEEP = 0.004            # what is in the opening keeps this far off the wall, m
-WALL = (0.02, 0.9, 0.135)       # past the opening the wall takes so much, and so much of half its width more, but at most the last, m
+WALL = (0.02, 0.45, 0.185)      # past the opening the wall takes so much, by the same reckoning
+BEAD = 0.07             # a wall nobody gave the mouth of stands in over the soil by so much at most, of half the opening's depth: a rim's bead
+STEEP = 3.5             # and by so much of the height over the soil: it closes in no faster
 APART = 1.15            # from plant to plant in a long opening, of its depth
 UNEVEN = 0.007          # how high the soil rises in places, m
 SKIRT = 0.012           # and how far it goes down along the wall
@@ -29,6 +32,7 @@ class Opening:
     width: float        # along X, m
     depth: float        # along Y
     vase: bool = False  # it has no soil
+    mouth: float | None = None      # its narrowest place over the soil, across its depth
 
     @property
     def brim(self) -> float:
@@ -38,12 +42,26 @@ class Opening:
     @property
     def top(self) -> float:
         """The height over which there is nothing of the pot."""
-        return self.brim if self.shape == "round" or self.vase else POSTS
+        return self.brim if self.shape == "round" or self.vase else self._sized(POST_HIGH)
 
     @property
     def wall(self) -> float:
         """How far the wall may reach past the opening."""
-        return min(WALL[2], WALL[0] + WALL[1] * self.depth / 2)
+        return self._sized(WALL)
+
+    def _sized(self, by: tuple[float, float, float]) -> float:
+        return min(by[2], by[0] + by[1] * self.depth)
+
+    @property
+    def inward(self) -> float:
+        """How far the wall stands in over the soil where it does most."""
+        if self.vase:
+            return 0.0
+        return (BEAD * self.depth if self.mouth is None else self.depth - self.mouth) / 2
+
+    def inset(self, z: float) -> float:
+        """How far it may stand in at a height over the soil."""
+        return min(self.inward, max(0.0, STEEP * z))
 
     def cells(self) -> tuple[tuple[float, float], ...]:
         """(middle along X, half the width) of the round that each plant has: one, or several side by side in a long opening."""
@@ -64,13 +82,14 @@ class Opening:
 
     def hits(self, p: Vec3) -> bool:
         """Whether a point is where the wall may be."""
-        return p[2] < self.brim and -KEEP < self.out(p) < self.wall or self.in_post(p)
+        return p[2] < self.brim and -KEEP - self.inset(p[2]) < self.out(p) < self.wall or self.in_post(p)
 
     def in_post(self, p: Vec3, half: float = 0.0) -> bool:
         """Whether a point, or a thing `half` as thick about it, is where a corner's post may be."""
         if self.top == self.brim or p[2] - half >= self.top:
             return False
-        return all(-POST[0] - half < abs(p[k]) - side / 2 < POST[1] + half for k, side in ((0, self.width), (1, self.depth)))
+        inner, outer = self._sized(POST_IN) + half, self._sized(POST_OUT) + half
+        return all(-inner < abs(p[k]) - side / 2 < outer for k, side in ((0, self.width), (1, self.depth)))
 
     def struck(self, points: Iterable[Vec3]) -> Vec3 | None:
         """The first of some points that is where the wall may be."""

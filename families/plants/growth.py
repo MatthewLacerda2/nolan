@@ -61,8 +61,9 @@ class Potted:
     leaves: tuple[Broad, ...] = ()
     fronds: tuple[Frond, ...] = ()
     stalks: tuple[Stalk, ...] = ()          # of cut flowers, down into the vase
-    petals: tuple[Broad, ...] = ()
+    petals: tuple[Broad, ...] = ()          # the carrier of each is its flower's stalk, by its place in `stalks`
     discs: tuple[Disc, ...] = ()
+    poles: tuple[int, ...] = ()             # which of the branches are stakes, not stems
     inside: tuple[tuple[float, float], ...] = ()    # of a vase: (how far under its mouth, how wide its inside surely is there / 2), m
 
 

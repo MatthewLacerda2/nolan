@@ -97,7 +97,7 @@ def grow(spec: PlantSpec) -> Growth:
         axis = norm(sub(points[-1], points[-2]))
         MAKERS[sort](points[-1], axis, seeded, k, petals, discs)
         LEAFING[sort](line, r, seeded, k, leaves, opening)
-    return Growth(v, NO_ROOT, 0.0, (), (), potted=Potted(opening, tuple(leaves), (), tuple(stalks), tuple(petals), tuple(discs), inside))
+    return Growth(v, NO_ROOT, 0.0, (), (), potted=Potted(opening, tuple(leaves), (), tuple(stalks), tuple(petals), tuple(discs), inside=inside))
 
 
 def _frame(axis: Vec3) -> tuple[Vec3, Vec3]:
@@ -105,13 +105,13 @@ def _frame(axis: Vec3) -> tuple[Vec3, Vec3]:
     return one, cross(axis, one)
 
 
-def _petal(outline: str, at: Vec3, axis: Vec3, way: float, open_: float, off: float, length: float, width: float, skin: str, **bend) -> Broad:
-    """A petal that starts `off` its flower's middle and points `open_` radians away from the axis, its upper side inward."""
+def _petal(stem: int, outline: str, at: Vec3, axis: Vec3, way: float, open_: float, off: float, length: float, width: float, skin: str, **bend) -> Broad:
+    """A petal of the flower on a `stem`, or a leaf held like one (-1), that starts `off` its flower's middle and points `open_` radians away from the axis, its upper side inward."""
     one, two = _frame(axis)
     side = add(scale(one, math.cos(way)), scale(two, math.sin(way)))
     on = add(scale(axis, math.cos(open_)), scale(side, math.sin(open_)))
     up = add(scale(axis, math.sin(open_)), scale(side, -math.cos(open_)))
-    return broad(outline, add(at, scale(side, off)), on, up, length, width, skin=skin, steps=6, **bend)
+    return broad(outline, add(at, scale(side, off)), on, up, length, width, carrier=stem, skin=skin, steps=6, **bend)
 
 
 def _tulip(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
@@ -119,7 +119,7 @@ def _tulip(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, disc
     turn, length, blown = dice.draw((0.0, 6.2832)), dice.draw((0.046, 0.06)), dice.draw((0.0, 1.0)) ** 2
     for k in range(6):
         inner = k % 2
-        petals.append(_petal("tulip", at, axis, turn + math.pi / 3 * k, 1.12 - 0.1 * inner + 0.25 * blown, 0.0015, length * dice.draw((0.95, 1.05)),
+        petals.append(_petal(place, "tulip", at, axis, turn + math.pi / 3 * k, 1.12 - 0.1 * inner + 0.25 * blown, 0.0015, length * dice.draw((0.95, 1.05)),
                              0.74 * length, "tulip", arch=1.55 - 0.75 * blown, curl=-0.42, fold=0.12, tone=dice.draw((0.2, 0.9))))
 
 
@@ -130,12 +130,12 @@ def _rose(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs
     for row, (count, open_) in enumerate(rows[:4 + (blown > 0.35)]):
         for k in range(count):
             t = row / 4
-            petals.append(_petal("rose", at, axis, turn + 2.0 * math.pi * k / count + 0.7 * row + dice.draw((-0.12, 0.12)), open_ * (0.5 + 0.42 * blown) + 0.2,
+            petals.append(_petal(place, "rose", at, axis, turn + 2.0 * math.pi * k / count + 0.7 * row + dice.draw((-0.12, 0.12)), open_ * (0.5 + 0.42 * blown) + 0.2,
                                  0.0012 + 0.0022 * row, size * (0.86 + 0.16 * t) * dice.draw((0.95, 1.05)), size * (0.7 + 0.42 * t), "rose",
                                  arch=1.0 - 0.75 * t * (0.35 + 0.65 * blown), curl=-0.55 + 0.45 * t, wave=0.05, phase=dice.draw((0.0, 6.2832)),
                                  tone=min(1.0, 0.15 + 0.6 * t + dice.draw((0.0, 0.25)))))
     for k in range(5):
-        petals.append(_petal("lance", at, axis, turn + 1.2566 * k, 1.75, 0.002, 0.6 * size, 0.2 * size, "sepal", arch=-0.6, tone=0.4))
+        petals.append(_petal(place, "lance", at, axis, turn + 1.2566 * k, 1.75, 0.002, 0.6 * size, 0.2 * size, "sepal", arch=-0.6, tone=0.4))
 
 
 def _daisy(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, discs: list) -> None:
@@ -144,7 +144,7 @@ def _daisy(at: Vec3, axis: Vec3, seeded: Streams, place: int, petals: list, disc
     middle = 0.27 * size
     for row in range(2):
         for k in range(count):
-            petals.append(_petal("ray", add(at, scale(axis, 0.0012 * row)), axis, turn + 2.0 * math.pi * (k + 0.5 * row) / count, flat - 0.16 * row + dice.draw((-0.06, 0.06)),
+            petals.append(_petal(place, "ray", add(at, scale(axis, 0.0012 * row)), axis, turn + 2.0 * math.pi * (k + 0.5 * row) / count, flat - 0.16 * row + dice.draw((-0.06, 0.06)),
                                  0.62 * middle, (size - 0.4 * middle) * (1.0 - 0.14 * row) * dice.draw((0.94, 1.04)), 5.2 * size / count, "daisy",
                                  arch=dice.draw((-0.35, 0.05)), curl=0.12, tone=dice.draw((0.3, 1.0))))
     discs.append(Disc(add(at, scale(axis, 0.001)), axis, middle, 0.55 * middle))
@@ -200,7 +200,7 @@ def _coins(line: tuple[Vec3, ...], r: float, seeded: Streams, place: int, leaves
         axis = norm(sub(line[at + 1], line[at]))
         size = wide * (1.0 - 0.62 * share ** 2) * dice.draw((0.88, 1.08))
         for side in (0.0, math.pi):
-            leaf = _petal("round", foot, axis, turn + 1.5708 * k + side + dice.draw((-0.2, 0.2)), dice.draw((0.75, 1.25)), 0.0005, size, 0.98 * size, "eucalyptus",
+            leaf = _petal(-1, "round", foot, axis, turn + 1.5708 * k + side + dice.draw((-0.2, 0.2)), dice.draw((0.75, 1.25)), 0.0005, size, 0.98 * size, "eucalyptus",
                           sag=0.2, fold=0.1, curl=0.05, tone=0.35 + 0.35 * share + dice.draw((-0.2, 0.25)))
             _keep(leaf, leaves, opening)
 

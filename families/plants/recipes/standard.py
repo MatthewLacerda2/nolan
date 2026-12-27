@@ -37,12 +37,12 @@ def grow(spec: PlantSpec) -> Growth:
     seeded, species, v, opening = seeded_by(spec), spec.species, pick_variants(spec), opening_of(spec)
     branches: list[Branch] = []
     leaves: list[Leaf] = []
+    trunks: list[tuple[Branch, int, float]] = []
     for c, (middle, half) in enumerate(opening.cells()):
         dice = seeded("plant", c)
         across = min(max(dice.draw(species.head) * 2 * half, species.across[0]), species.across[1])
         lo, hi = species.trunk
         high, way = min(hi, max(lo, across * dice.draw((1.0, 2.0)))), dice.draw((0.0, 6.2832))
-        trunks = []
         for k in range(2 if v.form == "twin" else 1):
             own = seeded("tree", c, k)
             size = own.draw((1.0, 1.0) if k == 0 else (0.55, 0.75))
@@ -59,9 +59,10 @@ def grow(spec: PlantSpec) -> Growth:
             if all(crossing(trunk, other, 0.03) <= 0.0 for other in branches if other.order == STEM):
                 branches.append(trunk)
                 trunks.append((trunk, len(branches) - 1, wide / 2))
-        solid = Stems(tuple(branches))
-        for trunk, index, radius in trunks:
-            _head(spec, v, trunk, index, radius, solid, branches, leaves, seeded)
+    # the heads last, as limbs and twigs keep off the trunks of the trees beside them too
+    solid = Stems(tuple(branches))
+    for trunk, index, radius in trunks:
+        _head(spec, v, trunk, index, radius, solid, branches, leaves, seeded)
     # a spray that would hang down to the pot is cut off
     leaves = [leaf for leaf in leaves if lowest(leaf, SHAPES[species.spray].points) > opening.top]
     return Growth(v, STEM_ROOT, 0.03, tuple(branches), (Foliage(species.spray, tuple(leaves), "leaf"),), potted=Potted(opening))

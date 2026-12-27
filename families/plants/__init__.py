@@ -42,6 +42,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--opening-depth", type=float, default=None, help="`opening.depth` there; of a long opening")
     parser.add_argument("--opening-height", type=float, default=None,
                         help="`opening.height` there: with it, leaves that hang over a planter's side end over the ground")
+    parser.add_argument("--opening-mouth", type=float, default=None,
+                        help="`opening.mouth` there: with it, a plant keeps clear of a pot that closes in over its soil")
     parser.add_argument("--depth", type=float, default=None,
                         help="of cut flowers: how deep the vase is, its `opening.height` less its `opening.floor`")
     parser.add_argument("--neck", type=float, default=None, help="of cut flowers: `opening.neck`, where the vase has one")
@@ -62,7 +64,7 @@ def spec_from_args(args: argparse.Namespace):
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
                      width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower,
                      opening=args.opening, opening_shape=args.opening_shape, opening_depth=args.opening_depth,
-                     opening_height=args.opening_height, neck=args.neck, neck_height=args.neck_height, depth=args.depth)
+                     opening_height=args.opening_height, opening_mouth=args.opening_mouth, neck=args.neck, neck_height=args.neck_height, depth=args.depth)
 
 
 @functools.lru_cache(maxsize=1)

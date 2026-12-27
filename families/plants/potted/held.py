@@ -2,9 +2,10 @@
 it clears the pot. Pure Python.
 """
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
+from core.vegetation.branches import TWIG, Branch, crossing
 
 from ..growth import seeded_by
 from ..spec import PlantSpec
@@ -22,7 +23,7 @@ def opening_of(spec: PlantSpec) -> Opening:
     species = spec.species
     lo, hi = species.opening
     width = spec.opening or lo * (hi / lo) ** seeded_by(spec)("opening").share()
-    return Opening(spec.opening_shape or "round", width, spec.opening_depth or width, isinstance(species, Bunch))
+    return Opening(spec.opening_shape or "round", width, spec.opening_depth or width, isinstance(species, Bunch), spec.opening_mouth)
 
 
 def hang_of(spec: PlantSpec, opening: Opening) -> float:
@@ -77,16 +78,23 @@ def line_clears(points: tuple[Vec3, ...], half: float, opening: Opening, hang: f
         steps = max(1, math.ceil(math.dist(a, b) / 0.008))
         for k in range(steps + 1):
             p = add(a, scale(sub(b, a), k / steps))
-            if opening.in_post(p, half) or p[2] - half < opening.brim and -KEEP - half < opening.out(p) < opening.wall + half or p[2] < (-ROOTED if opening.out(p) <= 0.0 else -hang):
+            if opening.in_post(p, half) or p[2] - half < opening.brim and -KEEP - opening.inset(p[2]) - half < opening.out(p) < opening.wall + half or p[2] < (-ROOTED if opening.out(p) <= 0.0 else -hang):
                 return False
     return True
 
 
-def raised(make: Callable[[float], Broad], opening: Opening, hang: float) -> Broad | None:
-    """The leaf that `make` gives at the least raise, 0 to 1, at which it clears the pot; None where it never does."""
+def into(stalk: Stalk, poles: Sequence[Branch]) -> float:
+    """How far a stalk goes into the nearest of some poles, m; 0 where it clears them all."""
+    line = Branch(TWIG, -1, 0, stalk.points, stalk.halves, ())
+    return max((crossing(line, pole, 0.0) for pole in poles), default=0.0)
+
+
+def raised(make: Callable[[float], Broad], opening: Opening, hang: float, free: Callable[[Broad], bool] = lambda leaf: True) -> Broad | None:
+    """The leaf that `make` gives at the least raise, 0 to 1, at which it clears the pot, and is `free` of what else it asks; None
+    where it never is."""
     for k in range(TRIES):
         leaf = make(k / (TRIES - 1))
-        if clears(leaf, opening, hang):
+        if clears(leaf, opening, hang) and free(leaf):
             return leaf
     return None
 

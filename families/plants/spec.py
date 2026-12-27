@@ -21,8 +21,9 @@ class PlantSpec:
 
     A potted plant is sized to its pot's `opening` (its width, along X), of an `opening_shape`, and `opening_depth` along Y where
     that is not round: `width`, `shape` and `depth` of the `opening` in a planter's or a vase's sidecar. With `opening_height`,
-    its `height`, leaves that hang over a pot's side end over the ground. Cut flowers also take the vase's inside: `depth` from the mouth down to its floor, and where it has one the `neck`'s width and `neck_height` over that
-    floor. What is None the seed draws."""
+    its `height`, leaves that hang over a pot's side end over the ground; with `opening_mouth`, its `mouth`, they keep clear of a pot
+    that closes in over its soil. Cut flowers also take the vase's inside: `depth` from the mouth down to its floor, and where it has
+    one the `neck`'s width and `neck_height` over that floor. What is None the seed draws."""
 
     kind: str = "boxwood"
     seed: int = 0
@@ -38,6 +39,7 @@ class PlantSpec:
     opening_shape: str | None = None
     opening_depth: float | None = None
     opening_height: float | None = None
+    opening_mouth: float | None = None
     neck: float | None = None
     neck_height: float | None = None
     depth: float | None = None
@@ -81,7 +83,7 @@ class PlantSpec:
 
     def _check_opening(self) -> None:
         species = self.species
-        given = [name for name in ("opening", "opening_shape", "opening_depth", "opening_height", "neck", "neck_height", "depth") if getattr(self, name) is not None]
+        given = [name for name in ("opening", "opening_shape", "opening_depth", "opening_height", "opening_mouth", "neck", "neck_height", "depth") if getattr(self, name) is not None]
         if not given:
             return
         if not isinstance(species, Potted):
@@ -92,6 +94,8 @@ class PlantSpec:
             raise ValueError(f"opening_shape must be one of {SHAPES}, not {self.opening_shape!r}")
         if self.opening_height is not None and (isinstance(species, Bunch) or self.opening_height <= 0.0):
             raise ValueError("opening_height is how high a planter's soil is over the ground, over 0")
+        if isinstance(species, Bunch) and (self.opening_mouth is not None or self.opening_shape == "long"):
+            raise ValueError("a vase's opening is round or square, and its mouth is the opening: cut flowers take no long one and no opening_mouth")
         if self.opening is None:
             raise ValueError(f"say how wide the opening is that has this {given[0]}")
         shape, across = self.opening_shape or "round", self.opening_depth or self.opening
@@ -101,6 +105,8 @@ class PlantSpec:
             raise ValueError(f"a {shape} opening is as deep as wide, not {self.opening} by {across} m")
         if across > self.opening + 1e-9:
             raise ValueError(f"a long opening is wider than deep, not {self.opening} by {across} m")
+        if self.opening_mouth is not None and not 0.5 * across <= self.opening_mouth <= across + 1e-9:
+            raise ValueError(f"opening_mouth is the narrowest place over the soil, half of the opening's depth to all of it, not {self.opening_mouth} of {across} m")
         lo, hi = species.takes
         if not lo <= across <= hi or self.opening > 1.3:
             raise ValueError(f"{species.label}: it takes an opening of {lo} to {hi} m (a long one's depth, up to 1.3 m wide), not {self.opening} by {across}")
@@ -125,5 +131,5 @@ def spec_for(kind: str, seed: int, opening: Mapping, **options) -> PlantSpec:
         if opening.get("neck") is not None:
             size |= {"neck": opening["neck"], "neck_height": opening["neck_height"] - opening["floor"]}
     else:
-        size["opening_height"] = opening["height"]
+        size |= {"opening_height": opening["height"], "opening_mouth": opening["mouth"]}
     return PlantSpec(kind, seed, **size, **options)

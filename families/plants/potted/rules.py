@@ -7,10 +7,11 @@ from core.vegetation.rules import leaf_problem
 
 from ..growth import Growth
 from ..shapes import SHAPES
-from .held import ROOTED, hang_of
-from .opening import Opening, edges_near
+from .held import ROOTED, hang_of, into
+from .opening import KEEP, Opening, edges_near
 
 OFF = 0.004             # a leaf starts at most this far off what carries it, m, over its radius
+ON_STEM = 0.016         # a petal or a daisy's middle starts at most this far off its stem's end, m
 NEAR = 1e-6
 SLACK = 0.003           # a mesh may stand this much further out than the line it was planned by, m
 
@@ -23,12 +24,13 @@ def potted_problem(growth: Growth, plan) -> Problem | None:
         problem = leaf_problem(part.pieces, growth.branches, 0.0, shape.reach, shape.points, potted.opening.top)
         if problem:
             return problem
-    return _attached_problem(growth) or _petal_problem(growth) or _inside_problem(growth) or _wall_problem(growth, plan)
+    return _attached_problem(growth, plan.spec.species.heaped) or _pole_problem(growth) or _petal_problem(growth) or _inside_problem(growth) or _wall_problem(growth, plan)
 
 
-def _attached_problem(growth: Growth) -> Problem | None:
+def _attached_problem(growth: Growth, heaped: float) -> Problem | None:
     """A leaf off its stalk, or a stalk off its stem or the soil."""
     potted = growth.potted
+    high = max(ROOTED, heaped * max((leaf.length for leaf in potted.leaves), default=0.0))
     for index, leaf in enumerate(potted.leaves):
         name, foot = f"leaf {index}", leaf.foot
         if leaf.stalk and math.dist(leaf.stalk.points[-1], leaf.line[0]) > NEAR:
@@ -38,7 +40,7 @@ def _attached_problem(growth: Growth) -> Problem | None:
         elif potted.stalks:
             off = min(_off(foot, zip(stalk.points, stalk.points[1:])) for stalk in potted.stalks)
         else:
-            off = max(potted.opening.out(foot), abs(foot[2]) - _heaped(growth))
+            off = max(potted.opening.out(foot), foot[2] - high, -ROOTED - foot[2])
         if off > (0.05 if potted.stalks else OFF):      # a leaflet is on its leaf's own stalk
             return Problem(name, "floats", f"it starts {off:.3f} m off what carries it")
     for index, frond in enumerate(potted.fronds):
@@ -47,9 +49,14 @@ def _attached_problem(growth: Growth) -> Problem | None:
     return None
 
 
-def _heaped(growth: Growth) -> float:
-    """How far over the soil a leaf may start: a rosette's inner ones stand on the outer."""
-    return max(ROOTED, 0.3 * max((leaf.length for leaf in growth.potted.leaves), default=0.0))
+def _pole_problem(growth: Growth) -> Problem | None:
+    """A stalk that goes through a pole."""
+    poles = [growth.branches[index] for index in growth.potted.poles]
+    for index, leaf in enumerate(growth.potted.leaves if poles else ()):
+        deep = into(leaf.stalk, poles) if leaf.stalk else 0.0
+        if deep > 0.0:
+            return Problem(f"leaf {index}", "through a pole", f"its stalk goes {deep:.3f} m into it")
+    return None
 
 
 def _off(p: Vec3, pieces) -> float:
@@ -64,11 +71,14 @@ def _off(p: Vec3, pieces) -> float:
 def _petal_problem(growth: Growth) -> Problem | None:
     """A petal off its flower's stem."""
     ends = [stalk.points[-1] for stalk in growth.potted.stalks]
-    for name, spots in (("petal", [petal.line[0] for petal in growth.potted.petals]), ("disc", [disc.middle for disc in growth.potted.discs])):
-        for index, p in enumerate(spots):
-            off = min((math.dist(p, end) for end in ends), default=math.inf)
-            if off > 0.016:
-                return Problem(f"{name} {index}", "floats", f"it is {off:.3f} m off the nearest stem's end")
+    for index, petal in enumerate(growth.potted.petals):
+        off = math.dist(petal.line[0], ends[petal.carrier]) if 0 <= petal.carrier < len(ends) else math.inf
+        if off > ON_STEM:
+            return Problem(f"petal {index}", "floats", f"it is {off:.3f} m off its stem's end")
+    for index, disc in enumerate(growth.potted.discs):
+        off = min((math.dist(disc.middle, end) for end in ends), default=math.inf)
+        if off > ON_STEM:
+            return Problem(f"disc {index}", "floats", f"it is {off:.3f} m off the nearest stem's end")
     return None
 
 
@@ -110,7 +120,7 @@ def _wall_problem(growth: Growth, plan) -> Problem | None:
             out = opening.out(p)
             if opening.vase and p[2] < 0.0 and out < 0.0:
                 continue        # `_inside_problem`'s
-            if SLACK - 0.004 < out < opening.wall - SLACK:
+            if SLACK - KEEP - opening.inset(p[2]) < out < opening.wall - SLACK:
                 return Problem(role, "through the pot's wall", f"at {tuple(round(c, 3) for c in p)}, {out:.3f} m past the opening")
             if out <= 0.0 and p[2] < -0.02:
                 return Problem(role, "in the soil", f"at {tuple(round(c, 3) for c in p)}")
