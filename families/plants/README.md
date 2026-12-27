@@ -14,8 +14,8 @@ and what it is clipped to is `--form`.
 |---|---|---|---|---|---|
 | `boxwood` | small oval leaves, clipped tight | `clipped` | `ball`, `hedge`, `cone`, `cube` | about 0.3-1.5 m | 0.3-0.95 m, a hedge to 4 m long |
 | `yew` | dark flat needles, clipped, larger | `clipped` | `hedge`, `cone`, `cube`, `ball` | about 0.5-2.2 m | 0.45-1.1 m, a hedge to 4 m long |
-| `hydrangea` | many stems, broad leaves in pairs, domed flower heads in blue, pink, white or green-cream | `loose` | `mounded`, `upright`, `open` | about 0.65-2 m | about 0.8-2 m |
-| `juniper` | long low branches in layers, with flat plumes of scaly cords | `spreading` | `arching`, `tiered`, `carpet` | about 0.14-1.6 m | about 1-2.6 m |
+| `hydrangea` | many stems, broad leaves in pairs, domed flower heads in blue, pink, white or green-cream | `loose` | `mounded`, `upright`, `open` | about 0.6-2.4 m, 1.2 at the median | about 0.8-1.9 m |
+| `juniper` | long low branches in layers, with flat plumes of scaly cords | `spreading` | `arching`, `tiered`, `carpet` | about 0.15-1.7 m, 0.6 at the median | about 1-2.6 m |
 
 What a seed picks first is structure (`variants` in the sidecar), then sizes from measured ranges (`REFERENCES.md`):
 
