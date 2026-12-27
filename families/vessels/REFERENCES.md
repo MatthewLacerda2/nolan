@@ -77,7 +77,7 @@ no figure was found.
 |---|---|---|---|
 | classic | 110 x 95, 125 x 110, 152 x 133, 165 x 142, 357 x 301; 351 x 295 on 241; 305 on 190; 254 on 165; long ones 170 x 230 on 105, 270 x 360, 280 x 310, 460 x 600 | 0.84 to 1.35 | 0.62 to 0.69 |
 | cylinder | 305 x 305, 406 x 508, 508 x 711; 473 x 476 with a 432 opening; tapered 254 x 508 (216 open), 410 x 765 (368 open) | 1.00 to 2.00 | by eye |
-| bowl | 635 x 425 on 330 (533 open); 360 x 280 on a stand; low ones 1194 x 483 on 457 (1092 open), 356 x 140 on 190, 298 x 159 on 178; bonsai pots 230 x 105, 360 x 90, 410 x 120, 490 x 170, 620 x 200 | 0.25 to 0.78, the median 0.39 | 0.38 to 0.60 |
+| bowl | 635 x 425 on 330 (533 open); 360 x 280 on a stand; low ones 1194 x 483 on 457 (1092 open), 356 x 140 on 190, 298 x 159 on 178; bonsai pots 230 x 105, 360 x 90, 410 x 120, 490 x 170, 620 x 200 | 0.25 to 0.78, the median 0.40 | 0.38 to 0.60 |
 | jar | 794 x 635 on 356 (610 open); 95 x 90, 135 x 135; jars 400 x 590, 480 x 810, 457 x 965 at their widest | 0.80 to 2.11 of the widest | 0.45 |
 | urn | 356 x 356 on 197 (305 open), 483 x 489 on 273 (419), 419 x 432 on 203 (305), 229 x 267 on 108 (133), 635 x 425 on 330 (533) | 0.67 to 1.17 | 0.47 to 0.57 |
 | tub | 610 x 610, 648 x 838 with finials, 305 x 445, 305 x 597, 305 x 749; 540 inside with 63 posts under balls | 1.00 to 2.46 | 0.66 of the opening, tapered |

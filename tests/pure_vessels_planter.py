@@ -373,7 +373,7 @@ class PlanterTests(unittest.TestCase):
             for plan in (plan_pot(_spec(**run)), _plan_extreme(_spec(**run))):
                 j = plan.joinery
                 deep.append(plan.opening.depth / 2 - (plan.section.wall_radius + j.thick + j.proud - j.post) if j.post else 0.0)
-        self.assertTrue(0.020 < max(deep) < 0.030, max(deep))
+        self.assertTrue(0.020 < max(deep) < 0.027, max(deep))
 
     def test_forcing_what_the_seed_picked_changes_nothing(self):
         self.assertFalse(sweep_problems(_forced_differs, [{"form": f, "seed": s} for f in PLANTERS for s in range(40)]))
