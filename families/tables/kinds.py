@@ -148,7 +148,7 @@ SOFT: Odds = {"eased": 2, "bullnose": 2, "square": 1}
 CAFE = Kind(
     label="Café table",
     sizes={"round": Size((0.60, 0.92)), "square": Size((0.60, 0.92))},
-    shapes={"round": 1, "square": 1},
+    shapes={"round": 1.8, "square": 1},
     height=(0.725, 0.760), leg=0.86, sitter=CHAIR, persons=(2, 4), lean=15.0,
     designs=(
         Design("bistro", IN, 5, {"claws": 4, "cast": 3, "cross": 2, "disc": 1}, {"round": 3, "square": 1},
