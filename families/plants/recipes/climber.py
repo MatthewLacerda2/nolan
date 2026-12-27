@@ -59,8 +59,7 @@ def grow(spec: PlantSpec) -> Growth:
         autumn = pick_autumn(seeded)
         foliage = {name: thinned(tuple(leaves), autumn.fallen, autumn.salt, PATCH) for name, leaves in foliage.items()}
     if spec.season != "summer":
-        fading = seeded("fading")
-        bracts = [leaf for leaf in bracts if fading.chance(LATE)] if spec.season == "autumn" else []
+        bracts = [leaf for k, leaf in enumerate(bracts) if seeded("faded", k).chance(LATE)] if spec.season == "autumn" else []
     parts = tuple(Foliage(name, tuple(leaves), "leaf") for name, leaves in foliage.items() if leaves)
     return Growth(v, ROOT, 0.0, branches, parts, autumn=autumn,
                   climb=Climb(wall, share, vines.taken, vines.within, bare.foot, bare.gaps > 0.0, tuple(bracts)))

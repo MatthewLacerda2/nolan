@@ -82,19 +82,19 @@ class Wall:
 def draw_wall(seeded: Streams, climbs: float) -> Wall:
     """A likely wall: one to three storeys of a house or a yard, with none to four windows and perhaps a door, in line."""
     dice = seeded("wall")
-    storeys = dice.pick((1, 1, 2, 2, 3) if climbs > 9.0 else (1, 1, 2, 2))
-    storey, columns = dice.draw((2.9, 3.5)), dice.pick((1, 2, 2, 3))
+    storeys = seeded("storeys").pick((1, 1, 2, 2, 3) if climbs > 9.0 else (1, 1, 2, 2))
+    storey, columns = dice.draw((2.9, 3.5)), seeded("columns").pick((1, 2, 2, 3))
     width = max(1.9 * columns, dice.draw((2.4, 4.2)) * (1.0 + 0.32 * (columns - 1)))
     height = round(storeys * storey + dice.draw((0.0, 0.7)), 2)
     wide, tall, sill = dice.draw((0.85, 1.15)), dice.draw((1.4, 1.95)), dice.draw((0.7, 0.95))
     bay, places = width / columns, [(c, s) for s in range(storeys) for c in range(columns)]
     middles = [(c + 0.5) * bay - width / 2 for c in range(columns)]
-    door = dice.pick((None, None, *range(columns)))
+    door = seeded("door").pick((None, None, *range(columns)))
     openings = []
     if door is not None:
         openings.append((middles[door] - 0.52, 0.0, middles[door] + 0.52, 2.15))
         places.remove((door, 0))
-    windows = min(len(places), dice.pick((0, 1, 2, 2, 3, 4)))
+    windows = min(len(places), seeded("how many windows").pick((0, 1, 2, 2, 3, 4)))
     order = sorted(places, key=lambda place: seeded("window", *place).share())
     openings += [(middles[c] - wide / 2, s * storey + sill, middles[c] + wide / 2, s * storey + sill + tall) for c, s in sorted(order[:windows])]
     return Wall(round(width, 2), height, tuple(tuple(round(x, 3) for x in box) for box in openings))

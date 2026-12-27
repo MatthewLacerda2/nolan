@@ -8,13 +8,17 @@ import math
 import unittest
 from collections import Counter
 from dataclasses import replace
+from unittest import mock
 
 from core.mesh import Vec3
+from core.streams import streams
 from core.vegetation.branches import BRANCH, STEM
+from core.vegetation.rules import through_problem
 from core.vegetation.seasons import SEASONS
 from families.buildings.plan import plan_building
 from families.buildings.plan import plan_to_dict as building_sidecar
 from families.buildings.spec import BuildingSpec
+from families.plants.climbing import stems
 from families.plants.climbing.kinds import CLIMBERS, FORMS
 from families.plants.climbing.leaves import extent
 from families.plants.climbing.wall import MOST_OPENINGS, OVERHANG, Wall, wall_of
@@ -29,7 +33,6 @@ from tests.sweep import sweep_problems
 
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = 60
-TOUCHED = {"kind": "boston_ivy", "seed": 299}          # the thick stems of two of its roots ran into each other
 # a yard's wall with a window and a door
 YARD = {"wall": (5.0, 4.0), "openings": ((-1.8, 0.9, -0.7, 2.4), (0.6, 0.0, 1.7, 2.1))}
 
@@ -73,7 +76,7 @@ class SweepTests(unittest.TestCase):
         """In every form and season."""
         self._sweep([{"kind": kind, **run} for kind in CLIMBERS for run in
                      [{"seed": s} for s in (*range(SWEPT), *HUGE)]
-                     + [{"seed": 5000 + s, "form": form, "season": season} for form in FORMS for season in SEASONS for s in range(3)]] + [TOUCHED])
+                     + [{"seed": 5000 + s, "form": form, "season": season} for form in FORMS for season in SEASONS for s in range(3)]])
 
     def test_every_seed_on_the_smallest_walls_keeps_the_rules(self):
         self._sweep([{"kind": kind, "seed": s, "wall": wall, "openings": grid_of(*wall, count), "cover": cover} for kind in CLIMBERS
@@ -116,6 +119,18 @@ class PlanTests(unittest.TestCase):
             near = [min(math.dist(p, q) for q in taken if q != p) for p in taken]
             self.assertGreater(min(near), 0.3 * species.apart, kind)
             self.assertGreater(sorted(near)[len(near) // 10], 0.75 * species.apart, kind)
+
+    def test_two_roots_whose_stems_would_touch_become_one(self):
+        """One seed in some thousands has such roots, so they are put side by side here."""
+        wall, species, seeded = Wall(6.0, 6.0), CLIMBERS["boston_ivy"], streams("plants", "boston_ivy", 1)
+        rest = (species, "curtain", False, "none", 0.9, 1.3, seeded)
+        both = stems._from_roots([0.0, 0.03], wall, *rest)
+        self.assertEqual(through_problem(both.branches).rule, "runs through a stem")
+        with mock.patch.object(stems, "_roots", return_value=[0.0, 0.03]):
+            one = stems.grow_vines(wall, *rest)
+        self.assertEqual(sum(branch.order == STEM for branch in one.branches), 1)
+        self.assertIsNone(through_problem(one.branches))
+        self.assertAlmostEqual(len(one.taken) / one.within, 0.9, delta=0.02)
 
     def test_a_growth_thins_with_age(self):
         """More leaf on the wall by the roots than at the edge, and thicker stems."""

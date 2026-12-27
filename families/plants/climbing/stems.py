@@ -73,10 +73,10 @@ def _roots(wall: Wall, form: str, seeded: Streams) -> list[float]:
         count = max(2, round(wall.width / dice.draw((0.9, 1.7))))
         wanted = [at((k + dice.draw((0.15, 0.85))) / count) for k in range(count)]
     elif form == "leaning":
-        wanted = [at(dice.draw((0.02, 0.28)) + 0.12 * k) for k in range(dice.pick((1, 1, 2)))]
+        wanted = [at(dice.draw((0.02, 0.28)) + 0.12 * k) for k in range(seeded("how many roots").pick((1, 1, 2)))]
     else:
         middle = dice.draw((0.08, 0.92))
-        wanted = [at(min(1.0, max(0.0, middle + side))) for side in dice.pick(((0.0,), (0.0,), (-0.12, 0.12)))]
+        wanted = [at(min(1.0, max(0.0, middle + side))) for side in seeded("how many roots").pick(((0.0,), (0.0,), (-0.12, 0.12)))]
     out: list[float] = []
     for x in wanted:
         if all(abs(x - other) >= 0.35 for other in out):
@@ -129,15 +129,15 @@ def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[l
     first, ahead = order[:count], order[count:]
     if runners == "none" or not ahead or count <= FEW:
         return first, len(order)
-    dice, limit = seeded("runners"), 1.45 * cost[first[-1]]
+    limit = 1.45 * cost[first[-1]]
     ahead = [k for k in ahead if cost[k] < limit]
     room = max(2, round((0.05 if runners == "many" else 0.02) * count))
     first = first[:count - room]
     inside, more = set(first), []
-    for _ in range(40):
+    for n in range(40):
         if len(more) >= room or not ahead:
             break
-        k, way = dice.pick(ahead), []
+        k, way = seeded("runner", n).pick(ahead), []
         while k >= 0 and k not in inside:
             way.append(k)
             k = before[k]
@@ -206,7 +206,7 @@ def _from_roots(roots: list[float], wall: Wall, species: Climbing, form: str, mi
             sides.append(n)
             own.append(spots[n])
             way = after[n][:1]
-        branches.append(Branch(STEM if grounded else BRANCH, parent, node, tuple(points), tuple(radii), (index,)))
+        branches.append(Branch(STEM if grounded else BRANCH, parent, node, tuple(points), tuple(radii), (k,)))        # named by the place it grows to
         ages.append(tuple(old))
         reached.append(own)
         waiting += [(n, index, len(points) - 1) for n in way]
