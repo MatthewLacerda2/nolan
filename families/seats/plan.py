@@ -119,8 +119,10 @@ class Plan:
     def sitting(self) -> tuple[tuple[float, float, float], ...]:
         """The middle of each person's share of the seat, from the left, on its top: as many in each stretch."""
         each = self.variants.persons // len(self.stretches)
-        # a saddle is lower there than at its sides, which its height is measured to
-        z = self.dims.seat_height - sum(-p.curve[0] for p in self.parts if p.name == "seat" and type(p) is Slab)
+        z = self.dims.seat_height
+        if self.variants.outline == "saddle" and self.variants.seat != "pad":   # lower there than at its sides
+            seat = next(p for p in self.parts if p.name == "seat")
+            z = seat.origin[2] + seat.faces_at(0.0, 0.0)[1] + max((p.thick for p in self.parts if p.name.startswith("seat slat")), default=0.0)
         return tuple((a + (b - a) * (k + 0.5) / each, 0.0, z) for a, b in self.stretches for k in range(each))
 
     @cached_property

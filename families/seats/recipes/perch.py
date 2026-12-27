@@ -132,7 +132,8 @@ def _ring(s: Sizes, legs: list[Bar], low: float, outside: bool) -> Bar:
     x, y, _ = at_height(legs[0].path, z)
     size = legs[0].nearest((x, y, z))[1] / legs[0].lengths[-1]
     k = min(range(len(legs[0].path)), key=lambda i: abs(legs[0].lengths[i] / legs[0].lengths[-1] - size))
-    half = 0.5 * legs[0].width * legs[0].scales[k] + thin / 2 - 0.0035
+    # a square leg has a corner to the hoop, which lies in a notch of it
+    half = (0.5 if legs[0].round else 0.575) * legs[0].width * legs[0].scales[k] + thin / 2 - 0.0035
     radius = math.hypot(x, y) + (half if outside else -half)
     return _hoop(radius, z, thin, tuple(rests(p.name, 0.009) for p in legs))
 

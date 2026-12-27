@@ -17,7 +17,7 @@ A **kind** is what a game asks for: `chair`, `stool` or `bench`. A **build** is 
 | `bentwood` | a rod of steamed wood, or of cane, bent into rear legs and hoop, and a ring for the seat | bentwood | hoop, woven, slats, open |
 | `tube` | bent metal tube | four_tube, sled, cantilever | woven, panel, ladder, slats, open |
 | `folding` | crossed side frames; metal ones may be one tube bent over the top | folding | ladder, slats, panel, woven |
-| `perch` | a small seat, round, square or a saddle, on legs that spread to where they have to stand; or on a column, or a plate it turns on | turned, round, square, tapered, rod (metal), tripod, a pedestal, a star | none, or a low open, panel, spindles, slats, bow |
+| `perch` | a small seat, round, square or a saddle, of one board or of slats on a plate, on legs that spread to where they have to stand; or on a column, or a plate it turns on | turned, round, square, tapered, rod (metal), tripod, a pedestal, a star | none, or a low open, panel, spindles, slats, bow |
 | `sheet` | a pressed seat on legs folded out of sheet, two faces to each | sheet | none |
 | `ends` | a plank on two ends, and a beam between them | trestle (as a sawhorse's), crossed, plank | none |
 | `park` | long slats on two or three supports | cast (iron), strap (bent steel), concrete | ladder, none |
@@ -39,9 +39,12 @@ pieces that share those four match in every surface they both have. Which surfac
 weave, `--legs folding` the slatted metal one. Outdoors no build is more than about a third of the seeds.
 
 **A stool's height is chosen first**, as a bar wants a set of one: `low` (43 to 50 cm), `counter` (60 to 68) or `bar` (72 to 80),
-`--height`. The last two have something for the feet, 25 to 32 cm under the seat: a ring, or a stretcher in front.
+`--height`. The last two have something for the feet, 25 to 32 cm under the seat: a ring, or a stretcher in front. A low one has no
+back, as with one it is a small chair.
 
-**A bench seats two to four**, and is 92 to 175 cm long by that. The rest of it follows from one person's share of its width.
+**A bench seats two to four**, and is 92 to 175 cm long by that. With arms it is longer, 110 to 240, as each person has 46 cm between
+them at least; one for four may have a middle arm, with two on either side. The rest of it follows from one person's share of its
+width.
 Wide seats have bearers under them, and a crossed back has a bay for each person.
 
 **The seat's width leads**: depth, leg thickness and the back's curve are ratios of it, drawn from the ranges of measured
@@ -76,7 +79,8 @@ The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place`, the `vari
 and `pad` are `none` on a seat without one; `height` is a stool's; `stretchers` are named in `kinds.py`), `dimensions` (over all; the
 seat's height, width and depth; `arm_height` over the floor, null without arms; `leg_thickness`;
 `footrest_height`, of its top over the floor, null on a seat low enough for the feet to reach that), `back_angle_degrees` (null without a back),
-`persons` and `sit_at` (for each, the x, y, z of the middle of their share of the seat, from -X to +X), `swivels`, `folds`,
+`persons` and `sit_at` (for each, from -X to +X, the x, y, z of the middle of their share of the seat between its arms; a hollow of up to 9 mm
+in a seat is not taken off the z, a saddle's is), `swivels`, `folds`,
 `stacks` with its `stack_step` (how far one is moved from the one below it: x, y, z, to within a millimetre of where they
 touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet) and `materials` (surface and colour per role).
 
@@ -109,6 +113,7 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 - **Standing.** Every foot is on z = 0, and the weight falls 3 cm inside the feet: the empty chair's, and 2 cm inside with a person
   of 80 kg upright, leaning back, forward or to either side. A stool is leaned on at each edge instead, and a bench at its front, its
   rear and by one person at either end (`loads` in `kinds.py`).
+- **Room.** Where several sit side by side with arms, no one's middle is nearer than 23 cm to an arm, and as many sit in each stretch.
 - **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair, and by a stool's height; a
   high stool without a footrest is refused by them.
 

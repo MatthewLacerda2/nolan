@@ -28,6 +28,10 @@ SEEDS = range(20)
 SWEPT, EDGES, FORCED = 700, 130, 16     # seeds as they come, with every size at an end, and of each option forced
 
 
+ONCE_REFUSED = {"stool": ({"seed": 1347, "place": "outdoor"}, {"seed": 1107, "place": "outdoor"}),
+                "bench": ({"seed": 50053, "style": "traditional", "legs": "cast", "arms": True}, {"seed": 30120}, {"seed": 30141})}
+
+
 def planned(kind: str, seed: int, **options) -> Plan:
     return plan_seat(SeatSpec(kind, seed, **options))
 
@@ -38,8 +42,12 @@ class SweepTests(unittest.TestCase):
         runs += [({"seed": s}, end) for end in ENDS for s in range(EDGES)]
         options = [{name: value} for name, field in (("legs", "legs"), ("back", "backs"), ("seat", "seats"))
                    for value in sorted(offered(kind, field))]
+        options += [{"place": "outdoor", "legs": legs, "seat": seat} for legs in sorted({n for d in KINDS[kind].designs for n in d.legs})
+                    for seat in ("solid", "slatted") if any("outdoor" in d.places and legs in d.legs and seat in d.seats
+                                                            for d in KINDS[kind].designs)]
         options += [{"style": style} for style in styles.STYLES] + [{"place": place} for place in styles.PLACES]
         ends = (None, *ENDS)
+        runs += [(o, end) for o in ONCE_REFUSED[kind] for end in ends]
         runs += [({"seed": s, **some}, ends[s % 4]) for some in (*options, *extra) for s in range(5000, 5000 + FORCED)]
         found = sweep_problems(problem_of, [({"kind": kind, **some}, end, SPLATS) for some, end in runs])
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
@@ -77,6 +85,34 @@ class StoolTests(unittest.TestCase):
             if kind == "stool":
                 self.assertGreater(Counter(v.back for v in picked)["none"], len(picked) / 2)
                 self.assertEqual({v.height for v in picked}, set(KINDS[kind].heights))
+
+    def test_a_low_one_has_no_back(self):
+        for seed in SEEDS:
+            self.assertEqual(planned("stool", seed, height="low").variants.back, "none")
+            self.assertNotEqual(planned("stool", seed, back="ladder").variants.height, "low")
+        with self.assertRaises(ValueError):
+            SeatSpec("stool", height="low", back="ladder")
+
+    def test_a_sheet_of_outdoor_ones_repeats_little(self):
+        """Without counting a height, a colour, a surface or a weave as a difference."""
+        shapes = []
+        for seed in range(480):
+            v = pick_variants(SeatSpec("stool", seed, place="outdoor"))[0]
+            shapes.append((v.legs, v.back, v.seat, v.stretchers, v.outline, v.build))
+        sheets = [len(set(shapes[k:k + 48])) for k in range(0, 480, 48)]
+        self.assertGreaterEqual(sheets[0], 35)
+        self.assertGreaterEqual(sum(sheets) / len(sheets), 32, sheets)
+
+    def test_a_saddle_is_sat_on_in_its_middle(self):
+        found = 0
+        for seed in range(120):
+            plan = planned("stool", seed, back="none")
+            if plan.variants.outline != "saddle" or plan.variants.seat == "pad":
+                continue
+            found += 1
+            high = max(v[2] for p in plan.parts if p.role == "seat" for m in plan.solids[p.name] for v in m.verts if abs(v[0]) < 0.04)
+            self.assertAlmostEqual(plan.sitting[0][2], high, delta=0.002)
+        self.assertGreater(found, 3)
 
     def test_a_sheet_metal_stool_stacks(self):
         plans = [planned("stool", s, legs="sheet") for s in SEEDS]
@@ -125,6 +161,8 @@ class BenchTests(unittest.TestCase):
             self.assertEqual(len(places), doc["persons"])
             self.assertTrue(2 <= len(places) <= 4)
             self.assertAlmostEqual(sum(x for x, _, _ in places), 0.0, places=2)
+            if "arm middle" in plan.solids:
+                self.assertEqual([x < 0 for x, _, _ in places].count(True), len(places) / 2)
             for (a, *_), (b, *_) in zip(places, places[1:]):
                 self.assertGreater(b - a, 0.40)
             self.assertLess(places[-1][0], width / 2 - 0.19)

@@ -90,6 +90,8 @@ Read from extracts too.
   44 to 48.5; pads and crowns add up to a centimetre.
 - **Footrest**: guides differ, 23 to 30 cm under the seat [53] and 40 to 45 [54]; two 76 cm stools have theirs at 27 and 30 over the
   floor, so 46 to 49 under the seat [42]. The generator keeps to 25 to 32, as the issue decided.
+- **Slatted ones for outdoors** exist in teak, 75 to 76 cm high: a seat of 51 x 33 [68], of 47.6 x 51 and of 40.6 x 39 [69]; and in
+  aluminium with slats like teak, 40.6 x 40.6 x 76 [70]. No measure of a round one was found: its size is a round wooden one's.
 - **Low backs** rise 9 to 24 cm over the seat [48][49][50]. The generator's rise 17 to 30.
 
 ## Benches, in cm
@@ -106,11 +108,13 @@ Read from extracts too.
 | Coney Island boardwalk, c. 1918 | wood on cast iron | 43 | | 180 x 48 x 80 | [60] |
 | Aluminium, 1950s | park | 43 | | 56 deep | [61] |
 | Cast iron and wood, three | park | 40.6 to 45.7 | | 124 to 140 x 56 to 61 x 76 to 81 | [62] |
+| Park benches of eight feet, two | park, one with a middle arm to order | | | 244 x 55 to 69 x 81 to 84 | [71] |
 | Fermob Bistro, two seats | folding, metal slats | 46 | | 88 x 50 x 82, 9 kg | [63] |
 | Charles Bentley, two seats | folding, metal slats | 44.5 | | 82 x 45 x 82 | [64] |
 
 - **How many sit on it**: a 152 cm bench is sold for three, or two to three [56]. The generator gives each person 42 to 61 cm: two on 92
-  to 122 cm, three on 135 to 160, four on 168 to 175. Its folding benches start at 92, a little over the two measured.
+  to 122 cm, three on 135 to 160, four on 168 to 175. Between arms each has 46 cm at least: two on 110 to 134, three
+  on 156 to 176, four on 206 to 240, up to the eight feet of the longest measured. Its folding benches start at 92, a little over the two measured.
 - **A park bench** in New York is of one of six types, most from the 1930s [65]; no drawing with sizes was found. What is made here is
   slats on cast, concrete or strap supports in general, with none of their patterns.
 
@@ -204,3 +208,7 @@ leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and th
 65. A question answered by NYC Parks, found by a search for "New York City parks bench dimensions"; its page was not recorded
 66. https://catas.com/uploads/media/articolo-1022-eng.pdf
 67. https://standards.iteh.ai/catalog/standards/sist/74257970-af7f-449f-9312-1ddb3ecbf253/sist-en-1022-2006
+68. https://www.bbqguys.com/teak-table/friday-bar-stool
+69. Two teak bar stools found by a search for "outdoor backless bar stool slatted"; which page each is from was not recorded
+70. https://www.superiorseating.com/tan-synt-wood-backless-aluminum-frame-restaurant-bar-stool
+71. https://belson.com/Waldorf-Series-Metal-Rod-Park-Benches and https://Belson.com/New-Haven-Collection-Park-Benches
