@@ -51,9 +51,9 @@ class Plan:
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The wood's mesh, the colour of each of its vertices, and the normals of those where one
         branch blends into another; made on demand."""
-        mesh, thick, normals = wood_mesh(self.branches, self.frame.root, detail)
+        mesh, thick, grain, normals = wood_mesh(self.branches, self.frame.root, detail)
         c = self.colors
-        return mesh, bark_colors(mesh.verts, thick, KINDS[self.spec.kind], c.peel, c.salt), normals
+        return mesh, bark_colors(mesh.verts, thick, grain, KINDS[self.spec.kind], c.peel, c.salt), normals
 
     def foliage(self) -> tuple[Mesh, list[Vec3]]:
         """The leaves' mesh and the colour of each leaf."""

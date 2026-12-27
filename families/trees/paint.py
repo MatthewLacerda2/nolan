@@ -1,7 +1,7 @@
 """The colours of a tree's bark and leaves, one per vertex. Pure Python.
 
 A plane sheds its bark in flakes: pale where it is fresh, olive, then grey-brown where it is old. The other
-species' is furrowed: ridges that run up the stem. Both are larger than any tiling texture, so they are in the
+species' is furrowed: ridges that run along the branch. Both are larger than any tiling texture, so they are in the
 colours; the grain is the texture's.
 """
 import math
@@ -40,17 +40,20 @@ def noise(p: Vec3, size: float, salt: int) -> float:
     return total / 0xFFFFFFFF
 
 
-def bark_colors(verts, thick, species: Species, peel: float, salt: int) -> list[Vec3]:
-    return (_flaking if species.flaking else _furrowed)(verts, thick, species.bark, peel, salt)
+def bark_colors(verts, thick, grain, species: Species, peel: float, salt: int) -> list[Vec3]:
+    """`thick` is the branch's radius at each vertex and `grain` its place across the branch, twice, and along it."""
+    if species.flaking:
+        return _flaking(verts, thick, species.bark, peel, salt)
+    return _furrowed(verts, thick, grain, species.bark, peel, salt)
 
 
-def _furrowed(verts, thick, bark: dict[str, str], age: float, salt: int) -> list[Vec3]:
-    """Dark furrows and paler ridges, taller than wide, on wood thick enough to have them."""
+def _furrowed(verts, thick, grain, bark: dict[str, str], age: float, salt: int) -> list[Vec3]:
+    """Dark furrows and paler ridges, longer than wide and along the branch, on wood thick enough to have them."""
     tone = {name: linear(c) for name, c in bark.items()}
     out = []
-    for p, r in zip(verts, thick):
-        # turned a little off the trunk's axes, as below
-        q = (0.8 * p[0] + 0.6 * p[1], 0.8 * p[1] - 0.6 * p[0], 0.14 * p[2] + 0.1 * p[0])
+    for p, r, (x, y, along) in zip(verts, thick, grain):
+        # turned a little off the branch's axes, as below
+        q = (0.8 * x + 0.6 * y, 0.8 * y - 0.6 * x, 0.14 * along + 0.1 * x)
         ridge = 0.7 * noise(q, 0.07, salt) + 0.3 * noise(p, 0.4, salt + 1)
         deep = min(1.0, r / 0.12)               # a young limb is smooth still
         ridge = lerp((0.5,) * 3, (min(1.0, max(0.0, (ridge - 0.5) * 2.6 + 0.6 - 0.25 * age)),) * 3, 0.3 + 0.7 * deep)[0]

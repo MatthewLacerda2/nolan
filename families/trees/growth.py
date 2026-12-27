@@ -68,7 +68,8 @@ def _turned(d: Vec3, wanted: Vec3) -> Vec3:
 
 def _under(p: Vec3, d: Vec3, goal: Vec3, step: float, crown: Crown, arch: float) -> Vec3:
     """`d`, levelled out where a line would loop over the crown or its own end: the nearer, the flatter."""
-    climb = max(0.0, min(crown.roof(p) + OVER, goal[2] + arch) - p[2]) / (3.0 * step)
+    roof = max(crown.roof(p) + OVER, goal[2])       # a goal past the envelope is still within reach
+    climb = max(0.0, min(roof, goal[2] + arch) - p[2]) / (3.0 * step)
     if d[2] <= climb:
         return d
     out = (d[0] + 0.3 * (goal[0] - p[0]), d[1] + 0.3 * (goal[1] - p[1]), 0.0)
@@ -86,7 +87,8 @@ def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, crown:
         left = math.dist(p, goal)
         if left < 1.4 * step or (left < 3 * step and dot(d, sub(goal, p)) < 0.5 * left):
             break               # there, or past it
-        pull = species.pull + (0.55 * (1.0 - left / whole) ** 1.5 if left < whole else 0.0)
+        # drawn the harder the longer it has run, not the nearer it is: so it cannot circle its goal
+        pull = min(1.0, species.pull + 0.55 * (k * step / whole) ** 1.5)
         kink = 1.6 if k % 3 == 2 else 0.5
         wanted = norm(add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
         d = _turned(d, _under(p, wanted, goal, step, crown, species.arch))

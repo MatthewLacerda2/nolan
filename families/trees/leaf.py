@@ -54,7 +54,7 @@ SHAPES: dict[str, Shape] = {
     # an elm's: a pointed oval folded along its rib
     "oval": Shape(((0.0, 0.0, 0.0), (0.5, 0.8, 0.1), (0.0, 1.9, -0.12), (-0.5, 0.8, 0.1)), ((0, 1, 2), (0, 2, 3)),
                   stalk=False),
-    # a honey locust's: a rib with leaflets, each of which stands for about two and a half
+    # a honey locust's: a rib with leaflets, each of which stands for about two
     "pinnate": _pinnate(5),
 }
 

@@ -17,6 +17,7 @@ PARTED = 1e-6           # a branch starts at most this far off its parent's line
 LOOSE = 1e-3            # and a leaf's stalk this far outside its twig, m
 OUTSIDE = 1.12          # a stem stays in the crown's envelope, this much wider
 SHARPEST = math.radians(80)     # the most a line turns at one point
+COIL = 1.8              # a branch is at most this many times as long as from its start to its end
 LEAF_REACH = 0.4        # a leaf ends at most this far off its twig, m
 WIDEST, SLIMMEST = 1.25, 1.43   # a crown's width, of twice its mean radius times the furthest a limb reaches,
 #                                 and of that radius times the least
@@ -47,6 +48,9 @@ def _wood_problem(branches: tuple[Branch, ...]) -> Problem | None:
         for a, b, c in zip(points, points[1:], points[2:]):
             if dot(norm(sub(b, a)), norm(sub(c, b))) < math.cos(SHARPEST):
                 return Problem(name, "folds back", f"at {tuple(round(x, 2) for x in b)}")
+        length, span = sum(math.dist(a, b) for a, b in zip(points, points[1:])), math.dist(points[0], points[-1])
+        if length > COIL * span:
+            return Problem(name, "coils", f"{length:.1f} m long, its ends {span:.1f} m apart")
     return None
 
 
