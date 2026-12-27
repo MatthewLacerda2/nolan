@@ -64,14 +64,17 @@ of looking green.
   gates PART=2/8` on a machine that `tools/cloud/setup.sh` readied, as it does a cloud
   session, with no GPU: previews are drawn by Cycles on the CPU there, never by EEVEE. A
   test that needs a real GPU says so and goes under the PR's *For a human* heading.
-  `tools/run_tests.py` deals each file's tests out over the parts, the seed sweeps
-  (`test_every_seed_*`) by themselves, so a new test file joins without a list.
+  `tools/run_tests.py` deals the tests of all files out over the parts, the longest first to
+  the part with the least, by the seconds in `tests/seconds.txt`. A new test needs no line there.
 - **The job `gates` is the verdict**, and the check `main` requires: green only when every
   part is. On a draft it is red (*Draft or ready*); any other red one is read in the red
   part's own job, and rerun here with that part's `PART=` or the file's `T=`.
-- **When the parts grow long, add a number to the workflow's `part` list.** That does not
-  shorten a single test: each file's line names its slowest, and one that nears a part's length
-  is split in the test file.
+- **When the parts end far apart, `make seconds`** renews that file from CI's newest runs on
+  `main`, or from a branch's own with `RUN=`. A new family is when it is due: its long tests are
+  not known yet, count as ordinary ones and can meet in one part. GitHub's machines differ in
+  speed, so a level deal ends somewhat uneven all the same.
+- **When they all grow long, add a number to the workflow's `part` list.** That does not
+  shorten a single test: one that nears a part's length is split in the test file.
 - **A bug fix's test must fail without the fix.** Check it by hand before readying:
   run the new test on the merge base with only the test file laid over it.
 - **Human-only checks** go under a heading that starts `For a human`, as `- [ ]` items.
