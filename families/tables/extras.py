@@ -54,7 +54,7 @@ def holes(v: Variants, s: Sizes, seeded: Streams) -> tuple[list[Shape], tuple[Ve
 def lower(s: Sizes, seeded: Streams) -> Sizes:
     """The sizes of the table that goes under one of these."""
     size = seeded("low table")
-    share, low = size.draw((0.62, 0.78)), size.draw((0.74, 0.84))
+    share, low = max(size.draw((0.62, 0.78)), 0.54 / s.width), size.draw((0.74, 0.84))       # a smaller one tips under a hand
     return replace(s, width=share * s.width, depth=share * s.depth, height=low * s.height, leg=0.9 * s.leg)
 
 

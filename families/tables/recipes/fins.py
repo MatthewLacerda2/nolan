@@ -20,7 +20,7 @@ def fins(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     if v.form == "three":                 # they stand as far out as they can, or who leans between two of them tips it
         share, foot = max(share, 0.92), max(foot, 0.97)
     else:
-        share, foot = max(share, 0.87), max(foot, 0.80)
+        share, foot = max(share, 0.92 if v.shape == "free" else 0.87), max(foot, 0.88 if v.shape == "free" else 0.80)
     if v.shape == "square":
         share *= 1.25                       # they point to its corners
     outline = outline_of(v, s)

@@ -118,8 +118,11 @@ Seeds 0 to 47, on a cloud machine:
 | `cafe` | 3,110 (7,220) | 115 KB (260) | 0.02 (0.05) | 5,000 | 60,000 |
 | `dining` | 2,260 (7,680) | 92 KB (281) | 0.03 (0.06) | 6,000 | 80,000 |
 | `bar` | 2,310 (7,350) | 95 KB (255) | 0.02 (0.06) | 6,000 | 60,000 |
+| `desk` | 2,420 (5,750) | 105 KB (275) | 0.03 (0.07) | 6,000 | 80,000 |
+| `coffee` | 1,970 (6,970) | 79 KB (273) | 0.02 (0.94) | 5,000 | 60,000 |
 
-The heaviest is a pair of pedestals on claws, 10,196 triangles, the most of 5,000 seeds of each kind.
+The heaviest of the tables that people sit round is a pair of pedestals on claws, 10,196 triangles, the most of 5,000 seeds of each kind. Of 2,500 seeds each, the
+heaviest desk has 9,440 (two stacks of drawers) and the heaviest coffee table 14,376 (a nest of reeded drums).
 
 ## The rules
 
