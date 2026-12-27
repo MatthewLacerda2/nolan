@@ -11,6 +11,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
 - [`cars`](families/cars/README.md): traffic cars
+- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
@@ -200,7 +201,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's, a table's or a cabinet's parts. A leaf's runs 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's or a bush's bark, or along the grain of a seat's, a table's or a cabinet's parts. A leaf's and a petal's run 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -282,6 +283,7 @@ modelled), `top`, `handle` and `inside`, the dark behind the gaps round its door
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0` (so are the leaves' autumn colours), and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing. A palm has the same two; its fruit is of `Tree_leaves` too, so nothing is best there.
+A bush has `Plant_stem`, `Plant_leaves` and `Plant_flowers`, by the same rules: a petal, like a leaf, is a sheet.
 
 What a family leaves for textures to draw (the glazing bars of a plain face) is in its
 README, with the sidecar fields that place it.

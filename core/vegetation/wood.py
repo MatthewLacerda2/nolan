@@ -20,6 +20,10 @@ JOINED = 0.02                       # a branch thicker than this is blended into
 BLEND = 0.75                        # over this much of its radius
 # where the rings of the flare are, as shares of its height
 FLARE_RINGS = (0.0, 0.035, 0.08, 0.135, 0.2, 0.27, 0.34, 0.41, 0.48, 0.55, 0.62, 0.69, 0.76, 0.84, 0.92, 1.0)
+THIN_FOOT = 0.05                    # a stem thinner than this at the ground, m, has its flare in FEW_RINGS steps, and follows its
+#                                     line from there on, however slowly that climbs
+FEW_RINGS = 4
+CLEAR = 0.05                        # a stem on the ground rises at least this far over its foot, m
 APART = 10.0                        # from branch to branch along the grain, m, so that no two have the same bark
 TRIES = 3                           # a point that turns a face over goes half back so often, then all the way
 
@@ -273,7 +277,10 @@ def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail, start: float = 0.
     """A branch that nothing carries, from the ground up, its foot flared into a few buttresses; its grain begins at `start`."""
     points, n = tube.points, _sides(detail, tube.radii[0])
     run = _Run(wood, (1.0, 0.0, 0.0), n, 2 * math.pi * tube.radii[0], detail, start)
-    for z in (share * root.top for share in FLARE_RINGS):
+    few = detail.steps(FEW_RINGS)
+    thin = tube.radii[0] < THIN_FOOT
+    rings = tuple((k / few) ** 1.5 for k in range(few + 1)) if thin else FLARE_RINGS
+    for z in (share * root.top for share in rings):
         k = max(1, next(i for i, p in enumerate(points) if p[2] >= z - 1e-9))
         a, b = points[k - 1], points[k]
         t = (z - a[2]) / (b[2] - a[2])
@@ -284,7 +291,9 @@ def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail, start: float = 0.
             out = r * root.swell(z, turn)
             ring.append((p[0] + out * math.cos(turn), p[1] + out * math.sin(turn), z))
         run.lay(ring, p, r, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), k)
-    run.to_the_tip(tube, next(k for k, p in enumerate(points) if p[2] > root.top + 0.05))
+    # the next ring stands square to the line: two radii on it is clear of the last one, which lies level
+    run.to_the_tip(tube, next(k for k, q in enumerate(points) if q[2] > root.top + (0.0 if thin else CLEAR)
+                              and (not thin or math.dist(q, p) > 2.0 * r)))
     return run.rings
 
 
