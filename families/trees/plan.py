@@ -74,7 +74,8 @@ def plan_tree(spec: TreeSpec) -> Plan:
         leaves = thinned(leaves, autumn.fallen, autumn.salt)
     paint = paint_of(spec)
     bark = paint("bark")
-    colors = Colors(paint("green").pick(species.greens), paint("autumn colours").pick(species.autumn), bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
+    colors = Colors(paint("green").pick(species.greens), paint("autumn colours").pick(species.autumn),
+                    bark.draw((0.2, 1.0)), int(bark.draw((0, 1e6))))
     return Plan(spec, variants, frame, measure(branches, leaves, frame, SHAPES[species.leaf].reach),
                 branches, leaves, colors, autumn)
 
@@ -99,6 +100,7 @@ def plan_to_dict(plan: Plan) -> dict:
         "dimensions": {k: round(x, 3) for k, x in asdict(plan.dims).items()},
         "lean_degrees": round(plan.frame.lean, 2),
         "leaves": len(plan.leaves),
-        "autumn": {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)} if plan.autumn else None,
-        "colors": {"leaves": plan.colors.green, "autumn": list(plan.colors.autumn), "bark": dict(plan.spec.species.bark)},
+        "autumn": plan.autumn and {"turned": round(plan.autumn.turned, 2), "fallen": round(plan.autumn.fallen, 2)},
+        "colors": {"leaves": plan.colors.green, "autumn": list(plan.colors.autumn),
+                   "bark": dict(plan.spec.species.bark)},
     }

@@ -82,6 +82,7 @@ FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "bui
 REPLANNED = {
     "plan_body": "vessels: the same body at another scale, to bring its capacity into range",
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
+    "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }
 

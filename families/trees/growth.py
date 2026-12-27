@@ -29,6 +29,8 @@ FIRMER = (1.0, 1.8, 3.0, 5.0)           # times its species' `pull`: what a line
 INNER, OUTER = 0.12, 0.4                # of the crown's radius: a limb that starts past the one stays on its side of the
 #                                         axis, and past the other ends further out still,
 OUT = 0.5                               # by this at least, m
+NARROW = 0.74                           # of its envelope's width: a crown's limbs together span more than this, or they
+WIDER = (1.0, 1.15, 1.3)                # reach further, by these
 HEIR = 1.5                              # a limb this many times as long as what is left of its stem takes its place:
 HEIR_ANGLE = math.radians(42)           # it leaves at no more than this
 STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
@@ -191,7 +193,23 @@ def _stems(v: Variants, frame: Frame, species: Species, seeded: Streams) -> list
     return lines
 
 
-def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Frame, species: Species,
+def _crown(stems: list[_Line], v: Variants, frame: Frame, species: Species, seeded: Streams) -> list[_Line]:
+    """The limbs of every stem. Where few of them happen to reach far, and the crown would be much narrower than its
+    envelope, they all reach further."""
+    for wider in WIDER:
+        limbs = _reaching(stems, wider, v, frame, species, seeded)
+        xs, ys, _ = zip(*(p for line in stems + limbs for p in line.points))
+        if max(xs) - min(xs) + max(ys) - min(ys) > NARROW * 4 * frame.crown.radius:
+            break
+    return limbs
+
+
+def _reaching(stems: list[_Line], wider: float, v: Variants, frame: Frame, species: Species,
+              seeded: Streams) -> list[_Line]:
+    return [limb for index, stem in enumerate(stems) for limb in _limbs(stem, index, stems, wider, v, frame, species, seeded)]
+
+
+def _limbs(stem: _Line, index: int, stems: list[_Line], wider: float, v: Variants, frame: Frame, species: Species,
            seeded: Streams) -> list[_Line]:
     """The limbs up one stem, each to its own place on the envelope."""
     crown, dice = frame.crown, seeded("limbs", index)
@@ -205,7 +223,7 @@ def _limbs(stem: _Line, index: int, stems: list[_Line], v: Variants, frame: Fram
         node = min(range(2, len(stem.points) - 1), key=lambda i: abs(stem.points[i][2] - z))
         if node > tried:
             tried = node
-            limb = _limb(stem, index, node, turn + k * GOLDEN, v, frame, species, seeded)
+            limb = _limb(stem, index, node, turn + k * GOLDEN, wider, v, frame, species, seeded)
             low = min(p[2] for p in limb.points) < frame.crown.base
             if not low and not any(other is not stem and _meet(limb, other, 0.6 * frame.dbh, species.steps[0]) for other in stems):
                 out.append(limb)            # one that hangs low or rubs on another stem is pruned
@@ -225,7 +243,7 @@ def _coarse(frame: Frame, species: Species) -> float:
     return (frame.dbh / species.middling) ** 0.45
 
 
-def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame: Frame,
+def _limb(stem: _Line, index: int, node: int, azimuth: float, wider: float, v: Variants, frame: Frame,
           species: Species, seeded: Streams) -> _Line:
     crown, dice, p = frame.crown, seeded("limb", index, node), stem.points[node]
     if v.stems > 1:         # outward, to the stem's own side
@@ -234,7 +252,7 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     azimuth += dice.draw((-0.3, 0.3))
     share = max(0.0, (p[2] - crown.base) / (crown.top - crown.base))
     over = tuple(low + (high - low) * share for low, high in zip(*species.limb_goal))
-    high, reach = max(0.03, min(0.97, share + (1.0 - share) * dice.draw(over))), dice.draw(species.limb_reach)
+    high, reach = max(0.03, min(0.97, share + (1.0 - share) * dice.draw(over))), wider * dice.draw(species.limb_reach)
     goal = crown.surface(high, azimuth, reach)
     # one that starts off the axis does not cross it, and from far out it goes on outward, and low enough for the
     # crown to have room there
@@ -299,8 +317,7 @@ def grow(spec: TreeSpec, v: Variants, frame: Frame) -> tuple[Branch, ...]:
     """The whole skeleton, each branch after the one that carries it."""
     species, seeded = spec.species, seeded_by(spec)
     lines = _stems(v, frame, species, seeded)
-    for index in range(len(lines)):
-        lines += _limbs(lines[index], index, lines[:v.stems], v, frame, species, seeded)
+    lines += _crown(lines, v, frame, species, seeded)
     start = 0
     for order in (BRANCH, BRANCHLET, TWIG):
         done = len(lines)

@@ -43,7 +43,10 @@ EDGES = (*({"seed": s} for s in (393, 498, 509, 2815, 3008, 5180)), {"seed": 7, 
          {"kind": "honey_locust", "seed": 5084, "dbh": 0.2}, {"kind": "american_elm", "seed": 10160},
          {"kind": "american_elm", "seed": 5206, "dbh": 0.4},
          # a ginkgo with few spurs, and a wide one
-         {"kind": "ginkgo", "seed": 2692}, {"kind": "ginkgo", "seed": 90060, "dbh": 0.5})
+         {"kind": "ginkgo", "seed": 2692}, {"kind": "ginkgo", "seed": 90060, "dbh": 0.5},
+         # ginkgos whose limbs all happened to be short, which were too narrow
+         *({"kind": "ginkgo", "seed": s, "season": "winter"} for s in (30298, 31738)),
+         *({"kind": "ginkgo", "seed": s, "season": "winter", "site": "park"} for s in (20209, 31286)))
 LEAST_PLANTED = 0.92            # the leaves planned have at least this share of the area that `leaf_count` promises
 SHORT_LIMB = TreeSpec("honey_locust", 913972, dbh=0.2, season="winter")      # a limb whose goal is where it starts, nearly
 # a limb sets off steeply, or away from its end, and used to loop over the crown or to circle its end
