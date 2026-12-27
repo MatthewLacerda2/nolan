@@ -6,7 +6,8 @@ family's plan and rules:
 
 - `solids.part_mesh(part, detail)` gives a part's closed meshes, `solids.joined` one mesh of a role's.
 - `styles.finish_colours(style, place, surface, color_seed)` colours a surface, the same as in every other family.
-- `weight.weight(parts, solids, surfaces)` gives the kilograms and where they fall.
+- `weight.weight(parts, solids, surfaces)` gives the kilograms and where they fall. Metal is tube or sheet unless a part
+  says it is `solid`, as a cast foot is.
 - `rules.py` holds the piece to its joints and its ground; the family says which loads it is tried with (`tip_problem`).
 - `stacking.stack_step(parts)` tries it on another of itself.
 """

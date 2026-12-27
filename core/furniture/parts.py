@@ -6,7 +6,7 @@ A part answers two questions that the rules (`rules.py`) ask: `depth(p)`, how fa
 """
 import math
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from functools import cached_property
 
 from core.mesh import Vec2, Vec3, add, cross, dot, lerp, norm, scale, sub
@@ -41,6 +41,7 @@ def rests(to: str, limit: float = TOUCH) -> Joint:
 class Part:
     name: str
     role: str                       # its object and its material: `frame` for what holds it up, a family's own for the rest
+    solid: bool = field(default=False, kw_only=True)    # cast or forged: metal all through, not tube or sheet
 
 
 @dataclass(frozen=True)
@@ -216,6 +217,7 @@ class Slab(Part):
     strips: int = 0                 # a board with a waist: its faces go across it, in rows of so many. Its outline is
     #                                 then so many steps along its foot from the left, its right side up, as many
     #                                 steps back along its head, and its left side down, level with the right one
+    grid: float = GRID              # between two samples of it: a large top needs fewer
 
     @cached_property
     def normal(self) -> Vec3:
@@ -245,13 +247,13 @@ class Slab(Part):
     def samples(self) -> tuple[Vec3, ...]:
         places = []
         for p, q in zip(self.outline, (*self.outline[1:], self.outline[0])):
-            steps = max(1, math.ceil(math.dist(p, q) / GRID))
+            steps = max(1, math.ceil(math.dist(p, q) / self.grid))
             places += [(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps) for k in range(steps)]
         out = []
         for u, v in places:
             low, high = self.faces_at(u, v)
             out += [self.place(u, v, w) for w in (low, (low + high) / 2, high)]
-        nu, nv = (max(2, math.ceil(2 * h / GRID)) for h in self.half)
+        nu, nv = (max(2, math.ceil(2 * h / self.grid)) for h in self.half)
         for i in range(1, nu):
             for j in range(1, nv):
                 u, v = self.half[0] * (2 * i / nu - 1), self.half[1] * (2 * j / nv - 1)

@@ -82,8 +82,8 @@ def _bar(bar: Bar, detail: Detail) -> Mesh:
 
 # ---------- slabs -------------------------------------------------------------
 
-def _inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
-    """An outline drawn in by a small distance, square to its sides."""
+def inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
+    """An outline drawn in by a small distance, square to its sides; out, by one below 0."""
     out = []
     for k, b in enumerate(outline):
         a, c = outline[k - 1], outline[(k + 1) % len(outline)]
@@ -103,7 +103,7 @@ def _unit(a: Vec2, b: Vec2) -> Vec2:
 
 def rim_inset(slab: Slab) -> list[Vec2]:
     """The outline of a slab's faces, within its rounded rim."""
-    return _inset(slab.outline, min(slab.edge, 0.48 * slab.thick))
+    return inset(slab.outline, min(slab.edge, 0.48 * slab.thick))
 
 
 def _slab(slab: Slab, detail: Detail) -> Mesh:
@@ -111,7 +111,7 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
     # (inset, height from its face, whether that is the top) of each ring round the rim, from the underside up
     rim = [(e * (1 - math.sin(a)), e * (1 - math.cos(a)), False) for a in turns]
-    rim += [(inset, height, True) for inset, height, _ in rim[::-1]]
+    rim += [(within, height, True) for within, height, _ in rim[::-1]]
     soft = any(slab.curve) or slab.dish     # then its faces have rings too, to bend at
     shares = [k / detail.steps(5) for k in range(1, detail.steps(5))] if soft else []
     face = rim_inset(slab)
@@ -124,7 +124,7 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
         return (u, v) if slab.grain == "y" else (v, u)
 
     uvs = []
-    rings = [ring(_inset(slab.outline, i) if i else list(slab.outline), h, top) for i, h, top in rim]
+    rings = [ring(inset(slab.outline, i) if i else list(slab.outline), h, top) for i, h, top in rim]
     around, up = [0.0], [0.0]
     for p, q in zip(slab.outline, (*slab.outline[1:], slab.outline[0])):
         around.append(around[-1] + math.dist(p, q))
@@ -226,7 +226,7 @@ def _weave(sheet: Weave) -> list[Mesh]:
 def _rush(seat: Rush, detail: Detail) -> list[Mesh]:
     """A core, and the cords that show on it: over each rail and in to the diagonal where they turn."""
     sink = 0.45 * seat.cord
-    core = replace(seat, outline=tuple(_inset(seat.outline, sink)), thick=seat.thick - 2 * sink,
+    core = replace(seat, outline=tuple(inset(seat.outline, sink)), thick=seat.thick - 2 * sink,
                    origin=add(seat.origin, scale(seat.normal, sink)), edge=0.45 * seat.thick)
     out, c = [_slab(core, detail)], seat.corners
 
