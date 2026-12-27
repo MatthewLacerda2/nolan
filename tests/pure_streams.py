@@ -26,6 +26,9 @@ from families.buildings.plan import plan_building
 from families.buildings.spec import BuildingSpec
 from families.buildings.styles import STYLES
 from families.buildings.tower_top import UNIT_PITCH, _plant
+from families.cabinets.kinds import KINDS as CABINETS
+from families.cabinets.plan import plan_cabinet
+from families.cabinets.spec import CabinetSpec
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
@@ -55,6 +58,10 @@ SEEDS = 24          # per kind; what one seed's choices never reach, another's d
 # plans are quick and whose many builds have streams that few seeds open
 OWN = {"trees": 6, "seats": 96, "lamps": 96}
 SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
+
+
+def _cabinet(kind, seed):
+    plan_cabinet(CabinetSpec(kind, seed))
 
 
 def _car(kind, seed):
@@ -95,7 +102,7 @@ def _lamp(kind, seed):
 # family: (what plans one seed of a kind, its kinds)
 # the slowest first, the elm of the trees, so that no process is left with it at the end
 FAMILIES = {"trees": (_tree, (*reversed(TREES), *PALMS)), "cars": (_car, CARS), "buildings": (_building, STYLES),
-            "seats": (_seat, SEATS), "tables": (_table, TABLES), "lamps": (_lamp, LAMPS),
+            "seats": (_seat, SEATS), "tables": (_table, TABLES), "cabinets": (_cabinet, CABINETS), "lamps": (_lamp, LAMPS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
 
