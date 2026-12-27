@@ -5,6 +5,7 @@
 The plans, rules, sidecar and seed sweeps are in tests/pure_seats*.py. Exit code 0 means every test
 passed. Previews land in tests/out/.
 """
+import math
 import os
 import sys
 import time
@@ -14,6 +15,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
+from mathutils import Matrix  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
 
 from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
@@ -23,6 +26,7 @@ from core.rules import Validation  # noqa: E402
 from families.seats.build import build_seat  # noqa: E402
 from families.seats.kinds import KINDS  # noqa: E402
 from families.seats.makers import MAKERS, plan_of, spec_of  # noqa: E402
+from families.seats.office import kinds as desk  # noqa: E402
 from families.seats.plan import plan_seat  # noqa: E402
 from families.seats.rules import size_ranges  # noqa: E402
 from families.seats.spec import SeatSpec  # noqa: E402
@@ -64,6 +68,8 @@ class BuildTests(unittest.TestCase):
                  *({"kind": "armchair", "back": "wing"}, {"kind": "armchair", "arms": "shell", "back": "channelled"}, {"kind": "armchair", "arms": "open"}),
                  *({"kind": "pillow", "edge": e, "pose": p} for e in ("plain", "piped", "flanged", "fringed") for p in ("lying", "leaning")),
                  *({"kind": "pillow", "shape": s} for s in ("round", "bolster")), {"kind": "pillow", "cover": "leather"}]
+        cases += [{"kind": "office", "back": b} for b in desk.BACKS] + [{"kind": "office", "base": b} for b in desk.BASES]
+        cases += [{"kind": "office", "arms": a} for a in desk.ARMS] + [{"kind": "office", "type": "drafting"}, {"kind": "office", "headrest": True}]
         # and the first seed of each outdoor frame
         for kind, row in SOFT_KINDS.items():
             first = {}
@@ -91,6 +97,36 @@ class BuildTests(unittest.TestCase):
                     if p.variants.swivels)
         names = {o.name for o in build_seat(plan.spec, plan)}
         self.assertEqual(names, {"Frame", "Seat", "Pad", "Back", "Swivel"})
+
+    def test_what_turns_on_an_office_chair_is_in_its_own_objects(self):
+        """The sidecar names them, and each has its origin on the column's axis."""
+        for kind in desk.TYPES:
+            _fresh_scene()
+            plan = plan_of(spec_of("office", seed=1, type=kind))
+            objects = {o.name: o for o in build_seat(plan.spec, plan)}
+            turns = set(MAKERS["office"].sidecar(plan)["turns"])
+            self.assertEqual(set(objects) - turns, {"Frame", "Column", "Feet"} | ({"Ring"} if kind == "drafting" else set()), kind)
+            self.assertIn("Swivel", turns)
+            self.assertTrue(all(tuple(o.location) == (0.0, 0.0, 0.0) for o in objects.values()))
+
+    def test_an_office_chair_goes_up_and_down_and_round(self):
+        """The finished meshes, with the seat at its lowest and its highest and turned all the way round: nothing that moves meets anything that stands."""
+        def tree(obj, by=Matrix()):
+            return BVHTree.FromPolygons([by @ v.co for v in obj.data.vertices], [tuple(p.vertices) for p in obj.data.polygons])
+        for options in ({"type": "task"}, {"type": "executive", "base": "wood"}, {"type": "conference"}, {"type": "drafting"}, {"type": "drafting", "arms": "loop"}, {"type": "wooden"}):
+            _fresh_scene()
+            plan = plan_of(spec_of("office", seed=5, **options))
+            doc, objects = MAKERS["office"].sidecar(plan), {o.name: o for o in build_seat(plan.spec, plan)}
+            stands = {name: tree(o) for name, o in objects.items() if name not in doc["rises"]}
+            low, high = doc["seat_height_range"]
+            for up in ((low - high) / 2, (high - low) / 2):
+                for turn in range(0, 360, 12):
+                    by = Matrix.Translation((0, 0, up)) @ Matrix.Rotation(math.radians(turn), 4, "Z")
+                    for name in doc["turns"]:
+                        # the rod goes through the closed ends of its column, and of the hub and the collar round that:
+                        # tests/pure_seats_office.py measures that it is in the column wherever it is not over it
+                        for other in set(stands) - ({"Column", "Frame", "Ring"} if name == "Rod" else set()):
+                            self.assertFalse(tree(objects[name], by).overlap(stands[other]), (options, name, other, up, turn))
 
     def test_a_checked_weave_has_two_colours(self):
         plans = (plan_seat(SeatSpec(seed=s, seat="woven", place="outdoor")) for s in range(50))

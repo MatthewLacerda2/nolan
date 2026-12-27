@@ -39,6 +39,8 @@ SURFACES: dict[str, Surface] = {
     "stone": Surface(0.25, 0.0),        # polished: marble, granite, slate
     "glass": Surface(0.05, 0.0),
     "brass": Surface(0.3, 1.0),
+    "plastic": Surface(0.45, 0.0),      # moulded, fine-grained
+    "mesh": Surface(0.75, 0.0),         # a net stretched over a frame, its holes a texture
 }
 WEATHERPROOF: frozenset[str] = frozenset({"wood", "paint", "metal", "steel", "rattan", "wicker", "rubber", "concrete", "canvas",
                                      "stone", "glass", "brass"})
@@ -53,6 +55,8 @@ CONCRETE: tuple[str, ...] = ("#a8a49a", "#969389", "#b8b2a4")
 STONE: tuple[str, ...] = ("#e8e5de", "#d3cbbb", "#37383a", "#8d8a84", "#4c5a50", "#7a4a40")
 GLASS: tuple[str, ...] = ("#1c2422",)
 BRASS: tuple[str, ...] = ("#b08d4a",)
+PLASTIC: tuple[str, ...] = ("#1d1e20", "#1d1e20", "#26282b", "#5f6367", "#dfdfdb")
+MESH: tuple[str, ...] = ("#202225", "#202225", "#5b6167", "#8d9296", "#3d5a73", "#7b3b34")
 
 
 @dataclass(frozen=True)
@@ -112,7 +116,7 @@ STYLES: dict[str, Style] = {
 def colours(style: str, place: str, surface: str) -> tuple[str, ...]:
     """What a surface comes in, in a style, at a place."""
     anywhere = {"rubber": RUBBER, "rattan": RATTAN, "concrete": CONCRETE, "canvas": CANVAS, "stone": STONE, "glass": GLASS,
-                "brass": BRASS}
+                "brass": BRASS, "plastic": PLASTIC, "mesh": MESH}
     if surface in anywhere:
         return anywhere[surface]
     row = STYLES[style]

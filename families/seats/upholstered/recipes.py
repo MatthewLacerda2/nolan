@@ -178,7 +178,7 @@ def _run(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run) -> list[Shape
     (a, b), front = run.base, y0 + 0.012
     outline = bowed(b - a, rear - front, 0.022)
     base = basket("base", "body", ((a + b) / 2, (front + rear) / 2, s.legs), X, Y, (b - a, rear - front, deck - s.legs), 0.03,
-                  blind=True) if v.build == "wicker" else \
+                  blind=True, **woven(v)) if v.build == "wicker" else \
         Soft("base", "body", ((a + b) / 2, (front + rear) / 2, s.legs), X, Y, outline, deck - s.legs, edge=0.014, full=0.004,
                 blind=("under", "top"), grid=squared(outline), filled=BASE_FILLED, folds=folds(seeded("base cloth", run.tag), 0.3))
     parts: list[Shape] = [base]
@@ -197,6 +197,11 @@ def _run(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run) -> list[Shape
     return parts + _stand(v, s, run, parts, front, rear)
 
 
+def woven(v: SoftVariants) -> dict:
+    """The weave of a wicker box: finer on an armchair, which is small for a sofa's, with a smooth upper edge."""
+    return {"weave": (0.019, 0.031), "rim": True} if v.persons == 1 else {}
+
+
 def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, side: int, edge: float, front: float, rear: float,
          piped: bool) -> Soft:
     """An arm whose inner side is at x = `edge`: its front's outline carried from the back to the front, or, where its top slopes,
@@ -212,7 +217,7 @@ def _arm(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, kind: str, si
         tilt = side * math.radians(7.0) if kind == "flared" else 0.0
         long = end - front
         return basket(name, "body", (edge + side * s.arm_wide / 2, (front + end) / 2, foot), (math.cos(tilt), 0.0, -math.sin(tilt)), Y,
-                      (s.arm_wide, long, tall / math.cos(tilt)), 0.045, joins, rise=s.slope / long if kind == "sloped" else 0.0)
+                      (s.arm_wide, long, tall / math.cos(tilt)), 0.045, joins, rise=s.slope / long if kind == "sloped" else 0.0, **woven(v))
     if kind == "sloped":
         low, high = tall - 0.35 * s.slope, tall + 0.65 * s.slope
         deep = end - front
@@ -249,7 +254,7 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
         # both backs of a corner lean away from it, so each is as much longer there the higher
         out = long * math.sin(s.lean)
         at = add(add(foot, scale(behind, s.thick / 2)), (middle, 0.0, 0.0))
-        return [basket("back", "body", at, X, behind, (wide, s.thick, long), 0.04, joins, ends=(out if run.corner < 0 else 0.0, out if run.corner > 0 else 0.0))]
+        return [basket("back", "body", at, X, behind, (wide, s.thick, long), 0.04, joins, ends=(out if run.corner < 0 else 0.0, out if run.corner > 0 else 0.0), **woven(v))]
     size = seeded("back shape", run.tag)
     shape_share, pitch = size.draw((0.0, 1.0)), size.draw((0.0, 1.0))
     rolled = v.back == "tufted" and v.arms == "rolled"

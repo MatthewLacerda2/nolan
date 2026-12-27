@@ -14,8 +14,7 @@ from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
 STRAND = 0.0024         # how thick a woven strand is, m
-ROW, RIB = 0.026, 0.042  # of a basket: how broad a strand is, and how far apart the ribs it goes over and under are, m
-WAVE = 0.0042           # and how far it swings to either side of them
+WAVE = 0.16             # how far a basket's strand swings to either side of its ribs, over its breadth
 
 
 def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
@@ -282,8 +281,9 @@ def _weave(sheet: Weave) -> list[Mesh]:
 def _basket(box: Basket) -> Mesh:
     """Its strands go round it one over another, each out over one rib and in behind the next, the one above it the other way: rings
     of points that swing out and in by turns, two to a strand. They run on over its top, inward, and end in a flat strip."""
-    (hu, hv), rows = box.half, max(2, round(box.thick / ROW))
-    along = [max(1, round(2 * (h - box.corner) / RIB)) for h in (hv, hu)]
+    (hu, hv), (row, rib) = box.half, box.weave
+    rows, swing = max(2, round(box.thick / row)), min(0.0042, WAVE * row + 5e-5)
+    along = [max(1, round(2 * (h - box.corner) / rib)) for h in (hv, hu)]
     mb, uvs = MeshBuilder(), []
 
     def plan(drawn: float) -> list[tuple[Vec2, Vec2]]:
@@ -308,13 +308,13 @@ def _basket(box: Basket) -> Mesh:
             ids.append(mb.vert(box.place(box.spread(u, w), v, w)))
         return ids
     rings = [ring(0.004, 0.0, 0.0, 0)]
-    rings += [ring(0.0, (j + t) / rows, WAVE, j) for j in range(rows) for t in (0.07, 0.93)]
+    rings += [ring(0.0, (j + t) / rows, swing * (0.15 if box.rim and j == rows - 1 else 1.0), j) for j in range(rows) for t in (0.07, 0.93)]
     if box.blind:
         rings.append(ring(0.0, 1.0, 0.0, 0))
     else:
-        count = max(1, int((min(hu, hv) - 0.012) / ROW))
-        rings += [ring((j + t) * ROW, 1.0, WAVE, rows + j, True) for j in range(count) for t in (0.12, 0.93)]
-        rings.append(ring(count * ROW, 1.0, 0.0, 0, True))
+        count = max(1, int((min(hu, hv) - 0.012) / row))
+        rings += [ring((j + t) * row, 1.0, swing * (0.15 if box.rim and j == 0 else 1.0), rows + j, True) for j in range(count) for t in (0.12, 0.93)]
+        rings.append(ring(count * row, 1.0, 0.0, 0, True))
     around, up, n = [0.0], 0.0, len(rings[0])
     for i, j in zip(rings[1], (*rings[1][1:], rings[1][0])):
         around.append(around[-1] + math.dist(mb.verts[i], mb.verts[j]))
