@@ -1,12 +1,14 @@
 """The colours of a tree's bark and leaves, one per vertex. Pure Python.
 
-A plane sheds its bark in flakes: pale where it is fresh, olive, then grey-brown where it is old. The
-patches are larger than any tiling texture, so they are in the colours; the grain is the texture's.
+A plane sheds its bark in flakes: pale where it is fresh, olive, then grey-brown where it is old. The other
+species' is furrowed: ridges that run along the branch. Both are larger than any tiling texture, so they are in the
+colours; the grain is the texture's.
 """
 import math
 
 from core.mesh import Vec3, lerp
 
+from .kinds import Species
 from .leaf import Leaf
 
 EDGE = 0.09             # how soft a flake's edge is, of the noise's 0 to 1: about the mesh's own step
@@ -38,7 +40,30 @@ def noise(p: Vec3, size: float, salt: int) -> float:
     return total / 0xFFFFFFFF
 
 
-def bark_colors(verts, thick, bark: dict[str, str], peel: float, salt: int) -> list[Vec3]:
+def bark_colors(verts, thick, grain, species: Species, peel: float, salt: int) -> list[Vec3]:
+    """`thick` is the branch's radius at each vertex and `grain` its place across the branch, twice, and along it."""
+    if species.flaking:
+        return _flaking(verts, thick, species.bark, peel, salt)
+    return _furrowed(verts, thick, grain, species.bark, peel, salt)
+
+
+def _furrowed(verts, thick, grain, bark: dict[str, str], age: float, salt: int) -> list[Vec3]:
+    """Dark furrows and paler ridges, longer than wide and along the branch, on wood thick enough to have them."""
+    tone = {name: linear(c) for name, c in bark.items()}
+    out = []
+    for p, r, (x, y, along) in zip(verts, thick, grain):
+        # turned a little off the branch's axes, as below
+        q = (0.8 * x + 0.6 * y, 0.8 * y - 0.6 * x, 0.14 * along + 0.1 * x)
+        ridge = 0.7 * noise(q, 0.07, salt) + 0.3 * noise(p, 0.4, salt + 1)
+        deep = min(1.0, r / 0.12)               # a young limb is smooth still
+        ridge = lerp((0.5,) * 3, (min(1.0, max(0.0, (ridge - 0.5) * 2.6 + 0.6 - 0.25 * age)),) * 3, 0.3 + 0.7 * deep)[0]
+        color = lerp(tone["old"], tone["pale"], ridge)
+        color = lerp(tone["twig"], color, min(1.0, r / THIN))
+        out.append(lerp(color, tone["foot"], 0.6 * max(0.0, 1.0 - p[2] / 1.2)))
+    return out
+
+
+def _flaking(verts, thick, bark: dict[str, str], peel: float, salt: int) -> list[Vec3]:
     """`peel` is how much of the old bark is off, 0 to 1; `thick` the branch's radius at each vertex."""
     tone = {name: linear(c) for name, c in bark.items()}
     out = []

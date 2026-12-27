@@ -43,6 +43,8 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
+# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw
+FEWER = {"trees": 6}
 SHARE = 6           # a seed moves one in so many of its streams, so each is moved a few times
 
 
@@ -69,8 +71,8 @@ def _seat(kind, seed):
 
 
 # family: (what plans one seed of a kind, its kinds)
-# the slowest first, so that no process is left with it at the end
-FAMILIES = {"trees": (_tree, TREES), "cars": (_car, CARS), "buildings": (_building, STYLES),
+# the slowest first, the elm of the trees, so that no process is left with it at the end
+FAMILIES = {"trees": (_tree, tuple(reversed(TREES))), "cars": (_car, CARS), "buildings": (_building, STYLES),
             "seats": (_seat, SEATS),
             "vessels": (_vessel, [(kind, form) for kind, row in VESSELS.items() for form in row.rows])}
 
@@ -159,11 +161,11 @@ def _changed(before, after, moved):
                    if _base(key[0]) not in moved and before.draws.get(key, drawn) != drawn})
 
 
-def stream_problems(plan):
+def stream_problems(plan, seeds=SEEDS):
     """What in `plan(seed)` keeps a part from having a stream of its own. Each seed moves those
     of its streams that were moved least."""
     problems, times, order = [], Counter(), {}
-    for seed in range(SEEDS):
+    for seed in range(seeds):
         before = Record(lambda: plan(seed))
         problems += before.problems
         for (name, place, nth), (taken, _) in before.draws.items():
@@ -186,7 +188,7 @@ def stream_problems(plan):
 
 def _kind_problems(job):
     family, kind = job
-    return stream_problems(lambda seed: FAMILIES[family][0](kind, seed))
+    return stream_problems(lambda seed: FAMILIES[family][0](kind, seed), FEWER.get(family, SEEDS))
 
 
 class FamilyTests(unittest.TestCase):
