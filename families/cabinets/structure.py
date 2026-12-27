@@ -1,10 +1,12 @@
 """What a seed picks for a cabinet before any part: its variants, and the sizes that lead. Pure Python."""
 from dataclasses import dataclass
 
+from core.furniture.styles import colours
 from core.streams import Streams, streams
 
-from .kinds import CHOICES, KINDS, LEGS, LOOKS, METAL_BASES, Form, Range, divided
+from .kinds import CHOICES, KINDS, LEGS, METAL_BASES, SHEET, Form, Range, divided
 from .layout import parse
+from .runs import KICK, WORKTOP, Run, plan_run
 from .spec import CabinetSpec
 
 SAG = 42.0              # an open shelf of wood is no longer than this many times its thickness (REFERENCES.md)
@@ -34,6 +36,8 @@ class Variants:
     brace: str          # what keeps an open frame from racking: cross | rails; or none
     panes: str          # what divides its glass: none | cross | grid
     slats: str          # which way they run: upright | level | none
+    upper_of: str = "same"      # what a kitchen's wall units are of, where they are of another colour than the rest
+    run: Run | None = None      # what a kitchen is made of
 
 
 @dataclass(frozen=True)
@@ -69,7 +73,8 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     seeded, made = seeded_by(spec), {}
     for name in CHOICES:
         made[name] = seeded(f"choice {name}").pick(spec.open(tuple(made.values())))
-    look, form = LOOKS[made["style"]], KINDS[spec.kind].forms[made["form"]]
+    kind = KINDS[spec.kind]
+    look, form = kind.looks[made["style"]], kind.forms[made["form"]]
     cells, body, front = divided(form, made["layout"]), made["body"], made["front"]
     front_of, top_of = seeded("front surface").pick(look.front_of), seeded("top surface").pick(look.top_of)
     base_of, handle_of = seeded("base surface").pick(look.base_of), seeded("handle surface").pick(look.handle_of)
@@ -78,9 +83,15 @@ def pick_variants(spec: CabinetSpec) -> Variants:
     panes, slats = seeded("panes").pick({"none": 2, "cross": 1, "grid": 2}), seeded("slats").pick({"upright": 3, "level": 1})
     if form.recipe == "frame":
         base_of = look.posts
+    run, upper_of = None, "same"
+    if form.recipe == "run":
+        top_of = spec.worktop or top_of
+        run = plan_run(seeded, spec.length, spec.gaps, spec.tall, made["fit"], top_of)
+        cells, upper_of = run.cells, _upper(spec, seeded, made["style"], body) if made["form"] != "base" else "same"
+        made["layout"] = run.text(made["form"])
     glazed = "glazed" in cells or front == "glass"
-    wide = max(y.width[1] for y in form.layouts if y.text == made["layout"])
-    if top_of == "stone" and (made["top"] in ("cornice", "gallery") or form.height[1] > 1.45 or wide > 2.1):
+    wide = max((y.width[1] for y in form.layouts if y.text == made["layout"]), default=0.0)
+    if not run and top_of == "stone" and (made["top"] in ("cornice", "gallery") or form.height[1] > 1.45 or wide > 2.1):
         top_of = "same"
     if front_of == "same" or front in ("none", "glass") and "drawer" not in cells:
         front_of = body
@@ -88,12 +99,22 @@ def pick_variants(spec: CabinetSpec) -> Variants:
         front_of = body
     return Variants(
         **made, front_of="none" if front == "none" else front_of, top_of=body if top_of == "same" else top_of,
-        base_of="metal" if made["base"] in METAL_BASES else body if base_of == "same" or made["base"] not in (*LEGS, "posts") else base_of,
+        base_of="metal" if made["base"] in (*METAL_BASES, "castors") else body if base_of == "same" or made["base"] not in (*LEGS, "posts") else base_of,
         handle_of="none" if made["handle"] in ("none", "cutout", "channel") else "metal" if made["handle"] == "recess" and handle_of == "wood"
         else handle_of if made["handle"] in ("knob", "bar", "recess") or handle_of != "wood" else "metal",
-        edge="square" if top_of == "metal" or body == "metal" and top_of == "same" else edge,
+        edge="square" if top_of in SHEET or body in SHEET and top_of == "same" else edge,
         turning=turning if made["base"] == "turned" else "none", brace=brace if form.recipe == "frame" else "none",
-        panes=panes if glazed else "none", slats=slats if front == "slatted" else "none")
+        panes=panes if glazed else "none", slats=slats if front == "slatted" else "none", upper_of=upper_of, run=run)
+
+
+def _upper(spec: CabinetSpec, seeded: Streams, style: str, body: str) -> str:
+    """What the wall units of a two-toned kitchen are of: `second`, another colour of what the rest is of, or another surface."""
+    other = {"paint": "wood", "wood": "paint", "metal": "wood"}[body]
+    of = seeded("upper surface").pick({other: 1, "second": 1})
+    if len(colours(style, "indoor", body)) < 3:
+        of = other
+    two = seeded("tone").chance(0.35)
+    return of if (spec.tone == "two" if spec.tone else two) else "same"
 
 
 def form_of(spec: CabinetSpec, v: Variants) -> Form:
@@ -103,19 +124,20 @@ def form_of(spec: CabinetSpec, v: Variants) -> Form:
 # how high each base holds the case, m
 BASE: dict[str, Range] = {"floor": (0.045, 0.080), "plinth": (0.050, 0.090), "skirting": (0.070, 0.110), "bracket": (0.090, 0.140),
                           "bun": (0.075, 0.110), "square": (0.10, 0.17), "tapered": (0.13, 0.21), "splayed": (0.14, 0.22), "turned": (0.12, 0.19),
-                          "metal": (0.12, 0.20), "hairpin": (0.15, 0.24), "sled": (0.11, 0.18), "posts": (0.05, 0.20)}
+                          "metal": (0.12, 0.20), "hairpin": (0.15, 0.24), "sled": (0.11, 0.18), "posts": (0.05, 0.20),
+                          "castors": (0.058, 0.072), "kick": KICK, "wall": KICK}
 LEG: dict[str, Range] = {"square": (0.040, 0.052), "tapered": (0.040, 0.050), "splayed": (0.036, 0.046), "turned": (0.048, 0.060), "bun": (0.075, 0.095),
-                         "metal": (0.022, 0.032), "hairpin": (0.010, 0.013), "sled": (0.018, 0.026), "posts": (0.020, 0.030)}
+                         "metal": (0.022, 0.032), "hairpin": (0.010, 0.013), "sled": (0.018, 0.026), "posts": (0.020, 0.030), "castors": (0.040, 0.048)}
 
-TOP: dict[str, Range] = {"wood": (0.018, 0.028), "paint": (0.018, 0.026), "stone": (0.016, 0.022), "metal": (0.016, 0.018)}
+TOP: dict[str, Range] = {"wood": (0.018, 0.028), "paint": (0.018, 0.026), "stone": (0.016, 0.022), "metal": (0.016, 0.018), "enamel": (0.016, 0.018)}
 CROWN: tuple[Range, ...] = ((0.014, 0.020), (0.026, 0.040), (0.012, 0.016))
 
 
 def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     form, seeded = form_of(spec, v), seeded_by(spec)
-    layout = next(y for y in form.layouts if y.text == v.layout)
+    layout = form.layouts[0] if v.run else next(y for y in form.layouts if y.text == v.layout)
     size, make = seeded("size"), seeded("make")
-    width, depth, height = size.draw(layout.width), size.draw(form.depth), size.draw(form.height)
+    width, depth, height = size.draw(layout.width), size.draw(form.depth), size.draw(layout.tall or form.height)
     board, front, gap = make.draw((0.018, 0.022)), make.draw((0.018, 0.022)), make.draw((0.0022, 0.0036))
     frame, base, leg = make.draw((0.036, 0.050)), make.share(), make.draw(LEG.get(v.base, (0.04, 0.05)))
     splay, bow = make.draw(SPLAY), make.draw(form.bow)
@@ -133,6 +155,8 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
     base = low + (high - low) * base
     if v.base == "bun":                     # a ball, not an egg
         base = min(base, 0.95 * leg)
+    if v.run:
+        width, height = v.run.length, v.run.head
     if form.recipe == "case" and not v.layout.isdigit():    # the lowest row is still tall enough for a drawer
         rows = [h for h, _ in parse(v.layout)]
         least = LEAST_ROW + (0.018 if v.handle == "channel" else 0.0)
@@ -140,11 +164,11 @@ def plan_sizes(spec: CabinetSpec, v: Variants) -> Sizes:
         base = min(base, height - least * sum(rows) / min(rows) - between * (len(rows) + 1))
     if v.fit == "framed":
         front = 0.020
-    if v.body == "metal":
+    if v.body in SHEET:
         board = front = 0.016
     crown, edge, grip = seeded("crown"), seeded("top edge"), seeded("handle")
     rise = tuple(crown.draw(r) for r in CROWN)
-    thin, thick = TOP[v.top_of]
+    thin, thick = (WORKTOP if v.run else TOP)[v.top_of]
     top = max(thin + (thick - thin) * seeded("top").share(), board if v.top_of != "stone" else 0.0)
     knob = seeded("knob").pick({"ball": 1, "disc": 2, "cone": 1} if v.handle_of == "steel" else {"ball": 3, "disc": 2, "cone": 1})
     return Sizes(width, depth, height, board, front, gap, frame, base, leg, splay, bow, pitch, grade, top, edge.draw((0.010, 0.024)), edge.draw((0.05, 0.10)),

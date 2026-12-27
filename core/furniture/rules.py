@@ -11,7 +11,7 @@ from itertools import combinations
 from core.mesh import Mesh, Vec2, dot, extrude, face_normal, sub
 from core.rules import FLOOR, Problem, Side, depth_inside
 
-from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Weave, meet, named, surface_problem
+from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Tub, Weave, meet, named, surface_problem
 from .soft import Soft
 from .solids import rim_inset
 
@@ -39,7 +39,7 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     """A board or a pad whose rounded rim is drawn in by more than its corners are round, or whose faces are laid
     over each other: some of its top looks down, or of its underside up. `mesh_of` gives a board's mesh."""
     for part in parts:
-        if not isinstance(part, Slab) or isinstance(part, (Weave, Basket)):
+        if not isinstance(part, Slab) or isinstance(part, (Weave, Basket, Tub)):
             continue
         soft = isinstance(part, Soft)       # its wall swells and its cloth creases, so it is only to be nowhere turned over
         try:
@@ -60,9 +60,9 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     return None
 
 
-def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Problem | None:
+def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR, also: Sequence[Side] = ()) -> Problem | None:
     """A part off what holds it, or further into it than its joint; or one that nothing holds. `side` is what the piece is placed
-    against: the floor, or the ceiling or the wall that holds it."""
+    against: the floor, or the ceiling or the wall that holds it; `also` names others that hold some of it, as the wall does a kitchen's upper units."""
     by_name = named(parts)
     if len(by_name) < len(parts):
         return Problem(piece, "two parts of one name", str(sorted(by_name)))
@@ -77,7 +77,7 @@ def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Pro
             if joint.how != BESIDE:
                 links[part.name].add(joint.to)
                 links[joint.to].add(part.name)
-    held, new = set(), [name for name, part in by_name.items() if side.way * part.box[0 if side.way > 0 else 1][side.axis] < LEVEL]
+    held, new = set(), [name for name, part in by_name.items() if any(s.way * part.box[0 if s.way > 0 else 1][s.axis] < LEVEL for s in (side, *also))]
     while new:
         name = new.pop()
         if name not in held:

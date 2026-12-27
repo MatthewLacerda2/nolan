@@ -5,8 +5,7 @@ from dataclasses import replace
 
 from core.furniture.boards import shaped
 from core.furniture.lines import banded, oval, rounded
-from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests
-from core.furniture.solids import inset
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, inset, rests
 from core.mesh import Vec2
 from core.rules import depth_inside
 from core.streams import Streams

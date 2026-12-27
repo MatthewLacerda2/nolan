@@ -69,8 +69,8 @@ def _shut(plan: Plan, p: Vec2, z: float) -> bool:
 
 def _front_problem(plan: Plan, told: dict) -> str | None:
     """`y` is the foremost of a front at the middle of its width, and a hand finds a handle, a hole, a gap or a plain face where it is told to."""
-    looks = []
-    for f, front in zip(told["fronts"], plan.made.fronts, strict=True):
+    looks, blank = [], {c.name for c in plan.made.cells if c.what == "blank"}
+    for f, front in zip(told["fronts"], [f for f in plan.made.fronts if f.cell not in blank], strict=True):
         (x0, x1), (z0, z1) = f["x"], f["z"]
         middle = (x0 + x1) / 2 + 0.0003
         face = [(middle + a, z) for a in ((0.0,) if front.bowed else (-0.012, -0.006, 0.0, 0.006, 0.012)) for z in (z0 + 0.012, (z0 + z1) / 2, z1 - 0.012)]
@@ -94,9 +94,9 @@ def _front_problem(plan: Plan, told: dict) -> str | None:
                 return f"{f['name']}: nothing is at its pull {(x, y, z)}"
             if handle == "channel" and front.look != "glass":
                 right = z == z1 and hits[x, z1 + IN_GAP][0].at > y + BEHIND and bool(own(front, (x, z1 - 0.004)))
-            elif handle == "cutout":
+            elif handle == "cutout" and front.look != "glass":
                 right = first.at > y + BEHIND and bool(own(front, (x, z - 0.025) if front.drawer else (x + aside, z)))
-            elif handle in ("channel", "none"):
+            elif handle in ("channel", "none", "cutout"):
                 right = first.part in {q.name for q in front.parts} and abs(first.at - y) <= NEAR
             else:
                 grip = [h.at for h in hits[x, z] if h.role == "handle"]

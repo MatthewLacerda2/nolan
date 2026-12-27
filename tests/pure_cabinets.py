@@ -373,7 +373,7 @@ class StandingTests(unittest.TestCase):
         self.assertGreater(len(own), 2)
         turn = kg * (y - toe) - sum(4.0 * 0.28 - 9.0 * (d.y0 + 0.21 - 0.28 - toe) for d in own)
         self.assertEqual(standing.tips(kg, y, toe, 0.70, own, []) is None, turn >= 0)
-        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, clothes=60.0) for d in own], []))
+        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, load=60.0) for d in own], []))
 
     def test_only_a_tall_piece_that_would_tip_is_fixed(self):
         found = {kind: [planned(s, kind=kind) for s in range(40)] for kind in KINDS}

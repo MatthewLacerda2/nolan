@@ -8,11 +8,11 @@ import math
 
 import bpy
 
-from core.furniture.styles import SURFACES
 from core.materials import hex_to_linear, paint, role_material
 from core.mesh import Mesh
 from core.objects import mesh_object, stamp
 
+from .finishes import SURFACES
 from .plan import Finish, Plan, plan_cabinet
 from .spec import CabinetSpec
 
