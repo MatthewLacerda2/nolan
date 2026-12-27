@@ -6,18 +6,21 @@ Run with plain Python:
 What holds the parts and their meshes over many seeds is in tests/pure_seats.py.
 """
 import unittest
+from collections import Counter
 from dataclasses import replace
 
 from core.furniture.lines import oval
 from core.furniture.members import SHAPES, board, leg, rail, slats_across, stretchers
-from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, deepest, rests, sunk
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, beside, deepest, rests, sunk
 from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem,
                                   twist_problem)
+from core.furniture.soft import Dent, Quilt, Soft, Wrap, bowed, folds, placed, scroll, squared
 from core.furniture.solids import joined, part_mesh
 from core.furniture.stacking import shifted, stack_step, way_off
 from core.furniture.weight import DENSITY, SHEET, WALL, weight
-from core.mesh import bounds, face_area, signed_volume
+from core.mesh import Detail, bounds, face_area, signed_volume, triangles
 from core.rules import Problem
+from core.streams import streams
 
 HIGH, THICK, LEG = 0.74, 0.03, 0.06         # of the piece, m
 OUTLINE = ((-0.6, -0.4), (0.6, -0.4), (0.6, 0.4), (-0.6, 0.4))
@@ -174,6 +177,98 @@ class PartTests(unittest.TestCase):
         self.assertAlmostEqual(slab.depth((0.0, 0.0, -0.02)), 0.01)
         self.assertLess(slab.depth((0.0, 0.0, 0.01)), 0.0)
         self.assertAlmostEqual(slab.depth((0.15, 0.0, 0.0 - 0.03 * (1 - 0.75 ** 2) + 0.005)), 0.005)
+
+
+def cushion(place: str = "a", **more) -> Soft:
+    """A box cushion on z = 0.4, as a seat's or a mattress's is."""
+    shape = bowed(0.6, 0.5, 0.035)
+    some = {"edge": 0.009, "crown": (0.0, 0.045), "full": 0.012, "blind": ("under",), "piped": ("top",), "grid": squared(shape),
+            "folds": folds(streams("furniture", "test", 1)("cloth", place)), **more}
+    return Soft(f"cushion {place}", "cushion", (0.0, 0.0, 0.4), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), shape, 0.1, **some)
+
+
+class SoftTests(unittest.TestCase):
+    def closed(self, part):
+        for mesh in part_mesh(part):
+            edges = Counter(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])))
+            self.assertEqual(set(edges.values()), {1})
+            self.assertTrue(all((b, a) in edges for a, b in edges))
+            self.assertGreater(signed_volume(mesh), 0.0)
+            self.assertGreater(min(face_area(mesh, f) for f in mesh.faces), 1e-10)
+            self.assertEqual([len(f) for f in mesh.faces], [len(c) for c in mesh.uvs])
+
+    def test_every_soft_part_is_a_closed_mesh(self):
+        flat = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0)}
+        self.closed(cushion())
+        self.closed(cushion(blind=(), grid=None, crown=(0.05, 0.05), piped=("under", "top"), buttons=((0.1, 0.1),)))
+        self.closed(cushion(flange=0.03))
+        self.closed(cushion(fringe=0.04))
+        self.closed(Soft("arm", "body", (0.06, 0.0, 0.3), outline=tuple((u - 0.05, v - 0.3) for u, v in scroll(0.11, 0.45, 0.08)), thick=0.8, edge=0.012, **flat))
+        for pattern in ("tufts", "channels"):
+            self.closed(Quilt("quilt", "body", (0.0, 0.0, 0.5), outline=bowed(0.9, 0.42, 0.02), thick=0.03, pattern=pattern, **flat))
+        line = tuple((0.4 - 0.01 * k, 0.02 * k) for k in range(12))
+        self.closed(Wrap("shell", "body", line, 0.1, (0.7,) * 12, 0.1, rake=0.1))
+        self.closed(Wrap("skirt", "body", ((0.0, 0.0), (0.5, 0.0), (0.5, 0.4), (0.0, 0.4)), 0.01, (0.2,) * 4, 0.006, round=False, closed=True))
+
+    def test_a_cushion_is_fuller_in_the_middle_and_falls_to_its_corners(self):
+        soft = cushion(folds=folds(streams("furniture", "test", 1)("flat"), 0.0))
+        (_, middle), (_, side), (_, corner) = (soft.faces_at(*p) for p in ((0.0, 0.0), (0.27, 0.0), (0.27, 0.22)))
+        self.assertAlmostEqual(middle, 0.145)
+        self.assertTrue(0.1 < corner < side < middle)
+
+    def test_no_two_are_alike_and_one_is_always_itself(self):
+        self.assertEqual(part_mesh(cushion("a")), part_mesh(cushion("a")))
+        one, two = (part_mesh(cushion(k))[0] for k in "ab")
+        self.assertGreater(max(abs(p[2] - q[2]) for p, q in zip(one.verts, two.verts)), 0.004)
+
+    def test_a_dent_and_a_neighbour_press_it_in(self):
+        dent = cushion(dents=(Dent(0.0, 0.2, 0.5, 0.1, 0.02),))
+        self.assertAlmostEqual(cushion().faces_at(0.0, 0.2)[1] - dent.faces_at(0.0, 0.2)[1], 0.02)
+        held = cushion(pressed=((1.0, 0.0),))
+        self.assertEqual((held.bulge((1.0, 0.0), 0.5), held.bulge((-1.0, 0.0), 0.5)), (0.0, 0.012))
+
+    def test_what_lies_on_a_floor_is_flat_on_it(self):
+        lying = cushion(crown=(0.06, 0.06), blind=(), floor=0.36)
+        low = min(v[2] for m in part_mesh(lying) for v in m.verts)
+        self.assertAlmostEqual(low, 0.36, places=9)
+
+    def test_less_detail_is_the_same_cushion_with_fewer_triangles(self):
+        some = [cushion(grid=None), cushion(piped=("under", "top"))]
+        for part in some:
+            full, less = (joined(part_mesh(part, Detail(share))) for share in (1.0, 0.4))
+            self.assertLess(sum(triangles(m) for m in [less]), triangles(full))
+            for a, b in zip(bounds([full]), bounds([less])):
+                self.assertTrue(all(abs(p - q) < 0.012 for p, q in zip(a, b)))
+
+    def test_a_soft_part_may_sink_in_by_what_its_joint_says_and_no_more(self):
+        table = board(OUTLINE, 0.4, 0.03, (), 0.004, role="frame", name="deck")
+        for deep, rule in ((0.01, None), (0.05, "goes too far into what holds it"), (-0.02, "floats")):
+            soft = replace(cushion(joins=(rests("deck", 0.03),)), origin=(0.0, 0.0, 0.4 - deep))
+            ground = Bar("post", "frame", ((0.0, 0.0, 0.0), (0.0, 0.0, 0.385)), 0.05, 0.05, joins=(sunk("deck", LAST),))
+            found = joint_problem([ground, table, soft], "table")
+            self.assertEqual(found and found.rule, rule, deep)
+
+    def test_neighbours_may_press_but_do_not_hold(self):
+        one, two = cushion("a"), replace(cushion("b", joins=(beside("cushion a", 0.03),)), origin=(0.59, 0.0, 0.4))
+        self.assertEqual(joint_problem([replace(one, origin=(0.0, 0.0, 0.0)), replace(two, origin=(0.59, 0.0, 0.0))], "sofa"), None)
+        self.assertEqual(crossing_problem([one, two]), None)
+        self.assertEqual(crossing_problem([one, replace(two, joins=())]).rule, "crosses another part")
+        near = replace(two, origin=(0.5, 0.0, 0.4))
+        self.assertEqual(joint_problem([one, near], "sofa").rule, "goes too far into what holds it")
+        lifted = [replace(one, origin=(0.0, 0.0, -0.01)), two]
+        self.assertEqual(joint_problem(lifted, "sofa").rule, "floats")
+
+    def test_a_cushion_turned_over_is_named(self):
+        soft = cushion()
+        mesh = part_mesh(soft)[0]
+        self.assertIsNone(fold_problem([soft], lambda _: mesh))
+        self.assertEqual(fold_problem([soft], lambda _: replace(mesh, faces=tuple(f[::-1] for f in mesh.faces))).rule, "folds over itself")
+
+    def test_a_part_placed_keeps_its_shape(self):
+        for quarter in range(4):
+            soft = placed(cushion(), quarter, (1.0, 2.0, 0.0), "return ")
+            self.assertEqual(soft.name, "return cushion a")
+            self.assertAlmostEqual(signed_volume(part_mesh(soft)[0]), signed_volume(part_mesh(cushion())[0]))
 
 
 if __name__ == "__main__":

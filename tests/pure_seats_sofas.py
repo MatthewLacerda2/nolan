@@ -1,0 +1,310 @@
+"""Tests for the sofas, armchairs and throw pillows of the seats family, without Blender. Run with plain Python:
+
+    make test-pure T=tests/pure_seats_sofas.py
+
+What the soft parts keep whatever they are for is in tests/pure_furniture.py.
+"""
+import json
+import math
+import unittest
+from collections import Counter
+from dataclasses import replace
+from unittest import mock
+
+from core.furniture import styles
+from core.furniture.soft import Quilt, Soft
+from core.mesh import bounds, face_area, signed_volume, triangles
+from core.streams import Stream
+from families.seats.kinds import KINDS
+from families.seats.makers import MAKERS, plan_of, spec_of
+from families.seats.upholstered.kinds import ARMS, BACKS, BASES, CORNERS, SEATS, SOFT_KINDS
+from families.seats.upholstered.pillow import EDGE_ODDS, EDGES, MATCHES, POSES, SHAPES, PillowSpec
+from families.seats.upholstered.plan import SofaPlan
+from families.seats.upholstered.rules import found, sofa_problem, spans
+from families.seats.upholstered.spec import SofaSpec
+from families.seats.upholstered.structure import pick
+from tests.measured import span_problem
+from tests.pure_seats import ENDS, HUGE
+from tests.sweep import sweep_problems
+
+SEEDS = range(12)
+SWEPT, EDGED, FORCED = 170, 40, 3           # seeds as they come, with every size at an end, and of each option forced
+OPTIONS = {"arms": ARMS, "back": BACKS, "seat": SEATS, "base": BASES, "style": styles.STYLES, "place": styles.PLACES, "corner": CORNERS,
+           "persons": (2, 3, 4, 5)}
+
+
+def _problem(run: tuple[dict, str | None]) -> str | None:
+    """What is wrong with one plan of a sweep: its options, and the end its sizes are at."""
+    options, end = run
+    kind = options["kind"]
+    maker = MAKERS[kind]
+    with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
+        plan = maker.plan(spec_of(**options))
+    problem = maker.problem(plan)
+    if problem:
+        return str(problem)
+    for name, value in options.items():
+        if name not in ("seed", "kind", "lean", "color_seed") and getattr(plan.variants, name) != value and (name, value) != ("seat", "two_over_three"):
+            return f"{name} is {getattr(plan.variants, name)}, not the {value} asked for"
+    lo, hi = bounds([m for some in plan.solids.values() for m in some])
+    for axis, value, (least, most) in zip("XYZ", (b - a for a, b in zip(lo, hi)), maker.size_ranges(plan)):
+        if not least <= value <= most:
+            return f"{value:.3f} m along {axis}, outside {least} to {most}"
+    count = sum(triangles(m) for some in plan.solids.values() for m in some)
+    if count > maker.triangles[1]:
+        return f"{count} triangles, over the ceiling"
+    soft = [r for r, f in plan.finishes.items() if f.surface not in styles.WEATHERPROOF]
+    if plan.variants.place == "outdoor" and soft:
+        return f"its {soft} do not stand rain"
+    if isinstance(plan, SofaPlan):
+        absent = {"arm height"} if plan.variants.arms == "none" else set()
+        return span_problem({k: v for k, v in spans(plan).items() if k not in absent}, found(plan))
+    return None
+
+
+def options_of(kind: str) -> list[dict]:
+    """Each option of a kind by itself, where some look takes it."""
+    out = []
+    for name, values in OPTIONS.items():
+        for value in values:
+            try:
+                SofaSpec(kind, **{name: value})
+            except ValueError:
+                continue
+            out.append({name: value})
+    return out
+
+
+class SweepTests(unittest.TestCase):
+    """Every one keeps the rules and the measured sizes. In several tests, which CI shares out."""
+
+    def _sweep(self, runs: list) -> None:
+        wrong = sweep_problems(_problem, runs)
+        self.assertFalse(wrong, f"{len(wrong)} of {len(runs)}: {wrong[:5]}")
+
+    def _plain(self, kind: str, count: int = SWEPT) -> None:
+        self._sweep([({"kind": kind, "seed": s}, None) for s in (*range(count), *HUGE)])
+
+    def _edges(self, kind: str) -> None:
+        self._sweep([({"kind": kind, "seed": s}, end) for end in ENDS for s in range(EDGED)])
+
+    def _options(self, kind: str) -> None:
+        self._sweep([({"kind": kind, "seed": s, **some}, (None, *ENDS)[s % 4]) for some in options_of(kind) for s in range(5000, 5000 + FORCED)])
+
+    def test_every_seed_of_a_sofa_as_it_comes(self):
+        self._plain("sofa")
+
+    def test_every_seed_of_a_sofa_with_its_sizes_at_an_end(self):
+        self._edges("sofa")
+
+    def test_every_seed_of_each_option_of_a_sofa(self):
+        self._options("sofa")
+
+    def test_every_seed_of_an_armchair_as_it_comes(self):
+        self._plain("armchair", 2 * SWEPT)
+
+    def test_every_seed_of_an_armchair_with_its_sizes_at_an_end(self):
+        self._edges("armchair")
+
+    def test_every_seed_of_each_option_of_an_armchair(self):
+        self._options("armchair")
+
+    def test_every_seed_of_a_pillow(self):
+        runs = [({"kind": "pillow", "seed": s}, None) for s in (*range(500), *HUGE)]
+        runs += [({"kind": "pillow", "seed": s}, end) for end in ENDS for s in range(150)]
+        runs += [({"kind": "pillow", "seed": s, "shape": shape, "edge": edge, "pose": pose}, (None, *ENDS)[s % 4])
+                 for shape, edges in EDGE_ODDS.items() for edge in edges for pose in POSES for s in range(12)]
+        runs += [({"kind": "pillow", "seed": s, "pose": "leaning", "lean": lean}, None) for lean in (3.0, 9.0, 27.0, 35.0) for s in range(25)]
+        self._sweep(runs)
+
+
+class SofaTests(unittest.TestCase):
+    def test_seeds_differ_in_structure(self):
+        for kind, row in SOFT_KINDS.items():
+            picked = [pick(SofaSpec(kind, s))[0] for s in range(1500)]
+            for name, field in (("arms", "arms"), ("back", "backs"), ("base", "bases"), ("seat", "seats")):
+                self.assertEqual({getattr(v, name) for v in picked}, {o for k in row.looks for o in getattr(k, field)}, (kind, name))
+            self.assertEqual({v.build for v in picked}, set(row.bodies))
+            shapes = {(v.build, v.arms, v.back, v.seat, v.base, v.persons, v.corner, v.legs, v.fill) for v in picked[:48]}
+            self.assertGreater(len(shapes), 32, kind)
+
+    def test_every_option_is_of_some_look(self):
+        looks = [k for row in SOFT_KINDS.values() for k in row.looks]
+        for field, every in (("arms", ARMS), ("backs", BACKS), ("seats", SEATS), ("bases", BASES)):
+            self.assertEqual({o for k in looks for o in getattr(k, field)}, set(every), field)
+        for k in looks:
+            for place in k.places:
+                self.assertGreater(styles.STYLES[k.style].places[place], 0, k)
+                for surface in (*k.frames, *k.covers):
+                    self.assertTrue(styles.colours(k.style, place, surface), k)
+
+    def test_who_sits_where(self):
+        for seed in SEEDS:
+            for options in ({}, {"persons": 3}, {"corner": "left"}, {"corner": "right", "persons": 5}):
+                plan = plan_of(SofaSpec(seed=seed, **options))
+                doc = json.loads(json.dumps(MAKERS["sofa"].sidecar(plan)))
+                self.assertEqual(len(doc["sit_at"]), doc["persons"])
+                self.assertEqual(len(doc["sit_facing_degrees"]), doc["persons"])
+                walls = [bounds(plan.solids[p.name]) for p in plan.parts if p.name.replace("return ", "").startswith("arm ") and "post" not in p.name]
+                for (x, y, z), way in zip(doc["sit_at"], doc["sit_facing_degrees"]):
+                    self.assertTrue(0.38 < z < 0.53, (seed, options))
+                    for lo, hi in walls:        # 23 cm from the middle of each to an arm, at the height of a hand
+                        out = max(lo[0] - x, x - hi[0], lo[1] - y, y - hi[1])
+                        self.assertGreater(out, 0.22, (seed, options, way))
+                for one, two in zip(doc["sit_at"], doc["sit_at"][1:]):
+                    self.assertGreater(math.dist(one, two), 0.45)
+                if doc["variants"]["corner"] != "none":
+                    self.assertEqual(set(doc["sit_facing_degrees"]), {0.0, 90.0 if doc["variants"]["corner"] == "left" else -90.0})
+                    side = 1 if doc["variants"]["corner"] == "right" else -1
+                    self.assertTrue(all(side * x > 0 for (x, _, _), way in zip(doc["sit_at"], doc["sit_facing_degrees"]) if way))
+
+    def test_a_corner_to_the_left_mirrors_one_to_the_right(self):
+        for seed in SEEDS:
+            one, two = (plan_of(SofaSpec(seed=seed, corner=side)) for side in ("left", "right"))
+            for a, b in zip(sorted(one.sitting), sorted((-x, y, z) for x, y, z in two.sitting)):
+                self.assertLess(math.dist(a[:2], b[:2]), 1e-9)
+            self.assertAlmostEqual(one.dims.width, two.dims.width, delta=0.03)
+
+    def test_no_two_cushions_are_alike(self):
+        for seed in SEEDS:
+            for corner in ("none", "left"):
+                plan = plan_of(SofaSpec(seed=seed, corner=corner))
+                cloths = [p.folds for p in plan.parts if isinstance(p, Soft) and p.role == "cushion"]
+                self.assertEqual(len(set(cloths)), len(cloths))
+
+    def test_a_sofa_has_no_pillow_and_says_where_they_go(self):
+        for kind in SOFT_KINDS:
+            for seed in range(30):
+                plan = plan_of(SofaSpec(kind, seed))
+                self.assertNotIn("pillow", plan.finishes)
+                self.assertEqual(len(plan.pillows), 1 if kind == "armchair" else 2)
+
+    def test_a_pillow_neither_floats_nor_sinks_where_a_sofa_says(self):
+        """Tried by the meshes: how far it is into the seat's and the back's cushions under each of its points."""
+        tried = 0
+        for kind in SOFT_KINDS:
+            for seed in range(14):
+                plan = plan_of(SofaSpec(kind, seed))
+                for k, at in enumerate(MAKERS[kind].sidecar(plan)["pillow_at"]):
+                    pillow = next(p for s in range(k, 400, 7)
+                                  for p in [plan_of(PillowSpec(seed=s, shape=("square", "round")[s % 2], pose="leaning", lean=at["lean_degrees"]))]
+                                  if p.sizes.width <= at["largest"][0] and p.sizes.height <= at["largest"][1])
+                    turn, (x0, y0, z0) = math.radians(at["facing_degrees"]), at["position"]
+                    c, s = math.cos(turn), math.sin(turn)
+                    points = [(x0 + c * x - s * y, y0 + s * x + c * y, z0 + z) for x, y, z in pillow.solids["pillow"][0].verts]
+                    down = min(z - plan.top_at(x, y) for x, y, z in points if z < z0 + 0.03)
+                    self.assertTrue(-0.035 < down < 0.015, (kind, seed, k, down))
+                    stands = [p for p in plan.parts if p.role in ("body", "cushion") and not p.name.replace("return ", "").startswith("cushion")]
+                    deep = max(p.depth(q) for p in stands for q in points if q[2] > z0 + 0.06)
+                    self.assertTrue(-0.02 < deep < 0.04, (kind, seed, k, deep))
+                    tried += 1
+        self.assertEqual(tried, 14 * 3)
+
+    def test_what_breaks_a_rule_is_named(self):
+        plan = plan_of(SofaSpec(seed=8, arms="track", back="loose", corner="none", base="round"))
+        self.assertIsNone(sofa_problem(plan))
+
+        def moved(name: str, by: tuple[float, float, float]) -> str:
+            parts = tuple(replace(p, origin=tuple(a + b for a, b in zip(p.origin, by))) if p.name == name else p for p in plan.parts)
+            return str(sofa_problem(replace(plan, parts=parts)))
+        self.assertIn("floats", moved("cushion 0", (0.0, 0.0, 0.05)))
+        self.assertIn("goes too far", moved("cushion 0", (0.0, 0.0, -0.08)))
+        self.assertIn("goes too far", moved("back cushion 0", (0.0, 0.09, 0.0)))
+        self.assertIn("floats", moved("back", (0.0, 0.0, 0.2)))
+        short = tuple(replace(p, path=tuple((x, -0.05 if y < 0 else 0.05, z) for x, y, z in p.path)) if p.name.startswith("leg") else p for p in plan.parts)
+        with mock.patch("families.seats.upholstered.rules.joint_problem", lambda *_: None), \
+                mock.patch("families.seats.upholstered.rules.crossing_problem", lambda *_: None):
+            self.assertIn("tips over", str(sofa_problem(replace(plan, parts=short))))
+
+    def test_a_sofa_weighs_what_one_does(self):
+        weights = sorted(plan_of(SofaSpec(seed=s, persons=3, place="indoor")).weight[0] for s in range(16))
+        self.assertGreater(weights[0], 18.0)
+        self.assertLess(weights[-1], 110.0)
+
+    def test_a_bad_spec_raises(self):
+        for bad in ({"kind": "throne"}, {"seed": -1}, {"arms": "wide"}, {"persons": 6}, {"persons": 2, "corner": "left"}, {"back": "camel", "corner": "left"},
+                    {"kind": "armchair", "persons": 2}, {"kind": "armchair", "corner": "left"}, {"kind": "armchair", "back": "wing", "arms": "none"},
+                    {"place": "outdoor", "arms": "track"}):
+            with self.assertRaises(ValueError, msg=bad):
+                SofaSpec(**bad)
+        for kind, option in (("sofa", {"shape": "round"}), ("pillow", {"legs": "square"}), ("chair", {"persons": 2}), ("sofa", {"height": "bar"})):
+            with self.assertRaises(ValueError):
+                spec_of(kind, **option)
+
+
+class PillowTests(unittest.TestCase):
+    def test_seeds_differ_in_structure(self):
+        picked = [plan_of(PillowSpec(seed=s)).variants for s in range(300)]
+        for name, every in (("shape", SHAPES), ("edge", EDGES), ("pose", POSES), ("match", MATCHES), ("dented", (True, False))):
+            self.assertEqual({getattr(v, name) for v in picked}, set(every), name)
+        self.assertGreater(len({(v.shape, v.edge, v.buttons, v.dented, v.pose) for v in picked[:48]}), 22)
+
+    def test_a_pillow_goes_with_its_sofa(self):
+        """By style, place and colour seed: some of the sofa's own cloth, some of a tone of it, some of another colour."""
+        for style in styles.STYLES:
+            sofa = styles.finish_colours(style, "indoor", "fabric", 7)[0]
+            seen = Counter()
+            for seed in range(40):
+                plan = plan_of(PillowSpec(seed=seed, color_seed=7, style=style))
+                same = plan.finishes["pillow"].colours[0] == sofa
+                self.assertEqual(same, plan.variants.match == "cloth", (style, seed))
+                seen[plan.variants.match] += 1
+            self.assertEqual(set(seen), set(MATCHES))
+            self.assertLess(seen["cloth"], 20)
+
+    def test_one_that_leans_can_be_put_to_a_plane_and_stands_on_the_floor(self):
+        for seed in range(40):
+            plan = plan_of(PillowSpec(seed=seed, pose="leaning"))
+            verts = [v for m in plan.solids["pillow"] for v in m.verts]
+            self.assertAlmostEqual(min(z for _, _, z in verts), 0.0, places=6)
+            lean = plan.sizes.lean
+            self.assertAlmostEqual(max(y * math.cos(lean) - z * math.sin(lean) for _, y, z in plan.solids["pillow"][0].verts), 0.006, delta=0.004)
+
+    def test_a_bad_spec_raises(self):
+        for bad in ({"kind": "sofa"}, {"seed": -1}, {"shape": "star"}, {"lean": 60.0}, {"pose": "lying", "lean": 12.0}, {"shape": "bolster", "edge": "fringed"}):
+            with self.assertRaises(ValueError, msg=bad):
+                PillowSpec(**bad)
+
+
+class SharedTests(unittest.TestCase):
+    def test_a_sofa_belongs_with_the_chair(self):
+        """One style, place and colour seed: the same colour in every surface they share."""
+        shared = 0
+        for style in styles.STYLES:
+            for place in styles.PLACES:
+                seen = {}
+                for kind in (*KINDS, *SOFT_KINDS):
+                    for seed in range(2):
+                        for f in plan_of(spec_of(kind, seed=seed, style=style, place=place, color_seed=5)).finishes.values():
+                            self.assertEqual(seen.setdefault(f.surface, f.colours[0]), f.colours[0], (style, place, kind))
+                            shared += 1
+        self.assertGreater(shared, 120)
+
+    def test_a_colour_seed_changes_colours_only(self):
+        for kind in ("sofa", "armchair", "pillow"):
+            for seed in SEEDS:
+                one, two = (plan_of(spec_of(kind, seed=seed, color_seed=c)) for c in (None, seed + 50))
+                self.assertEqual((one.variants, one.sizes, one.parts), (two.variants, two.sizes, two.parts))
+
+    def test_every_part_is_a_closed_mesh_where_the_part_is(self):
+        cases = [("sofa", {}), ("armchair", {}), *(("armchair", o) for o in options_of("armchair")), *(("sofa", {"corner": c}) for c in CORNERS),
+                 *(("pillow", {"shape": s, "edge": e}) for s, edges in EDGE_ODDS.items() for e in edges)]
+        for kind, options in cases:
+            for seed in range(4) if not options else range(1):
+                plan = plan_of(spec_of(kind, seed=seed, **options))
+                parts = {p.name: p for p in plan.parts}
+                for name, meshes in plan.solids.items():
+                    for mesh in meshes:
+                        at = (kind, options, seed, name)
+                        self.assertGreater(signed_volume(mesh), 0.0, at)
+                        self.assertGreater(min(face_area(mesh, f) for f in mesh.faces), 1e-10, at)
+                        edges = Counter(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])))
+                        self.assertEqual(set(edges.values()), {1}, at)
+                        self.assertTrue(all((b, a) in edges for a, b in edges), at)
+                    part = parts[name]
+                    if type(part) in (Soft, Quilt) and part.floor is None:         # but for how far its wall swells, and what it rises at once from its seam
+                        self.assertGreater(min(part.depth(v) for v in meshes[0].verts), -part.full - 0.016, (kind, options, seed, name))
+
+
+if __name__ == "__main__":
+    unittest.main()

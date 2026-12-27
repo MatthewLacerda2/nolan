@@ -20,7 +20,7 @@ from .structure import SoftSizes, SoftVariants, pick, plan_sizes, seeded_by
 PLAN_VERSION: int = 1
 RECIPES = {"padded": padded, "tub": tub, "framed": framed}
 LARGEST = 0.60          # a throw pillow's side at most, m
-SMALLEST = 0.30
+SMALLEST = 0.36         # and the smallest that is sold
 SEAM = 0.004            # between two cushions, m
 
 
@@ -83,7 +83,7 @@ class SofaPlan(Piece):
                 y = y0 + (z - z0) * t
             each = min((abs(a.x - b.x) for a in self.leans for b in self.leans if a is not b and a.quarter == b.quarter), default=9.0)
             side = self.sizes.share if len(self.places) == 1 else 0.6
-            size = (min(LARGEST, side - 0.03, each - 0.02), min(LARGEST, spot.top - z + 0.10))
+            size = (min(LARGEST, side - 0.03, each - 0.02), min(LARGEST, spot.top - z + 0.16))
             out.append({"position": (*placed_at((spot.x, y), spot.quarter, spot.shift), z), "facing_degrees": 90.0 * ((spot.quarter + 1) % 4 - 1),
                         "lean_degrees": math.degrees(spot.lean), "largest": size})
         return tuple(out)

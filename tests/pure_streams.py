@@ -29,9 +29,8 @@ from families.buildings.tower_top import UNIT_PITCH, _plant
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
-from families.seats.kinds import KINDS as SEATS
-from families.seats.plan import plan_seat
-from families.seats.spec import SeatSpec
+from families.seats.makers import MAKERS as SEATS
+from families.seats.makers import plan_of, spec_of
 from families.trees import growth
 from families.trees.kinds import KINDS as TREES
 from families.trees.plan import plan_tree
@@ -67,7 +66,7 @@ def _tree(kind, seed):
 
 
 def _seat(kind, seed):
-    plan_seat(SeatSpec(kind, seed))
+    plan_of(spec_of(kind, seed=seed))
 
 
 # family: (what plans one seed of a kind, its kinds)

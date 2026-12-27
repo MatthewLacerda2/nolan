@@ -118,6 +118,48 @@ Read from extracts too.
 - **A park bench** in New York is of one of six types, most from the 1930s [65]; no drawing with sizes was found. What is made here is
   slats on cast, concrete or strap supports in general, with none of their patterns.
 
+## Sofas and armchairs, in cm
+
+Read from extracts too, some of them a search's own summary of several listings.
+
+| Piece | Type | Seat height | Seat depth | Arms at | Over all, W x D x H | Source |
+|---|---|---|---|---|---|---|
+| Nestia | track arms, three seats | 48 | 53 | 65 | 229 x 89 x 91 | [72] |
+| Craftmaster Mal | track arms | 51 | 58 | 76 | 218 x 99 x 94 | [73] |
+| Craftmaster Cora | track arms | 51 | 56 | 66 | 206 x 99 x 91 | [74] |
+| Track arm sofa | track arms | 44.5 | 49 | 66 | 232 x 95 x 80 | [75] |
+| Chesterfield, late 20th century | tufted, two seats | 46 | | 72 | 173 x 98 x 72 | [76] |
+| Chesterfield, reproduction | tufted | 46 | 58 | | 231 x 89 x 74 | [77] |
+| Chesterfield, American | tufted | 51 | 56 | 81 | 274 x 97 x 81 | [78] |
+| Cameron, roll arm | rolled arms, legs of 11.4, 98 kg | 51 | | 65 | 224 x 90 x 97 | [79] |
+| Harlowe, roll arm | rolled arms, legs of 10.8, 71 kg | 53 | | 65 | 246 x 91 x 99 | [80] |
+| Legacy | camel back, 49 kg | 53 | | 74 | 206 x 86 x 89 | [81] |
+| Camelback, vintage | camel back | 49.5 | | 74 | 206 x 86 x 90 | [82] |
+| Two corner sofas, five seats | corner | 53 | 60 | | 247 x 247 x 86 | [83] |
+| Corner sofa, modular | corner | 43 | | | 226 x 201 x 81 | [84] |
+| Corner sofa, small | corner | | | | 208 x 208 x 82 | [85] |
+| Luxenberg | barrel armchair | | | | 74 x 80 x 80 | [86] |
+| Club chair | armchair | | 54.6 | 57 | 77.5 x 80 x 82.5 | [87] |
+| Tufted barrel chair | tub | 43.4 | | | | [88] |
+| Barrel wing chair, 1910 | wing | 40.6 | | | 114 high | [89] |
+| After Baumritter | open wooden arms, without its cushions | 30.5 | | 60 | 70 x 79 x 76 | [90] |
+| After Kofod-Larsen | open wooden arms | 46 | | 56.5 | 69 x 84 x 86 | [91] |
+| Ojai, outdoors | teak, 12.7 thick cushions | 40.6 | 71 | 63.5 | 229 wide | [92] |
+| Soho, outdoors | teak club chair | | 69 | 70 | 81 wide | [93] |
+| Hampstead, outdoors | teak | | 60 | 61 | 192 wide | [94] |
+
+- **Guides** say seats 43 to 48 high and 53 to 61 deep, 89 to 97 over all in depth, and 76 to 89 in height [95]. Club and barrel chairs run from
+  71 to 94 wide, 63 to 94 deep and 74 to 104 high, their seats 41 to 48 high and their arms 56 to 65 [86][87].
+- The generator draws seats 41 to 49 high and 51 to 60 deep; sofas about 116 to 305 long and up to 108 deep, a little over the deepest
+  found, as is the longest; armless ones are the shortest. Armchairs are 58 to 102 wide, 102 being a broad track-armed or a tub one, over the 94 found.
+- A corner sofa's return makes it 1.4 to 2.8 m deep.
+
+## Throw pillows
+
+- **Square**: 18, 20 and 22 in (46, 51, 56 cm); **oblong** 12 x 20 and 14 x 22 in; **round** 14, 16 and 18 in across [96][97]. **Bolsters**: guides differ, from
+  6 to 12 in across and 12 to 36 long [96]; those here are 6 to 8 by 18 to 24.
+- No figure was found for how thick one is, how wide a hem or how long a fringe: 32 to 44 % of its shorter side, and 3 to 4.5 cm, by eye.
+
 ## What tips a seat
 
 EN 1022 (2018), as a test house sums it up, tries a seat with 600 N down and 20 N outward, forwards; its 2006 edition tries a stool so
@@ -212,3 +254,30 @@ leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and th
 69. Two teak bar stools found by a search for "outdoor backless bar stool slatted"; which page each is from was not recorded
 70. https://www.superiorseating.com/tan-synt-wood-backless-aluminum-frame-restaurant-bar-stool
 71. https://belson.com/Waldorf-Series-Metal-Rod-Park-Benches and https://Belson.com/New-Haven-Collection-Park-Benches
+72. https://www.overstock.com/Home-Garden/Furniture-of-America-Nestia-Fabric-Track-Arm-Upholstered-Sofa-with-Accent-Pillows/44356617/product.html
+73. https://www.wayfair.com/furniture/pdp/craftmaster-mal-sofa-w113253199.html
+74. https://www.wayfair.com/furniture/pdp/craftmaster-cora-sofa-w113253200.html
+75. A listing on https://www.houzz.com, found by a search for "3 seat track arm sofa specifications"
+76. https://www.chairish.com/product/28936753/late-20th-century-leather-tufted-chesterfield-sofa, or its neighbour in a search for "chesterfield sofa dimensions"
+77. https://www.chairish.com/product/35893036/chesterfield-style-brown-leather-sofa, or its neighbour
+78. https://www.chairish.com/product/37601206/leather-chesterfield-sofa-american-made
+79. https://www.potterybarn.com/products/cameron-upholstered-roll-arm-sofa-collection/pip-print.html
+80. https://www.livingspaces.com/pdp-harlowe-roll-arm-brown-foam-sofa-409394
+81. https://www.lampsplus.com/products/jennifer-taylor-legacy-dark-gull-gray-velvet-camelback-sofa__14d18.html
+82. https://www.chairish.com/product/34118703/vintage-camelback-chippendale-style-sofa
+83. https://www.overstock.com/Home-Garden/GDFStudio-Chenille-L-Shaped-97-5-Seater-Sectional-Sofa-with-Armrest-Storage/43827324/product.html and
+    https://www.lowes.com/pd/GDFStudio-Transitional-L-shaped-Sectional-Sofa-with-Storage-Chaise-Grey/5016768813
+84. https://www.overstock.com/Home-Garden/89-79-L-Shaped-Modular-Sectional-Sofa-5-Seat-Corner-Couch-wOttoman/42918097/product.html
+85. A Wayfair listing found by a search for "L-shaped corner sectional sofa dimensions"; which was not recorded
+86. https://www.overstock.com/Home-Garden/Luxenberg-Mid-Century-Modern-Barrel-Back-Design-Grey-Accent-Chair-with-Nailhead-Trim/11157400/product.html
+87. https://www.houzz.com/products/armchairs-and-accent-chairs/type_accent_chair--Club-Chair
+88. https://www.target.com/p/tufted-faux-leather-barrel-club-chair-kinwell/-/A-90126589
+89. https://www.chairish.com/product/29240640/antique-leather-barrel-back-wing-chair-1910
+90. https://chairish.com/product/20936930/mid-century-lounge-chair-in-the-style-of-baumritter
+91. https://chairish.com/product/8110566/mid-20th-century-kofod-larsen-style-lounge-chair
+92. https://www.williams-sonoma.com/products/ojai-modern-outdoor-sofa/pip-print.html
+93. https://www.lumens.com/soho-teak-outdoor-club-chair-by-hiteak-furniture-HITP431293.html
+94. https://potterybarn.com/products/hampstead-teak-sofa-cushion
+95. https://livingetc.com/advice/sofa-dimensions
+96. A search for "standard throw pillow sizes", among others https://designingidea.com/throw-pillow-sizes; which guide gave which was not recorded
+97. https://www.tonicliving.com/blogs/blog/pillow-size-101-a-guide-to-decorative-pillow-sizes

@@ -2,7 +2,7 @@
 
     blender -b --factory-startup -P tests/test_seats.py
 
-The plans, rules, sidecar and seed sweep are in tests/pure_seats.py. Exit code 0 means every test
+The plans, rules, sidecar and seed sweeps are in tests/pure_seats*.py. Exit code 0 means every test
 passed. Previews land in tests/out/.
 """
 import os
@@ -22,6 +22,7 @@ from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.seats.build import build_seat  # noqa: E402
 from families.seats.kinds import KINDS  # noqa: E402
+from families.seats.makers import MAKERS, plan_of, spec_of  # noqa: E402
 from families.seats.plan import plan_seat  # noqa: E402
 from families.seats.rules import size_ranges  # noqa: E402
 from families.seats.spec import SeatSpec  # noqa: E402
@@ -53,6 +54,18 @@ class BuildTests(unittest.TestCase):
                 told = Validation(plan.spec.kind, None, size_ranges(plan))
                 self.assertIsNone(built_problem(build_seat(plan.spec, plan), told, KINDS[plan.spec.kind].triangle_ceiling),
                                   (seed, options))
+
+    def test_every_soft_thing_keeps_the_rules_of_every_asset(self):
+        cases = [*({"kind": "sofa", "back": b} for b in ("loose", "tight", "tufted", "channelled", "camel")),
+                 *({"kind": "sofa", "corner": "left", "persons": 5, "arms": "track"}, {"kind": "sofa", "place": "outdoor"}, {"kind": "sofa", "base": "skirt"}),
+                 *({"kind": "armchair", "back": "wing"}, {"kind": "armchair", "arms": "shell", "back": "channelled"}, {"kind": "armchair", "arms": "open"}),
+                 *({"kind": "pillow", "edge": e, "pose": p} for e in ("plain", "piped", "flanged", "fringed") for p in ("lying", "leaning")),
+                 *({"kind": "pillow", "shape": s} for s in ("round", "bolster"))]
+        for options in cases:
+            _fresh_scene()
+            maker, plan = MAKERS[options["kind"]], plan_of(spec_of(seed=3, **options))
+            told = Validation(plan.spec.kind, None, maker.size_ranges(plan))
+            self.assertIsNone(built_problem(build_seat(plan.spec, plan), told, maker.triangles[1]), options)
 
     def test_objects_and_materials(self):
         plan = plan_seat(SeatSpec(seed=2, style="bistro", place="outdoor", legs="four_tube"))
@@ -100,10 +113,10 @@ class BuildTests(unittest.TestCase):
 
 class PreviewTests(unittest.TestCase):
     def test_each_kind_previews(self):
-        for kind in KINDS:
+        for kind in MAKERS:
             _fresh_scene()
             path = os.path.join(OUT, f"seat_{kind}.png")
-            render_preview(path, build_seat(SeatSpec(kind, seed=3)), width=320, height=240, samples=8)
+            render_preview(path, build_seat(spec_of(kind, seed=3)), width=320, height=240, samples=8)
             self.assertTrue(os.path.exists(path))
 
 

@@ -47,7 +47,7 @@ SPANS: dict[str, dict[str, Range]] = {          # over all, with a hem or a frin
     "square": {"width": (0.38, 0.68), "thickness": (0.09, 0.24)},
     "oblong": {"width": (0.48, 1.02), "thickness": (0.08, 0.22)},
     "round": {"width": (0.34, 0.56), "thickness": (0.08, 0.20)},
-    "bolster": {"width": (0.44, 0.66), "thickness": (0.13, 0.22)},
+    "bolster": {"width": (0.44, 0.68), "thickness": (0.13, 0.22)},
 }
 
 
@@ -144,7 +144,7 @@ def _pillow(v: PillowVariants, s: PillowSizes, seeded) -> Soft:
         r = s.height / 2
         ring = tuple(ellipse(r, r, 28))
         at = (-s.width / 2, 0.0, r - 0.8 * SINK) if v.pose == "lying" else (-s.width / 2, *_against(r, r, s.lean))
-        return Soft("pillow", "pillow", at, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), ring, s.width, edge=0.012, crown=(0.012, 0.012), oval=True, full=0.004,
+        return Soft("pillow", "pillow", at, (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), ring, s.width, edge=0.014, crown=(0.024, 0.024), oval=True, full=0.010,
                     folds=replace(folds(seeded("cloth"), 0.5, r), creases=()), piped=("under", "top") if extra else (), filled=25.0, floor=0.0)
     seam = 0.008
     crown = (s.thick - seam) / 2

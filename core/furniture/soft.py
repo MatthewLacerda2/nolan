@@ -18,7 +18,15 @@ from .parts import TOUCH, Bar, Part, Shape, Slab
 
 SOFT_GRID = 0.055       # between two samples over a soft part, m
 LOOSE = 0.03            # a part whose seams are nearer than this is a pillow, with no wall to be dented, m
+NEAR = 0.0006           # m
 SETTLE = 0.012          # over this height above the floor the underside of what lies there is flattened, m
+
+
+def _straight(points: tuple[Vec2, ...]) -> bool:
+    """Whether what lies between two points is on the line between them, but for `NEAR`."""
+    (ax, ay), (bx, by) = points[0], points[-1]
+    size = math.hypot(bx - ax, by - ay)
+    return all(abs((bx - ax) * (y - ay) - (by - ay) * (x - ax)) < NEAR * size for x, y in points[1:-1])
 
 
 def smooth(t: float) -> float:
@@ -52,7 +60,9 @@ class Folds:
             x, y = u - u0 * hu, v - v0 * hv
             along, off = x * math.cos(angle) + y * math.sin(angle), y * math.cos(angle) - x * math.sin(angle)
             bend = off - 0.35 * along * along / (length * least)
-            out -= depth * math.exp(-(bend / (width * least)) ** 2 - (along / (length * least)) ** 2)
+            far = (bend / (width * least)) ** 2 + (along / (length * least)) ** 2
+            if far < 9.0:
+                out -= depth * math.exp(-far)
         for ku, kv, phase, height in self.lumps:
             out += height * math.cos(ku * s + kv * t + phase)
         return out
@@ -142,16 +152,21 @@ class Soft(Slab):
                 return -1.0
         d = sub(p, self.origin)
         u, v, w = dot(d, self.x), dot(d, self.y), dot(d, self.normal)
-        side = depth_inside((u, v), self.plain)
-        if side < -TOUCH:
-            return side
         low, high = self.faces_at(u, v)
-        return min(side, w - low, high - w)
+        level = min(w - low, high - w)
+        return level if level < -TOUCH else min(level, depth_inside((u, v), self.plain))
 
     @cached_property
     def plain(self) -> tuple[Vec2, ...]:
-        """Its outline by every other point, to measure by: what the corners lose is under a millimetre."""
-        return self.outline[::2] if len(self.outline) > 60 else self.outline
+        """Its outline to measure by, without the points that are less than `NEAR` off the line past them."""
+        out, start, n = [], 0, len(self.outline)
+        while start < n:
+            out.append(self.outline[start])
+            end = start + 1
+            while end < n and _straight(self.outline[start:end + 1] + (self.outline[(end + 1) % n],)):
+                end += 1
+            start = end
+        return tuple(out)
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:

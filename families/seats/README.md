@@ -1,13 +1,14 @@
 # Seats
 
-Chairs, stools and benches put together from parts, as real ones are: legs, rails, slats, spindles, bent tubes, woven sheets. This is the `seats`
+Chairs, stools, benches, sofas, armchairs and throw pillows. The first three, and the frames of some of the others, are put together from parts, as real ones are: legs, rails, slats, spindles, bent tubes, woven sheets. This is the `seats`
 family of Nolan (see the top-level `README.md`); it follows the same rules as the others
 (`families/buildings/ARCHITECTURE.md`): simple, proven techniques, look at the renders. Commands below run from the
 repository root.
 
 ## Kinds, builds and designs
 
-A **kind** is what a game asks for: `chair`, `stool` or `bench`. A **build** is how it holds together, with a recipe each in
+A **kind** is what a game asks for: `chair`, `stool`, `bench`, `sofa`, `armchair` or `pillow`. The last three are under
+*Sofas, armchairs and pillows*; from here to there it is about the others. A **build** is how it holds together, with a recipe each in
 `recipes/`:
 
 | build | What holds it | Legs | Backs |
@@ -36,7 +37,8 @@ metal, varnished cane (`rattan`) or woven plastic (`wicker`). Nothing in that mo
 pieces that share those four match in every surface they both have. Which surface a frame or a top is of comes from the seed.
 
 **The two sidewalk classics** are both `bistro`, `outdoor`: `--legs bentwood` is the cane chair with a round back and a checked
-weave, `--legs folding` the slatted metal one. Outdoors no build is more than about a third of the seeds.
+weave, `--legs folding` the slatted metal one. Outdoors no build of chair is more than about a third of
+the seeds; a stool's may be.
 
 **A stool's height is chosen first**, as a bar wants a set of one: `low` (43 to 50 cm), `counter` (60 to 68) or `bar` (72 to 80),
 `--height`. The last two have something for the feet, 25 to 32 cm under the seat: a ring, or a stretcher in front. A low one has no
@@ -51,6 +53,40 @@ Wide seats have bearers under them, and a crossed back has a bay for each person
 chairs (`REFERENCES.md`). A high back leans less than a low one. A design whose real chairs differ from its build gives ranges
 of its own (`Design.sizes`): a rattan chair is deeper than a bentwood, and its armchair 5 cm or more wider than its side chair.
 
+## Sofas, armchairs and pillows
+
+All that is padded is in `upholstered/`, and what is soft about it in `core/furniture/soft.py`. A **look** is a row of
+`upholstered/kinds.py`, as a design is of `kinds.py`. A sofa and an armchair have three builds:
+
+| build | What it is | Arms (`--arms`) | Backs (`--back`) |
+|-------|------------|------|-------|
+| `padded` | a body of base, arms and back covered in cloth or leather, with cushions | track, rolled, sloped, flared, none | loose cushions, tight, tufted, channelled, camel; wing (armchairs) |
+| `tub` (armchairs) | one shell that runs round from arm to arm | shell | tight, channelled |
+| `framed` | the open frame of a chair or a bench (`joined`, `tube`), wide, low and leaning, with loose cushions | open | loose |
+
+- **Seat cushions** (`--seat`): `one`, one for `each`, or `two_over_three`. **It stands on** (`--base`) round, tapered, square or
+  rod legs, bun feet, a plinth, or legs behind a skirt; a framed one on its `frame`.
+- **A sofa seats two to four** (`--persons`), or four or five round a corner. **A corner sofa** (`--corner left|right`, the side as
+  seen from the front) is two seats, the corner, and one or two more to the front of it; only `loose` and `tight` backs turn it.
+- **A tufted back with rolled arms** is of one height all round, and its arms are tufted too.
+- **Outdoors all are framed**, in wood or metal tube, with cushions of `canvas`.
+- **The seat and back cushions are part of it** and never come off; no two on one sofa are creased alike. Nobody sits on it, so no
+  weight shows. Its file has no throw pillow.
+
+**A `pillow` is an asset of its own**: `--shape square|oblong|round|bolster`, `--edge plain|piped|flanged|fringed`, with or without buttons,
+`--pose lying|leaning`; one that leans may be chopped in at the top. By its `--style`, `--place` and `--color-seed` it goes with the
+sofa that has the same: of the same cloth, a tone of it, or another colour that suits it, which its own `--seed` picks
+(`variants.match`), so that several on one sofa differ. For any other seed it is simply a pillow, for a chair or a bed.
+
+**To put a pillow on a sofa**, take a place of its `pillow_at`: make a pillow no larger than `largest` (its cloth, without a hem or
+a fringe) with `--pose leaning --lean <lean_degrees>`, turn it about Z by `facing_degrees` and move its origin to `position`:
+
+```sh
+blender -b --factory-startup -P tools/generate.py -- seats --kind sofa --seed 8 --out out/seats/sofa_8.glb
+blender -b --factory-startup -P tools/generate.py -- seats --kind pillow --seed 1 --color-seed 8 --style mid_century \
+    --pose leaning --lean 12.5 --out out/seats/pillow_1.glb
+```
+
 ## Headless generation
 
 ```sh
@@ -60,19 +96,20 @@ blender -b --factory-startup -P tools/generate.py -- seats --style bistro --plac
     --count 12 --out-dir out/seats/sidewalk
 ```
 
-Options after `seats`: `--kind`, `--style`, `--place`, `--legs`, `--back`, `--seat`, `--arms yes|no`, `--height low|counter|bar`
+Options after `seats`, for a chair, a stool or a bench (the others' are above): `--kind`, `--style`, `--place`, `--legs`, `--back`, `--seat`, `--arms yes|no`, `--height low|counter|bar`
 (stools), `--color-seed`, plus the
 options common to every family. Each of the first ones limits the designs the seed picks from; a combination that no design has
-is refused. In Python: `SeatSpec(kind, seed, color_seed=None, style=None, place=None, legs=None, back=None, seat=None, arms=None,
+is refused, as is an option that the kind does not take. In Python (`makers.spec_of(kind, **options)` finds the class): `SofaSpec`,
+`PillowSpec`, and `SeatSpec(kind, seed, color_seed=None, style=None, place=None, legs=None, back=None, seat=None, arms=None,
 height=None)`.
 
 ## Output
 
 Metres, Z up, the seat's middle over the origin, standing on z = 0, facing -Y. A folding chair is open, a stacking one alone.
 
-Objects, those that the seat has: `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, with the materials `Seat_<role>_<surface>`
+Objects, those that the seat has: `Frame`, `Seat`, `Back`, `Pad`, `Feet` and `Swivel`, and of what is padded `Body`, `Cushion` and `Pillow`, with the materials `Seat_<role>_<surface>`
 (`Seat_frame_wood`, `Seat_seat_wicker`). Each is a set of closed meshes, one per part, sunk in each other at the joints. Colours
-are in `COLOR_0`; a checked weave has two. UVs are in metres, V along the grain, the tube or the strand. Every object
+are in `COLOR_0`; a checked weave has two, and a cushion with a cord or buttons of another colour. UVs are in metres, V along the grain, the tube or the strand. Every object
 carries `seat_gen`, `seat_gen_kind`, `seat_gen_style` and `seat_gen_seed` custom properties.
 
 The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place`, the `variants` the seed chose (`weave`, `stretchers`, `top`
@@ -85,7 +122,14 @@ in a seat is not taken off the z, a saddle's is), `swivels`, `folds`,
 touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet, but for a park bench's cast and
 strap supports, which are solid) and `materials` (surface and colour per role).
 
-**A seat that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the back's metal posts) turn, `Frame`
+**A sofa's and an armchair's** says `sit_at` as well, and `sit_facing_degrees`, the turn about Z of each person from facing -Y: 90
+or -90 on the return of a corner sofa, whose origin is under the middle of its long run. Their `variants` are named in
+`upholstered/structure.py`; `pillow_at` is above. **A pillow's** has its `pose`, its `lean_degrees`, and its `dimensions` over all with
+the `side`s and the `thickness` of its cloth. The origin of one that leans is where the plane it leans on meets what it stands on; one that lies
+has it under its middle.
+
+**A seat that `swivels`** turns about Z through its origin: `Seat`, `Pad`, `Back` and `Swivel` (the back's metal posts, and the plate
+under a slatted seat that turns) turn, `Frame`
 and `Feet` stand.
 
 ## Weight
@@ -119,8 +163,13 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 - **Twists**, and the measured spans of `measured.py` (`spans`): the kind's, narrower for a rattan chair, and by a stool's height; a
   high stool without a footrest is refused by them.
 
+**A sofa and an armchair** are held to the same (`upholstered/rules.py`), by these measures: a soft part may press 4.5 cm into what it lies on,
+leans on or stands beside, and one part of a body 11 cm into another that it is sewn to; everyone on it may sit upright, on the edge, or
+leaning back; each place is on a cushion; and there is room for a pillow of 36 cm at every place that asks for one. A pillow touches the
+floor, goes no more than 12 mm into the plane it leans on, and is no size that none is sold in.
+
 They read the parts, not the meshes: `Bar.depth` and `Slab.depth` say how far inside a part a point is.
-`tests/pure_seats.py` and `tests/pure_seats_stools.py` hold the meshes to the parts, `tests/pure_furniture.py` the shared
+`tests/pure_seats.py`, `tests/pure_seats_stools.py` and `tests/pure_seats_sofas.py` hold the meshes to the parts, `tests/pure_furniture.py` the shared
 rules to a plain piece.
 
 **Stacking is tried, not declared** (`core/furniture/stacking.py`): a second chair is let down over the first until a part of it would cross one,
@@ -138,6 +187,10 @@ Here:
 - `structure.py` the choices a seed makes, and the leading sizes
 - `recipes/` a module per build, and `stance.py`, how far out a small seat's feet have to stand; `base.py` the seats that are not a plain board (cut round the posts, woven, of cord); `back.py`
   the back's surface and what fills it; `arms.py`
+- `makers.py` every kind's spec, plan, sidecar and rules, by its name: where a kind that is put together differently is added
+- `upholstered/` sofas and armchairs: `kinds.py`, `spec.py`, `structure.py`, `recipes.py` (`padded`, `tub`), `frames.py` (`framed`), `plan.py`,
+  `rules.py`; and all of the pillow in `pillow.py`
+- `piece.py` what every plan holds: parts, meshes, weight, colours
 - `plan.py` all of it in order, the measures, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to
 - `build.py` the Blender objects and materials; the only module that needs Blender
