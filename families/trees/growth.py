@@ -23,6 +23,14 @@ RUBS = 0.01                             # a branch this near a stem it does not 
 TIP = 0.003                             # the least radius, m
 OVER = 0.6                              # a limb rises about this far over the crown's envelope at most, m
 TURN = math.cos(math.radians(50))       # the most a line turns at one point
+ELBOW = math.radians(48)                # and from ARM metres before a point to as far after it: heavy wood sweeps
+ARM = 2.0
+FIRMER = (1.0, 1.8, 3.0, 5.0)           # times its species' `pull`: what a line with an elbow is drawn again by
+INNER, OUTER = 0.12, 0.4                # of the crown's radius: a limb that starts past the one stays on its side of the
+#                                         axis, and past the other ends further out still,
+OUT = 0.5                               # by this at least, m
+HEIR = 1.5                              # a limb this many times as long as what is left of its stem takes its place:
+HEIR_ANGLE = math.radians(42)           # it leaves at no more than this
 STEM, LIMB, BRANCH, BRANCHLET, TWIG = range(5)
 
 
@@ -80,21 +88,43 @@ def _under(p: Vec3, d: Vec3, goal: Vec3, step: float, crown: Crown, arch: float)
 def _toward(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, crown: Crown,
             species: Species, dice: Stream) -> list[Vec3]:
     """A line from `start` that sets off along `d` and wanders to `goal`, under the crown's roof and at most
-    about the species' `arch` over its end. At least one step long, however near the goal is."""
+    about the species' `arch` over its end. At least one step long, however near the goal is. One that would
+    bend at an elbow is drawn to its goal sooner."""
+    strays: list[Vec3] = []             # the same each time
+    best, least = [], math.inf
+    for firmer in FIRMER:
+        points = _drawn(start, d, goal, step, wander, crown, species, firmer * species.pull, strays, dice)
+        turn = _elbow(points, step)
+        if turn < least:
+            best, least = points, turn
+        if turn < ELBOW:
+            break
+    return best
+
+
+def _drawn(start: Vec3, d: Vec3, goal: Vec3, step: float, wander: float, crown: Crown, species: Species,
+           pull: float, strays: list[Vec3], dice: Stream) -> list[Vec3]:
     points, p = [start], start
     whole = math.dist(start, goal)
     for k in range(max(1, int(3 * whole / step))):
         left = math.dist(p, goal)
         if k and (left < 1.4 * step or (left < 3 * step and dot(d, sub(goal, p)) < 0.5 * left)):
             break               # there, or past it
+        if k == len(strays):
+            strays.append(_stray(dice, wander * (1.6 if k % 3 == 2 else 0.5)))
         # drawn the harder the longer it has run, not the nearer it is: so it cannot circle its goal
-        pull = min(1.0, species.pull + 0.55 * (k * step / whole) ** 1.5)
-        kink = 1.6 if k % 3 == 2 else 0.5
-        wanted = norm(add(lerp(d, norm(sub(goal, p)), pull), _stray(dice, wander * kink)))
-        d = _turned(d, _under(p, wanted, goal, step, crown, species.arch))
+        toward = lerp(d, norm(sub(goal, p)), min(1.0, pull + 0.55 * (k * step / whole) ** 1.5))
+        d = _turned(d, _under(p, norm(add(toward, strays[k])), goal, step, crown, species.arch))
         p = add(p, scale(d, step))
         points.append(p)
     return points
+
+
+def _elbow(points: list[Vec3], step: float) -> float:
+    """The most a line turns within ARM metres to either side of a point, radians."""
+    arm = max(1, round(ARM / step))
+    turns = (dot(norm(sub(q, p)), norm(sub(r, q))) for p, q, r in zip(points, points[arm:], points[2 * arm:]))
+    return math.acos(max(-1.0, min(1.0, min(turns, default=1.0))))
 
 
 def _wander(start: Vec3, d: Vec3, length: float, step: float, wander: float, rise: float,
@@ -204,10 +234,25 @@ def _limb(stem: _Line, index: int, node: int, azimuth: float, v: Variants, frame
     azimuth += dice.draw((-0.3, 0.3))
     share = max(0.0, (p[2] - crown.base) / (crown.top - crown.base))
     over = tuple(low + (high - low) * share for low, high in zip(*species.limb_goal))
-    goal = crown.surface(max(0.03, min(0.97, share + (1.0 - share) * dice.draw(over))), azimuth,
-                         dice.draw(species.limb_reach))
+    high, reach = max(0.03, min(0.97, share + (1.0 - share) * dice.draw(over))), dice.draw(species.limb_reach)
+    goal = crown.surface(high, azimuth, reach)
+    # one that starts off the axis does not cross it, and from far out it goes on outward, and low enough for the
+    # crown to have room there
+    far = math.hypot(p[0], p[1])
+    if far > INNER * crown.radius:
+        own, least = math.atan2(p[1], p[0]), far + OUT if far > OUTER * crown.radius else 0.5 * far
+        while (goal[0] * p[0] + goal[1] * p[1]) / far < least and high > max(0.06, share - 0.1):
+            high -= 0.03
+            azimuth = own + 0.7 * math.remainder(azimuth - own, 2 * math.pi)
+            goal = crown.surface(high, azimuth, reach)
     lowest, highest = species.limb_angle
     off = math.radians(lowest + (highest - lowest) * share + dice.draw((-8.0, 8.0)))
+    # near its end a stem carries no limb that crosses the crown, and one that outgrows it goes on along it
+    left = sum(math.dist(a, b) for a, b in zip(stem.points[node:], stem.points[node + 1:]))
+    far = math.dist(p, goal)
+    if far > HEIR * left:
+        off = min(off, HEIR_ANGLE)
+        goal = lerp(p, goal, min(1.0, (2.0 * left + 3.0) / far))
     axis = stem.direction(node)
     out = norm((goal[0] - p[0], goal[1] - p[1], 0.0))
     side = norm(sub(out, scale(axis, dot(out, axis))))
