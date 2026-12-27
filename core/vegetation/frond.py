@@ -1,0 +1,222 @@
+"""Large leaves, seen close and shaped one by one: a rib that bends by its own weight, with narrow blades along it (a feather
+leaf) or a pleated fan at its end. Pure Python.
+
+A plan holds them as data (`Rib`, `Blade`, `Fan`) and a `Foliage` turns them into one mesh with a colour per vertex, dark at
+a blade's foot or dry at its tip as the plant's own colours say. Blades and fans are single sheets, seen from both sides; a
+rib is a thin tube, open where it leaves the plant.
+"""
+import math
+from typing import NamedTuple
+
+from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, lerp, norm, scale, sub
+
+from .leaf import ROLE
+
+Tint = tuple[Vec3, Vec3]                # the colours of a part's foot and of its tip, linear
+# (how far along a blade, its width there), by how many cuts it has between its foot and its tip
+OUTLINES: dict[int, tuple[tuple[float, float], ...]] = {1: ((0.38, 1.0),), 2: ((0.24, 1.0), (0.66, 0.78))}
+KEEL = 1.1              # how deep a rib is under its flat top, of its half width
+
+
+class Rib(NamedTuple):
+    """The line a large leaf grows along."""
+    points: tuple[Vec3, ...]
+    ups: tuple[Vec3, ...]       # its upper side at each, square to the line
+    halves: tuple[float, ...]   # half its width at each, m
+
+    def at(self, share: float) -> tuple[Vec3, Vec3, Vec3]:
+        """The point, the way on and the upper side, a share of the way along."""
+        place = min(max(share, 0.0), 1.0) * (len(self.points) - 1)
+        k = min(int(place), len(self.points) - 2)
+        t = place - k
+        way = norm(sub(self.points[k + 1], self.points[k]))
+        up = lerp(self.ups[k], self.ups[k + 1], t)
+        return lerp(self.points[k], self.points[k + 1], t), way, norm(sub(up, scale(way, dot(up, way))))
+
+
+class Blade(NamedTuple):
+    """A narrow blade folded along its middle."""
+    foot: Vec3
+    along: Vec3
+    face: Vec3          # its upper side, square to `along`
+    length: float
+    width: float
+    sag: float          # how far it would turn down by its own weight, held level, radians
+
+
+class Ray(NamedTuple):
+    """One finger of a fan, from the fan's middle to its own tip."""
+    way: Vec3
+    length: float
+    sag: float
+
+
+class Fan(NamedTuple):
+    middle: Vec3
+    face: Vec3
+    rays: tuple[Ray, ...]       # in order across the blade
+    split: float                # how far out the fingers part, a share of their length
+    pleat: float                # how deep it is folded, a share of a finger's width
+
+
+def fall(way: Vec3, angle: float) -> Vec3:
+    """A direction turned down by its weight: by `angle` where it is level, not at all where it hangs."""
+    x, y, z = way
+    return norm((x + angle * z * x, y + angle * z * y, z - angle * (1.0 - z * z)))
+
+
+def bent(start: Vec3, way: Vec3, up: Vec3, length: float, steps: int, sag: float, limp: float = 1.0, turn: float = 0.0,
+         twist: float = 0.0) -> tuple[tuple[Vec3, ...], tuple[Vec3, ...]]:
+    """The line of a rib held at its foot, and its upper side at each point. Held level it would turn down by `sag` radians in
+    all, the more of it towards its tip the greater `limp`; `turn` bends it to its left and `twist` turns it about itself."""
+    points, ups = [start], [norm(sub(up, scale(way, dot(up, way))))]
+    for k in range(steps):
+        share = ((k + 1) / steps) ** (1.0 + limp) - (k / steps) ** (1.0 + limp)
+        left = cross(ups[-1], way)
+        way = norm(add(fall(way, sag * share), scale(left, turn / steps)))
+        points.append(add(points[-1], scale(way, length / steps)))
+        up = norm(sub(ups[-1], scale(way, dot(ups[-1], way))))
+        side = cross(way, up)
+        ups.append(add(scale(up, math.cos(twist / steps)), scale(side, math.sin(twist / steps))))
+    return tuple(points), tuple(ups)
+
+
+def blade_line(blade: Blade, cuts: int) -> list[tuple[Vec3, Vec3]]:
+    """(point, way on) at a blade's foot, at each cut and at its tip."""
+    stops = (0.0, *(at for at, _ in OUTLINES[cuts]), 1.0)
+    p, way = blade.foot, blade.along
+    line = [(p, way)]
+    for a, b in zip(stops, stops[1:]):
+        way = fall(way, blade.sag * (b * b - a * a))
+        p = add(p, scale(way, (b - a) * blade.length))
+        line.append((p, way))
+    return line
+
+
+def fan_lines(fan: Fan) -> list[list[Vec3]]:
+    """The middle line of each finger: halfway to where they part, there, halfway on, and its tip."""
+    stops, lines = (0.0, fan.split / 2, fan.split, (1.0 + fan.split) / 2, 1.0), []
+    for ray in fan.rays:
+        p, way, line = fan.middle, ray.way, []
+        for a, b in zip(stops, stops[1:]):
+            way = fall(way, ray.sag * (b ** 3 - a ** 3))
+            p = add(p, scale(way, (b - a) * ray.length))
+            line.append(p)
+        lines.append(line)
+    return lines
+
+
+class Foliage:
+    """The mesh so far, of one role."""
+
+    def __init__(self, detail: Detail = FULL) -> None:
+        self.detail = detail
+        self.verts: list[Vec3] = []
+        self.faces: list[tuple[int, ...]] = []
+        self.uvs: list[tuple] = []
+        self.colors: list[Vec3] = []
+
+    def _faces(self, faces, flat: list[tuple[float, float]], first: int) -> None:
+        """Faces that count from the vertex `first`, `flat` the UV of each of those."""
+        for face in faces:
+            self.faces.append(tuple(first + i for i in face))
+            self.uvs.append(tuple(flat[i] for i in face))
+
+    def add(self, mesh: Mesh, color: Vec3) -> None:
+        """A small thing beside the leaves, such as a fruit, in one colour; its UVs a spot in the middle of a leaf's."""
+        first = len(self.verts)
+        self.verts += mesh.verts
+        self.colors += [color] * len(mesh.verts)
+        self.faces += [tuple(first + i for i in face) for face in mesh.faces]
+        self.uvs += [tuple((0.45 + 0.1 * k / len(face), 0.5 + 0.05 * (k % 2)) for k in range(len(face))) for face in mesh.faces]
+
+    def rib(self, rib: Rib, tint: Tint) -> None:
+        """Flat above, keeled below, down to a point."""
+        first, last = len(self.verts), len(rib.points) - 1
+        keep = self._kept(last)
+        flat = []
+        for k in keep[:-1]:
+            p, up, half = rib.points[k], rib.ups[k], rib.halves[k]
+            way = norm(sub(rib.points[min(k + 1, last)], rib.points[max(k - 1, 0)]))
+            side = cross(way, up)
+            self.verts += [add(p, scale(side, half)), add(p, scale(side, -half)), add(p, scale(up, -KEEL * half))]
+            self.colors += [lerp(*tint, k / last)] * 3
+            flat += [(1.0, k / last), (0.0, k / last), (0.5, k / last)]
+        self.verts.append(rib.points[-1])
+        self.colors.append(tint[1])
+        flat.append((0.5, 1.0))
+        rings, faces = len(keep) - 1, []
+        for r in range(rings - 1):
+            for s in range(3):
+                a, b = 3 * r + s, 3 * r + (s + 1) % 3
+                faces.append((a, a + 3, b + 3, b))
+        faces += [(3 * rings - 3 + s, 3 * rings, 3 * rings - 3 + (s + 1) % 3) for s in range(3)]
+        self._faces(faces, flat, first)
+
+    def _kept(self, last: int) -> list[int]:
+        """Which of a rib's points this level draws, its two ends among them."""
+        steps = self.detail.steps(last)
+        return [round(last * k / steps) for k in range(steps + 1)]
+
+    def blade(self, blade: Blade, cuts: int, fold: float, tint: Tint) -> None:
+        """Four triangles for one cut and eight for two. `fold` is how far its edges stand over its middle, of half its width;
+        under it where negative."""
+        cuts = self.detail.steps(cuts)
+        first, line = len(self.verts), blade_line(blade, cuts)
+        side = cross(blade.along, blade.face)
+        self.verts.append(blade.foot)
+        self.colors.append(tint[0])
+        flat, faces = [(0.5, 0.0)], []
+        for (at, wide), (p, way) in zip(OUTLINES[cuts], line[1:]):
+            half, face, color = wide * blade.width / 2, cross(side, way), lerp(*tint, at)
+            over = scale(face, fold * half)
+            self.verts += [add(add(p, scale(side, -half)), over), p, add(add(p, scale(side, half)), over)]
+            self.colors += [color] * 3
+            flat += [(0.5 - wide / 2, at), (0.5, at), (0.5 + wide / 2, at)]
+        self.verts.append(line[-1][0])
+        self.colors.append(tint[1])
+        flat.append((0.5, 1.0))
+        faces += [(0, 2, 1), (0, 3, 2)]
+        for k in range(1, 3 * (cuts - 1), 3):
+            faces += [(k, k + 1, k + 4, k + 3), (k + 1, k + 2, k + 5, k + 4)]
+        k = 3 * cuts - 2
+        faces += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3)]
+        self._faces(faces, flat, first)
+
+    def fan(self, fan: Fan, tint: Tint) -> None:
+        """Ten triangles a finger. Neighbours share an edge as far as they are joined, the pleats' low side."""
+        first, count, lines = len(self.verts), len(fan.rays), fan_lines(fan)
+        flat = [(0.5, 0.0)]
+        self.verts.append(fan.middle)
+        self.colors.append(tint[0])
+
+        def lay(p: Vec3, u: float, v: float) -> int:
+            self.verts.append(p)
+            self.colors.append(lerp(*tint, v))
+            flat.append((u, v))
+            return len(flat) - 1
+        rows = []
+        for stop, v in ((0, fan.split / 2), (1, fan.split)):
+            middles = [line[stop] for line in lines]
+            gaps = [sub(b, a) for a, b in zip(middles, middles[1:])]
+            low = scale(fan.face, -fan.pleat * math.dist(middles[count // 2 - 1], middles[count // 2]))
+            edges = [add(p, low) for p in (add(middles[0], scale(gaps[0], -0.5)), *(lerp(a, b, 0.5) for a, b in zip(middles, middles[1:])),
+                                          add(middles[-1], scale(gaps[-1], 0.5)))]
+            rows.append(([lay(p, (k + 0.5) / count, v) for k, p in enumerate(middles)],
+                         [lay(p, k / count, v) for k, p in enumerate(edges)]))
+        faces = []
+        (near, near_edges), (far, far_edges) = rows
+        for k, line in enumerate(lines):
+            m0, a0, b0, m1, a1, b1 = near[k], near_edges[k], near_edges[k + 1], far[k], far_edges[k], far_edges[k + 1]
+            faces += [(0, m0, a0), (0, b0, m0), (a0, m0, m1, a1), (m0, b0, b1, m1)]
+            left, right = self.verts[first + a1], self.verts[first + b1]
+            across = scale(sub(right, left), 0.3)
+            v = (1.0 + fan.split) / 2
+            a2, b2 = lay(sub(line[2], across), (k + 0.2) / count, v), lay(add(line[2], across), (k + 0.8) / count, v)
+            tip = lay(line[3], (k + 0.5) / count, 1.0)
+            faces += [(a1, m1, a2), (m1, b2, a2), (m1, b1, b2), (a2, b2, tip)]
+        self._faces(faces, flat, first)
+
+    def mesh(self) -> tuple[Mesh, list[Vec3]]:
+        """All of it, and the colour of each vertex."""
+        return Mesh(tuple(self.verts), tuple(self.faces), (ROLE,) * len(self.faces), tuple(self.uvs)), self.colors
