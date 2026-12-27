@@ -4,7 +4,7 @@ ones to either side of them and flat sprays along all of it. Pure Python, no mes
 import math
 from dataclasses import dataclass
 
-from core.mesh import Vec3, add, cross, dot, norm, scale, sub
+from core.mesh import add, cross, dot, norm, scale, sub
 from core.streams import Streams
 from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems, crossing
 from core.vegetation.leaf import Leaf, lowest

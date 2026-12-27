@@ -178,7 +178,7 @@ def _tone(outline: Outline, p: Vec3, up: float, under: float, own: float, high: 
                         + 0.3 * (noise(p, 0.12, outline.salt + 5) - 0.5)))
 
 
-def sprays(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> tuple[Leaf, ...]:
+def sprays(species: Clipped, outline: Outline, seeded: Streams) -> tuple[Leaf, ...]:
     """The sprays that make the skin, one to each cell of it, in two layers."""
     shape, out = SHAPES[species.spray], []
     for layer, (wider, under) in enumerate(LAYERS):
@@ -281,6 +281,6 @@ def grow(spec: PlantSpec) -> Growth:
     seeded, species, v = seeded_by(spec), spec.species, pick_variants(spec)
     size = pick_size(spec, v)
     outline = cut(spec, v, size)
-    foliage = (Foliage(species.spray, sprays(species, v, outline, seeded), "leaf"),
+    foliage = (Foliage(species.spray, sprays(species, outline, seeded), "leaf"),
                Foliage(species.spray + " shoot", shoots(species, v, outline, seeded), "fresh"))
     return Growth(v, Root(0.35, 0.012, 0.035, 5, 0.2, 0.0), CLUMP, stems(species, outline, size, seeded), foliage, outline=outline)
