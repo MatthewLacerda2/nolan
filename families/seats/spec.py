@@ -36,6 +36,8 @@ class SeatSpec:
             value = getattr(self, name)
             if value is not None and value not in known:
                 raise ValueError(f"{name} must be one of {sorted(known)}, not {value!r}")
+        if self.arms not in (None, True, False):
+            raise ValueError(f"a {self.kind} has arms or none, not {self.arms!r} ones")
         if self.height is not None and self.height not in KINDS[self.kind].heights:
             raise ValueError(f"a {self.kind} comes in {sorted(KINDS[self.kind].heights) or 'one height'}, not {self.height!r}")
         if not self.designs():
