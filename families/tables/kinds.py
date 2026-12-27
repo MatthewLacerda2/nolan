@@ -59,6 +59,8 @@ def fits(base: str, shape: str, top: tuple[str, str], kind: "Kind") -> bool:
         return False
     if base == "sled" and shape == "square" and kind.persons[0] > 2:
         return False                        # its two frames keep the seats out at two of the sides
+    if base == "trestle" and make == "slab" and surface in METALS:
+        return False                        # so light that who leans on a corner would tip it
     return not (base == "folding" and surface in ("stone", "glass", "concrete"))
 
 
