@@ -1,8 +1,7 @@
 """Two ends that stand by themselves, and a beam or a rod between them: posts on a foot, one or a pair, crossed bars, or legs that
 lean together as a sawhorse's do."""
-from core.furniture.lines import at_height
-from core.furniture.members import leg
-from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
+from core.furniture.parts import FIRST, LAST, Bar, Shape, sunk
+from core.furniture.supports import crossed, crossing, sawhorse
 from core.streams import Streams
 
 from ..kinds import METALS, Sitter
@@ -54,12 +53,8 @@ def _posts(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, foo
 
 def _crossed(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, foot: float, half: float, z: float) -> list[Shape]:
     """Two bars that cross, one before the other, each from the floor to the far end of the head."""
-    parts, thin = [], 0.40 * t
-    for n, (lean, off) in enumerate(((1, -0.5), (-1, 0.5))):
-        joins = (sunk(f"head {side}", LAST, 0.12), *((rests(f"cross {side} 0"),) if n else ()))
-        parts.append(Bar(f"cross {side} {n}", "frame", ((x + off * thin, -lean * foot, 0.0), (x + off * thin, lean * _far(half, t), z + 0.5 * _head(v))),
-                         1.05 * t, thin, (1.0, 0.0, 0.0), joins, False, level=(FIRST,), edge=0.003))
-    return parts
+    thin, held = 0.40 * t, sunk(f"head {side}", LAST, 0.12)
+    return crossed(f"cross {side}", (x - 0.5 * thin, x + 0.5 * thin), foot, _far(half, t), z + 0.5 * _head(v), (1.05 * t, thin), (held, held), 0.003)
 
 
 def _head(v: Variants) -> float:
@@ -74,11 +69,8 @@ def _far(half: float, t: float) -> float:
 
 def _sawhorse(v: Variants, s: Sizes, own: float, side: str, x: float, t: float, foot: float, half: float, z: float) -> list[Shape]:
     """Two legs that lean together, tied low down."""
-    legs = [leg(f"leg {side} {n}", (x, ky * foot, 0.0), (x, ky * own * foot, z + 0.018), 0.84 * t, ((0, 1.0), (1, 1.0)),
-                (sunk(f"head {side}", LAST),), True) for n, ky in enumerate((-1, 1))]
-    h = 0.30 * s.height
-    return [*legs, Bar(f"tie {side}", "frame", tuple(at_height(p.path, h) for p in legs), 0.42 * t, 0.80 * t, ACROSS,
-                       (sunk(legs[0].name, FIRST), sunk(legs[1].name, LAST)), False)]
+    names = f"leg {side} 0", f"leg {side} 1", f"tie {side}"
+    return [*sawhorse(names, (x, x), foot, own * foot, z + 0.018, 0.84 * t, sunk(f"head {side}", LAST), 0.30 * s.height, (0.42 * t, 0.80 * t))]
 
 
 def _tie(v: Variants, s: Sizes, seeded: Streams, at: float, t: float, foot: float, half: float, z: float) -> Bar:
@@ -90,7 +82,7 @@ def _tie(v: Variants, s: Sizes, seeded: Streams, at: float, t: float, foot: floa
     if rod:
         thin = tall = 0.016 if v.frame in METALS else 0.42 * t
     if v.form == "crossed":             # through the crossing, into the nearer bar of each end
-        h = (z + 0.5 * _head(v)) * foot / (foot + _far(half, t))
+        h = crossing(foot, _far(half, t), z + 0.5 * _head(v))
         at -= 0.2 * t
         ends = "cross left 1", "cross right 0"
     else:
