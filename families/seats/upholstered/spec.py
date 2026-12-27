@@ -58,6 +58,8 @@ class SofaSpec:
         if self.persons is not None and corner is not None and self.persons not in (row.corner_persons if corner else row.persons):
             return ()
         arms = {a for a in ARMS if a != "none"} if self.arms is True else {self.arms} if self.arms else set(ARMS)
+        if self.back == "wing":                 # its wings stand on the arms
+            arms -= {"none"}
         return tuple(k for k in row.looks
                      if self.style in (None, k.style) and (self.place is None or self.place in k.places) and arms & set(k.arms)
                      and self.back in (None, *k.backs) and self.seat in (None, *k.seats) and self.base in (None, *k.bases)

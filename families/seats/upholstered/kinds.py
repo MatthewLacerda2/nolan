@@ -26,7 +26,7 @@ class Body:
     arm: Range                  # the arms' height over the floor
     lean: Range
     cushion: Range              # how thick a seat cushion is
-    loose: Range = (0.13, 0.19)         # and a back cushion
+    loose: Range = (0.13, 0.18)         # and a back cushion
     thick: Range = (0.13, 0.18)         # the body of the back
     legs: Range = (0.10, 0.16)          # how high the body stands
 
@@ -98,7 +98,7 @@ LOW: dict[str, Range] = {"height": (0.71, 0.80), "seat": (0.41, 0.45), "arm": (0
 SOFA = SoftKind(
     label="Sofa",
     bodies={
-        "padded": Body((0.57, 0.66), (0.53, 0.60), (0.43, 0.49), (0.80, 0.92), (0.58, 0.66), (8.0, 14.0), (0.13, 0.17)),
+        "padded": Body((0.57, 0.66), (0.53, 0.60), (0.43, 0.49), (0.80, 0.92), (0.58, 0.66), (8.0, 14.0), (0.13, 0.17), thick=(0.13, 0.165)),
         "framed": FRAME,
     },
     looks=(
@@ -113,7 +113,7 @@ SOFA = SoftKind(
              {"square": 1, "rod": 2, "plinth": 1}, HIDE, {"metal": 3, "wood": 1}, corner=0.15),
         Look("modern", IN, "padded", 3, {"track": 4, "none": 1, "flared": 1}, {"loose": 4, "tight": 1, "channelled": 1},
              {"each": 2, "one": 2, "two_over_three": 1}, {"plinth": 3, "rod": 2, "square": 1}, MOSTLY, {"metal": 2, "steel": 1, "wood": 1},
-             corner=0.45, piped=0.2, sizes={**LOW, "depth": (0.56, 0.62)}),
+             corner=0.45, piped=0.2, sizes={**LOW, "depth": (0.56, 0.60)}),
         Look("traditional", IN, "padded", 3, {"rolled": 4, "flared": 1}, {"camel": 3, "tufted": 3, "loose": 2}, {"each": 2, "one": 1},
              {"bun": 3, "tapered": 2, "skirt": 2}, {"fabric": 2, "leather": 1}, piped=0.75, contrast=0.25),
         *OUTDOORS,
@@ -121,7 +121,7 @@ SOFA = SoftKind(
     persons={2: 3, 3: 4, 4: 1},
     corner_persons={4: 1, 5: 1},
     spans={"seat height": (0.40, 0.53), "seat depth": (0.48, 0.71), "height": (0.70, 0.99), "width over all": (1.18, 3.05),
-           "depth over all": (0.72, 1.06), "arm height": (0.53, 0.89), "back angle": (5.0, 20.0)},
+           "depth over all": (0.72, 1.08), "arm height": (0.53, 0.89), "back angle": (5.0, 20.0)},
     triangle_suggestion=22_000,
     triangle_ceiling=150_000,
 )
@@ -129,8 +129,8 @@ SOFA = SoftKind(
 ARMCHAIR = SoftKind(
     label="Armchair",
     bodies={
-        "padded": Body((0.52, 0.60), (0.51, 0.57), (0.42, 0.47), (0.76, 0.88), (0.56, 0.64), (9.0, 15.0), (0.12, 0.16), (0.12, 0.16), (0.11, 0.15)),
-        "tub": Body((0.52, 0.60), (0.50, 0.56), (0.42, 0.46), (0.70, 0.80), (0.58, 0.68), (5.0, 8.0), (0.12, 0.15), thick=(0.09, 0.12)),
+        "padded": Body((0.52, 0.585), (0.51, 0.57), (0.42, 0.47), (0.76, 0.88), (0.56, 0.64), (9.0, 15.0), (0.12, 0.16), (0.12, 0.16), (0.11, 0.15)),
+        "tub": Body((0.50, 0.57), (0.50, 0.56), (0.42, 0.46), (0.70, 0.80), (0.58, 0.68), (5.0, 8.0), (0.12, 0.15), thick=(0.08, 0.11)),
         "framed": FRAME,
     },
     looks=(
@@ -156,8 +156,8 @@ ARMCHAIR = SoftKind(
     ),
     persons={1: 1},
     corner_persons={},
-    spans={"seat height": (0.40, 0.51), "seat depth": (0.45, 0.63), "height": (0.68, 1.15), "width over all": (0.58, 1.00),
-           "depth over all": (0.64, 1.02), "arm height": (0.53, 0.84), "back angle": (4.0, 20.0)},
+    spans={"seat height": (0.40, 0.51), "seat depth": (0.45, 0.63), "height": (0.68, 1.15), "width over all": (0.58, 1.02),
+           "depth over all": (0.64, 1.04), "arm height": (0.53, 0.84), "back angle": (4.0, 20.0)},
     triangle_suggestion=9_000,
     triangle_ceiling=100_000,
 )

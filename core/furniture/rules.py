@@ -19,6 +19,7 @@ GAP = 5e-4              # parts that are to touch are at most this far apart, m
 CROSS = 8e-4            # and those that are not to are at most this far into each other, m
 LEVEL = 1e-6            # how near z = 0 a foot is, m
 FOLD = 0.6              # how far over a face of a soft part may lean, the sine of the angle
+SAG = 0.012             # how far the seams of a soft part may lie off their level, m
 TWIST = 0.8              # the least two neighbouring sections' ups agree, 1 for wholly
 
 Solids = Mapping[str, Sequence[Mesh]]
@@ -49,8 +50,10 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
         mesh = mesh_of(part)
         for face in mesh.faces:
             p = sub(tuple(sum(mesh.verts[i][k] for i in face) / len(face) for k in range(3)), part.origin)
-            low, high = part.faces_at(dot(p, part.x), dot(p, part.y))
             normal = face_normal(mesh, face)
+            if soft and -SAG <= dot(p, part.normal) <= part.thick + SAG:        # its wall, between the seams
+                continue
+            low, high = (0.0, part.thick) if soft else part.faces_at(dot(p, part.x), dot(p, part.y))
             up = dot(normal, part.normal) * (1 if dot(p, part.normal) > (low + high) / 2 else -1)
             if up < (-FOLD * dot(normal, normal) ** 0.5 if soft else -1e-9):
                 return Problem(part.name, "folds over itself", f"a face near {tuple(round(c, 3) for c in p)} is inside out")

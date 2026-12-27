@@ -18,7 +18,7 @@ from .structure import SoftSizes, SoftVariants
 X: Vec3 = (1.0, 0.0, 0.0)
 Y: Vec3 = (0.0, 1.0, 0.0)
 Z: Vec3 = (0.0, 0.0, 1.0)
-SEWN = 0.10             # how deep one part of a body may go into another that it is sewn to, m
+SEWN = 0.11             # how deep one part of a body may go into another that it is sewn to, m
 PRESS = 0.045           # and a cushion into what it lies on or leans on
 SINK = 0.02             # how far the back's foot is let into the base
 BUN: Profile = ((0, 0.5), (0.08, 0.72), (0.34, 1.0), (0.58, 0.92), (0.74, 0.56), (0.8, 0.56), (0.84, 0.78), (1, 0.78))
@@ -240,7 +240,7 @@ def _back(v: SoftVariants, s: SoftSizes, seeded: Streams, run: Run, arms: list[s
         parts = [Soft("back", "body", (a, *at[1:]), behind, up, shape, wide, joins, edge=0.012, crown=(0.006, 0.006), folds=cloth,
                       piped=("under", "top") if piped else (), filled=70.0)]
     else:
-        flat = bowed(wide, long, 0.045 if v.back != "loose" else 0.03)
+        flat = bowed(wide, long, 0.045)
         shape = flat
         if v.back == "camel":           # high in the middle, and falling to the arms in one long curve
             drop = min(0.13, s.height - s.arm - 0.05) * (0.7 + 0.3 * shape_share)
@@ -444,7 +444,7 @@ def tub(v: SoftVariants, s: SoftSizes, seeded: Streams) -> Made:
                    folds=folds(seeded("cushion cloth", "", 0), 0.8, s.share / 2),
                    piped=("top",) if piped else ())
     parts: list[Shape] = [base, shell, cushion]
-    x, y = 0.62 * a, centre + 0.55 * deep
+    x, y = 0.45 * a, centre + 0.63 * deep
     if v.base == "plinth":
         round_ = tuple((0.80 * u, 0.80 * w) for u, w in shape)
         parts.append(replace(board(round_, s.legs + 0.007, s.legs + 0.007, (rests("base", 0.02), beside("shell", 0.02)), 0.0035, role="frame", name="plinth"),

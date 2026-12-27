@@ -70,8 +70,8 @@ def pick(spec: SofaSpec) -> tuple[SoftVariants, Look]:
     corner = seeded("corner").chance(odds)
     side = seeded("corner side").pick(("left", "right"))
     side = (spec.corner or side) if corner else "none"
-    arms = spec.arms if isinstance(spec.arms, str) else seeded("arms").pick({a: w for a, w in look.arms.items() if not spec.arms or a != "none"})
-    back = spec.back or seeded("back").pick({b: w for b, w in look.backs.items() if not corner or b in CORNER_BACKS})
+    arms = spec.arms if isinstance(spec.arms, str) else seeded("arms").pick({a: w for a, w in look.arms.items() if a != "none" or not spec.arms and spec.back != "wing"})
+    back = spec.back or seeded("back").pick({b: w for b, w in look.backs.items() if (not corner or b in CORNER_BACKS) and (b != "wing" or arms != "none")})
     persons = spec.persons or seeded("persons").pick(row.corner_persons if corner else row.persons)
     seat = spec.seat or seeded("seat").pick(look.seats)
     if seat == "two_over_three" and persons != 3:
@@ -92,8 +92,8 @@ def plan_sizes(spec: SofaSpec, v: SoftVariants, look: Look) -> SoftSizes:
     b = replace(SOFT_KINDS[spec.kind].bodies[look.build], **look.sizes)
     size, back, arm = seeded_by(spec)("size"), seeded_by(spec)("back size"), seeded_by(spec)("arm size")
     share, depth, seat, cushion = size.draw(b.share), size.draw(b.depth), size.draw(b.seat), size.draw(b.cushion)
-    if v.arms == "none" and v.persons == 1:             # a chair without arms is a wide one
-        share += 0.06
+    if v.arms == "none":                # without arms there is more to sit on
+        share += 0.06 if v.persons == 1 else 0.02
     legs, leg = size.draw(b.legs), size.draw((0.0, 1.0))
     height, lean, loose, thick = back.draw(b.height), back.draw(b.lean), back.draw(b.loose), back.draw(b.thick)
     high, wide, roll, slope = arm.draw(b.arm), arm.draw(ARM_WIDE[v.arms]), arm.draw(EDGE_ROLL), arm.draw((0.05, 0.12))

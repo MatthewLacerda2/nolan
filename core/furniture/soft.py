@@ -10,13 +10,14 @@ import math
 from dataclasses import dataclass, replace
 from functools import cached_property
 
-from core.mesh import Vec2, Vec3, add
+from core.mesh import Vec2, Vec3, add, dot, sub
 from core.rules import Box, box_of, depth_inside
 from core.streams import Stream
 
 from .parts import TOUCH, Bar, Part, Shape, Slab
 
-SOFT_GRID = 0.045       # between two samples over a soft part, m
+SOFT_GRID = 0.055       # between two samples over a soft part, m
+LOOSE = 0.03            # a part whose seams are nearer than this is a pillow, with no wall to be dented, m
 SETTLE = 0.012          # over this height above the floor the underside of what lies there is flattened, m
 
 
@@ -121,10 +122,11 @@ class Soft(Slab):
         low, high = super().faces_at(u, v)
         droop, share = self.folds.droop(u, v, self.half), self.share(u, v)
         crease = self.folds.relief(u, v, self.half) * min(1.0, 5 * share)
-        under = 0.0 if "under" in self.blind else self.crown[0] * share + (crease if self.crown[0] else 0.0)
+        # a face that hardly stands out has hardly any cloth to crease; and no fold or dent goes in by more than most of it
+        out = [c * share + max(-0.7 * c * share, crease * min(1.0, c / 0.03)) for c in self.crown]
         dent = sum(d.at(u, v) for d in self.dents)
-        low = low - under + (0.0 if "under" in self.blind else droop)
-        return low, max(low + 0.7 * self.thick, high + self.crown[1] * share + crease - dent + droop)
+        least = 0.25 * self.crown[1] * share if self.thick < LOOSE else -0.3 * self.thick
+        return low - (0.0 if "under" in self.blind else out[0] - droop), high + max(out[1] - dent, least) + droop
 
     def bulge(self, way: Vec2, up: float) -> float:
         """How far the wall stands out at a share `up` of its height, where it faces `way`."""
@@ -138,7 +140,18 @@ class Soft(Slab):
             (lx, ly, lz), (hx, hy, hz) = self.box
             if not (lx - TOUCH <= p[0] <= hx + TOUCH and ly - TOUCH <= p[1] <= hy + TOUCH and lz - TOUCH <= p[2] <= hz + TOUCH):
                 return -1.0
-        return super().depth(p, close)
+        d = sub(p, self.origin)
+        u, v, w = dot(d, self.x), dot(d, self.y), dot(d, self.normal)
+        side = depth_inside((u, v), self.plain)
+        if side < -TOUCH:
+            return side
+        low, high = self.faces_at(u, v)
+        return min(side, w - low, high - w)
+
+    @cached_property
+    def plain(self) -> tuple[Vec2, ...]:
+        """Its outline by every other point, to measure by: what the corners lose is under a millimetre."""
+        return self.outline[::2] if len(self.outline) > 60 else self.outline
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
@@ -154,7 +167,7 @@ class Soft(Slab):
         for i in range(1, nu):
             for j in range(1, nv):
                 u, v = self.half[0] * (2 * i / nu - 1), self.half[1] * (2 * j / nv - 1)
-                if depth_inside((u, v), self.outline) > 0:
+                if depth_inside((u, v), self.plain) > 0:
                     out += [self.place(u, v, w) for w in self.faces_at(u, v)]
         return tuple(out)
 

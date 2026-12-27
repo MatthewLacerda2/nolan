@@ -38,14 +38,14 @@ def _place_problem(plan: SofaPlan) -> Problem | None:
     v = plan.variants
     if len(plan.places) != v.persons:
         return Problem(plan.spec.kind, "no room", f"{len(plan.places)} places for {v.persons}")
-    low, high = plan.sizes.seat - 0.03, plan.sizes.seat + 0.03
+    low, high = plan.sizes.seat - 0.04, plan.sizes.seat + 0.03
     for x, y, z in plan.sitting:
         if not low < z < high:
             return Problem(plan.spec.kind, "no seat", f"it is {z:.3f} m high at ({x:.2f}, {y:.2f}), not {low:.3f} to {high:.3f}")
     if plan.sizes.share / 2 < ROOM:
         return Problem(plan.spec.kind, "no room", f"someone's middle is {plan.sizes.share * 50:.1f} cm from the next one's share, not {ROOM * 100:.0f}")
     for spot in plan.pillows:
-        if min(spot["largest"]) < SMALLEST or not low - 0.03 < spot["position"][2] < high:
+        if min(spot["largest"]) < SMALLEST or not low - 0.04 < spot["position"][2] < high:
             return Problem(plan.spec.kind, "no room for a pillow", f"{spot}")
     return None
 

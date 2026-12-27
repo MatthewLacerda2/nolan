@@ -9,11 +9,12 @@ from dataclasses import asdict, dataclass, replace
 from functools import cached_property
 
 from core.furniture.rules import LEVEL, fold_problem
+from core.furniture.solids import part_mesh
 from core.furniture.soft import Dent, Soft, bowed, folds, squared
 from core.furniture.styles import PLACES, STYLES
 from core.furniture.styles import colours as shades_of
 from core.furniture.styles import finish_colours
-from core.mesh import Vec2, Vec3, add, bounds, ellipse, scale
+from core.mesh import Mesh, Vec2, Vec3, add, bounds, ellipse, scale
 from core.rules import Problem, Range
 from core.streams import streams
 
@@ -26,6 +27,7 @@ SHAPES: tuple[str, ...] = ("square", "oblong", "round", "bolster")
 EDGES: tuple[str, ...] = ("plain", "piped", "flanged", "fringed")
 POSES: tuple[str, ...] = ("lying", "leaning")
 SINK = 0.010                    # how far its foot is pressed flat, m
+PRESSED = 0.006                 # and how far it goes into what it leans on
 TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 5_000, 40_000
 
 SIZES: dict[str, tuple[Vec2, ...]] = {          # what they are sold in, m: (wide, tall), a bolster's (long, across)
@@ -45,7 +47,7 @@ SPANS: dict[str, dict[str, Range]] = {          # over all, with a hem or a frin
     "square": {"width": (0.38, 0.68), "thickness": (0.09, 0.24)},
     "oblong": {"width": (0.48, 1.02), "thickness": (0.08, 0.22)},
     "round": {"width": (0.34, 0.56), "thickness": (0.08, 0.20)},
-    "bolster": {"width": (0.44, 0.64), "thickness": (0.13, 0.22)},
+    "bolster": {"width": (0.44, 0.66), "thickness": (0.13, 0.22)},
 }
 
 
@@ -124,7 +126,10 @@ def plan_pillow(spec: PillowSpec) -> PillowPlan:
     full, lean = body.draw((0.32, 0.44)), body.draw((14.0, 24.0))
     thick = tall if shape == "bolster" else full * min(wide, tall) * (1.1 if shape == "oblong" else 0.92)
     s = PillowSizes(wide, tall, thick, 0.0 if pose == "lying" else math.radians(spec.lean if spec.lean is not None else lean))
-    parts = (_pillow(v, s, seeded),)
+    pillow = _pillow(v, s, seeded)
+    if pose == "leaning":               # put to the plane it leans on by what of its cloth stands out the furthest
+        pillow = replace(pillow, origin=add(pillow.origin, (0.0, (PRESSED - _behind(part_mesh(pillow)[0], s.lean)) / math.cos(s.lean), 0.0)))
+    parts = (pillow,)
     return PillowPlan(spec, v, parts, finish(spec, v, seeded), s)
 
 
@@ -163,6 +168,11 @@ def _pillow(v: PillowVariants, s: PillowSizes, seeded) -> Soft:
     return Soft("pillow", "pillow", at, x, y, outline, seam, edge=0.0035, crown=(crown, crown), puff=0.5, oval=v.shape == "round", folds=cloth,
                 dents=tuple(dents), buttons=spots, piped=extra, cord=0.005, filled=25.0, grid=grid, floor=0.0,
                 flange=hem if v.edge == "flanged" else 0.0, fringe=1.1 * hem if v.edge == "fringed" else 0.0)
+
+
+def _behind(mesh: Mesh, lean: float) -> float:
+    """How far a mesh goes past a plane through the origin that leans back."""
+    return max(y * math.cos(lean) - z * math.sin(lean) for _, y, z in mesh.verts)
 
 
 def _against(r: float, high: float, lean: float) -> Vec2:
@@ -224,16 +234,15 @@ def plan_to_dict(plan: PillowPlan) -> dict:
 
 
 def pillow_problem(plan: PillowPlan) -> Problem | None:
-    folded = fold_problem([p for p in plan.parts if plan.variants.shape != "bolster"], lambda part: plan.solids[part.name][0])
+    folded = fold_problem([p for p in plan.parts if plan.variants.shape != "bolster"], lambda part: part_mesh(replace(part, floor=None))[0])        # as it was before it lay down
     if folded:
         return folded
     low = min(v[2] for m in plan.solids["pillow"] for v in m.verts)
     if abs(low) > 10 * LEVEL:
         return Problem("pillow", "off the ground" if low > 0 else "below the ground", f"its lowest point is at z = {low:.5f}")
     if plan.variants.pose == "leaning":
-        t = math.tan(plan.sizes.lean)
-        out = max((v[1] - v[2] * t) * math.cos(plan.sizes.lean) for v in plan.solids["pillow"][0].verts)
-        if not -0.012 < out < 0.015:
+        out = _behind(plan.solids["pillow"][0], plan.sizes.lean)
+        if not 0.0 < out < 2 * PRESSED:
             return Problem("pillow", "floats" if out < 0 else "sinks into what it leans on", f"by {abs(out) * 1000:.0f} mm")
     s = plan.sizes
     for name, value in (("width", plan.over_all[0]), ("thickness", s.thick)):
