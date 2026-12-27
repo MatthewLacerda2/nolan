@@ -322,7 +322,7 @@ PARK: dict[str, Species] = {
         clear=(1.7, 2.9),
         crowns={"rounded": CrownShape((0.36, 0.46), (0.6, 0.75), (2.1, 2.5), 0.0, 0.0),
                 "spreading": CrownShape((0.36, 0.5), (0.6, 0.75), (2.2, 2.7), 0.7, -0.7),
-                "dome": CrownShape((0.26, 0.36), (0.7, 0.85), (1.9, 2.2), -0.4, 0.4)},
+                "dome": CrownShape((0.26, 0.36), (0.7, 0.85), (1.9, 2.2), -0.2, 0.4)},
         limb_angle=(66.0, 30.0),
         limb_goal=((0.04, 0.24), (0.12, 0.34))),
     "honey_locust": replace(
@@ -356,7 +356,7 @@ PARK: dict[str, Species] = {
         clear=(1.2, 2.2),
         forms={"leader": 3, "fork": 2},
         crowns={"broad": CrownShape((0.26, 0.38), (0.6, 0.8), (1.6, 2.0), 0.4, -0.3),
-                "column": CrownShape((0.34, 0.48), (0.7, 0.85), (1.8, 2.2), -0.7, 0.5),
+                "column": CrownShape((0.34, 0.48), (0.7, 0.85), (1.8, 2.2), -0.4, 0.5),
                 "cone": CrownShape((0.14, 0.24), (0.7, 0.9), (1.2, 1.5), 0.2, 0.0)},
         limb_angle=(60.0, 30.0),
         limb_goal=((0.16, 0.38), (0.35, 0.7))),

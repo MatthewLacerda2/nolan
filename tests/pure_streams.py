@@ -63,7 +63,8 @@ def _vessel(kind_and_form, seed):
 
 
 def _tree(kind, seed):
-    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0]))      # the thinnest: the same parts, fewer of each
+    # the thinnest: the same parts, fewer of each; in autumn, whose draws are a summer tree's and its own
+    plan_tree(TreeSpec(kind, seed, dbh=TREES[kind].dbh[0], site=("street", "park")[seed % 2], season="autumn"))
 
 
 def _seat(kind, seed):
