@@ -42,8 +42,9 @@ from tests.sweep import sweep_problems
 from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
-# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw
-FEWER = {"trees": 6}
+# but for the trees, whose plans take seconds: their species are data, so another kind reaches no other draw; and the seats, whose
+# plans are quick and whose many builds have streams that few seeds open
+OWN = {"trees": 6, "seats": 96}
 SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
 
 
@@ -190,7 +191,7 @@ def stream_problems(plan, seeds=SEEDS):
 
 def _kind_problems(job):
     family, kind = job
-    return stream_problems(lambda seed: FAMILIES[family][0](kind, seed), FEWER.get(family, SEEDS))
+    return stream_problems(lambda seed: FAMILIES[family][0](kind, seed), OWN.get(family, SEEDS))
 
 
 class FamilyTests(unittest.TestCase):
