@@ -189,6 +189,12 @@ class PlanterTests(unittest.TestCase):
         found = sweep_problems(_mesh_problem, runs, chunk=8)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
 
+    def test_a_wide_pot_grooved_all_over_stays_under_the_ceiling(self):
+        """Seed 500859 had 60 grooves on a pot 58 cm wide; and the widest and tallest of the form."""
+        runs = [{"seed": 500859}] + [{"form": f, "feature": "grooves", "seed": s, "extreme": True} for f in ("cylinder", "classic") for s in range(40)]
+        for run in runs:
+            self.assertLess(pot_triangles(_made(run)), KINDS["planter"].triangle_ceiling, run)
+
     def test_every_choice_is_reached(self):
         seen = [pick_pot(_spec(form=f, seed=s)) for f in PLANTERS for s in range(400)]
         for field, choices in (("wall", {x for form in PLANTERS.values() for x in form.shapes}), ("foot", UNDER),
