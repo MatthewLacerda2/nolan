@@ -57,7 +57,8 @@ def _slats(v: Variants, s: Sizes, seeded: Streams, outline: tuple, rise: float) 
     """The seat's outline cut into slats, across it or from front to rear, as a saddle's always are; and the top and the
     thickness of the plate under them, which holds the legs. A saddle's slats lie on its curve, each leaning with it."""
     size, wood = seeded("stool slats"), v.top in ("wood", "paint")
-    thick, gap, turned = 0.017 if wood else 0.010, size.draw((0.007, 0.012)), size.chance(0.5) or rise > 0
+    turned = size.chance(0.5) or rise > 0
+    thick, gap = 0.017 if wood else 0.010, size.draw((0.007, 0.012))
     if turned:
         outline = tuple((y, -x) for x, y in outline)
     half = max(w for _, w in outline)
@@ -152,7 +153,7 @@ def _column(v: Variants, s: Sizes, seeded: Streams, top: float) -> list[Shape]:
     r = parts[0].width / 2 * min(parts[0].sizes)
     if v.stretchers == "ring":
         ring, thin = seeded("column ring"), 0.018
-        radius, spokes, z = ring.draw((0.135, 0.18)), ring.pick((2, 3, 4)), s.footrest - thin / 2
+        spokes, radius, z = ring.pick((2, 3, 4)), ring.draw((0.135, 0.18)), s.footrest - thin / 2
         for k in range(spokes):
             a = 2 * math.pi * (k + 0.5) / spokes
             way: Vec3 = (math.cos(a), math.sin(a), 0.0)
