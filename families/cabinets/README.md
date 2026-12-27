@@ -114,8 +114,7 @@ The heaviest are dressers with reeded fronts, 18,448 the most of 5,000 seeds of 
 - `REFERENCES.md` the cabinets measured, and the sources
 - `kinds.py` forms, layouts, looks and odds, as data; `layout.py` the text of a layout and the rectangles it comes to
 - `spec.py` `CabinetSpec`, validated on construction; `structure.py` the choices a seed makes, and the leading sizes
-- `boards.py` boards, and the `Assembly` that joins each to those it touches
-- `recipes/` cases, open frames, stairs; `fronts.py`, `handles.py`, `bases.py`, `tops.py` what they are made with
+- `recipes/` cases, open frames, stairs; `bases.py`, `tops.py` what they are made with, beside `boards.py`, `fronts.py` and `handles.py` of `core/furniture/`
 - `standing.py` what is weighed and not built, and what tips a piece
 - `plan.py` all of it in order, the colours and the sidecar
 - `measured.py`, `rules.py` what a plan is held to

@@ -2,13 +2,12 @@
 import math
 from dataclasses import dataclass, replace
 
-from core.furniture.lines import Profile, curved
-from core.furniture.parts import FIRST, LAST, Bar, Slab, rests, sunk
 from core.mesh import Vec3, sub
 
 from .boards import Assembly
 from .fronts import Front, hole
-from .structure import Sizes, Variants
+from .lines import Profile, curved
+from .parts import FIRST, LAST, Bar, Slab, rests, sunk
 
 # knobs, from the front out: (share of how far it stands off, thickness)
 KNOBS: dict[str, Profile] = {
@@ -40,9 +39,9 @@ def places(front: Front, kind: str) -> tuple[tuple[float, float], ...]:
     return (x, min(max(z, z0 + 0.3 * min(tall, 0.25)), z1 - 0.3 * min(tall, 0.25))),
 
 
-def kind_for(v: Variants, front: Front) -> str:
+def kind_for(handle: str, front: Front) -> str:
     """A door beside drawers with cups or bails has a knob."""
-    return "knob" if v.handle in ("cup", "bail") and not front.drawer else v.handle
+    return "knob" if handle in ("cup", "bail") and not front.drawer else handle
 
 
 @dataclass(frozen=True)
@@ -68,10 +67,11 @@ class Spot:
         return name, face - y, thick
 
 
-def make_handles(asm: Assembly, v: Variants, s: Sizes, front: Front, lap: float = 0.0) -> tuple[Vec3, ...]:
+def make_handles(asm: Assembly, handle: str, draws: tuple[float, ...], knob: str, front: Front, lap: float = 0.0) -> tuple[Vec3, ...]:
     """Adds a front's handles; gives where a hand takes it: on the handle, in the hole, at the edge under the gap, or on its
-    face where it has none of them. `lap`: how far a sliding door goes behind the next."""
-    kind, draws = kind_for(v, front), s.handle
+    face where it has none of them. `handle`: knob, bar, cup, ring, bail, recess, cutout, channel or none; `draws`: three shares, 0 to 1, that
+    its sizes are; `knob`: a row of KNOBS. `lap`: how far a sliding door goes behind the next."""
+    kind = kind_for(handle, front)
     x0, x1, z0, z1 = front.rect
     if kind == "channel" and front.look != "glass":         # a glazed door goes up to the head of its opening
         return ((x0 + x1) / 2, front.y0, z1),
@@ -91,7 +91,7 @@ def make_handles(asm: Assembly, v: Variants, s: Sizes, front: Front, lap: float 
         spot = Spot((x, y, z), front, _slope(front, x, z), 0.0 if front.look == "flat" else max(0.0, y - front.y0))
         tag = f"handle {front.name.removeprefix('front ')}.{n}"
         if kind == "knob":
-            pull = _knob(asm, tag, spot, 0.026 + 0.010 * draws[0], 0.022 + 0.008 * draws[1], KNOBS[s.knob])
+            pull = _knob(asm, tag, spot, 0.026 + 0.010 * draws[0], 0.022 + 0.008 * draws[1], KNOBS[knob])
         elif kind == "bar":
             span = 0.36 * (x1 - x0) if front.drawer else min(0.40 * (z1 - z0), 0.28)
             length = min(max(0.096, span), 0.34 if front.drawer else 0.28)

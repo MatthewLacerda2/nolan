@@ -2,11 +2,11 @@
 small case of drawers low between the posts. Pure Python."""
 from dataclasses import replace
 
+from core.furniture.boards import Assembly, Shelf, board
 from core.furniture.parts import FIRST, LAST, REST, Bar, rests, sunk
 from core.mesh import Vec3
 from core.streams import Streams
 
-from ..boards import Assembly, Shelf, board
 from ..kinds import Form
 from ..structure import SAG, Sizes, Variants
 from .case import Made, _one

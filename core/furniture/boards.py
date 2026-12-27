@@ -8,8 +8,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from core.furniture.parts import Bar, Shape, Slab, rests
 from core.mesh import Vec2, Vec3
+
+from .parts import Bar, Shape, Slab, rests
 
 HOUSED = 0.001          # how far one board goes into the next, m
 HOLD = 0.002            # and the most a rule lets it
