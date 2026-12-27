@@ -1,9 +1,11 @@
-"""Turns a `core.mesh.Mesh` into a Blender object."""
+"""Turns a `core.mesh.Mesh` into a Blender object, and marks an object as a family's."""
 from collections.abc import Mapping
 
 import bpy
 
 from .mesh import Mesh
+
+INT_LIMIT: int = 2 ** 31        # a Blender integer property holds -INT_LIMIT to INT_LIMIT - 1
 
 
 def mesh_object(name: str, mesh: Mesh, collection: bpy.types.Collection | None = None,
@@ -28,3 +30,13 @@ def mesh_object(name: str, mesh: Mesh, collection: bpy.types.Collection | None =
     obj = bpy.data.objects.new(name, me)
     (collection or bpy.context.scene.collection).objects.link(obj)
     return obj
+
+
+def stamp(obj: bpy.types.Object, tag: str, **properties: bool | int | str) -> None:
+    """Marks `obj` with its family's custom properties: `tag` itself, True, and `<tag>_<name>` for
+    each of `properties`. A whole number too large for Blender's integer property (a big seed) is
+    kept as its decimal text; the sidecar has the number."""
+    obj[tag] = True
+    for name, value in properties.items():
+        fits = not isinstance(value, int) or -INT_LIMIT <= value < INT_LIMIT
+        obj[f"{tag}_{name}"] = value if fits else str(value)
