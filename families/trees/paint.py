@@ -49,10 +49,11 @@ def _furrowed(verts, thick, bark: dict[str, str], age: float, salt: int) -> list
     out = []
     for p, r in zip(verts, thick):
         # turned a little off the trunk's axes, as below
-        q = (0.8 * p[0] + 0.6 * p[1], 0.8 * p[1] - 0.6 * p[0], 0.18 * p[2] + 0.1 * p[0])
-        ridge = 0.6 * noise(q, 0.09, salt) + 0.4 * noise(p, 0.5, salt + 1)
-        grown = min(1.0, r / 0.05)
-        color = lerp(tone["old"], tone["pale"], (0.35 + 0.65 * ridge) * (1.1 - 0.4 * age * grown))
+        q = (0.8 * p[0] + 0.6 * p[1], 0.8 * p[1] - 0.6 * p[0], 0.14 * p[2] + 0.1 * p[0])
+        ridge = 0.7 * noise(q, 0.07, salt) + 0.3 * noise(p, 0.4, salt + 1)
+        deep = min(1.0, r / 0.12)               # a young limb is smooth still
+        ridge = lerp((0.5,) * 3, (min(1.0, max(0.0, (ridge - 0.5) * 2.6 + 0.6 - 0.25 * age)),) * 3, 0.3 + 0.7 * deep)[0]
+        color = lerp(tone["old"], tone["pale"], ridge)
         color = lerp(tone["twig"], color, min(1.0, r / THIN))
         out.append(lerp(color, tone["foot"], 0.6 * max(0.0, 1.0 - p[2] / 1.2)))
     return out
