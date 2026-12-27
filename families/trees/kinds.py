@@ -375,7 +375,7 @@ PARK: dict[str, Species] = {
         triangle_suggestion=425_000),
     "american_elm": replace(
         AMERICAN_ELM,
-        low_limbs=1.8,
+        low_limbs=2.8,
         height=Allometry(1.13, 0.42, 0.15),
         crown_width=Allometry(0.95, 0.5, 0.2),
         crown_length=Allometry(0.73, 0.48, 0.2),
