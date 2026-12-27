@@ -10,7 +10,7 @@ Four families so far, each documented in its own folder:
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
 - `trees`: street trees of five species (`families/trees/README.md`)
-- `vessels`: things spun from a profile, cups first (`families/vessels/README.md`)
+- `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
 
 ## Layout
 
@@ -25,7 +25,8 @@ Four families so far, each documented in its own folder:
   - `mesh.py` the mesh a family describes its geometry with (vertices, faces, a role per face)
     and the operations that make one, without Blender: box, extrude, loft, sweep, revolve, the
     copies (mirrored, moved, turned), and `Detail`, how finely round things are cut
-  - `objects.py` that mesh as a Blender object
+  - `objects.py` that mesh as a Blender object, and `stamp`, the custom properties every object of a
+    family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
     and the tests that several families' rules share (what floats, what runs into what)
   - `built.py` the rules every built asset keeps, held on its Blender objects
@@ -37,7 +38,8 @@ Four families so far, each documented in its own folder:
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
   - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
-  - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers
+  - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
+    (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
@@ -277,8 +279,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   never one the tool owns (`--seed`, `--out`, `--count`, ...: `add_common_arguments` in
   `tools/contract.py`). The one that picks the kind stores it as `args.kind`.
 - `generate(args) -> (objects, sidecar)` builds into the current (empty) scene from the
-  parsed args (`args.seed` included) and returns the list of Blender objects to export
-  and a plain dict that is written as the JSON sidecar. The sidecar carries top-level
+  parsed args (`args.seed` included) and returns the list of Blender objects to export,
+  each marked with `core.objects.stamp` (its family, kind and seed), and a plain dict that is written as the JSON sidecar. The sidecar carries top-level
   `family`, `kind` and `variants` (the choices the seed made): a batch names its files
   and fills its manifest from them, and the tool stops on a sidecar without one
   (`tools.contract.check_sidecar`).
@@ -337,5 +339,5 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
-- More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup.
+- More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
 - An MCP wrapper around the CLI.

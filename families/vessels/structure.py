@@ -1,6 +1,7 @@
 """The structure a seed picks for a vessel, before any size. Pure Python, no bpy."""
 from dataclasses import dataclass
 
+from core.mesh import Mesh
 from core.streams import Streams, streams
 
 from .kinds import FORMS, MATERIALS
@@ -21,6 +22,15 @@ class Variants:
     saucer: bool
     stem: str | None    # a goblet's stem (kinds.STEMS)
     colors: str         # the colour scheme: solid | two_tone | rim_band | bare_foot
+
+
+@dataclass(frozen=True)
+class Part:
+    """One object of a vessel, as build.py makes it."""
+    name: str
+    mesh: Mesh              # its roles are the zones the plan's colours paint
+    material: str           # of kinds.SURFACES
+    z: float = 0.0          # the height its origin stands at
 
 
 def seeded_by(spec: VesselSpec) -> Streams:

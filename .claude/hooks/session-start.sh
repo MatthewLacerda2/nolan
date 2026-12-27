@@ -22,8 +22,9 @@ You are in a cloud session of Nolan, not on the operator's machine. Its rules ar
 .claude/skills/issue-batch/coder-brief.md, *In a cloud session*. In short:
 - No graphics card: Cycles draws, on the CPU, and the tools choose it by themselves. Keep a sheet to
   8 assets while you iterate and 16 at the end.
-- `gh pr` and `gh issue` are refused (GraphQL): use `gh api repos/...` or the GitHub MCP tools
-  (load them with ToolSearch).
+- `gh pr` and `gh issue` are refused (GraphQL): use `gh api repos/...` for all of it.
+- Unsubscribe from your pull request's activity before you end (opening it can subscribe you): anyone
+  can comment on a public repository.
 - Leave no background job running when your turn ends: the session ends with it.
 - Commit and push often: what is not pushed dies with the session.
 EOF
