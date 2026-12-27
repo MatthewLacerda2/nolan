@@ -129,6 +129,7 @@ class Bed:
     out: Vec2 = (0.0, 0.0)      # and how far past the mattress, at the sides and at the foot
     tucked: bool = False        # a footboard or a post stands at the foot: the cloth goes down between that and the mattress
     room: float = 0.03          # and so wide is that gap
+    ledge: bool = False         # the frame goes on so far past the mattress that no cloth hangs past it
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ class Cloth(Part):
         turn = math.atan2(e2, e1)
         both = math.sin(2 * turn)
         # the corner of the cloth hangs lower than its sides, though less than it would flat, as its folds draw it up
-        far = max(e1, e2) * (1.0 if self.tight else 1.0 + 0.16 * both * both)
+        far = max(e1, e2) * (1.0 if self.tight or self.bed.ledge else 1.0 + 0.16 * both * both)
         cx, cy = math.copysign(math.cos(turn), p), -math.sin(turn)
         if far < r * QUARTER:
             out, down, hangs = r * math.sin(far / r), r * (1.0 - math.cos(far / r)), 0.0
@@ -206,7 +207,9 @@ class Cloth(Part):
         """How far out the frame holds it at a depth: it comes to the rail in a slope."""
         s, c = math.sin(turn), math.cos(turn)
         past, square = self.bed.out[0] * c * c + self.bed.out[1] * s * s, 1.0 / max(s, c)
-        near = smooth((down - (self.bed.top - self.bed.rail) + 0.11) / 0.10)
+        if self.bed.ledge:
+            return r
+        near = smooth((down - (self.bed.top - self.bed.rail) + 0.15) / 0.105)
         return r + near * ((r + past + 0.004) * square - r) if past > 0 else r
 
     def _walk(self, p: float, turn: float, x: float, y: float, a: float, foot: float) -> float:
@@ -223,17 +226,18 @@ class Cloth(Part):
             at = side + CORNER * turn / QUARTER
         return at if p < 0 else 2 * side + 2 * CORNER + wide - at
 
-    def filling(self, p: float, q: float) -> float:
-        """How thick it is at a place."""
+    def filling(self, p: float, q: float, seams: bool = True) -> float:
+        """How thick it is at a place; without its `seams`, as what lies on it bridges them."""
         p0, p1, q0, q1 = self.ends
         t = self.thick
         hem = min(p - p0, p1 - p, q - q0, q1 - q)
         soft = min(0.08, 2.2 * t)
-        full = 0.42 + 0.58 * smooth(hem / soft)
-        if self.quilting != "none":
+        thin = 0.42 if self.on is None else 0.75        # of its hem
+        full = thin + (1.0 - thin) * smooth(hem / soft)
+        if seams and self.quilting != "none":
             full *= 0.38 + 0.62 * self._stands(p, q)
         out = t * full
-        relief = self.creases.at(p, q) - self._pinch(p, q)
+        relief = self.creases.at(p, q) - (self._pinch(p, q) if seams else 0.0)
         out += max(-0.55 * out, relief * min(1.0, 3 * max(0.0, hem) / soft))
         if self.band:
             out += self.band_thick * smooth((q - (q1 - self.band)) / 0.016) * (0.45 + 0.55 * smooth((q1 - q) / 0.05))
@@ -287,32 +291,41 @@ class Cloth(Part):
 
     @cached_property
     def _faces(self) -> tuple[list[list[Vec3]], list[list[Vec3]], list[list[Vec3]]]:
-        """(its underside, its upper face, the way out of it), by line along and line across."""
+        """(its underside, its upper face, the way its filling goes from one to the other), by line along and line across. That way
+        is square to it as it would hang without folds, as in a deep one its two sides would grow into each other."""
         ps, qs = self.lines
         low = [[self.under(p, q) for p in ps] for q in qs]
-        n, m = len(qs), len(ps)
-        ways = []
-        for j in range(n):
-            row = []
-            for i in range(m):
-                across = sub(low[j][min(m - 1, i + 1)], low[j][max(0, i - 1)])
-                along = sub(low[min(n - 1, j + 1)][i], low[max(0, j - 1)][i])
-                row.append(norm(cross(across, along)))
-            ways.append(row)
-        high = [[add(low[j][i], scale(ways[j][i], self.filling(ps[i], qs[j]))) for i in range(m)] for j in range(n)]
+        ways = _normals(low if self.folds is None else [[self._unfolded.under(p, q) for p in ps] for q in qs])
+        high = [[add(a, scale(way, self.filling(p, q))) for a, way, p in zip(row, some, ps)] for row, some, q in zip(low, ways, qs)]
         return low, high, ways
+
+    @cached_property
+    def _unfolded(self) -> "Cloth":
+        return replace(self, folds=None)
+
+    @cached_property
+    def _outward(self) -> list[list[Vec3]]:
+        """Square to its upper face."""
+        return _normals(self._faces[1])
 
     def covers(self) -> list[Vec3]:
         """The points of the cloth it lies on that are under it."""
         (ps, qs), (p0, p1, q0, q1) = self.on.lines, self.ends
-        return [self.on._faces[1][j][i] for j, q in enumerate(qs) if q0 + 0.01 < q < q1 - 0.01 for i, p in enumerate(ps) if p0 + 0.01 < p < p1 - 0.01]
+        return [self.on._faces[1][j][i] for j, q in enumerate(qs) if q0 < q < q1 for i, p in enumerate(ps) if p0 < p < p1]
+
+    @cached_property
+    def _bridged(self) -> list[list[Vec3]]:
+        """Its upper face without the seams of its quilting."""
+        ps, qs = self.lines
+        low, _, ways = self._faces
+        return [[add(low[j][i], scale(ways[j][i], self.filling(p, q, False))) for i, p in enumerate(ps)] for j, q in enumerate(qs)]
 
     def upper(self, p: float, q: float) -> Vec3:
-        """A place of its upper face, as its mesh has it."""
+        """A place of its upper face, as its mesh has it but for the seams."""
         ps, qs = self.lines
         i, s = _between(ps, p)
         j, t = _between(qs, q)
-        high = self._faces[1]
+        high = self._bridged
         return tuple((high[j][i][k] * (1 - s) + high[j][i + 1][k] * s) * (1 - t) + (high[j + 1][i][k] * (1 - s) + high[j + 1][i + 1][k] * s) * t
                      for k in range(3))
 
@@ -341,7 +354,7 @@ class Cloth(Part):
         if found is None:
             return None
         j, i, d = found
-        way = self._faces[2][j][i]
+        way = self._outward[j][i]
         out = dot(d, way)
         rim = j in (0, len(high) - 1) or i in (0, len(high[0]) - 1)
         if out < -DEEP and not rim:             # well under it, whatever its faces are there
@@ -355,10 +368,18 @@ class Cloth(Part):
                         gap = sub(p, _closest(p, *face))
                         if near is None or dot(gap, gap) < dot(near, near):
                             near = gap
-        far, out = dot(near, near), dot(near, way)
-        if rim and (far > 9e-4 or far - out * out > 1e-5):       # past the hem
+        far, off = dot(near, near), dot(near, way)
+        if rim and (far > 9e-4 or far - off * off > 1e-5):       # past the hem
+            return None
+        out = dot(near, self._faces[2][j][i])       # which side it is on is asked of the way through it, as a fold's flanks face any way
+        if out > 0 and p[2] < min(self._hem, key=lambda h: (h[0] - p[0]) ** 2 + (h[1] - p[1]) ** 2)[2] + 0.004:      # lower than its hem there
             return None
         return math.copysign(math.sqrt(far), out)
+
+    @cached_property
+    def _hem(self) -> list[Vec3]:
+        high = self._faces[1]
+        return [*high[0], *(p for row in high for p in (row[0], row[-1]))]
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
@@ -428,6 +449,12 @@ class Cloth(Part):
             one, other = under[border[a]], under[border[b]]
             face((*(last[k] for k in some[::-1]), one, other), (*(places[k] for k in some[::-1]), places[a], places[b]), roles[a])
         return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+def _normals(face: list[list[Vec3]]) -> list[list[Vec3]]:
+    n, m = len(face), len(face[0])
+    return [[norm(cross(sub(face[j][min(m - 1, i + 1)], face[j][max(0, i - 1)]), sub(face[min(n - 1, j + 1)][i], face[max(0, j - 1)][i])))
+             for i in range(m)] for j in range(n)]
 
 
 def _closest(p: Vec3, a: Vec3, b: Vec3, c: Vec3) -> Vec3:

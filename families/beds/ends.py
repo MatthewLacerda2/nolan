@@ -66,7 +66,7 @@ def crest_of(end: End, v: Variants, tall: float) -> tuple[list[Bar], Callable[[f
     short = end.x - max(end.post / 2 - 0.008, thick / 2 + 0.0015)
 
     def at(x: float) -> float:
-        return z + rise * (0.5 + 0.5 * math.cos(math.pi * x / end.x))
+        return z + rise * (0.5 + 0.5 * math.cos(math.pi * min(1.0, abs(x) / (0.88 * end.x))))
     path = tuple((short * k / 12, end.y, at(short * k / 12)) for k in range(-12, 13))
     return [Bar(f"{end.name} top rail", "frame", path, thick, tall, Z, (sunk(end.names[0], FIRST), sunk(end.names[1], LAST)), v.frame == "metal", sides=10)], at
 
@@ -230,9 +230,9 @@ def padded_board(kind: str, v: Variants, s: Sizes, seeded: Streams, half: float,
                          (rests("head board", SEWN),), pattern="channels" if channels else "tufts", pitch=(step, column), rows=rows, deep=0.030,
                          folds=folds(seeded("quilt cloth"), 0.2), filled=60.0))
     if kind == "winged":
-        deep, high = 0.13 + 0.08 * two, s.head - low
+        deep, high = 0.13 + 0.08 * two, s.head - low + 0.008
         for name, side in (("left", -1), ("right", 1)):
-            flat = ((0.0, 0.0), (deep + puff + 0.5 * thick, 0.0), (deep + puff + 0.5 * thick, high), (0.30 * deep, high), (0.08 * deep, high - 0.05), (0.0, high - 0.16),
+            flat = ((0.0, 0.0), (deep + puff + thick + 0.004, 0.0), (deep + puff + thick + 0.004, high), (0.30 * deep, high), (0.08 * deep, high - 0.05), (0.0, high - 0.16),
                     (0.0, high / 2))
             shape = about(flat, (deep / 2, high / 2))
             x = bed + 0.008 if side > 0 else -bed - 0.008 - 0.05

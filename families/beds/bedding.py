@@ -65,14 +65,15 @@ def bed_of(v: Variants, s: Sizes, frame: Sequence[Shape]) -> Bed:
     round_ = [p for p in frame if not p.name.startswith(ends) and p.box[1][2] > 0.15]
     out_x = max((p.box[1][0] for p in round_), default=hx) - hx
     out_y = -hy - min((p.box[0][1] for p in round_), default=-hy)
-    return Bed((hx, hy), s.top, max((p.box[1][2] for p in round_), default=0.0), (max(0.0, out_x), max(0.0, out_y)), tucked(v), TUCK)
+    return Bed((hx, hy), s.top, max((p.box[1][2] for p in round_), default=0.0), (max(0.0, out_x), max(0.0, out_y)), tucked(v), TUCK,
+               v.frame == "storage" or max(out_x, out_y) >= LEDGE)
 
 
 def drop_of(v: Variants, s: Sizes, bed: Bed) -> float:
     """How far a cover hangs from the top: over the rails or well past them, and never on the floor."""
     drop = min(s.drop, s.top - CLEAR - 0.05)
     over = s.top - bed.rail                 # what of the mattress shows over the frame
-    if v.frame == "storage" or max(bed.out) >= LEDGE:
+    if bed.ledge:
         return min(drop, over - 0.022)
     if over - 0.03 < drop < over + 0.06:    # a hem on the rail's edge would lie on it
         drop = over + 0.06 if over + 0.06 < s.top - CLEAR - 0.05 else over - 0.03

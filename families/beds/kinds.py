@@ -105,7 +105,7 @@ class Kind:
 KINDS: dict[str, Kind] = {
     "single": Kind("Single bed", {"twin": 3, "twin_xl": 1}, 1,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (0.96, 1.82), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
-                    "weight": (25.0, 160.0)}, 26_000, 150_000),
+                    "weight": (25.0, 170.0)}, 26_000, 150_000),
     "double": Kind("Double bed", {"full": 1, "queen": 3, "king": 1.5}, 2,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.10), "width": (1.36, 2.85), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
                     "weight": (45.0, 290.0)}, 36_000, 180_000),

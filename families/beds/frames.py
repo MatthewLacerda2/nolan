@@ -183,7 +183,7 @@ def _upholstered(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
             at = side * (hx + GAP + s.past / 2)
             out.append(leg(f"{end} foot {name}", (at, y, 0.0), (at, y, low + 0.03), min(thick, s.past - 0.004), FEET[feet], (sunk(on, LAST), beside(f"side rail {name}", 0.036)),
                            feet not in ROUND))
-    out += padded_board(v.headboard, v, s, seeded, outer + (0.058 if v.headboard == "winged" else 0.0), hy + GAP, outer)
+    out += padded_board(v.headboard, v, s, seeded, outer + (0.035 if v.headboard == "winged" else 0.0), hy + GAP, outer)
     return out + _bearers(v, s, seeded, 0.006)
 
 
