@@ -38,7 +38,7 @@ def ways(count: int, start: float) -> list[Vec2]:
 def star(name: str, out: Sequence[Vec2], line: Sequence[tuple[float, float]], section: tuple[float, float], sizes: tuple[float, ...],
          held: Joint, edge: float = 0.003, solid: bool = False) -> list[Bar]:
     """A flat arm each way of `out`, from the column that holds it to its tip: `line` is its (distance from the axis, height), and
-    `sizes` its section's scale at each point. What it stands on is another part, under each tip: `glides`, or a caster."""
+    `sizes` its section's scale at each point; the first is far enough out for the arms to clear each other. What it stands on is another part, under each tip: `glides`, or a caster."""
     return [Bar(f"{name} {k}", "frame", tuple((x * d, y * d, z) for d, z in line), *section, UP, (held,), False, sizes, eased=(LAST,),
                 edge=edge, solid=solid) for k, (x, y) in enumerate(out)]
 

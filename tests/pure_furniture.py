@@ -5,11 +5,12 @@ Run with plain Python:
 
 What holds the parts and their meshes over many seeds is in tests/pure_seats.py.
 """
+import math
 import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.furniture.lines import oval
+from core.furniture.lines import at_height, oval
 from core.furniture.members import SHAPES, basket, board, leg, rail, slats_across, stretchers
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, Weave, beside, deepest, rests, sunk
 from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem,
@@ -17,6 +18,7 @@ from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_p
 from core.furniture.soft import Dent, Quilt, Soft, Wrap, bowed, folds, placed, scroll, squared
 from core.furniture.solids import joined, part_mesh
 from core.furniture.stacking import shifted, stack_step, way_off
+from core.furniture.supports import crossed, crossing, flared, glides, sawhorse, spun, star, ways
 from core.furniture.weight import DENSITY, SHEET, WALL, weight
 from core.mesh import Detail, bounds, face_area, signed_volume, triangles
 from core.rules import Problem
@@ -56,6 +58,31 @@ def panelled() -> list[Shape]:
              for name, x in (("side left", -0.4), ("side right", 0.38))]
     top = ((-0.45, -0.22), (0.45, -0.22), (0.45, 0.22), (-0.45, 0.22))
     return [*sides, board(top, HIGH, THICK, tuple(rests(s.name) for s in sides), 0.004, role="top", name="top")]
+
+
+def round_top() -> Slab:
+    return board(oval(0.7, 0.7, 2.0), HIGH, THICK, (), 0.004, role="top", name="top")
+
+
+def starred(count: int) -> list[Shape]:
+    """A round top on a turned column, on a star of so many arms with a glide under each."""
+    out, hub = ways(count, math.pi / 2), 0.08
+    line = [(hub - 0.03, 0.03), (hub - 0.025, 0.05), (hub + 0.025, 0.05), *flared(hub + 0.026, 0.1, 0.03, 0.015, (1.5, 2.0), (0.2, 0.6, 1.0)),
+            (HIGH - THICK + 0.01, 0.03)]
+    arms = star("spoke", out, ((0.02, hub), (0.15, 0.05), (0.32, 0.022)), (0.03, 0.022), (1.0, 0.9, 0.8), sunk("column", FIRST))
+    return [spun("column", line, (sunk("top", LAST),), 24), *arms, *glides(arms, out, 0.30, 0.024, 0.02), round_top()]
+
+
+def trestled(make: str) -> list[Shape]:
+    """A board on two ends, of crossed bars or of a sawhorse's legs, each under a bar that the board lies on."""
+    under, parts = HIGH - THICK, []
+    for side, x in (("left", -0.4), ("right", 0.4)):
+        head = Bar(f"head {side}", "frame", ((x, -0.35, under - 0.025), (x, 0.35, under - 0.025)), 0.06, 0.05, (0.0, 0.0, 1.0), (rests("top"),), False)
+        held = sunk(head.name, LAST, 0.12)
+        parts += [head, *(crossed(f"leg {side}", (x - 0.012, x + 0.012), 0.33, 0.27, under - 0.025, (0.05, 0.024), (held, held), 0.003)
+                          if make == "crossed" else
+                          sawhorse((f"leg {side} 0", f"leg {side} 1", f"tie {side}"), (x, x), 0.33, 0.15, under - 0.025, 0.05, held, 0.2, (0.02, 0.04)))]
+    return [*parts, board(OUTLINE, HIGH, THICK, (), 0.004, role="top", name="top")]
 
 
 def problem(parts: list[Shape], load: tuple[float, float] = (0.0, 0.0)) -> Problem | None:
@@ -168,6 +195,43 @@ class PieceTests(unittest.TestCase):
         self.assertEqual((len(one.faces), len(one.uvs)), (sum(len(m.faces) for m in meshes),) * 2)
         self.assertEqual(bounds([one]), bounds(meshes))
         self.assertAlmostEqual(signed_volume(one), sum(map(signed_volume, meshes)))
+
+
+class SupportTests(unittest.TestCase):
+    """What carries a piece from the middle or from two ends (`supports.py`)."""
+
+    def test_a_piece_on_each_passes_every_rule(self):
+        for name, parts in (*((f"star of {n}", starred(n)) for n in (3, 4, 5)), ("crossed", trestled("crossed")), ("sawhorse", trestled("sawhorse"))):
+            with self.subTest(name):
+                self.assertIsNone(problem(parts))
+
+    def test_a_star_points_evenly_and_starts_where_it_is_told(self):
+        for count in (3, 4, 5):
+            out = ways(count, math.pi / 2)
+            self.assertAlmostEqual(math.dist(out[0], (0.0, 1.0)), 0.0)
+            for a, b in zip(out, (*out[1:], out[0])):
+                self.assertAlmostEqual(math.dist(a, b), 2 * math.sin(math.pi / count))
+
+    def test_what_is_spun_is_as_wide_as_its_line(self):
+        line = ((0.0, 0.2), (0.01, 0.2), (0.1, 0.03), (0.5, 0.05))
+        column = spun("column", line, (), 24)
+        self.assertEqual(column.width, 0.4)
+        for (z, r), p, size in zip(line, column.path, column.scales):
+            self.assertEqual(p, (0.0, 0.0, z))
+            self.assertAlmostEqual(size * column.width / 2, r)
+
+    def test_a_flared_foot_ends_in_its_column(self):
+        line = flared(0.01, 0.1, 0.03, 0.2, (1.5, 2.0), (0.0, 0.5, 1.0))
+        self.assertEqual((line[0], line[-1]), ((0.01, 0.23), (0.11, 0.03)))
+        self.assertTrue(all(a[0] < b[0] and a[1] > b[1] for a, b in zip(line, line[1:])))
+
+    def test_crossed_bars_cross_where_it_says(self):
+        """Seen from the side both are over the same place there."""
+        one, two = crossed("leg", (-0.01, 0.01), 0.33, 0.27, 0.7, (0.05, 0.02), (rests("a"), rests("b")), 0.003)
+        z = crossing(0.33, 0.27, 0.7)
+        self.assertAlmostEqual(at_height(one.path, z)[1], 0.0)
+        self.assertAlmostEqual(at_height(two.path, z)[1], 0.0)
+        self.assertEqual(([j.to for j in one.joins], [j.to for j in two.joins]), (["a"], ["b", "leg 0"]))
 
 
 class PartTests(unittest.TestCase):
