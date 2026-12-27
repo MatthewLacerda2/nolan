@@ -2,23 +2,24 @@
 a weight, an arm with joints, one on a ball, a beam of light on a post, and the banker's lamp, whose shade lies across its stem. Pure Python.
 A lamp's `form` is its foot, `post` what stands on that, and `arms` what goes out from there."""
 import math
+from dataclasses import replace
 
 from core.furniture.lines import curved, oval
 from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, rests, sunk
 from core.mesh import Vec3, add, norm, scale, sub
 from core.streams import Streams
 
-from ..balance import board, domed, foot, plate
-from ..light import BULBS, HOLDER, MIDDLE, SOCKET, Light, bulb_bar, cone, head, make_shell, over
+from ..balance import board, domed, foot
+from ..light import BULBS, HOLDER, MIDDLE, SOCKET, Light, bulb_bar, cone, head, make_shell, neck_of, over
 from ..structure import Sizes, Variants
 from ..way import UP, Way, spun, wire
 from .reach import ball, surfaces, tip
 
 Made = tuple[list[Shape], list[Light]]
 JAW = 0.045             # where the pad of a clamp's screw is, m under the table top; it holds one of 4 cm at most
-SOLE = 0.007            # the metal under a wooden foot, which is too light to hold a lamp, m thick at least
+SOLE = 0.008            # the metal under a wooden foot, which is too light to hold a lamp, m thick at least
 # a foot's thickness, from the least to the most, m: of metal, and of wood or stone
-THICK = {"disc": ((0.010, 0.026), (0.018, 0.036)), "block": ((0.022, 0.033), (0.026, 0.046)), "domed": ((0.007, 0.018), (0.010, 0.020)), "board": ((0.009, 0.009), (0.022, 0.022)),
+THICK = {"disc": ((0.010, 0.030), (0.018, 0.036)), "block": ((0.022, 0.033), (0.026, 0.046)), "domed": ((0.007, 0.020), (0.010, 0.028)), "board": ((0.009, 0.009), (0.022, 0.022)),
          "clamp": ((0.008, 0.008), (0.008, 0.008))}
 DOME = 0.044            # how high a domed foot is, m
 ACROSS: Vec3 = (0.0, 1.0, 0.0)
@@ -49,7 +50,7 @@ def _foot(v: Variants, s: Sizes, near: list[Shape], out: list[Shape]) -> list[Sh
     square = v.form == "block"
     r = (0.078 + 0.9 * (s.foot - 0.130)) * (0.80 if square else 1.0)
     wooden = surface == "wood"
-    heavy, span = ("frame", v.metal), (SOLE, 0.020) if wooden else thick
+    heavy, span = ("frame", v.metal), (SOLE, 0.024) if wooden else thick
     kept = [foot(*(heavy if wooden else (role, surface)), r, span, some, surfaces(v), square, stretched, DOME if v.form == "domed" and not wooden else 0.0) for some, stretched in ((near, False), (out, True))]
     under = max(kept, key=lambda p: (p.width, p.path[-1][2]))
     r, t = under.width / 2, under.path[-1][2]
@@ -57,11 +58,11 @@ def _foot(v: Variants, s: Sizes, near: list[Shape], out: list[Shape]) -> list[Sh
         return [domed("foot", role, r, t, DOME)]
     if not wooden:
         return [under]
+    sole = replace(under, name="sole")
     low, high = UP.on(t), _levels(v)[1] - t
-    on = (rests("sole"),)
+    on, r = (rests("sole"),), r + 0.004         # the wood stands a little out over its sole
     if square:
-        return [Bar("sole", "frame", ((0.0, 0.0, 0.0), (0.0, 0.0, t)), 2 * r - 0.008, 2 * r - 0.008, ACROSS, (), False, edge=0.004, solid=True), Bar("foot", role, ((0.0, 0.0, t), (0.0, 0.0, t + high)), 2 * r, 2 * r, ACROSS, on, False, eased=(FIRST, LAST), edge=0.004, solid=True)]
-    sole = plate("sole", "frame", r - 0.004, t)
+        return [sole, Bar("foot", role, ((0.0, 0.0, t), (0.0, 0.0, t + high)), 2 * r, 2 * r, ACROSS, on, False, eased=(FIRST, LAST), edge=0.004, solid=True)]
     if v.form == "domed":
         turns = [math.pi / 2 * k / 9 for k in range(9)]
         line = [(0.0, r - 0.002), (0.002, r), (0.008, r), *((0.008 + (high - 0.008) * math.sin(a), max(0.020, 0.985 * r * math.cos(a))) for a in turns)]
@@ -75,7 +76,7 @@ def _levels(v: Variants, body: bool | None = None) -> tuple[float, float]:
     body = v.body != "none" if body is None else body
     least, most = THICK[v.form][body]
     rise = DOME if v.form == "domed" else most
-    return 0.6 * (rise if body and v.body == "wood" else least), rise
+    return (0.7 * rise if body and v.body == "wood" else 0.6 * least), rise
 
 
 def _held(v: Variants) -> str:
@@ -110,7 +111,7 @@ def _gooseneck(v: Variants, s: Sizes, seeded: Streams, far: bool) -> Made:
     end = (out, 0.0, z - size.draw((0.03, 0.08)))
     post = v.post != "none"
     stiff = max(0.42 * z, rise + 0.06) if post else 0.30 * z         # so far up it does not bend
-    start = stiff - 0.012 if post else low
+    start = stiff - 0.050 if post else low
     line = curved(((0.0, 0.0, start), (0.0, 0.0, stiff), (0.004, 0.0, 0.62 * z), (0.16 * out, 0.0, 0.88 * z), (0.52 * out, 0.0, z), (0.88 * out, 0.0, z - 0.25 * (z - end[2])), end), 6)
     line = tuple((x, y, min(h, z)) for x, y, h in line)
     if far:                     # its lower part is stiff, the rest bent flat
@@ -233,7 +234,7 @@ def _jointed(v: Variants, s: Sizes, seeded: Streams, far: bool) -> Made:
         b, c, tilt = add(a, (low, 0.0, 0.0)), add(a, (low + high, 0.0, 0.0)), math.radians(34.0)
     else:
         b = add(a, (-low * math.sin(back), 0.0, low * math.cos(back)))
-        clear = 0.030 + (0.050 if v.shade == "strip" else 0.034 + over(s.shade, v.bulb, v.holder) + 0.5 * s.shade.wide * math.sin(tilt))
+        clear = rise + 0.015 + (0.050 if v.shade == "strip" else 0.034 + over(s.shade, v.bulb, v.holder) + 0.5 * s.shade.wide * math.sin(tilt))
         slope = max(slope, math.asin(max(-1.0, min(0.9, (clear - b[2]) / high))))        # its head is off the table
         c = add(b, (high * math.cos(slope), 0.0, high * math.sin(slope)))
     half = 0.0165
@@ -256,12 +257,12 @@ def _ball(v: Variants, s: Sizes, seeded: Streams, far: bool) -> Made:
     """One arm that leans any way from a ball in the foot, or on a short post."""
     size, (low, rise) = seeded("ball"), _levels(v)
     slope, tilt = math.radians(size.draw((38.0, 50.0))), math.radians(size.draw((0.0, 24.0)))
-    r, z0 = 0.0165, rise + (0.018 if v.post == "low" else 0.105)
+    r, stem, z0 = 0.0165, 0.045, rise + (0.018 if v.post == "low" else 0.105)
     long = min((s.height - z0) / math.sin(slope), 0.32 + 0.08 * s.reach)
     stands = v.shade == "globe"             # a globe is on the end of its arm, what opens hangs from it
     if not stands:                          # and is clear of the arm
-        h = 0.045 + over(s.shade, v.bulb, v.holder)
-        tilt = max(tilt, math.asin(max(0.0, min(0.7, (s.shade.wide / 2 + 0.018) / h - 1.0 / math.tan(slope)))))
+        near = ((s.shade.wide / 2 + 0.018, stem + over(s.shade, v.bulb, v.holder)), (neck_of(s.shade) + 0.010, stem))     # its rim, and the cup at its neck
+        tilt = max(tilt, *(math.asin(max(0.0, min(0.7, out / h - 1.0 / math.tan(slope)))) for out, h in near))
     if far:
         slope = 0.0
     at = (0.0, 0.0, z0)
@@ -270,7 +271,7 @@ def _ball(v: Variants, s: Sizes, seeded: Streams, far: bool) -> Made:
     joint = ball("joint low", at, r, "post")
     arm = wire("arm", (at, end), 0.0110, (sunk("joint low", FIRST),), sides=12, up=ACROSS)
     knob = ball("joint", end, 0.0125, "arm")
-    stub, way = tip("stub", end, UP.along if stands else _down(tilt), 0.0075, ("joint", "arm"), 0.045)
+    stub, way = tip("stub", end, UP.along if stands else _down(tilt), 0.0075, ("joint", "arm"), stem)
     more, lit = head("", s.shade, v.bulb, way, "stub", v.holder)
     return [post, joint, arm, knob, stub, *more], lit
 

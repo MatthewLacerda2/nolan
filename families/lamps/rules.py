@@ -25,7 +25,7 @@ RING = 9                        # samples to each section of a bar, its middle f
 def lamp_problem(plan: Plan) -> Problem | None:
     parts = plan.parts          # its meshes are made where a rule asks for them: a twisted bar may have none
     return (twist_problem(parts) or fold_problem([p for p in parts if isinstance(p, Slab)], lambda board: plan.solids[board.name][0])
-            or joint_problem(parts, "lamp", plan.side) or crossing_problem(parts) or _pierced_problem(plan) or _bulb_problem(plan) or _placed_problem(plan) or _light_problem(plan) or _ratio_problem(plan))
+            or joint_problem(parts, "lamp", plan.side) or crossing_problem(parts) or _bulb_problem(plan) or _pierced_problem(plan) or _placed_problem(plan) or _light_problem(plan) or _ratio_problem(plan))
 
 
 def _pierced_problem(plan: Plan) -> Problem | None:

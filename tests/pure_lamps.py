@@ -17,7 +17,7 @@ from core.furniture import styles
 from core.furniture.parts import Bar
 from core.furniture.rules import side_problem
 from core.furniture.styles import finish_colours
-from core.mesh import Detail, bounds, face_area, moved, signed_volume, triangles
+from core.mesh import Detail, add, bounds, dot, face_area, moved, signed_volume, sub, triangles
 from core.rays import RayMesh
 from core.rules import FLOOR
 from core.streams import Stream
@@ -60,22 +60,33 @@ def _variant_problem(plan: Plan) -> str | None:
            "cover": ("shade" not in of) == (v.cover == "none") and ("shade" not in of or of["shade"].surface == v.cover),
            "body": ("body" in of) == (v.body != "none") and ("body" not in of or of["body"].surface == v.body),
            "hangs": any(n.startswith(("cord", "rod", "link")) for n in names) == (v.hangs != "none") or plan.spec.kind != "pendant",
-           "harp": ("harp" in names) == (v.holder == "harp"), "clamp": ("clamp top" in names) == (v.form == "clamp"), "metal": of["frame"].surface == v.metal}
+           "harp": ("harp" in names) == (v.holder == "harp"), "clamp": ("clamp top" in names) == (v.form == "clamp"), "metal": of["frame"].surface == v.metal,
+           "bulb": {light.bulb for light in plan.lights} == {v.bulb}}
     wrong = [name for name, right in has.items() if not right]
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
 
 
 def _light_problem(plan: Plan) -> str | None:
-    """A light told of that is not in a bulb, or in the closed glass that hides one."""
+    """A light told of that is not in a bulb of its own, or, where a closed glass hides that, inside the glass."""
     bulbs = [p for p in plan.parts if p.role == "bulb"]
     shells = [p for p in plan.parts if isinstance(p, Shell) and p.role == "shade"]
+    if bulbs and len(bulbs) != len(plan.lights):
+        return f"{len(plan.lights)} lights for {len(bulbs)} bulbs"
+    homes = set()
     for light in plan.lights:
-        in_bulb = any(p.depth(light.at) > 0 or light.bulb == "strip" and p.depth(light.at) > -0.004 for p in bulbs)
-        if not in_bulb and not any(p.box[0][k] < light.at[k] < p.box[1][k] for p in shells for k in range(3)):
-            return f"no bulb at {light.at}"
+        if bulbs:
+            homes.add(next((p.name for p in bulbs if p.depth(light.at) > 0), None))
+        else:
+            homes.add(next((p.name for p in shells if _within(p, light.at)), None))
         if abs(math.hypot(*light.axis) - 1.0) > 1e-6:
             return f"an axis of length {math.hypot(*light.axis)}"
-    return None
+    return None if len(homes - {None}) == len(plan.lights) else f"lights outside their own bulbs: only {homes} have one"
+
+
+def _within(shell: Shell, p) -> bool:
+    d = sub(p, shell.origin)
+    h = dot(d, shell.axis)
+    return shell.line[0][0] < h < shell.line[-1][0] and shell.radius(dot(d, shell.side), dot(d, shell.across)) < shell.inside(h)
 
 
 def _problem(run: tuple[dict, str | None]) -> str | None:
@@ -115,7 +126,7 @@ class SweepTests(unittest.TestCase):
     def test_every_seed_keeps_them_with_each_base_under_each_shade(self):
         ends = (None, *ENDS)
         self._sweep([({"kind": kind, "seed": s, "base": base, "shade": shade}, ends[s % 4]) for kind in KINDS for base in BASES for shade in SHADES
-                     if made(kind, base=base, shade=shade) for s in range(5000, 5000 + FORCED)])
+                     if made(kind, base=base, shade=shade) for s in range(5000, 5000 + FORCED * (len(BASES[base].posts) * len(BASES[base].arms)))])
 
     def test_every_seed_keeps_them_with_each_style_number_of_lights_and_drop(self):
         ends = (None, *ENDS)
@@ -166,8 +177,18 @@ class PlanTests(unittest.TestCase):
                 self.assertLess(max(seen.values()), 0.6 * len(picked), (name, option))
             for base in bases:
                 self.assertEqual({v.form for v in picked if v.base == base}, set(BASES[base].forms), (name, base))
+            for base in bases:
+                here = [v for v in picked if v.base == base]
+                self.assertEqual(({v.post for v in here}, {v.arms for v in here}), (set(BASES[base].posts), set(BASES[base].arms)), (name, base))
             alike = Counter((v.base, v.form, v.shade, v.cut, v.outline, v.holder, v.lights, v.hangs, v.arms) for v in picked[:48])
             self.assertGreater(len(alike), 30, name)           # of a sheet of 48
+
+    def test_few_desk_lamps_of_a_sheet_are_of_one_build(self):
+        """At most 4 of the first 48, and of nearly any other 48."""
+        picked = [pick_variants(LampSpec(kind="desk", seed=s))[0] for s in range(48 * 40)]
+        most = [max(Counter((v.base, v.form, v.post, v.arms, v.shade) for v in picked[k:k + 48]).values()) for k in range(0, len(picked), 48)]
+        self.assertLessEqual(most[0], 4)
+        self.assertLessEqual(sum(n > 4 for n in most), 2, most)
 
     def test_every_design_can_be_made(self):
         """What a design names exists, and none of its bases, shades and materials is one that nothing else of its row goes with."""
@@ -336,6 +357,58 @@ class RuleTests(unittest.TestCase):
         for by in (0.004, 0.02, 0.06):
             self.assertIn(self._rule(plan, "shade", origin=(x + by, y, z)), ("goes through a shade", "crosses another part"), by)
         self.assertEqual(self._rule(plan, "shade", origin=(x, y, z + 0.4)), "floats")
+
+    def _shifted(self, plan: Plan, tag: str, by) -> str | None:
+        """The rule broken with one head of several moved as a whole."""
+        def there(p):
+            if not p.name.endswith(tag):
+                return p
+            return replace(p, origin=add(p.origin, by)) if isinstance(p, Shell) else replace(p, path=tuple(add(q, by) for q in p.path))
+        problem = lamp_problem(replace(plan, parts=tuple(there(p) for p in plan.parts)))
+        return problem and problem.rule
+
+    def test_a_shade_in_a_shade(self):
+        """Two thin walls that cut each other: a head pushed into the next one."""
+        for shade in ("dome", "cone"):
+            plan = planned(1, kind="pendant", base="bar", shade=shade, lights=3)
+            one, two = self._part(plan, "shade 0"), self._part(plan, "shade 1")
+            gap = two.box[0][0] - one.box[1][0]
+            with mock.patch("families.lamps.rules.joint_problem", lambda *_: None):      # its stub leaves the beam as well
+                self.assertIsNone(self._shifted(plan, " 0", (0.5 * gap, 0.0, 0.0)), shade)
+                self.assertEqual(self._shifted(plan, " 0", (gap + 0.03, 0.0, 0.0)), "goes through a shade", shade)
+
+    def test_a_glass_off_its_gallery(self):
+        plan = planned(1, kind="pendant", base="single", shade="globe")
+        glass = self._part(plan, "shade")
+        for by in (0.02, 0.06):
+            self.assertIn(self._rule(plan, "shade", origin=add(glass.origin, (by, 0.0, 0.0))), ("goes through a shade", "crosses another part", "stands out of its shade"), by)
+
+    def test_a_bulb_out_of_its_shade(self):
+        """Past the wide rim of a bowl and of a banker's shade, past the narrow one of a candle's, and in the wall."""
+        for options, by in (({"kind": "wall", "base": "plate", "shade": "bowl"}, 0.05), ({"kind": "desk", "base": "banker"}, -0.06), ({"kind": "wall", "base": "sconce", "shade": "empire", "lights": 1}, 0.04),
+                            ({"kind": "wall", "base": "spot"}, 0.08)):
+            plan = planned(2, **options)
+            bulb = next(p for p in plan.parts if p.role == "bulb")
+            with mock.patch("families.lamps.rules.joint_problem", lambda *_: None):
+                self.assertIsNone(lamp_problem(plan), options)
+                path = tuple(add(p, (0.0, 0.0, by)) for p in bulb.path)
+                self.assertEqual(self._rule(plan, bulb.name, path=path), "stands out of its shade", options)
+        plan = planned(1, base="vase", shade="drum")
+        shell = self._part(plan, "shade")
+        self.assertEqual(self._rule(plan, "bulb", width=2.02 * shell.inside(0.5 * shell.line[-1][0]) / max(self._part(plan, "bulb").sizes)), "stands out of its shade")
+
+    def test_a_shade_that_shows_its_bulb_says_so(self):
+        self.assertEqual({name for name, form in SHADES.items() if form.shows_bulb}, {"cage", "bare", "strip"})
+        for shade in ("cage", "bare"):
+            self.assertIsNone(lamp_problem(planned(1, kind="pendant", shade=shade)))
+
+    def test_an_up_and_down_tube_has_a_light_for_each_bulb(self):
+        plan = planned(0, kind="wall", base="spot")
+        up, down = plan.lights
+        self.assertEqual((up.shines, up.axis, down.shines, down.axis), ("up", (0.0, 0.0, 1.0), "down", (0.0, 0.0, -1.0)))
+        self.assertAlmostEqual(up.at[2], -down.at[2])
+        self.assertGreater(up.at[2], 0.04)
+        self.assertTrue(20 <= up.beam == down.beam <= 130)
 
     def test_a_pendant_through_the_ceiling_and_a_sconce_in_the_wall(self):
         plan = planned(1, kind="pendant", base="single")
