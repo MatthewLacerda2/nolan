@@ -293,8 +293,8 @@ def cap(on: Surface, y0: float, y1: float, z0: float, z1: float) -> Made:
         out = []
         for z, turn in ((z0 - 0.02, 0.0), (z1 - 0.1, 0.0), (z1 - 0.035, 0.035), (z1 - 0.012, 0.12)):
             y = y0 if front else y1 - back * (z - z0)
-            out.append((half(z) - turn - short, y, z))
-        ridge = (0.0, out[-1][1], z1)
+            out.append((half(z) - turn - short, y, z - short * (turn > 0.0)))
+        ridge = (0.0, out[-1][1], z1 - short)
         return [*out, ridge, *((-x, y, z) for x, y, z in out[::-1])]
     meshes = [loft([ring(True, 0.03), [(x, y + 0.03, z) for x, y, z in ring(True, 0.0)],
                     [(x, y - 0.012, z) for x, y, z in ring(False, 0.0)], ring(False, 0.012)], "body", fan=True)]

@@ -17,6 +17,9 @@ Millimetres and degrees; **an empty cell was not found**. Nothing was estimated 
 - **Crash-test reports** (NHTSA): measured on the car by the laboratory. `4476R002` is
   `https://nrd-static.nhtsa.dot.gov/reports/vehdb/v00000/v04400/v04476R002.pdf`.
 
+- **CE**: carexpert.com.au, **CS**: carsales.com.au, **CG**: carsguide.com.au, quoted from makers' data, unaudited.
+  Read through a search engine's extract, not on the page: the session that added them could not open the sites.
+
 A tyre's diameter is computed from the base size printed: rim x 25.4 + 2 x width x aspect.
 
 ## Ratios
@@ -67,6 +70,12 @@ Least / median / greatest (number of cars). "Front share" is the front overhang'
   | coupe `angular` | the forms of the Storm 2+2 1992, Camaro 1988, Beretta 1988 and Cavalier coupe 1988, where inside the coupe's own span |
   | SUV `wagon` | Explorer III, X5 (E53), Tahoe, Grand Cherokee (WK) |
   | SUV `softroader` | RAV4 II, CR-V I, Forester I, Escape I |
+  | pickup `fullsize` | Ram 1500 single and Club, Silverado II, F-150 2004; its width held to the kind's, as four widths within 2 cm leave no range |
+  | pickup `midsize` | Frontier II King, Ranger II, Tacoma II Access and Double, L200 IV, Hilux 2005 |
+  | van `highroof` | Sprinter (906) medium roof and high roof, Ducato, Transit |
+  | van `city` | Transit Connect standard and long, Berlingo, Kangoo Express, Caddy III |
+  | van `passenger` | Caravan IV, Sienna II, Viano, Caravelle T5 |
+  | pickup `worktruck` and `offroad`, van `cargo` | none of four: the kind's span |
   | coupe `curvy` and `muscular`, SUV `offroader` and `crossover` | none of four: the kind's span |
 
 Too thin for a span (one to three cars, taken as a point to move toward):
@@ -87,6 +96,8 @@ By eye, because nothing was found or it was found on another shape:
 
 - **A van's windscreen**: only minivans were found, 28 to 33 on six, and a panel van stands
   more upright than those, so its angle has no span.
+- A high-roof van's beltline, the height its screen ends at and how fast the roof climbs behind it; how far a step
+  bumper stands out (0.11 m); a bed's wheel houses, the gap between cab and bed.
 - The radii of the nose and the tail in plan (`nose`, `tail`), the pillars' widths and where the doors
   are cut; the design hangs them from the windscreen's foot and the front wheel's arch. A front window is
   at least as long as the rear door's, and a rear door ends 0.1 m ahead of the rear axle to 0.2 m behind it, sooner on a short cabin.
@@ -195,6 +206,9 @@ cars. The published pedestrian-safety corridors of front shapes (IHRA, and Croce
 | VW Amarok, single | 2010-2016 | 5181 x 1944 x 1820 | 3095 |  | 203 | 898/1188 |  |  |  |  | [AD](https://www.auto-data.net/en/volkswagen-amarok-i-single-cab-2.0-tdi-140hp-20553) |
 | Mitsubishi L200 IV, crew (double) | 2006-2010 | 5000 x 1750 x 1775 | 3000 |  |  |  | 205/80 R16, 734 |  |  |  | [AD](https://www.auto-data.net/en/mitsubishi-l200-iv-double-cab-2.5-td-136hp-duble-cab-15582) |
 | Chevrolet S-10, single | 1993-2001 | _4790_ x 1682 x 1643 | _2750_ | 1412/1363 |  | _900_/_1150_ | 205/70 R15, 668 | 290 |  | 420 | [AD](https://www.auto-data.net/en/chevrolet-s-10-pickup-4.3-i-v6-161hp-14456), CVS 1997 Chevrolet 1997 S-10 P/U REG CAB S/BOX S/SIDE. auto-data prints 4490/2718, which CVS contradicts; CVS used |
+| Toyota Hilux SR5, crew | 2005 | 5255 x 1835 x 1810 | 3085 |  | 210 |  |  |  |  |  | [CE](https://www.carexpert.com.au/toyota/hilux/1995--jjoa5gss20050321) |
+| Ford F-150, extended (SuperCab) | 2004 | 5837 x 2004 x 1913 | 3683 |  |  |  |  |  |  |  | [Autoblog](https://www.autoblog.com/buy/2004-Ford-F_150-FX4__4x4_Super_Cab_Styleside_6.5_ft._box_145_in._WB/specs/), in inches |
+| Ford F-150 SVT Raptor, extended | 2010 | 5611 x 2192 x 1991 | 3386 | 1869/1869 | 236 or 284 |  | 315/70 R17, 873 |  |  |  | [autoevolution](https://www.autoevolution.com/engine/ford-f-150-raptor-svt-2009-62-v8-411-hp.html), in inches; wheelbase from [ford-trucks](https://www.ford-trucks.com/specs/2011-2/2011-f-150-svt-raptor-specifications/). Clearance 9.3 in there, 11.2 in at [KBB](https://www.kbb.com/ford/f150-super-cab/2010/specs) |
 | Toyota Hilux, single | 1997-2004 | 4690 x 1690 x 1650 | 2850 | 1410/1420 |  |  |  |  |  |  | [AD](https://www.auto-data.net/en/toyota-hilux-pick-up-2.0-i-110hp-3266) |
 
 ### Van
@@ -210,6 +224,16 @@ cars. The published pedestrian-safety corridors of front shapes (IHRA, and Croce
 | Dodge Caravan IV LWB passenger | 2000-2007 | 5093 x 1995 x 1750 | 3030 | 1600/1625 | 140 | _960_/_1110_ | 215/70 R15, 682 | -10 |  | 520 | [AD](https://www.auto-data.net/en/dodge-caravan-iv-lwb-3.3-v6-182hp-4x4-automatic-30102), CVS 2003 Dodge 2003 GRAND CARAVAN AWD SPORT/ES |
 | Toyota Sienna II passenger | 2003-2006 | 5080 x 1966 x 1750 | 3030 | 1666/1700 |  | _980_/_1080_ | 215/65 R16, 686 | 0 |  | 480 | [AD](https://www.auto-data.net/en/toyota-sienna-ii-3.3-i-v6-24v-233hp-4047), CVS 2006 Toyota 2006 SIENNA FWD  /CE/LE |
 | Mercedes-Benz Viano passenger | 2007-2010 | 4748 x 1901 x 1875 | 3200 | 1630/1630 |  |  | 205/65 R16, 673 |  |  |  | [AD](https://www.auto-data.net/en/mercedes-benz-viano-w639-2.0-cdi-115hp-automatic-compact-dpf-13141) |
+| Chevrolet Express 1500 | 2003 | 5692 x 2017 x 2073 | 3429 |  |  |  |  |  |  |  | [press release](https://www2020.theautochannel.com/news/2002/03/07/036841.html), in inches |
+| Mercedes-Benz Sprinter (906), medium roof | 2006 | 5245 x 1993 x 2415 |  | 1710/1716 | 189 to 196 |  | 235/65 R16, 712 |  |  |  | [CE](https://www.carexpert.com.au/mercedes-benz/sprinter/2006/dimensions), tracks and tyre [CS](https://www.carsales.com.au/research/mercedes-benz/sprinter/2006/311cdi/1eaff9a3-1594-4679-86b7-611b792d97aa), clearance [CG](https://www.carsguide.com.au/mercedes-benz/sprinter/price/2006/311-lwb) |
+| Mercedes-Benz Sprinter (906), high roof | 2006 | 5910 x 1993 x 2720 | 3665 | 1710/1716 |  |  | 235/65 R16, 712 |  |  |  | [CE](https://www.carexpert.com.au/mercedes-benz/sprinter/2006/dimensions) |
+| Fiat Ducato | 2007 | 5413 x 2050 x 2524 | 3450 | 1810/1790 |  | 948/1015 | 225/75 R16, 744 |  |  |  | [CE](https://www.carexpert.com.au/fiat/ducato/2007-2-3l-panel-van-fwd-diesel-manual-jogam8ow20090707), front overhang from a [shorter one](https://www.carexpert.com.au/fiat/ducato/2007-base-jjgoo8ok20090302); one extract prints the height as the width |
+| Ford Transit, medium roof | 2006-2007 | 5230 x 1974 x 2387 | 3300 |  |  |  | 205/75 R16, 714 |  |  |  | [CG](https://www.carsguide.com.au/ford/transit/car-dimensions/2007), tyre one of several [listed](https://tirewheelguide.com/sizes/ford/transit/2006/) |
+| Ford Transit Connect, standard | 2009 | 4525 x 1795 x 1980 | 2912 |  |  |  | 205/65 R15, 648 |  |  |  | [AD](https://auto-data.net/en/ford-transit-connect-i-facelift-2009-crew-van-l2h2-1.8-tdci-90hp-53414), tyre [Firestone](https://vehicle.firestonecompleteautocare.com/ford/transit-connect/2010/tires) |
+| Ford Transit Connect, long | 2010 | 4587 x 1795 x 2014 | 2912 |  |  |  | 205/65 R15, 648 |  |  |  | [AD](https://auto-data.net/en/ford-transit-connect-i-facelift-2009-crew-van-l2h2-2.0-136hp-automatic-53418) |
+| Citroen Berlingo | 2003 | 4137 x 1724 x 1810 | 2693 |  |  |  |  |  |  |  | [encycarpedia](https://www.encycarpedia.com/citroen/03-berlingo-estate-1-4-mpv) |
+| Renault Kangoo Express | 2003 | 4035 x 1672 x 1835 | 2605 |  |  |  |  |  |  |  | [AD](https://www.auto-data.net/en/renault-kangoo-i-express-fc-facelift-2003-1.6-16v-95hp-33865) |
+| VW Caddy III | 2004 | 4405 x 1802 x 1833 | 2682 |  |  |  |  |  |  |  | [AD](https://auto-data.net/en/volkswagen-caddy-iii-1.4-16v-75hp-8859) |
 | VW Caravelle T5 passenger | 2003-2009 | 4890 x 1904 x 1959 | 3000 | 1628/1628 | 165 | 894/996 | 205/65 R16, 673 |  |  |  | [AD](https://www.auto-data.net/en/volkswagen-caravelle-t5-1.9-tdi-105hp-49252) |
 
 Pickups by cab: single = Frontier I, Ram long bed, Amarok, S-10, Hilux; extended = Frontier II King, Ram Club, Tacoma Access;
@@ -347,3 +371,19 @@ measured on finite-element models of real cars. The leading edge is near the fro
 | sedan | Toyota Camry 2012 | 771 | 1150 | 26.2 | 30.7 |
 | suv | Ford Explorer 2002 | 1071 | 1064 | 18.7 | 39.0 |
 | pickup | Chevrolet Silverado 2014 | 1189 | 1300 | 15.4 | 34.9 |
+
+### Pickup beds
+
+Inside, mm: the length at the floor and the depth from the walls' upper edge. The same reading as **CE**; an empty cell was not found.
+
+| Pickup | Bed length | Bed depth | Source |
+|---|---|---|---|
+| Chevrolet Silverado 1500 2009, short, standard and long bed | 1760, 2002, 2482 | 533 | [Cars.com](https://www.cars.com/articles/2009-chevrolet-silverado-1500-whats-new-1420685539039) |
+| Toyota Tacoma 2009, Double and Access Cab | 1532, 1867 | 457 | [Cars.com](https://www.cars.com/articles/2009-toyota-tacoma-whats-new-1420685534637) |
+| Toyota Hilux SR5 2005, crew | 1520 | 450 | [CE](https://www.carexpert.com.au/toyota/hilux/2005-sr5-3l-utility-4x4-diesel-manual-jjoa5gss20080101) |
+| Ford F-150 2004, long bed | 2477 | 566 | [Edmunds](https://www.edmunds.com/ford/f-150/2004/supercab/st-100314133/features-specs), [ford-trucks](https://www.ford-trucks.com/specs/2004/2004_f150_7.html) |
+| Ford Ranger 2004, extended | 1836 | 419 | [Edmunds](https://www.edmunds.com/ford/ranger/2004/supercab/st-100302993/features-specs), [ford-trucks](https://www.ford-trucks.com/?p=2442) |
+| Nissan Frontier 2005, King Cab | 1862 |  | [Edmunds](https://www.edmunds.com/nissan/frontier/2005/king-cab/st-100506234/features-specs) |
+
+The rows marked CE, CS or CG, the Express, the F-150s, the Transit Connects, Berlingo, Kangoo and Caddy came after the medians
+of *Ratios* and *Plain sizes*, which are without them; each kind's `MEASURED` has them.

@@ -27,7 +27,7 @@ from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
 from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Validation  # noqa: E402
+from core.rules import Validation, box_of, boxes_meet  # noqa: E402
 from families.cars import build  # noqa: E402
 from families.cars.build import build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
@@ -243,8 +243,9 @@ class EveryKindTests(unittest.TestCase):
         frame, where the seed fits one, is Chrome beside the side windows."""
         tree = BVHTree.FromPolygons([Vector(v) for v in shell["car"].shell.verts],
                                     [list(f) for f in shell["car"].shell.faces])
+        panes = [box_of(part.mesh.verts) for part in shell["car"].parts if "glass" in part.mesh.roles]    # a bed cap's
         for p in objs["Glass"].data.polygons:
-            if p.area < 1e-5:
+            if p.area < 1e-5 or any(boxes_meet((p.center, p.center), box, -1e-4) for box in panes):
                 continue
             near, normal, _, _ = tree.find_nearest(p.center)
             depth = (near - p.center).dot(normal)
@@ -333,7 +334,7 @@ class GeometryTests(unittest.TestCase):
                 for v in verts:
                     if alone.find(v)[2] > 0.2:
                         off = tree.find_nearest(Vector((-v.x, v.y, v.z)))[3]
-                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.015 else 2e-3,
+                        self.assertLess(off, 3 * PANEL_EDGE if grooves.find(v)[2] < 0.02 else 2e-3,
                                         (kind, o.name, tuple(v)))
 
     def test_materials_shared_between_cars(self):

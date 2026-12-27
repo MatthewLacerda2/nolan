@@ -182,6 +182,7 @@ def drawn_runs(count, seed=0):
     return runs
 
 
+OVER_BED = {"bed_cover", "bed_cap"}     # with either of them a bed holds nothing else
 OUTLINE_SEEDS = 48          # of each design, in the measure of their outlines
 
 
@@ -567,6 +568,8 @@ class PlanTests(unittest.TestCase):
         for name, design, base in _designs():
             forced = [replace(base, shoulders=(s,)) for s in SHOULDERS]
             forced += [replace(base, options={o: p for o in base.options}) for p in (0.0, 1.0)]
+            if OVER_BED & set(base.options):        # what stands in an open bed, all at once
+                forced.append(replace(base, options={o: float(o not in OVER_BED) for o in base.options}))
             for end in (0, 1):
                 forced.append(_held(
                     base, shelf=tuple((r[end], r[end]) for r in base.shelf),
