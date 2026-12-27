@@ -123,14 +123,14 @@ def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: floa
     return places, roots, before, cost
 
 
-def _taken(places, before, cost, share: float, runners: str, seeded: Streams) -> tuple[list[int], int]:
+def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[list[int], int]:
     """The places that are reached first, a share of all that can be, and the ones on the way of a few stems that run ahead."""
     order = sorted((k for k, c in enumerate(cost) if c < math.inf), key=lambda k: (cost[k], k))
     count = max(3, round(share * len(order)))
     first, ahead = order[:count], order[count:]
     if runners == "none" or not ahead or count <= FEW:
         return first, len(order)
-    dice, inside, limit = seeded("runners"), set(first), 1.45 * cost[first[-1]]
+    dice, limit = seeded("runners"), 1.45 * cost[first[-1]]
     ahead = [k for k in ahead if cost[k] < limit]
     room = max(2, round((0.05 if runners == "many" else 0.02) * count))
     first = first[:count - room]
@@ -153,7 +153,7 @@ def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners
     """The stems over `share` of what the species can reach of a wall."""
     top = min(wall.height - CLEAR, species.climbs)
     places, roots, before, cost = _reached(wall, species, form, mirrored, top, seeded)
-    kept, within = _taken(places, before, cost, share, runners, seeded)
+    kept, within = _taken(before, cost, share, runners, seeded)
     ends = max((cost[k] for k in kept), default=1.0)
     feeds, after = {k: 1 for k in kept}, {k: [] for k in kept}
     for r in range(len(roots)):
