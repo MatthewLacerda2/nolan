@@ -14,7 +14,7 @@ its leaf, its colours and its two triangle counts. Species share the recipe whil
 |------|------------|-------|--------|-------|
 | `london_plane` | New York's large street tree: a stout trunk in patches of cream, olive and brown, a high wide crown, broad lobed leaves | 0.35-0.9 m | about 14-29 m | about 9-26 m wide |
 | `honey_locust` | open and feathery: several stems or a crooked one, spreading tiers with sky between, leaves of many leaflets | 0.2-0.6 m | about 9-19 m | about 7-20 m wide |
-| `pin_oak` | a pyramid on a straight leader, its low limbs drooping, the middle ones level, the high ones rising; leaves cut into pointed lobes | 0.25-0.8 m | about 12-26 m | about 7-20 m wide |
+| `pin_oak` | a round-topped pyramid on a straight leader, its low limbs drooping, the middle ones level, the high ones rising; leaves cut into pointed lobes | 0.3-0.8 m | about 8-23 m | about 6-19 m wide |
 | `ginkgo` | narrow, sparse and spiky: a few stiff limbs at a steep angle, studded with spurs, fan leaves in clusters on them | 0.25-0.65 m | about 11-19 m | about 5-14 m wide |
 | `american_elm` | a vase: the trunk divides low into stems that rise, arch over and hang at their ends | 0.4-1.1 m | about 15-28 m | about 13-28 m wide |
 
@@ -66,7 +66,7 @@ is a stalk and a few folded triangles, seen from both sides (`Tree_leaves` is do
 6 on a pin oak, 2 on an elm, whose stalk is too short to draw, and 12 on a honey locust: 11 leaflets, each for about two
 of a real leaf's 20 to 30 (`REFERENCES.md` has the count).
 
-Colours are in the corner colour attribute `COLOR_0`: the patches of a plane's bark and the furrows of
+Colours are in the corner colour attribute `COLOR_0`: the patches of a plane's bark and the furrows along
 the others', which are larger than a tiling texture, and a green per leaf, darker inside the crown. UVs: on the bark U runs round the branch and V
 along it, in metres; on a leaf U runs across the blade and V along it, 0 to 1. Every object
 carries `tree_gen`, `tree_gen_kind` and `tree_gen_seed` custom properties.
@@ -81,14 +81,14 @@ This is the full level of detail, for a tree a few steps away.
 
 | kind | Triangles, least | median | most | GLB of the median (most) | Suggestion | Ceiling |
 |---|---|---|---|---|---|---|
-| `london_plane` | 82,000 | 227,000 | 421,000 | 15 MB (29) | 250,000 | 1,000,000 |
-| `honey_locust` | 111,000 | 485,000 | 829,000 | 49 MB (83) | 475,000 | 2,000,000 |
-| `pin_oak` | 172,000 | 432,000 | 837,000 | 38 MB (76) | 425,000 | 2,000,000 |
-| `ginkgo` | 108,000 | 256,000 | 432,000 | 18 MB (31) | 250,000 | 1,500,000 |
-| `american_elm` | 261,000 | 563,000 | 973,000 | 40 MB (71) | 550,000 | 2,500,000 |
+| `london_plane` | 81,000 | 228,000 | 422,000 | 15 MB (29) | 250,000 | 1,000,000 |
+| `honey_locust` | 108,000 | 473,000 | 828,000 | 48 MB (83) | 475,000 | 2,000,000 |
+| `pin_oak` | 95,000 | 323,000 | 605,000 | 28 MB (54) | 325,000 | 2,000,000 |
+| `ginkgo` | 108,000 | 256,000 | 428,000 | 18 MB (31) | 250,000 | 1,500,000 |
+| `american_elm` | 278,000 | 534,000 | 918,000 | 38 MB (67) | 550,000 | 2,500,000 |
 
 Over seeds 0 to 47 for the plane, 0 to 15 for the others. The smaller a species' leaf, the more of them cover the same
-crown: an elm has about 145,000. A tree of the thickest trunk takes more than the most here (a pin oak up to about 1,260,000).
+crown: an elm has about 145,000. A tree of the thickest trunk takes more than the most here (a honey locust up to about 1,280,000).
 
 **A street of thirty at this level is 7 to 17 million triangles**: too much to draw them all so. A street wants a handful of
 different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The

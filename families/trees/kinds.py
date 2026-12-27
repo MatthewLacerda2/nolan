@@ -211,7 +211,7 @@ PIN_OAK = Species(
     flaking=False,
     bark={"foot": "#3a3631", "old": "#3f3a35", "pale": "#706a61", "twig": "#4e4033"},
     greens=("#4a6b2c", "#42632a", "#547531", "#3c5a27"),
-    triangle_suggestion=425_000,
+    triangle_suggestion=325_000,
     triangle_ceiling=2_000_000,
 )
 
