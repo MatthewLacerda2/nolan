@@ -25,6 +25,7 @@ from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.measured import span_problem
 from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem, sweep_specs
+from tests.sweep import sweep_problems
 
 SWEEP_SEEDS = 500           # at the default spec
 DRAWN_SPECS = 500           # over every size and face level the tower accepts
@@ -61,20 +62,24 @@ def check(spec):
         return f"raises {e!r}"
 
 
+def _run_problem(run):
+    """`check` of one run of the sweep, (overrides of the archetype's data, spec)."""
+    forced, spec = run
+    with mock.patch.dict(STYLES, {"glass_tower": replace(STYLES["glass_tower"], **forced)}):
+        return check(spec)
+
+
 class TowerTests(unittest.TestCase):
     def test_every_seed_stands_and_keeps_to_its_walls(self):
         """The sweep: `sweep_specs`, DRAWN_SPECS `drawn_specs`, and every massing with every
         corner, top and facade. Each plans without raising and keeps `glass_problem`'s rules."""
         start = time.time()
-        specs = [*sweep_specs("glass_tower", SWEEP_SEEDS), *drawn_specs("glass_tower", DRAWN_SPECS)]
-        for spec in specs:
-            self.assertIsNone(check(spec), spec)
-        forced_specs = list(_forced_towers())
-        for forced, spec in forced_specs:
-            with mock.patch.dict(STYLES, {"glass_tower": replace(STYLES["glass_tower"], **forced)}):
-                self.assertIsNone(check(spec), (spec, forced))
-        print(f"sweep: {len(specs) + len(forced_specs)} plans in {time.time() - start:.1f} s",
+        runs = [({}, spec) for spec in (*sweep_specs("glass_tower", SWEEP_SEEDS), *drawn_specs("glass_tower", DRAWN_SPECS))]
+        runs += _forced_towers()
+        problems = sweep_problems(_run_problem, runs)
+        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s",
               file=sys.stderr)
+        self.assertEqual(problems[:9], [], f"{len(problems)} plans")
 
     def test_tower_massing_and_facades_vary(self):
         seen_m, seen_c, seen_t, seen_k = set(), set(), set(), set()

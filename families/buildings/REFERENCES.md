@@ -25,6 +25,11 @@ for rowhouses (4.3 to 4.5 where surveyed storeys are 2.6 to 3.8).
   pressure ends, though a building of today needs none up to 12.
 - **A stoop's landing** has 1.00 at the least, judged by eye (a person beside an open door); the one found has 2.43.
 
+- **A tower's typical lot** (`typical_lot`, the size of one that is given none) is a building found, not a median: the
+  record's towers are mostly the famous ones. Deco is the American Radiator Building, 24 x 30 and 23 floors, as narrow as
+  10 E 40 St and 21 West St. Glass is 40 x 36 and 38 floors: a floor of 1440 m2, inside the 1208 to 1858 usual of its time, as
+  many floors as the CBS and Seagram buildings and a front like CBS's. See *Towers*.
+
 ### Known differences
 
 Kept as they are: the look is judged good, and most rest on one building.
@@ -37,6 +42,8 @@ Kept as they are: the look is judged good, and most rest on one building.
 | Tenement fewest bays | 3 | 4 on both fronts found |
 | Tenement storey | 2.85 to 3.15 | 3.00 to 3.15, and at least 2.74 clear by law |
 | Tenement ground storey | 3.1 | 3.33 with a shop |
+| Typical tenement | 6.5 x 14, 4 floors | median lot front 7.62, depth 22.9, 5 floors |
+| Typical loft | 6.5 x 14, 4 floors | median lot front 8.74, depth 29.3, 5 floors |
 | Loft storey | 3.4 | 3.40 to 4.39; height per floor in the district, median 4.33 |
 | Loft ground storey | 4.4 | 5.18 |
 | Deco storey | 3.6 | 3.70 to 4.47, crown included |
@@ -276,6 +283,15 @@ Cornice / front height: 0.089 (65 Spring) and 0.041 (80 White, roof line up only
 ## Towers
 
 **1916 setback rule** ([biotech.law.lsu.edu](https://biotech.law.lsu.edu/cphl/history/laws/1916NYCode_clean.pdf) the street wall rises to 1, 1 1/4, 1 1/2, 2 or 2 1/2 times the street's width by district; above it, for each 1 back the wall may rise 2, 2 1/2, 3, 4 or 5. Streets count as 15.2 to 30.5 wide. A tower on at most 25% of the lot may rise without limit if its setback plus half the street is at least 22.9. Dormers may take 60% of the front, less 1% per 0.30 above the limit. So on a 30.5 street in a 2x district the first setback is at 61 and the wall then climbs 4 up for 1 back.
+
+Sizes of towers, **published**, read in search extracts because the pages could not be opened:
+
+| Tower | Width x depth | Floors | Source |
+|---|---|---|---|
+| CBS Building, glass and granite | building 41 x 49 | 38 | [Wikipedia](https://en.wikipedia.org/wiki/CBS_Building) |
+| Midtown offices of the 1960s to 1980s | a floor of 1208 to 1858 m2 usual | | [woodsbagot.com](https://www.woodsbagot.com/journal/ad-apt-into-the-deep/) |
+| American Radiator, deco | lot 23 x 30 | 23 | [Wikipedia](https://en.wikipedia.org/wiki/American_Radiator_Building) |
+| Fuller Building, deco | lot 22.7 x 46 | 40 | [Wikipedia](https://en.wikipedia.org/wiki/Fuller_Building) |
 
 | Tower | What | Value | Source |
 |---|---|---|---|

@@ -23,6 +23,7 @@ from families.buildings.rules.lot import EPS
 from families.buildings.spec import DEPTH_RANGE, WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem, sweep_specs
+from tests.sweep import sweep_problems
 
 SWEEP_SEEDS = 200           # at the default spec
 DRAWN_SPECS = 220           # over every size and face level the tower accepts
@@ -65,6 +66,13 @@ def _forced_towers():
                    BuildingSpec(STYLE, 40.0, 40.0, floors, seed))
 
 
+def _run_problem(run):
+    """`check` of one run of the sweep, (overrides of the archetype's data, spec)."""
+    forced, spec = run
+    with mock.patch.dict(STYLES, {STYLE: replace(STYLES[STYLE], **forced)}):
+        return check(spec)
+
+
 class DecoTests(unittest.TestCase):
     def test_a_tank_replaces_a_crown_and_changes_no_other(self):
         """About one tower in six ends in a tank; the rest have the crown they would have without the draw."""
@@ -85,15 +93,12 @@ class DecoTests(unittest.TestCase):
         """The sweep: `sweep_specs`, DRAWN_SPECS `drawn_specs`, and every massing with every
         corner, crown and rhythm. Each plans without raising and keeps `deco_problem`'s rules."""
         start = time.time()
-        specs = [*sweep_specs(STYLE, SWEEP_SEEDS), *drawn_specs(STYLE, DRAWN_SPECS)]
-        for spec in specs:
-            self.assertIsNone(check(spec), spec)
-        forced_specs = list(_forced_towers())
-        for forced, spec in forced_specs:
-            with mock.patch.dict(STYLES, {STYLE: replace(STYLES[STYLE], **forced)}):
-                self.assertIsNone(check(spec), (spec, forced))
-        print(f"sweep: {len(specs) + len(forced_specs)} plans in {time.time() - start:.1f} s",
+        runs = [({}, spec) for spec in (*sweep_specs(STYLE, SWEEP_SEEDS), *drawn_specs(STYLE, DRAWN_SPECS))]
+        runs += _forced_towers()
+        problems = sweep_problems(_run_problem, runs)
+        print(f"sweep: {len(runs)} plans in {time.time() - start:.1f} s",
               file=sys.stderr)
+        self.assertEqual(problems[:9], [], f"{len(problems)} plans")
 
     def test_forced_options_are_built(self):
         """On a lot with room for it, what the seed asks for is what it gets."""

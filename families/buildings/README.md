@@ -134,15 +134,24 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
     --out out/buildings/brownstone.glb --preview out/buildings/brownstone.png
 ```
 
+A `--width`, `--depth` or `--floors` not given is the archetype's own (`typical_lot` in `styles.py`; the
+towers' come from real ones, `REFERENCES.md`), each by itself, in Python too:
+
+| Archetype | Width x depth, m | Floors |
+|---|---|---|
+| `brownstone`, `tenement`, `storefront` | 6.5 x 14 | 4 |
+| `deco_setback` | 24 x 30 | 23 |
+| `glass_tower` | 40 x 36 | 38 |
+
 Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--color-seed`
 (palette only; default: the seed), `--front`/`--back`/`--left`/`--right` (`full`,
 `plain` or `blank`), plus the options common to every family (root `README.md`):
 `--seed`, `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`, `--blend`,
 and `--count N --out-dir <dir>` for N consecutive seeds with a manifest and a contact
 sheet. It prints the triangle count per object and the
-total beside the archetype's `triangle_suggestion` (a typical seed at the default spec;
+total beside the archetype's `triangle_suggestion` (a typical seed on the typical lot;
 a signal) and `triangle_ceiling` (a hard limit the tests hold for the largest spec the
-archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
+archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width=None, depth=None, floors=None, seed=0, front=None,
 back=None, left=None, right=None, color_seed=None)`; the largest width and floor count
 are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
@@ -259,7 +268,7 @@ Symlink `families/buildings/addon.py` into Blender's add-ons directory and enabl
 ln -s "$PWD/families/buildings/addon.py" ~/.config/blender/5.2/scripts/addons/city_gen.py
 ```
 
-The panel is in the 3D Viewport sidebar under **City Gen**. Generate
+The panel is in the 3D Viewport sidebar under **City Gen**. Picking an archetype fills in its typical size. Generate
 builds into a new collection; Export GLB writes every City Gen object in the scene.
 
 ## Tests
