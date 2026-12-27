@@ -116,7 +116,7 @@ Over seeds 0 to 15, in summer, built and exported on a cloud session's processor
 | `hydrangea` | 17,000 | 49,000 | 79,000 | 4.1 MB (6.5) | 0.8 (1.2) | 50,000 | 600,000 |
 | `juniper` | 51,000 | 93,000 | 144,000 | 8.8 MB (13.8) | 1.9 (3.2) | 95,000 | 1,200,000 |
 | `ivy` | 25,000 | 52,000 | 81,000 | 3.7 MB (5.8) | 0.6 (1.0) | 55,000 | 3,000,000 |
-| `boston_ivy` | 6,400 | 17,000 | 70,000 | 1.0 MB (4.3) | 0.3 (1.1) | 20,000 | 1,000,000 |
+| `boston_ivy` | 6,700 | 17,000 | 70,000 | 1.0 MB (4.3) | 0.3 (1.1) | 20,000 | 1,000,000 |
 | `bougainvillea` | 15,000 | 69,000 | 167,000 | 5.7 MB (14.3) | 0.8 (1.9) | 70,000 | 2,500,000 |
 
 A clipped plant's weight follows its skin: about 57,000 triangles for a metre of boxwood hedge 45 cm by 75, 108,000 for a metre of yew 60 cm by 1.2 m. The
@@ -142,7 +142,8 @@ A climber's weight follows the wall it takes (its seconds are the plan's too):
   the growth reaches each by the way that costs least, up being cheap, sideways dear and down dearest. So stems part and never meet, none crosses an
   opening, and stopping at the `cover` asked leaves an uneven edge. Leaves hang from the stems as shingles, in deeper layers where the growth is old.
 
-A stem that would run through another is left out; a juniper's long branch turns aside first.
+A stem that would run through another is left out; a juniper's long branch turns aside first, and a climber's
+growth finds another way.
 
 ## Files
 
