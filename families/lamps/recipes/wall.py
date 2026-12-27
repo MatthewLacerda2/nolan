@@ -39,8 +39,8 @@ def _upward(v: Variants) -> bool:
 
 def _arm(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape], list[Light]]:
     size, wide = seeded("arm"), max(s.shade.wide, 0.10)
-    long, bow = 0.03 + size.draw((0.03, 0.10)), size.draw((0.05, 0.12))
-    out = -(PLATE + wide / 2 + long)
+    clear, bow = 0.03 + size.draw((0.03, 0.10)), size.draw((0.05, 0.12))
+    out = -(PLATE + wide / 2 + clear)
     up = _upward(v)
     at = 0.5 * wide + size.draw((0.010, 0.035)) if v.lights == 2 else 0.0
     parts: list[Shape] = [_plate(v, seeded, 1.0 * at + 0.05 if v.lights == 2 and v.foot != "tall" else 0.0)]
@@ -58,15 +58,16 @@ def _arm(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Shape]
         path = curved([(near + (x - near) * min(1.0, 1.1 * t), start + (out - start) * t, bow * h) for t, h in marks], 5)
         if v.holder == "carrier back" and v.form != "straight":        # its shade comes down round the end of the arm
             path = (*path, (*path[-1][:2], path[-1][2] + 0.045))
-        arm = wire("arm" + tag, path, 0.0105, (sunk("boss" + tag, FIRST),), sides=10, up=(1.0, 0.0, 0.0))
+        arm = wire("arm" + tag, path, 0.0105, (sunk("boss" + tag, FIRST),), sides=10)
         parts.append(arm)
         end: Vec3 = path[-1]
         if v.form == "straight":        # a knuckle turns the head down, or up
             knob = _knob("knob" + tag, end, "arm" + tag)
             parts.append(knob)
-            stub = spun("stub" + tag, "frame", Way(end, (0.0, 0.0, way)), [(0.0, 0.007), (0.026, 0.0085)], (rests(knob.name, 0.03), rests("arm" + tag, 0.03)), sides=12)
+            long = 0.050 if v.holder == "carrier back" else 0.026      # a cloth shade comes down round it, clear of the arm
+            stub = spun("stub" + tag, "frame", Way(end, (0.0, 0.0, way)), [(0.0, 0.007), (long, 0.0085)], (rests(knob.name, 0.03), rests("arm" + tag, 0.03)), sides=12)
             parts.append(stub)
-            head_way, on = Way((end[0], end[1], end[2] + 0.026 * way), (0.0, 0.0, way)), stub.name
+            head_way, on = Way((end[0], end[1], end[2] + long * way), (0.0, 0.0, way)), stub.name
         else:
             head_way, on = Way(end, (0.0, 0.0, way)), arm.name
         more, light = head(tag, s.shade, bulb, head_way, on, v.holder)
@@ -123,7 +124,7 @@ def _sconce(v: Variants, s: Sizes, bulb: str, seeded: Streams) -> tuple[list[Sha
         marks = {"scroll": ((0.0, 0.0), (0.18, -0.4 * dip), (0.50, -dip), (0.82, -0.75 * dip), (0.98, 0.2 * lift), (1.0, lift + 0.012)),
                  "swan": ((0.0, 0.0), (0.20, 0.7 * dip), (0.42, 0.5 * dip), (0.66, -0.4 * dip), (0.88, -0.6 * dip), (0.99, 0.0), (1.0, lift + 0.012))}[v.form]
         path = curved([(near + (x - near) * t, start + (out - start) * t, low + h) for t, h in marks], 5)
-        arm = wire("arm" + tag, path, 0.0095, (sunk("boss" + tag, FIRST),), sides=10, up=(1.0, 0.0, 0.0))
+        arm = wire("arm" + tag, path, 0.0095, (sunk("boss" + tag, FIRST),), sides=10)
         more, light = head(tag, s.shade, bulb, Way(path[-1], (0.0, 0.0, 1.0)), arm.name, v.holder)
         parts += [arm, *more]
         lights.append(light)
