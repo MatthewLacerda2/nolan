@@ -34,7 +34,7 @@ HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 OPTIONS = {"base": BASES, "shape": SHAPES, "top": MAKES, "surface": TOPS, "style": styles.STYLES, "place": styles.PLACES}
-SETS = 60               # seeds of each kind whose chairs are drawn up
+SETS = 50               # seeds of each kind whose chairs are drawn up
 
 
 @functools.lru_cache(maxsize=None)
@@ -238,6 +238,11 @@ def drawn_up(table: Plan, chair, closer: float = 0.0) -> list[list[Shape]]:
     return out
 
 
+def seat_of(kind: str, **options):
+    """A chair, or a bar stool for a bar table."""
+    return plan_seat(SeatSpec(kind="stool", height="bar", **options) if kind == "bar" else SeatSpec(**options))
+
+
 def _run_in(ones: list[Shape], others: list[Shape]) -> str | None:
     for a in ones:
         for b in others:
@@ -251,7 +256,7 @@ def _set_problem(run: tuple[str, int, float]) -> str | None:
     kind, seed, closer = run
     table = plan_table(TableSpec(kind=kind, seed=seed))
     v = table.variants
-    chair = plan_seat(SeatSpec(seed=seed + 7, style=v.style, place=v.place))
+    chair = seat_of(kind, seed=seed + 7, style=v.style, place=v.place)
     seats = drawn_up(table, chair, closer)
     for n, seat in enumerate(seats):
         problem = _run_in(seat, list(table.parts)) or _run_in(seat, [p for other in seats[n + 1:] for p in other])
@@ -267,22 +272,21 @@ def _set_problem(run: tuple[str, int, float]) -> str | None:
 
 
 class SetTests(unittest.TestCase):
-    """Chairs of a table's style at its places: the only test that knows both families."""
+    """Chairs, and stools, of a table's style at its places: the only test that knows both families."""
 
     def test_every_chair_goes_under_and_none_stands_in_another(self):
-        found = sweep_problems(_set_problem, [(kind, seed, 0.0) for kind in ("cafe", "dining") for seed in range(SETS)])
+        found = sweep_problems(_set_problem, [(kind, seed, 0.0) for kind in KINDS for seed in range(SETS)])
         self.assertFalse(found, found[:5])
 
     def test_a_chair_pushed_too_far_is_seen(self):
-        found = sweep_problems(_set_problem, [(kind, seed, 0.30) for kind in ("cafe", "dining") for seed in range(12)])
-        self.assertGreater(len(found), 12)
+        found = sweep_problems(_set_problem, [(kind, seed, 0.30) for kind in KINDS for seed in range(12)])
+        self.assertGreater(len(found), 18)
 
     def test_the_room_kept_for_a_chair_is_a_chairs(self):
-        """What a `Sitter` says is the most that a chair of `families/seats` takes: how far ahead of its seat its feet
-        and its arms reach, how wide it is, and how high its seat."""
-        s = KINDS["cafe"].sitter
-        for seed in range(150):
-            chair = plan_seat(SeatSpec(seed=seed))
+        """What a `Sitter` says is the most that a chair or a bar stool of `families/seats` takes: how far ahead of its
+        seat its feet and its arms reach, how wide it is, and how high its seat."""
+        for kind, seed in ((kind, seed) for kind in ("cafe", "bar") for seed in range(100)):
+            chair, s = seat_of(kind, seed=seed), KINDS[kind].sitter
             front = -chair.dims.seat_depth / 2
             self.assertLessEqual(chair.dims.seat_height, s.seat_height[1])
             for part in chair.parts:

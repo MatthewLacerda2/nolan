@@ -66,8 +66,8 @@ def fits(base: str, shape: str, top: tuple[str, str], kind: "Kind") -> bool:
 
 @dataclass(frozen=True)
 class Sitter:
-    """What a seat and who sits on it take at a table, m, measured from the middle of the seat's front edge. Of the
-    `chair` it is the most of 3,000 seeds of `families/seats`; tests/pure_tables.py holds it to them."""
+    """What a seat and who sits on it take at a table, m, measured from the middle of the seat's front edge. It is
+    the most of 3,000 chairs and 2,500 bar stools of `families/seats`; tests/pure_tables.py holds it to them."""
 
     seat: str                   # what is drawn up: a chair, a bar stool
     seat_height: Range
@@ -82,7 +82,7 @@ class Sitter:
 
 
 CHAIR = Sitter("chair", (0.43, 0.48), 0.070, 0.105, 0.305, 0.59, 0.015, 0.09)
-STOOL = Sitter("stool", (0.73, 0.80), 0.140, 0.105, 0.285, 0.50, 0.0, 0.09)
+STOOL = Sitter("stool", (0.73, 0.80), 0.145, 0.110, 0.285, 0.50, 0.0, 0.09)
 
 
 @dataclass(frozen=True)

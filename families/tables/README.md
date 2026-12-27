@@ -67,7 +67,7 @@ The sidecar (`plan_to_dict` in `plan.py`):
   - `seat_front_with_arms`: the same for a chair whose `arm_height` is over `arms_under`: its arms stop at the top's edge.
   - `yaw_degrees`: the turn about Z that makes a chair, which faces -Y, look at the table.
 
-**To put a chair at a place**: with `f` the front, `a` the yaw and `d` the `seat_depth`, its origin is `(f.x - d/2 sin a, f.y + d/2 cos a)`, turned by `a`.
+**To put a chair or a stool at a place**: with `f` the front, `a` the yaw and `d` the `seat_depth`, its origin is `(f.x - d/2 sin a, f.y + d/2 cos a)`, turned by `a`.
 
 ## Weight
 
@@ -93,8 +93,8 @@ The heaviest are slatted: each slat has its own rounded edge.
 
 **Places are found, not declared** (`places.py`). A `Sitter` (`kinds.py`) is what a seat takes: how far its feet, its arms and its back reach from the
 middle of its front edge. As many as fit are set round the table, each up to 10 cm under the top and less where its feet would meet the base, clear of each
-other. The numbers are the most that any chair of `families/seats` takes; `tests/pure_tables.py` holds them to it, and draws real chairs up to
-tables of their style: it alone knows both families.
+other. The numbers are the most found over thousands of chairs and bar stools of `families/seats`; `tests/pure_tables.py` holds them to it, and
+draws real ones up to tables of their style: it alone knows both families.
 
 ## Files
 

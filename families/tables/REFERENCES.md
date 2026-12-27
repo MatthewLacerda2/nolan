@@ -47,8 +47,7 @@ inches and pounds are given in centimetres and kilograms.
 - **How many sit**: 107 round, 4 to 5; 122, 4 to 6; 152, 6 to 8; 183, up to 10 [31]. Rectangular: 118 to 140 long for 6 and 150 to 220 for
   8 [30], 91 x 122 for 4 and 102 x 198 for 6 to 8 [32]. The generator seats fewer than the most crowded of these, as every chair of
   `families/seats` has to go under, the widest too: a square café table seats four from about 86 cm.
-- **Who sits** (`Sitter` in `kinds.py`): the chair's numbers are the most of 3,000 seeds of `families/seats`; the stool's of 400 bar stools
-  of the branch of #80, before it merged. 13 cm for a thigh over the seat is by eye, a little under the 25 to 30 that a guide leaves between
+- **Who sits** (`Sitter` in `kinds.py`): its numbers are the most of 3,000 chairs and of 2,500 bar stools of `families/seats`. 13 cm for a thigh over the seat is by eye, a little under the 25 to 30 that a guide leaves between
   seat and top [26].
 
 ## Who leans on it
