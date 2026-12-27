@@ -13,7 +13,7 @@ from core.rules import Problem, Range
 from .cloth import Cloth
 from .measured import ratios
 from .plan import SMALLEST, Plan
-from .seen import place, seen
+from .seen import place, seen, through
 
 MARGIN = 0.05           # how far inside its feet an empty bed's weight falls, m
 LOADED = 0.01           # and with someone on its edge
@@ -23,7 +23,6 @@ SPAN = 0.115            # between two slats at most
 OVERHANG = 0.13         # and from the last one to the mattress's end
 POKE = 0.002            # what is under a cloth may come through it by, and what is over it go in, m
 HEM = 0.03              # from the lowest hem to the floor
-SHOWS = 0.0005          # by how much a cloth's underside is over its top before it counts, m: less is a hem seen edge on
 LOOSE = 0.010           # between a cover and the mattress, over most of it
 TENTED = 0.065          # and the pillows under a coverlet
 
@@ -119,8 +118,8 @@ def _laid_problem(plan: Plan) -> Problem | None:
     for cloth in plan.cloths:
         on, mesh = cloth.on, plan.solids[cloth.name][0]
         over, under = map(seen, ([half] for half in cloth.split(mesh)))
-        far = max((z - over[at][0] for at, (z, _) in under.items() if at in over), default=0.0)
-        if far > SHOWS:
+        far = through(over, under)
+        if far > POKE:
             return Problem(cloth.name, "comes through itself", f"its underside is {far * 1000:.1f} mm over its top")
         if on is not None:
             if any(sign * (a - b) > 1e-6 for sign, a, b in zip((-1, 1, -1, 1), cloth.ends, on.ends)):

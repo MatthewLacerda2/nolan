@@ -107,7 +107,7 @@ furniture (`core/furniture/rules.py`); a bed's own are:
 - **Carried.** Under the mattress no gap is wider than 11.5 cm, over its whole length, at the middle and near both sides.
 - **Cloth.** Nothing under a cloth comes through it, and nothing beside or on it goes into it, by more than 2 mm (2 cm for a pillow that lies on it): measured from each point of the
   parts to the faces of the cloth. It lies on the mattress, and no hem is nearer than 3 cm to the floor.
-- **As it is finished.** What is asked of the cloths' own meshes: an underside, which has fewer lines than the upper face, stays under it; most of a cover is within 1 cm of the mattress; none runs on past what it
+- **As it is finished.** What is asked of the cloths' own meshes: an underside, which has fewer lines than the upper face, stays under it (a bunched corner of a hem may be off by 2 mm); most of a cover is within 1 cm of the mattress; none runs on past what it
   lies on, and a quilt or a throw on a tucked blanket stays out of the frame.
 - **Places.** Each head is on the mattress near its end, and a throw pillow of 36 cm fits at every place that asks for one.
 - **Measured spans** (`Kind.spans`).

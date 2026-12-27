@@ -12,8 +12,8 @@ from core.mesh import Mesh
 from families.beds.cloth import Cloth
 from families.beds.kinds import COVERS, KINDS
 from families.beds.plan import SMALLEST, Plan, plan_bed, plan_to_dict
-from families.beds.rules import SHOWS, bed_problem
-from families.beds.seen import FINE, STEP, clear_of, from_front, height, place, seen
+from families.beds.rules import POKE, bed_problem
+from families.beds.seen import FINE, STEP, clear_of, from_front, height, place, seen, through
 from families.beds.spec import BedSpec
 from families.seats.makers import plan_of
 from families.seats.upholstered.pillow import PillowSpec
@@ -31,8 +31,8 @@ def _through(plan: Plan) -> str | None:
     """A cloth of which something else than its upper face or its hem is met first from straight above."""
     for cloth in plan.cloths:
         over, under = (seen([half], step=FINE) for half in cloth.split(plan.solids[cloth.name][0]))
-        far = max(z - over[at][0] if at in over else 0.0 for at, (z, _) in under.items())
-        if far > SHOWS:
+        far = through(over, under)
+        if far > POKE:
             return f"the underside of the {cloth.name} is {far * 1000:.1f} mm over its top"
     return None
 
@@ -147,7 +147,10 @@ class MeasuredTests(unittest.TestCase):
         both = seen([low, high])
         self.assertAlmostEqual(height(both, 0.25, 0.5), 1.5, delta=0.03)
         self.assertEqual(height(both, 0.75, 0.5), 1.0)
-        self.assertEqual({up for _, up in both.values()}, {True, False})        # the second is seen from its inside
+        self.assertEqual({up > 0 for _, up in both.values()}, {True, False})    # the second is seen from its inside
+        self.assertAlmostEqual(max(abs(up) for _, up in both.values()), 1.0)
+        self.assertAlmostEqual(min(abs(up) for _, up in both.values()), math.cos(math.atan(2.0)))
+        self.assertAlmostEqual(through(seen([low]), seen([high])), 0.95 * math.cos(math.atan(2.0)), delta=0.05)
         self.assertEqual({z for z, _ in seen([low, high], below=True).values()} & {1.0}, {1.0})
         self.assertTrue(math.isclose(min(z for z, _ in seen([high], below=True).values()), 1.0, abs_tol=0.05))
 
