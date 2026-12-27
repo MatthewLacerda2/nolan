@@ -1,21 +1,25 @@
 """The rules an office chair's plan keeps: `office_problem` gives the first one it breaks. Pure Python; what any piece of
 furniture keeps is in core/furniture/rules.py."""
 import math
+from collections.abc import Iterator
 
 from core.furniture.rules import LEVEL, crossing_problem, fold_problem, ground_problem, hull, joint_problem, tip_problem, twist_problem
 from core.furniture.soft_solids import soft_mesh
 from core.furniture.solids import part_mesh
-from core.mesh import FULL, Vec2, bounds
+from core.mesh import FULL, Mesh, Vec2, Vec3, bounds, lerp
 from core.rules import Problem, Range, depth_inside
 
 from ..kinds import GRAVITY
-from .base import ARMS
+from .base import ARMS, HOLD
 from .bent import BentQuilt, BentSoft
 from .kinds import DOWN, EDGE, MARGIN, OUT, SPANS
-from .plan import OfficePlan
+from .plan import STANDS, OfficePlan
 
 KIND = "office"
 PERSON = 80.0               # kg
+APART = 0.002               # the least from what moves to what stands under it, m
+RING = 0.002                # how wide the rings round the axis are in which the two are compared, m
+FLOOR = 0.015               # the least from the column's foot to the floor, m
 STABLE = 0.195              # the least from the axis to the line between two feet, however its castors point, m
 
 
@@ -47,11 +51,64 @@ def standing_on(plan: OfficePlan) -> list[Vec2]:
 
 
 def _travel_problem(plan: OfficePlan) -> Problem | None:
-    """A seat that cannot go as low as it is said to."""
-    low, high = bounds(plan.solids["hub"])[1][2], bounds(plan.solids["mechanism"])[0][2]
-    if high - low < plan.sizes.travel / 2:
-        return Problem("column", "too short", f"{(high - low) * 1000:.0f} mm for the seat to go down {plan.sizes.travel * 500:.0f}")
+    """What goes wrong between the lowest and the highest the seat goes, whichever way it is turned: the rod leaves its column, or something that moves
+    meets something that stands."""
+    by_name, half = {p.name: p for p in plan.parts}, plan.sizes.travel / 2
+    rod, column = by_name.get("rod"), by_name.get("column")
+    if rod is None or column is None:
+        return Problem(KIND, "nothing carries the seat", "it has no rod in a column")
+    head = column.path[-1][2]
+    held = head - (rod.path[0][2] + half)
+    if column.path[0][2] < FLOOR:
+        return Problem("column", "too near the floor", f"its foot is {column.path[0][2] * 1000:.0f} mm over it, not {FLOOR * 1000:.0f}")
+    if held < HOLD:
+        return Problem("rod", "too short", f"{held * 1000:.0f} mm of it in the column with the seat at its highest, not {HOLD * 1000:.0f}")
+    lowered = ((x, y, z - half) for x, y, z in rod.samples)
+    out = max((-column.depth(p) for p in lowered if p[2] < head), default=0.0)
+    if out > 0.0:
+        return Problem("rod", "too long", f"{out * 1000:.1f} mm out of the column with the seat at its lowest")
+    # Of all else, what moves has to be over what stands at every distance from the axis, at its lowest: then neither a turn nor a rise makes them meet.
+    # The rod is held above: all of it that is under the column's head is in the column.
+    moving = [(p.name, tri) for p in plan.parts if p.role not in STANDS and p.name != "rod" for tri in _triangles(plan.solids[p.name], -half)]
+    standing = [(p.name, tri) for p in plan.parts if p.role in STANDS for tri in _triangles(plan.solids[p.name])]
+    peak = max(v[2] for _, tri in standing for v in tri) + APART
+    low = _by_ring([(name, tri) for name, tri in moving if min(v[2] for v in tri) < peak], -1)
+    if low:
+        floor = min(z for z, _ in low.values()) - APART
+        high = _by_ring([(name, tri) for name, tri in standing if max(v[2] for v in tri) > floor], 1)
+        for ring, (z, name) in sorted(low.items()):
+            if ring in high and z - high[ring][0] < APART:
+                return Problem(name, "meets what stands", f"it is {(z - high[ring][0]) * 1000:.0f} mm over the {high[ring][1]}, {ring * RING * 1000:.0f} mm from the axis, with the seat at its lowest and turned")
     return None
+
+
+Triangle = tuple[Vec3, Vec3, Vec3]
+
+
+def _triangles(meshes: list[Mesh], up: float = 0.0) -> Iterator[Triangle]:
+    """Those of some meshes, moved up."""
+    for m in meshes:
+        verts = [(x, y, z + up) for x, y, z in m.verts]
+        for f in m.faces:
+            for i, j in zip(f[1:-1], f[2:]):
+                yield verts[f[0]], verts[i], verts[j]
+
+
+def _by_ring(faces: list[tuple[str, Triangle]], way: int) -> dict[int, tuple[float, str]]:
+    """For each ring round the axis, how high (`way` 1) or how low (-1) some triangles reach in it, and the part whose that is."""
+    out: dict[int, tuple[float, str]] = {}
+    while faces:
+        name, tri = faces.pop()
+        far, k = max((math.dist(tri[k][:2], tri[k - 1][:2]), k) for k in range(3))
+        if far > 2 * RING:          # halved until it is small
+            a, b, c = tri[k], tri[k - 1], tri[k - 2]
+            faces += [(name, (a, lerp(a, b, 0.5), c)), (name, (lerp(a, b, 0.5), b, c))]
+            continue
+        z, reach = max(way * v[2] for v in tri), [math.hypot(v[0], v[1]) for v in tri]
+        for ring in range(int(min(reach) / RING), int(max(reach) / RING) + 1):
+            if ring not in out or z > way * out[ring][0]:
+                out[ring] = (way * z, name)
+    return out
 
 
 def loads(plan: OfficePlan) -> list[tuple[float, float, float, str]]:

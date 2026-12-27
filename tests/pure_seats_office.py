@@ -10,14 +10,16 @@ from dataclasses import replace
 from unittest import mock
 
 from core.furniture import styles
-from core.furniture.soft import Soft
+from core.furniture.soft import Quilt, Soft
+from core.furniture.solids import part_mesh
 from core.mesh import bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats.makers import MAKERS, plan_of, spec_of
+from families.seats.office.base import castor
 from families.seats.office.bent import read, width_at
 from families.seats.office.kinds import ARMS, BACKS, BASES, FEET, LOOKS, SHAPES, SUPPORTS, TURNED, TYPES
 from families.seats.office.plan import STANDS
-from families.seats.office.rules import found, office_problem, spans, standing_on
+from families.seats.office.rules import _travel_problem, found, office_problem, spans, standing_on
 from families.seats.office.spec import OfficeSpec
 from families.seats.office.structure import pick
 from tests.measured import span_problem
@@ -135,34 +137,72 @@ class OfficeTests(unittest.TestCase):
             lo, hi = bounds([m for some in plan.solids.values() for m in some])
             for name, a, b in zip(("width", "depth", "height"), lo, hi):
                 self.assertAlmostEqual(size[name], b - a, delta=0.0011)
-            # what one leans on stands as far behind the seat's front as it says, at the small of the back
-            back = [v for p in plan.parts if p.name.startswith(("back", "slat", "spindle", "panel", "post", "bow")) and "bar" not in p.name for m in plan.solids[p.name]
-                    for v in m.verts if abs(v[0]) < 0.12 and 0.13 < v[2] - z < 0.24]
-            if back:
-                front = bounds(tops)[0][1]
-                self.assertAlmostEqual(min(v[1] for v in back) - front, size["seat_depth"], delta=0.05, msg=seed)
+            self.assertEqual(doc["turns"], doc["rises"])
             self.assertEqual(size["footrest_height"] is None, doc["variants"]["type"] != "drafting")
             self.assertEqual(doc["rolls"], doc["variants"]["feet"] == "castors")
-            self.assertEqual({r.capitalize() for r in doc["materials"]}, set(doc["turns"]) | {r.capitalize() for r in STANDS})
+            self.assertEqual({r.capitalize() for r in doc["materials"]}, set(doc["turns"]) | {r.capitalize() for r in STANDS if r != "ring" or doc["variants"]["footring"]})
             # its feet touch the floor on a circle as wide as it says, but for how far the castors trail
             touch = [math.hypot(*v[:2]) for some in plan.solids.values() for m in some for v in m.verts if v[2] < 1e-5]
             self.assertAlmostEqual(max(touch), size["base_width"] / 2, delta=0.05)
 
-    def test_what_turns_is_clear_of_what_stands_all_the_way_round(self):
-        """What reaches lower than the mechanism, but for the rod in it, is near the axis."""
-        for seed in range(30):
-            plan = plan_of(OfficeSpec(seed=seed))
-            turns = [bounds(plan.solids[p.name])[0][2] for p in plan.parts if p.role not in STANDS]
-            stands = [bounds(plan.solids[p.name])[1][2] for p in plan.parts if p.role in STANDS and p.name not in ("column", "rod")]
-            self.assertGreater(min(turns) - plan.sizes.travel / 2, max(stands) - 0.045, seed)
+    def test_the_seat_is_as_deep_as_it_says(self):
+        """From its front to the foremost of the back that a level ray meets, near the middle of both, at the small of the back."""
+        cases = [{"seed": s, "type": of, "back": back} for of, back in sorted({(k.type, b) for k in LOOKS for b in k.backs}) for s in range(4)]
+        for options in cases:
+            plan = plan_of(OfficeSpec(**options))
+            z, front = plan.sitting[2], bounds(plan.of("cushion", "seat"))[0][1]
+            # the meshes laid on their backs, so that `over` looks from the front
+            laid = [replace(m, verts=[(x, h, -y) for x, y, h in m.verts]) for p in plan.parts for m in plan.solids[p.name]
+                    if p.name in plan.back and bounds([m])[1][2] > z + 0.16]
+            seen = [max(over(m, x / 100, z + up / 100) for m in laid) for x in range(-5, 6) for up in (16.5, 18, 19.5)]
+            self.assertAlmostEqual(-max(seen) - front, plan.dims.seat_depth, delta=0.01, msg=options)
+
+    def test_the_rod_is_in_its_column_all_the_way(self):
+        """On the meshes: raised, some of it is still in there; lowered, all of it that is not over the column is in it, and clear of the floor. It
+        never comes through the mechanism."""
+        for of in TYPES:
+            for seed in range(8):
+                plan = plan_of(OfficeSpec(seed=seed, type=of))
+                (low, high), (foot, head), works = (*(bounds(plan.solids[n]) for n in ("rod", "column")), bounds(plan.solids["mechanism"]))
+                half, bore = plan.sizes.travel / 2, min(math.hypot(*v[:2]) for m in plan.solids["column"] for v in m.verts)
+                self.assertGreater(head[2] - (low[2] + half), 0.019)
+                self.assertGreater(low[2] - half, foot[2])
+                self.assertGreater(foot[2], 0.0149)
+                self.assertLess(high[0], bore)
+                self.assertTrue(works[0][2] < high[2] < works[1][2])
+                self.assertGreater(works[0][2] - half, head[2])
 
     def test_the_castors_can_point_any_way(self):
-        """Its feet at the worst are inside where the meshes stand, whatever way the wheels run."""
+        """Where the rules take its feet to be is where a castor's wheels stand that points inward, and none of a chair's stands nearer."""
+        def stands(parts) -> float:
+            """How far from the axis the middle of what touches the floor is."""
+            touch = [v for p in parts for m in part_mesh(p) for v in m.verts if v[2] < 1e-5]
+            return math.hypot(*(sum(v[k] for v in touch) / len(touch) for k in (0, 1)))
         for seed in SEEDS:
-            plan = plan_of(OfficeSpec(seed=seed))
-            worst = max(math.hypot(*p) for p in standing_on(plan))
-            touch = [math.hypot(*v[:2]) for some in plan.solids.values() for m in some for v in m.verts if v[2] < 1e-5]
-            self.assertLessEqual(worst, min(touch) + 0.03)
+            plan = next(p for p in (plan_of(OfficeSpec(seed=seed + 100 * k)) for k in range(9)) if p.variants.feet == "castors")
+            worst, s = math.hypot(*standing_on(plan)[0]), plan.sizes
+            self.assertAlmostEqual(stands(castor(0, "base arm 0", (s.reach, 0.0), math.pi, s, 0.08)), worst, delta=0.001)
+            for k in range(5):
+                at = stands([p for p in plan.parts if p.name.startswith(f"castor {k} ")])
+                self.assertTrue(worst - 0.001 < at < s.reach + s.trail + 0.001, (seed, k, at))
+
+    def test_the_piping_is_what_was_built(self):
+        seen = Counter()
+        for options in [{"seed": s} for s in range(120)] + [{"seed": s, "type": "wooden"} for s in range(12)]:
+            plan = plan_of(OfficeSpec(**options))
+            # a cord round a cushion or a back; the buttons of a panel are of its colour too, and are no piping
+            corded = any(set(m.roles) == {"cushion 2"} for p in plan.parts if p.role == "cushion" and not isinstance(p, Quilt) for m in plan.solids[p.name])
+            two = corded and len(set(plan.finishes["cushion"].colours)) == 2
+            self.assertEqual(plan.variants.piping, "contrast" if two else "self" if corded else "none", options)
+            seen[plan.variants.type == "wooden", plan.variants.piping] += 1
+        self.assertEqual(set(seen), {(False, "none"), (False, "self"), (False, "contrast"), (True, "none"), (True, "self")})
+
+    def test_only_a_sleeve_is_plastic_on_the_spring(self):
+        for seed in range(40):
+            plan = plan_of(OfficeSpec(seed=seed, type=("drafting", "task")[seed % 2]))
+            of = {role: f.surface for role, f in plan.finishes.items()}
+            bare = "metal" if of["frame"] == "metal" else "steel"
+            self.assertEqual((of["column"], of["rod"], of.get("ring", bare)), ("plastic" if plan.variants.shroud else bare, bare, bare))
 
     def test_no_two_cushions_are_alike(self):
         for seed in SEEDS:
@@ -214,7 +254,7 @@ class OfficeTests(unittest.TestCase):
                     self.assertTrue(all((b, a) in edges for a, b in edges), (options, name))
 
     def test_it_weighs_what_one_does(self):
-        for of, (lo, hi) in {"task": (6.0, 14.0), "executive": (11.0, 21.0), "conference": (6.0, 18.0), "wooden": (7.0, 16.0)}.items():
+        for of, (lo, hi) in {"task": (6.0, 14.0), "executive": (11.0, 21.0), "conference": (6.0, 18.0), "drafting": (8.0, 17.0), "wooden": (7.0, 16.0)}.items():
             weights = sorted(plan_of(OfficeSpec(seed=s, type=of)).weight[0] for s in range(12))
             self.assertTrue(lo < weights[0] and weights[-1] < hi, (of, weights))
 
@@ -272,8 +312,28 @@ class RuleTests(unittest.TestCase):
         with mock.patch("families.seats.office.rules.STABLE", 0.0):
             self.assertIn("with a person", tipped(0.24))
 
-    def test_a_seat_that_cannot_go_down_so_far_is_refused(self):
-        self.assertIn("too short", str(office_problem(replace(self.plan, sizes=replace(self.plan.sizes, travel=0.6)))))
+    def _with(self, plan, name: str, **changes) -> str:
+        return str(office_problem(replace(plan, parts=tuple(replace(p, **changes) if p.name == name else p for p in plan.parts))))
+
+    def test_a_rod_not_long_enough_for_the_travel_is_refused(self):
+        self.assertIn("rod: too short", str(office_problem(replace(self.plan, sizes=replace(self.plan.sizes, travel=0.6)))))
+        rod, column = (next(p for p in self.plan.parts if p.name == n) for n in ("rod", "column"))
+        head, top = column.path[-1][2], rod.path[-1]
+        # one that only starts in the column, one that starts under it, and one that does not go up with the seat
+        self.assertIn("rod: too short", self._with(self.plan, "rod", path=((0.0, 0.0, head - 0.02), top)))
+        self.assertIn("rod: too long", self._with(self.plan, "rod", path=((0.0, 0.0, column.path[0][2] + 0.002), top)))
+        self.assertRegex(self._with(self.plan, "rod", role="column"), "meets what stands: it is .* over the rod")
+
+    def test_what_meets_the_base_on_the_way_down_is_refused(self):
+        with mock.patch.object(Stream, "draw", ENDS["either"]):
+            plan = plan_of(OfficeSpec(seed=40, type="executive", base="wood"))
+        self.assertIsNone(office_problem(plan))
+        knob = next(p for p in plan.parts if p.name == "tension knob")
+        self.assertRegex(self._with(plan, "tension knob", path=tuple((x, -0.068, z) for x, _, z in knob.path)), "tension knob: meets what stands.*over the hub")
+        # a lever is over an arm of the base only once the seat is turned
+        lever = next(p for p in self.plan.parts if p.name == "lever 0")
+        low = replace(self.plan, parts=tuple(replace(p, path=(*p.path, (0.24, -0.05, 0.12))) if p is lever else p for p in self.plan.parts))
+        self.assertIn("lever 0: meets what stands", str(_travel_problem(low)))
 
     def test_a_size_that_no_real_one_has_is_refused(self):
         with mock.patch.dict("families.seats.office.rules.SPANS", {"task": {"height": (1.5, 1.6)}}):

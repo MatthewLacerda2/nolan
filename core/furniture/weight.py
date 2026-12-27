@@ -12,7 +12,7 @@ DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rat
 METALS = ("metal", "steel", "brass")
 WALL = 0.0012           # of a metal tube, m
 SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
-FRAMES = ("frame", "swivel")    # the roles made of tube: what holds a piece up, and what of that turns
+FRAMES = ("frame", "swivel", "column", "ring", "rod")    # the roles made of tube: what holds a piece up, what of that turns, and an office chair's gas spring and foot ring
 
 
 def weight(parts: Sequence[Shape], solids: Mapping[str, Sequence[Mesh]], surfaces: Mapping[str, str]) -> tuple[float, float, float]:

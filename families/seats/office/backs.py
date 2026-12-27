@@ -7,7 +7,7 @@ from core.mesh import Vec3, add, scale
 from core.streams import Streams
 
 from .bent import THIN, X, BentQuilt, Line, Spine
-from .kinds import SOLID
+from .kinds import BODIES, SOLID
 from .structure import OfficeSizes, OfficeVariants
 
 SEWN = 0.11             # how deep a panel's hidden underside may lie in the padding it is on, m
@@ -18,18 +18,20 @@ GONE = 0.010            # how much of the seat's depth the back takes, m
 SMALL = 0.18            # how high over the seat the small of a back is
 
 
+def on_body(v: OfficeVariants) -> bool:
+    """Whether the back is a padded body, not a net or a pad on a shell."""
+    return v.back in SOLID or v.back != "mesh" and not BODIES[v.type].shelled
+
+
 def spine_of(v: OfficeVariants, s: OfficeSizes) -> tuple[Spine, float]:
     """The surface at the rear of the back, and how thick what is on it is."""
-    solid = v.back in SOLID or v.type == "executive"
-    low = -0.055 if solid and v.type == "executive" else 0.015 if solid else 0.045
-    head = s.back - 0.02
-    if v.type == "executive":           # a high one comes forward again for the head
-        bend: Line = ((low, 0.0), (SMALL, s.lumbar), (0.42, 0.004), (head, 0.030))
-    elif s.back > 0.42:
-        bend = ((low, 0.004), (SMALL, s.lumbar), (min(0.40, head - 0.06), 0.0), (head, 0.007))
+    body, solid = BODIES[v.type], on_body(v)
+    low, head, (dip, least) = body.starts[solid], s.back - 0.02, body.dip
+    if s.back > 0.42:
+        bend: Line = ((low, body.foot), (SMALL, s.lumbar), (min(dip, head - 0.06), least), (head, body.head))
     else:
         bend = ((low, 0.0), (SMALL, 0.7 * s.lumbar), (head, 0.002))
-    thick = 0.072 if v.type == "executive" else 0.062 if solid else 0.0 if v.back == "mesh" else SHELL + 0.036
+    thick = body.thick if solid else 0.0 if v.back == "mesh" else SHELL + 0.036
     # so that the small of the back is level with the seat's rear edge, whatever leans and stands out
     front = thick + read_at(bend) + (0.026 if v.back not in ("mesh",) else 0.006) + (0.012 if v.back in SOLID else 0.0)
     spine = Spine(0.0, s.seat, s.lean, bend, s.wrap, v.shape, s.back_wide / 2, low, s.back)
@@ -47,7 +49,7 @@ def back(v: OfficeVariants, s: OfficeSizes, seeded: Streams, spine: Spine, thick
     cloth = folds(seeded("back cloth"), 0.45, spine.half)
     if v.back == "mesh":
         return _net(v, seeded, spine), "back frame", 0.0
-    if v.type != "executive" and v.back not in SOLID:
+    if not on_body(v):
         shell = spine.soft("back shell", "shell", 0.0, SHELL, (), 0.010, edge=0.004)
         pad = spine.soft("back", "cushion", SHELL - 0.002, thick - SHELL, (rests("back shell", 0.02), beside("cushion", PRESS)), edge=0.011, crown=(0.0, 0.024), full=0.008,
                          folds=cloth, piped=piped)
@@ -84,7 +86,7 @@ def _rolls(v: OfficeVariants, seeded: Streams, spine: Spine, thick: float) -> li
     for k in range(count):
         s = low + (k + 0.5) * step
         wide = 2 * min(spine.reach(s - step / 4), spine.reach(s + step / 4)) - 0.034
-        full = 0.030 if k == count - 1 and v.type == "executive" else 0.022
+        full = BODIES[v.type].top_roll if k == count - 1 else 0.022
         out.append(spine.patch(f"back roll {k}", "cushion", 0.0, s, thick - 0.012, wide, step - 0.002, 0.020, min(0.03, 0.3 * step),
                                (rests("back", PRESS), beside("cushion", PRESS), *((beside(f"back roll {k - 1}", PRESS),) if k else ())), follow=False, edge=0.008,
                                crown=(0.0, full), full=0.006, folds=folds(seeded("roll cloth", k), 0.6, 0.14)))

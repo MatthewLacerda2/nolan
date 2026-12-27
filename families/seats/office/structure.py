@@ -6,7 +6,7 @@ from core.furniture.styles import STYLES
 from core.streams import Streams, streams
 
 from ..kinds import GRAVITY
-from .kinds import BODIES, DOWN, EDGE, FOOTRING, MARGIN, OUT, SHAPES, TRAIL, TURNED, WHEEL, Look
+from .kinds import BODIES, DOWN, EDGE, MARGIN, OUT, SHAPES, TRAIL, TURNED, WHEEL, Look
 from .spec import OfficeSpec
 
 
@@ -81,9 +81,9 @@ def pick(spec: OfficeSpec) -> OfficeVariants:
     board = "none" if carved else shell if shell != "steel" else "wood" if look.style == "mid_century" else "plastic"      # no mirror
     padded = seeded("wooden seat pad").chance(0.4)
     return OfficeVariants(look.style, "indoor", of, back, shape, support, arms, base, "glides" if seeded("glides").chance(look.glides) else "castors", headrest,
-                          of == "drafting", 0 if carved else seeded("shroud").pick((0, 2, 3)), seeded("levers").pick((1, 2)), frame,
+                          BODIES[of].footring is not None, 0 if carved else seeded("shroud").pick((0, 2, 3)), seeded("levers").pick((1, 2)), frame,
                           shell, board, "none" if carved and not padded else seeded("cover").pick(look.covers),
-                          "none" if not piped else "contrast" if contrast else "self")
+                          ("self" if padded else "none") if carved else "none" if not piped else "contrast" if contrast else "self")
 
 
 def plan_sizes(spec: OfficeSpec, v: OfficeVariants) -> OfficeSizes:
@@ -99,4 +99,4 @@ def plan_sizes(spec: OfficeSpec, v: OfficeVariants) -> OfficeSizes:
     edge = max(width, depth) / 2 + 0.012 - EDGE + OUT / (DOWN * GRAVITY) * (seat + travel / 2)
     reach = max(reach, (edge + MARGIN + 0.002) / math.cos(math.pi / 5) + trail)
     return OfficeSizes(width, depth, seat, travel, high, width * wide, math.radians(lean), lumbar, wrap, cushion, arm.draw(b.arm), reach, wheel,
-                       trail, seat - seeded("foot ring height").draw(FOOTRING) if v.footring else None)
+                       trail, seat - seeded("foot ring height").draw(b.footring) if b.footring else None)

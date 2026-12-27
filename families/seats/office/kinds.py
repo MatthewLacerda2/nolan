@@ -32,6 +32,18 @@ class Body:
     cushion: Range              # how thick the seat's padding is
     arm: Range                  # the arms' tops over the seat
     reach: Range                # of the base, from its middle to where a castor turns
+    starts: Range = (0.045, 0.015)      # how far over the seat the back starts: on a shell or a net, and on a padded body
+    foot: float = 0.004                 # how far a back stands out at its foot, where it is the least over the small, and at its top
+    dip: tuple[float, float] = (0.40, 0.0)      # (how high over the seat, how far out)
+    head: float = 0.007
+    shelled: bool = True                # a padded back is on a shell, not on a body of its own
+    thick: float = 0.062                # of such a body
+    top_roll: float = 0.022             # how full the uppermost of a back's rolls is
+    arm_pad: float = 0.008              # how much thicker than 24 mm an arm's pad may be
+    covered_arms: bool = False          # that pad is in the leather of the seat, where it has any
+    tube: float = 0.025                 # the radius of a bare column
+    works: str = "plastic"              # what the mechanism is in; of metal, the column is painted as it is
+    footring: Range | None = None       # how far under the seat, of one that has it
 
 
 @dataclass(frozen=True)
@@ -79,12 +91,14 @@ LOOKS: tuple[Look, ...] = (
 
 BODIES: dict[str, Body] = {
     "task": Body((0.465, 0.50), (0.445, 0.48), (0.475, 0.50), (0.09, 0.125), (0.46, 0.57), (0.86, 0.97), (7.0, 10.3), (0.066, 0.086), (0.19, 0.24), (0.295, 0.325)),
-    "executive": Body((0.50, 0.53), (0.455, 0.49), (0.485, 0.515), (0.08, 0.10), (0.66, 0.75), (0.90, 1.0), (5.5, 8.4), (0.085, 0.11), (0.19, 0.235), (0.305, 0.335)),
+    "executive": Body((0.50, 0.53), (0.455, 0.49), (0.485, 0.515), (0.08, 0.10), (0.66, 0.75), (0.90, 1.0), (5.5, 8.4), (0.085, 0.11), (0.19, 0.235), (0.305, 0.335),
+                      starts=(-0.055, -0.055), foot=0.0, dip=(0.42, 0.004), head=0.030, shelled=False, thick=0.072, top_roll=0.030, arm_pad=0.018, covered_arms=True),
     "conference": Body((0.47, 0.52), (0.435, 0.465), (0.46, 0.49), (0.08, 0.12), (0.35, 0.47), (0.90, 1.0), (8.0, 12.0), (0.062, 0.082), (0.18, 0.225), (0.285, 0.32)),
-    "drafting": Body((0.44, 0.49), (0.43, 0.465), (0.70, 0.745), (0.19, 0.25), (0.36, 0.50), (0.84, 0.97), (7.0, 11.0), (0.062, 0.080), (0.19, 0.235), (0.31, 0.335)),
-    "wooden": Body((0.455, 0.495), (0.44, 0.465), (0.455, 0.485), (0.06, 0.10), (0.38, 0.49), (1.0, 1.0), (12.0, 17.0), (0.0, 0.0), (0.18, 0.21), (0.30, 0.325)),
+    "drafting": Body((0.44, 0.49), (0.43, 0.465), (0.70, 0.745), (0.19, 0.25), (0.36, 0.50), (0.84, 0.97), (7.0, 11.0), (0.062, 0.080), (0.19, 0.235), (0.31, 0.335),
+                     footring=(0.40, 0.44)),
+    "wooden": Body((0.455, 0.495), (0.44, 0.465), (0.455, 0.485), (0.06, 0.10), (0.38, 0.49), (1.0, 1.0), (12.0, 17.0), (0.0, 0.0), (0.18, 0.21), (0.30, 0.325),
+                   tube=0.019, works="metal"),
 }
-FOOTRING: Range = (0.40, 0.44)      # under the seat, m
 TRAIL: Range = (0.016, 0.022)       # how far a castor's wheels run behind where it turns
 WHEEL: Range = (0.025, 0.031)       # the radius of one
 
@@ -95,9 +109,9 @@ SPANS: dict[str, dict[str, Range]] = {
                   "depth over all": (0.62, 0.82), "arm height": (0.64, 0.79)},
     "conference": {"seat height": (0.44, 0.53), "seat depth": (0.36, 0.49), "seat width": (0.45, 0.55), "height": (0.77, 1.02), "width over all": (0.54, 0.75),
                    "depth over all": (0.56, 0.79), "arm height": (0.61, 0.76)},
-    "drafting": {"seat height": (0.68, 0.79), "seat depth": (0.35, 0.47), "seat width": (0.42, 0.53), "height": (1.02, 1.28), "width over all": (0.58, 0.75),
+    "drafting": {"seat height": (0.68, 0.79), "seat depth": (0.35, 0.475), "seat width": (0.42, 0.53), "height": (1.02, 1.28), "width over all": (0.58, 0.75),
                  "depth over all": (0.60, 0.77), "arm height": (0.86, 1.04), "footrest under the seat": (0.36, 0.48)},
-    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.38, 0.49), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.75),
+    "wooden": {"seat height": (0.42, 0.51), "seat depth": (0.38, 0.51), "seat width": (0.41, 0.52), "height": (0.80, 1.07), "width over all": (0.58, 0.75),
                "depth over all": (0.56, 0.75), "arm height": (0.62, 0.72)},
 }
 EDGE, DOWN, OUT = 0.06, 600.0 / GRAVITY, 20.0       # who sits on an edge: how far in from it, kg, and the newtons they push outward with

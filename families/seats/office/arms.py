@@ -5,6 +5,7 @@ from core.furniture.soft import folds
 from core.streams import Streams
 
 from .bent import BentSoft, pad_outline
+from .kinds import BODIES
 from .structure import OfficeSizes, OfficeVariants
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
@@ -15,8 +16,8 @@ def arms(v: OfficeVariants, s: OfficeSizes, seeded: Streams, under: float) -> li
     """`under` is the height of the underside of the plate that holds the seat."""
     size = seeded("arm shape")
     long, wide, soft, y = size.draw((0.23, 0.28)), size.draw((0.066, 0.088)), size.draw((0.0, 1.0)), size.draw((-0.005, 0.02))
-    top, padded = s.seat + s.arm, v.type == "executive"
-    thick = 0.024 + (0.018 if padded else 0.008) * soft
+    top = s.seat + s.arm
+    thick = 0.024 + BODIES[v.type].arm_pad * soft
     foot, out = top - thick - 0.006, s.width / 2 + 0.028 + 0.010 * soft
     made: list[Shape] = []
     for x, name in ((-1, "left"), (1, "right")):

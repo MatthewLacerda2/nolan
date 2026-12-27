@@ -1,5 +1,4 @@
 """An office chair's parts put together. Pure Python."""
-import math
 from dataclasses import dataclass, replace
 
 from core.furniture.lines import bent, oval, rounded
@@ -11,14 +10,14 @@ from core.streams import Streams
 from ..recipes.stick import OUTLINES, back_of, field_of
 from ..structure import Sizes, Variants
 from .arms import arms
-from .backs import GONE, SEWN, back, headrest, spine_of, support
-from .base import standing
+from .backs import SEWN, back, headrest, spine_of, support
+from .base import STARS, WORKS, standing
 from .bent import BentQuilt, BentSoft, narrowed, pad_outline
+from .kinds import TURNED
 from .structure import OfficeSizes, OfficeVariants
 
 X, Y, Z = (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)
 PLATE = 0.014               # the plate or the board under the cushion, m
-WORKS = 0.046               # how tall the mechanism is
 WATERFALL = 0.135           # how far back from its front edge a seat starts to fall
 
 
@@ -32,11 +31,11 @@ class Works(Slab):
 @dataclass(frozen=True)
 class Made:
     parts: tuple[Shape, ...]
-    lean_at: float              # the y of the back's front at the small of one's back, over the middle of the seat
+    back: tuple[str, ...]       # those one leans on
 
 
 def office(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> Made:
-    if v.type == "wooden":
+    if v.back in TURNED:
         return _wooden(v, s, seeded)
     pan, cushion, under = _seat(v, s, seeded)
     spine, thick = spine_of(v, s)
@@ -47,7 +46,7 @@ def office(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> Made:
         parts += arms(v, s, seeded, under)
     if v.headrest:
         parts += headrest(v, s, seeded, spine)
-    return Made(tuple(parts), s.depth / 2 - GONE)
+    return Made(tuple(parts), tuple(p.name for p in made if p.role in ("cushion", "back")))
 
 
 def _seat(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> tuple[Slab, list[Shape], float]:
@@ -85,7 +84,8 @@ def _works(v: OfficeVariants, s: OfficeSizes, seeded: Streams, under: float, hol
     parts: list[Shape] = [Works("mechanism", "works", (0.0, 0.0, top - WORKS), X, Y, shape, WORKS, (), 0.009, rim=2)]
     low = top - WORKS
     line = ((low - 0.030, 0.8), (low - 0.027, 1.0), (low - 0.010, 0.94), (low - 0.008, 0.45), (low + 0.010, 0.45))
-    parts.append(Bar("tension knob", "works", tuple((0.0, -0.068, z) for z, _ in line), 2 * knob, 2 * knob, Y, (sunk("mechanism", LAST),), sizes=tuple(r for _, r in line), sides=16))
+    y = -max(0.068, STARS[v.base].hub + knob + 0.006)       # beside the hub, however low the seat goes
+    parts.append(Bar("tension knob", "works", tuple((0.0, y, z) for z, _ in line), 2 * knob, 2 * knob, Y, (sunk("mechanism", LAST),), sizes=tuple(r for _, r in line), sides=16))
     ends = seeded("lever reach").draw((0.90, 1.02)) * s.width / 2
     for k, x in enumerate((1, -1)[:v.levers]):
         z, y = low + 0.013, -0.035
@@ -117,4 +117,4 @@ def _wooden(v: OfficeVariants, s: OfficeSizes, seeded: Streams) -> Made:
                               folds=folds(seeded("seat cloth"), 0.4, 0.18), piped=("top",)))
     held = back_of(chair, sizes, seeded, f, post, outline, dish, thick)
     parts += [replace(p, role="swivel") if p.role in ("frame", "back") else p for p in held]
-    return Made(tuple(parts), f.y + math.tan(s.lean) * 0.18)
+    return Made(tuple(parts), tuple(p.name for p in held))
