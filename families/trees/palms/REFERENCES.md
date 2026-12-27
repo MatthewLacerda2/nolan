@@ -37,6 +37,7 @@ bunch was found: only 100 to 125 leaves, 3 to 6 m long, and a trunk of one girth
 | Leaflets | 80 to 100 a side [9]; about 200 [6] | 80 to 100 a side |
 | A leaflet | 30 to 46 cm [10, 12]; V-shaped, the lowest ones long spines [10] | 32 to 42 cm at the longest, a single one a tenth more |
 
+No source gives the crown's width: it is held under 12 m, two leaves of the longest measured.
 That its leaflets stand in several planes, and how far apart those are, is judged by eye; so are a leaflet's width and the bunches of
 orange dates.
 

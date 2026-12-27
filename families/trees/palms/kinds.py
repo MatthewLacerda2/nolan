@@ -157,7 +157,7 @@ DATE = Palm(
     dry=("#8f744c", "#ab9168"),
     spans={"trunk height": (3.9, 13.1), "height": (7.0, 19.0), "trunk diameter": (0.58, 1.0), "foot / trunk": (1.0, 1.45),
            "frond": (3.8, 6.0), "fronds": (50, 125), "leaflets a side": (78, 102), "leaflet": (0.3, 0.47),
-           "crown width": (6.0, 11.6), "clear height": (0.2, 13.8)},
+           "crown width": (6.0, 12.0), "clear height": (0.2, 13.8)},
     triangle_suggestion=90_000, triangle_ceiling=450_000)
 
 FAN = Palm(
