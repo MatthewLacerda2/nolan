@@ -56,6 +56,34 @@ class OutlinePoint:
 
 
 @dataclass(frozen=True)
+class Line:
+    """One side of a made profile, read at any height: what lies between two of its points counts as they
+    do. A height past its ends reads the end."""
+    points: tuple[RZ, ...]
+
+    def within(self, low: float, high: float) -> list[RZ]:
+        """Its points between two heights, with those where it crosses them. Every straight part
+        between has both its ends here, so the most and the least of anything linear in r and z is at one."""
+        least, most = min(z for _, z in self.points), max(z for _, z in self.points)
+        low, high = (min(max(z, least), most) for z in (low, high))
+        out = []
+        for (r0, z0), (r1, z1) in zip(self.points, self.points[1:]):
+            if max(z0, z1) < low or min(z0, z1) > high:
+                continue
+            for r, z in ((r0, z0), (r1, z1)):
+                at = min(max(z, low), high)
+                out.append((r if at == z else r0 + (r1 - r0) * (at - z0) / (z1 - z0), at))
+        return out
+
+    def widest(self, low: float, high: float | None = None) -> float:
+        """Its greatest radius from the height `low` to `high`, or at `low` alone."""
+        return max(r for r, _ in self.within(low, low if high is None else high))
+
+    def narrowest(self, low: float, high: float | None = None) -> float:
+        return min(r for r, _ in self.within(low, low if high is None else high))
+
+
+@dataclass(frozen=True)
 class Profile:
     """A vessel's cross-section. `outer` runs from the axis at the bottom to the rim;
     give exactly one of `wall` (a thickness, offset inward from `outer`, the floor
@@ -102,6 +130,16 @@ class Profile:
     def top(self) -> int:
         """Which point of the outline is the highest: the outer wall ends there."""
         return max(range(len(self._outline)), key=lambda i: (self._outline[i].z, -i))
+
+    @property
+    def outside(self) -> Line:
+        """From the edge of the underside to the top."""
+        return Line(tuple((p.r, p.z) for p in self._outline[1:self.top + 1]))
+
+    @property
+    def inside(self) -> Line:
+        """From the top to the edge of the inner floor."""
+        return Line(tuple((p.r, p.z) for p in self._outline[self.top:-1]))
 
 
 def curve(through: Sequence[RZ], per_span: int = 4) -> tuple[Point, ...]:
