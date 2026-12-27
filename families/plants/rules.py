@@ -11,6 +11,7 @@ from core.vegetation.rules import leaf_problem, through_problem, wood_problem
 from .kinds import Clipped
 from .measured import ratios, spans
 from .plan import Plan
+from .recipes.clipped import showing
 from .shapes import SHAPES
 
 LOOSE = 0.012           # a spray starts at most this far out of the dark inside, m
@@ -34,12 +35,14 @@ def plant_problem(plan: Plan) -> Problem | None:
 
 
 def _stems_problem(plan: Plan) -> Problem | None:
-    """A stem or a limb of a clipped plant that ends outside its dark inside, where it would carry nothing."""
+    """A stem or a limb of a clipped plant that ends outside its dark inside, where it would carry nothing, or shows through its skin."""
     outline, core = plan.growth.outline, plan.spec.species.core
     for index, branch in enumerate(plan.growth.branches):
         off = -outline.inside(branch.points[-1], core)
         if off > 0.0:
             return Problem(f"stem {index}", "ends outside the plant", f"{off:.3f} m short of its inside")
+        if showing(outline, core, branch.points, branch.radii[-1]):
+            return Problem(f"stem {index}", "shows through the skin", f"near {tuple(round(c, 2) for c in branch.points[-1])}")
     return None
 
 

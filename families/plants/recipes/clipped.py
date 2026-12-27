@@ -93,7 +93,7 @@ def cut(spec: PlantSpec, v: Variants, size: Size) -> Outline:
     for k in range(2 if size.length > 1.4 or lean < 0.4 else 1):
         where = seeded("hollow", k)
         spot = outline.spot(outline.rise * where.draw((0.2, 0.48) if v.form == "cone" else (0.3, 0.75)), where.share(), where.share() < 0.4)
-        wide = where.draw((0.28, 0.42)) * min(size.width, h)
+        wide = where.draw((0.28, 0.42)) * min(size.width, h) * (0.7 if v.form == "cone" else 1.0)
         dents.append(Dent(spot.point, wide, where.draw((0.25, 0.4)) * wide))
     return Outline(outline.half, corner, profile, plain, joins, outline.salt, wave, sway, tuple(dents))
 
@@ -222,6 +222,11 @@ def shoots(species: Clipped, v: Variants, outline: Outline, seeded: Streams) -> 
 
 # ---------- stems -------------------------------------------------------------
 
+def showing(outline: Outline, core: float, line: tuple[Vec3, ...], thick: float) -> bool:
+    """Whether a branch comes out of the dark inside higher than the foot, where it would show."""
+    return any(p[2] > outline.foot + 1.5 * core and outline.depth(p) < 0.95 * core + thick for p in line)
+
+
 def stems(species: Clipped, outline: Outline, size: Size, seeded: Streams) -> tuple[Branch, ...]:
     """A few stems to a plant, from the ground into the core, with limbs that leave them low."""
     stems, limbs = [], []
@@ -239,12 +244,15 @@ def stems(species: Clipped, outline: Outline, size: Size, seeded: Streams) -> tu
             near, far, high = own.draw((0.05, 0.1)) * girth + thick, own.draw((0.17, 0.26)) * girth, own.draw((0.4, 0.6)) * size.height
             foot = (x0 + near * out[0], near * out[1], 0.0)
             end = (x0 + far * out[0], far * out[1], max(high, 0.2))
-            for _ in range(12):                 # a cone is thin where a ball is not
-                if outline.depth(end) > species.core + 0.012:
+            for _ in range(14):                 # drawn in where the plant is thin: a cone, or behind a hollow
+                line = tuple((foot[0] + (end[0] - foot[0]) * t ** 1.4, foot[1] + (end[1] - foot[1]) * t ** 1.4, end[2] * t)
+                             for t in (j / 7 for j in range(8)))
+                if outline.depth(end) > species.core + 0.012 and not showing(outline, species.core, line, thick):
                     break
-                end = (x0 + 0.85 * (end[0] - x0), 0.85 * end[1], max(0.93 * end[2], 0.6 * end[2] + 0.4 * 0.45 * size.height))
-            line = tuple((foot[0] + (end[0] - foot[0]) * t ** 1.4, foot[1] + (end[1] - foot[1]) * t ** 1.4, end[2] * t)
-                         for t in (j / 7 for j in range(8)))
+                end = (x0 + 0.85 * (end[0] - x0), 0.85 * end[1], max(0.93 * end[2], 0.27 * size.height))
+                foot = (x0 + 0.95 * (foot[0] - x0), 0.95 * foot[1], 0.0)
+            else:
+                continue
             index, stem = len(stems), Branch(STEM, -1, 0, line, tuple(thick * (1.0 - 0.09 * j) for j in range(8)), (plant, k))
             if any(crossing(stem, other, CLUMP) > 0.0 for other in stems):
                 continue
@@ -257,7 +265,7 @@ def stems(species: Clipped, outline: Outline, size: Size, seeded: Streams) -> tu
                 start, up = line[j], low.draw((0.9, 1.6)) * reach + max(0.0, outline.foot + 0.09 - line[j][2])
                 points = tuple((start[0] + reach * t * to[0], start[1] + reach * t * to[1], start[2] + up * t ** 1.3)
                                for t in (0.0, 0.3, 0.65, 1.0))
-                if outline.depth(points[-1]) < species.core + 0.004:
+                if outline.depth(points[-1]) < species.core + 0.004 or showing(outline, species.core, points, 0.5 * stems[index].radii[j]):
                     continue                    # it would end in the skin
                 r = 0.5 * stems[index].radii[j]
                 limbs.append(Branch(LIMB, index, j, points, (r, 0.9 * r, 0.8 * r, 0.6 * r), (plant, k, j)))

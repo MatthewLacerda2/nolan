@@ -319,6 +319,9 @@ class RuleTests(unittest.TestCase):
         x, y, _ = stem.points[0]
         out = replace(stem, points=tuple((x, y, 0.3 * k) for k in range(len(stem.points))))
         self.assertEqual(self._rule(box, branches=(out,)), "ends outside the plant")
+        end = box.growth.outline.half[1]
+        bowed = replace(stem, points=tuple((0.0, -0.05 - 0.93 * (end - 0.05) * math.sin(math.pi * k / 7), 0.09 * k) for k in range(8)))
+        self.assertEqual(self._rule(box, branches=(bowed,)), "shows through the skin")
         flat = replace(stem, points=((x, y, 0.0), *((x, y + 0.1 * k, 0.01) for k in range(1, len(stem.points)))))
         self.assertEqual(self._rule(box, branches=(flat,)), "does not rise from its foot")
         self.assertEqual(self._rule(box, branches=(stem, stem)), "runs through a stem")
