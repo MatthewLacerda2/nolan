@@ -5,10 +5,11 @@ assets in headless Blender 5.2 at development time; the game ships the baked res
 Output is a GLB file plus a JSON sidecar that the engine's texture program reads.
 The same generator, parameters and seed always give the same files.
 
-Four families so far, each documented in its own folder:
+Five families so far, each documented in its own folder:
 
 - `buildings`: NYC-style buildings (`families/buildings/README.md`)
 - `cars`: traffic cars of about 1985-2015 (`families/cars/README.md`)
+- `seats`: chairs in six styles, indoor and outdoor (`families/seats/README.md`)
 - `trees`: street trees of five species (`families/trees/README.md`)
 - `vessels`: cups, and planters from a desk pot to a street tub (`families/vessels/README.md`)
 
@@ -37,6 +38,7 @@ Four families so far, each documented in its own folder:
 - `families/` one subpackage per family
   - `buildings/` NYC-style buildings: generator, Blender add-on, its own tools and docs
   - `cars/` traffic cars: generator, contact-sheet tool and docs
+  - `seats/` chairs: solid, joined, bentwood, tubular and folding; the styles tables will share
   - `trees/` street trees of five species, leafy or bare; generator, street and species tools, docs
   - `vessels/` cups (mug, teacup, espresso cup, tumbler, goblet, beaker) and their saucers; planters
     (flowerpot, cylinder, bowl, jar, urn, tub, trough), empty, with the opening a plant is sized to
@@ -193,7 +195,7 @@ version and sha256. With `--user` it needs no root: Blender goes to `~/blender` 
 - Materials are shared per scene (`<Prefix>_<role>`); each asset's own colours live in
   the corner colour attribute `COLOR_0`, which the GLB exports (`core/materials.py`).
 - One UV map in metres (1 UV unit = 1 m), for tiling textures: box-projected, along the
-  profile on a revolved asset (vessels), or along the branch on a tree's bark. A leaf's runs 0 to 1 along it.
+  profile on a revolved asset (vessels), or along the branch on a tree's bark, or along the grain of a seat's parts. A leaf's runs 0 to 1 along it.
 - Output is deterministic: no clock, no unseeded randomness, and no result that depends on
   memory order, which some Blender operators bring in (a bevel averages the UVs of the
   corners that meet in that order).
@@ -262,6 +264,10 @@ A building, material by material (a building has only those its style uses):
 | `CityGen_roof` | flat roofs | roofing felt or gravel |
 | `CityGen_glass` | window panes, shop windows, a glass tower's lobby and the dark strips over its ceilings | none needed; reflections |
 | `CityGen_curtain` | a glass tower's curtain wall, a flat sheet behind modelled mullions | reflections; for a pattern in the glass, one panel per `module_width` by `storey_height` (the sidecar's `curtain`) |
+
+A seat's are `Seat_<role>_<surface>`: the role (`frame`, `seat`, `back`, `pad`, `feet`) says what the part is and the
+surface (`wood`, `paint`, `metal`, `steel`, `cane`, `cord`, `wicker`, `fabric`, `leather`, `rubber`) which texture it takes;
+its strands and slats are modelled, so `cane`, `cord` and `wicker` want fine grain only.
 
 A tree has two: `Tree_bark` wants fine bark grain only, as its patches are in `COLOR_0`, and `Tree_leaves`, single
 sheets to keep double-sided, a leaf's veins or nothing.
@@ -339,5 +345,6 @@ repeats a case in its `PlaceTests`.
 ## Not built yet
 
 - `core/parts.py` for loading one-off parts.
+- Stools and benches (`seats`), and the rest of the furniture: tables, cabinets, sofas, beds.
 - More families, a park tree and more tree species, and more vessel kinds (vase, bottle, bowl) beside the cup and the planter.
 - An MCP wrapper around the CLI.
