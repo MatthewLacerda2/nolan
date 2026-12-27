@@ -233,6 +233,12 @@ def _frame(axis: Vec3, side: Vec3) -> tuple[Vec3, Vec3]:
     return side, cross(axis, side)
 
 
+def _leaning(axis: Vec3) -> Vec3:
+    """Where the X of a level ring goes when the ring leans over to stand square to `axis`, without a turn about itself: a line that
+    hardly climbs would twist its tube there."""
+    return sub((1.0, 0.0, 0.0), scale(add(axis, (0.0, 0.0, 1.0)), axis[0] / (1.0 + axis[2])))
+
+
 def _circle(p: Vec3, r: float, one: Vec3, two: Vec3, n: int) -> list[Vec3]:
     return [add(p, add(scale(one, r * math.cos(2 * math.pi * s / n)), scale(two, r * math.sin(2 * math.pi * s / n))))
             for s in range(n)]
@@ -291,9 +297,12 @@ def _trunk(wood: Wood, tube: Tube, root: Root, detail: Detail, start: float = 0.
             out = r * root.swell(z, turn)
             ring.append((p[0] + out * math.cos(turn), p[1] + out * math.sin(turn), z))
         run.lay(ring, p, r, (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), k)
-    # the next ring stands square to the line: two radii on it is clear of the last one, which lies level
-    run.to_the_tip(tube, next(k for k, q in enumerate(points) if q[2] > root.top + (0.0 if thin else CLEAR)
-                              and (not thin or math.dist(q, p) > 2.0 * r)))
+    # the next ring stands square to the line: two radii on it is clear of the last one, which lies level; a stub ends before that
+    first = next((k for k, q in enumerate(points) if q[2] > root.top + (0.0 if thin else CLEAR)
+                  and (not thin or math.dist(q, p) > 2.0 * r)), len(points) - 1)
+    if thin:
+        run.side = _leaning(tube.tangent(first))
+    run.to_the_tip(tube, first)
     return run.rings
 
 
