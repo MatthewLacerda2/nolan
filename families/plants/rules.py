@@ -84,12 +84,14 @@ def _cell(p) -> tuple[int, ...]:
 
 
 def _head_problem(plan: Plan) -> Problem | None:
-    """A flower head off its shoot, or that comes apart, or lies on the ground."""
+    """A flower head off its shoot, or without flowers, or that comes apart, or lies on the ground."""
     shape = SHAPES["floret"]
     for index, head in enumerate(plan.growth.heads):
         name, end = f"flower head {index}", plan.growth.branches[head.branch].points[-1]
         if math.dist(end, head.middle) > OFF:
             return Problem(name, "floats", f"{math.dist(end, head.middle):.3f} m off its shoot")
+        if not head.florets:
+            return Problem(name, "bare", "it has no florets")
         for floret in head.florets:
             if math.dist(floret.base, head.middle) > PROUD * max(head.radius, head.rise):
                 return Problem(name, "a floret floats", f"{math.dist(floret.base, head.middle):.3f} m from its middle")

@@ -13,7 +13,7 @@ from dataclasses import replace
 from core.mesh import FULL, Detail, Vec3, add, dot, face_area, face_normal, norm, scale
 from core.rules import Problem
 from core.streams import Streams, streams
-from core.vegetation.branches import STEM, TWIG, Branch, Root
+from core.vegetation.branches import STEM, TWIG, Branch, Root, crossing
 from core.vegetation.foliage import Habit, along_shoots, on_spurs, shoot, thinned
 from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, turned_colors
@@ -113,6 +113,25 @@ class PlantTests(unittest.TestCase):
         clump = (stem(-0.008, -0.3, 0), stem(0.008, 0.3, 1))
         self.assertIsNone(through_problem(clump, 0.1))
         self.assertEqual(through_problem(clump).part, "stem 1")
+
+    def test_a_crossing_is_found_wherever_a_stems_points_are(self):
+        """Two stems of one piece each, from the ground up, that cross halfway: over the foot, and under a higher one."""
+        def stem(x: float, k: int) -> Branch:
+            return Branch(STEM, -1, 0, ((x, 0.0, 0.0), (-x, 0.0, 1.0)), (0.02, 0.02), (k,))
+        pair = stem(-0.3, 0), stem(0.3, 1)
+        self.assertEqual(through_problem(pair, 0.06)[:2], ("stem 1", "runs through a stem"))
+        self.assertAlmostEqual(crossing(*pair, 0.06), 0.04)
+        self.assertIsNone(through_problem(pair, 0.6))
+
+    def test_a_slow_stems_wood_follows_its_line(self):
+        """One that climbs to 8 cm over 90, bowed to the side: every point of its line past the foot is the middle of a ring."""
+        line = tuple((0.9 * t, 0.1 * math.sin(math.pi * t), 0.085 * (1.0 - (1.0 - t) ** 2)) for t in (k / 12 for k in range(13)))
+        low = Root(0.3, 0.006, 0.018, 5, 0.2, 0.0)
+        slow = Branch(STEM, -1, 0, line, (0.006,) * 13, (0,))
+        self.assertIsNone(wood_problem((slow,), low.top))
+        verts = wood_mesh((slow,), low)[0].verts
+        for p in line[2:-1]:
+            self.assertGreaterEqual(sum(abs(math.dist(p, q) - 0.006) < 1e-6 for q in verts), 3, p)
 
     def test_a_blades_corners_count_against_the_ground(self):
         """A leaf that lies on its side, its middle line over the ground; over a pot it may hang so."""

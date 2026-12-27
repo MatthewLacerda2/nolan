@@ -22,7 +22,7 @@ What a seed picks first is structure (`variants` in the sidecar), then sizes fro
 - **clipped**: the form and its shape (a ball `round`, `flattened`, `full` or `tall`; a hedge `flat`, `domed` or `battered`), `trim` (how much has grown
   since the last clipping: `crisp`, `grown` all over, `tufted` here and there), `foot` (`skirted` to the ground, or `bare` with its stems showing),
   `flaw` (a `hollow` or two, `leaning`, or `none`);
-- **loose**: the form (`open` has a gap where stems are missing), `balance`, a `stray` leader over the rest, `bloom`;
+- **loose**: the form (`open` has a gap where stems are missing), `balance`, a `stray` leader or two a little over the rest, `bloom`;
 - **spreading**: the form, `balance`, a `notched` side, a `stray` branch, tips `nodding` or `rising`.
 
 ### Clipped to a size, and hedges
@@ -96,7 +96,7 @@ heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 
   the last; a dome of florets on most ends.
 - **Spreading** (`recipes/spreading.py`). Long branches to every side, the lowest the longest, shorter ones to either side of them, sprays along all.
 
-A stem that would run through another is left out.
+A stem that would run through another is left out; a juniper's long branch turns aside first.
 
 ## Files
 

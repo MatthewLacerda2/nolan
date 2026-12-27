@@ -48,8 +48,10 @@ A plant is drawn 1 to 2.4 m wide: the younger half of those widths is *by eye*, 
 
 ## Leaf area
 
-`leaf area over its ground` keeps a loose plant from looking bare. No figure was found. Its spans are *by eye*: a little wider than what the
-seeds make, which look full, counted on the leaves' own mesh (`Shape.area`).
+`leaf area over its ground` keeps a loose plant from looking bare. No figure was found for one plant's own ground. Pinyon and juniper woodland has
+1.7 to 1.9 over all its ground, the bare gaps between crowns included [18], so a single crown has several times that. The spans are *by eye*: a little
+wider than what the seeds make, which look full, counted on the leaves' own mesh (`Shape.area`). Of junipers, seeds reach 6.0 where a small
+`tiered` one is dense, and its span ends at 7.
 
 ## Sources
 
@@ -72,3 +74,4 @@ As quoted by a search engine, December 2026:
 15. University of Georgia Extension C 956 and Missouri Botanical Garden, 'Sea Green'
 16. University of Georgia Extension C 956, 'Pfitzeriana'
 17. NC State, University of Florida and Virginia Tech Extension, 'Blue Rug'
+18. A study of young and mature pinyon-juniper stands: projected leaf area 1.72 and 1.85

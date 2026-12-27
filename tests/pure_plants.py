@@ -12,10 +12,11 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Detail, face_area, face_normal, signed_volume
+from core.mesh import Detail, Vec3, cross, dot, face_area, face_normal, signed_volume, sub
 from core.vegetation.branches import STEM
 from core.vegetation.leaf import Leaf, leaf_mesh
 from core.vegetation.seasons import SEASONS
+from core.vegetation.wood import wood_mesh
 from families.plants.kinds import ENDS, KINDS, Clipped, Loose, Spreading
 from families.plants.measured import SPANS, ratios, spans
 from families.plants.plan import Plan, plan_plant, plan_to_dict
@@ -31,12 +32,44 @@ SWEPT = {Clipped: 40, Loose: 150, Spreading: 150}
 FORCED = 3              # seeds of each form, and of each of its least and greatest sizes
 # a hollow by the upper corner of a sharp block, or the tip of a leaning cone, which were left bare; a stem that showed in the hollow of a cone
 EDGES = [{"kind": "yew", "seed": seed} for seed in (81, 726, 793, 803, 900, 852, 13)]
+EDGES.append({"kind": "juniper", "seed": 10082})        # the densest found
 PIECE = {"form": "hedge", "width": 0.45, "height": 0.75, "length": 1.0}
 
 
 @functools.lru_cache(maxsize=None)
 def planned(kind: str, seed: int = 1, **options) -> Plan:
     return plan_plant(PlantSpec(kind, seed, **options))
+
+
+def _outside(p: Vec3, triangles: list[tuple[Vec3, Vec3, Vec3]]) -> float:
+    """How far a point is outside a tube's mesh, m, to the nearest of its triangles; 0 in it, where they fill more than half of its view."""
+    seen, nearest = 0.0, math.inf
+    for triangle in triangles:
+        a, b, c = (sub(q, p) for q in triangle)
+        la, lb, lc = (math.sqrt(dot(q, q)) for q in (a, b, c))
+        seen += 2.0 * math.atan2(dot(a, cross(b, c)), la * lb * lc + dot(a, b) * lc + dot(b, c) * la + dot(c, a) * lb)
+        n = cross(sub(b, a), sub(c, a))
+        if all(dot(cross(sub(t, s), n), s) >= 0.0 for s, t in ((a, b), (b, c), (c, a))):       # over the triangle
+            nearest = min(nearest, abs(dot(a, n)) / math.sqrt(dot(n, n)))
+            continue
+        for s, t in ((a, b), (b, c), (c, a)):
+            way = sub(t, s)
+            share = min(1.0, max(0.0, -dot(s, way) / dot(way, way)))
+            nearest = min(nearest, math.hypot(*(u + share * v for u, v in zip(s, way))))
+    return 0.0 if abs(seen) > 2.0 * math.pi else nearest
+
+
+def off_the_wood(plan: Plan) -> tuple[float, float]:
+    """The furthest that a side branch starts outside the mesh of the stem that carries it, of its own radius, and a spray on a stem, m."""
+    lateral = spray = 0.0
+    for index, stem in enumerate(plan.growth.branches):
+        if stem.parent >= 0:
+            continue
+        mesh = wood_mesh((stem,), plan.growth.root)[0]
+        triangles = [tuple(mesh.verts[i] for i in (face[0], *pair)) for face in mesh.faces for pair in zip(face[1:], face[2:])]
+        lateral = max([lateral, *(_outside(b.points[0], triangles) / b.radii[0] for b in plan.growth.branches if b.parent == index)])
+        spray = max([spray, *(_outside(leaf.foot, triangles) for part in plan.growth.foliage for leaf in part.pieces if leaf.branch == index)])
+    return lateral, spray
 
 
 def _problem(kwargs: dict) -> str | None:
@@ -158,6 +191,27 @@ class PlanTests(unittest.TestCase):
         together = Counter(leaf.foot for leaf in leaves)
         self.assertGreater(sum(count == 2 for count in together.values()), 0.9 * len(together))
 
+    def test_a_stray_stem_is_a_little_over_the_rest(self):
+        """The seeds whose one stem stood a quarter of the plant over the others, and more of them."""
+        strays = [seed for seed in range(48) if loose.pick_variants(PlantSpec("hydrangea", seed)).leader == "stray"]
+        self.assertLessEqual({5, 10, 17, 23, 43}, set(strays))
+        for seed in strays:
+            growth = planned("hydrangea", seed).growth
+            high: dict[int, float] = {}         # of each stem, with its shoots and heads
+            for index, b in enumerate(growth.branches):
+                stem = index if b.parent < 0 else b.parent
+                florets = [f.base[2] for head in growth.heads if head.branch == index for f in head.florets]
+                high[stem] = max(high.get(stem, 0.0), b.points[-1][2], *florets)
+            tops = sorted(high.values(), reverse=True)
+            self.assertLess(tops[0] - tops[2], 0.17 * tops[0], seed)
+
+    def test_a_clear_radius_is_from_a_hedges_middle_line(self):
+        """Of a piece shorter than it is thick too."""
+        plan = planned("boxwood", 1, form="hedge", length=0.5, width=0.6)
+        reach = SHAPES["box"].reach
+        out = sorted(abs(leaf.base[1] + reach * leaf.width * leaf.along[1]) for leaf in plan.growth.foliage[0].pieces)
+        self.assertAlmostEqual(plan.dims.clear_radius, out[int(0.9 * len(out))], delta=0.01)
+
     def test_a_juniper_lies_low(self):
         for seed in range(12):
             plan = planned("juniper", seed)
@@ -224,6 +278,15 @@ class MeshTests(unittest.TestCase):
                             for face in core.faces for pair in zip(face, (*face[1:], face[0])))
             open_ = [edge for edge, count in edges.items() if count == 1 and len(edge) == 2 and math.dist(*edge) > 0.01]
             self.assertEqual(open_, [], form)
+
+    def test_a_junipers_side_branches_and_sprays_stand_on_its_wood(self):
+        """On the mesh, not the line: of a carpet too, whose branches hardly climb. 5 and 801 stood up to 13 mm beside it."""
+        for form in KINDS["juniper"].forms:
+            for seed in (5, 801, 1, 2):
+                lateral, spray = off_the_wood(planned("juniper", seed, form=form))
+                self.assertLess(lateral, 1.0, (form, seed))
+                self.assertLess(spray, 1e-3, (form, seed))
+        self.assertEqual({planned("juniper", seed).growth.variants.form for seed in (5, 801)}, {"carpet"})
 
     def test_a_coarser_detail_is_lighter(self):
         for kind in KINDS:
@@ -336,6 +399,7 @@ class RuleTests(unittest.TestCase):
         first, *florets = head.florets
         far = first._replace(base=(x, y, z + 0.5))
         self.assertEqual(self._rule(plan, heads=(replace(head, florets=(far, *florets)), *rest)), "a floret floats")
+        self.assertEqual(self._rule(plan, heads=(replace(head, florets=()), *rest)), "bare")
 
     def test_a_plant_unlike_a_real_one(self):
         for kind in KINDS:

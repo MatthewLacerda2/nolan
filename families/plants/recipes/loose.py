@@ -24,6 +24,7 @@ OVER = 0.006            # the least a leaf is over the ground, m
 BARE = 0.12             # of a stem's length without leaves, about
 PATCH = 0.3             # the size of the parts of a bush whose leaves fall together, m
 DRY_HEADS = 0.45        # the odds that a head is still there in winter
+STRAY = (1.03, 1.1)     # how high a stray leader ends, of the highest of the rest
 
 
 @dataclass(frozen=True)
@@ -31,7 +32,7 @@ class Variants:
     """What tells two loose bushes apart before their sizes."""
     form: str           # mounded | upright | open: a gap where stems are missing
     balance: str        # even | one_sided
-    leader: str         # none | stray: a stem or two well over the rest
+    leader: str         # none | stray: a stem or two a little over the rest
     bloom: str          # full | scattered
 
 
@@ -67,7 +68,7 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
     lop = 0.24 if v.balance == "one_sided" else 0.05
     tall = {round(count * share) for share in (0.12, 0.45)[:1 + (gap > 0.6)]} if v.leader == "stray" else ()
     stems: list[Branch] = []
-    for k in range(count):
+    for k in sorted(range(count), key=lambda k: k in tall):         # the stray ones last, to be over the rest
         own, out = seeded("stem", k), math.sqrt((k + 0.5) / count)
         way = turn + GOLDEN * k + own.draw((-0.2, 0.2))
         reach = 0.86 * half * out * (1.0 + lop * math.cos(way - toward)) * own.draw((0.88, 1.08))
@@ -76,7 +77,7 @@ def _stems(species: Loose, v: Variants, size: Size, seeded: Streams) -> list[Bra
             continue
         high = (size.height - 0.08) * (1.0 - drop * out ** 2.4 - 0.12 * (out > 0.8 and k % 3 == 0) * (1.0 + drop)) * own.draw((0.84, 1.0))
         if k in tall:
-            high = size.height * seeded("stray leader", k).draw((1.1, 1.24))
+            high = max(stem.points[-1][2] for stem in stems if stem.place[0] not in tall) * seeded("stray leader", k).draw(STRAY)
         near = 0.42 * reach + 0.02
         foot = (near * math.cos(way), near * math.sin(way), 0.0)
         sway = tuple(0.03 * own.draw((-1.0, 1.0)) for _ in range(2))

@@ -19,6 +19,7 @@ OVER = 0.004            # the least a spray is over the ground, m
 CLUMP = 0.06            # the long branches may touch under this height, m
 LOW = 0.085             # the least a long branch rises, m
 POINTS = 13             # of its line
+ASIDE = (0.0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3)      # how far one that would run through another is turned away, radians
 
 
 @dataclass(frozen=True)
@@ -39,7 +40,7 @@ def pick_variants(spec: PlantSpec) -> Variants:
 
 
 def _mains(species: Spreading, v: Variants, spread: float, height: float, seeded: Streams) -> list[Branch]:
-    """The long branches, the lowest the longest."""
+    """The long branches, the lowest the longest; one that would run through another turns aside."""
     dice = seeded("crown")
     turn, toward, missing = dice.draw((0.0, 6.2832)), dice.draw((0.0, 6.2832)), dice.draw((0.0, 6.2832))
     count = round(dice.draw(species.mains) * (0.75 + 0.2 * spread))
@@ -56,14 +57,17 @@ def _mains(species: Spreading, v: Variants, spread: float, height: float, seeded
         if v.leader == "stray" and k in (2, count - 2):
             reach, rise = 1.22 * reach, max(LOW, 1.12 * rise)
         end = (-0.3 if v.tips == "nodding" else 0.1) * min(rise - 0.05, 0.3 * reach) if v.form != "carpet" else 0.0
-        line = []
-        for t in (j / (POINTS - 1) for j in range(POINTS)):
-            at, far = way + wag * math.sin(math.pi * t), 0.03 + (reach - 0.03) * t
-            line.append((far * math.cos(at), far * math.sin(at), rise * (1.0 - (1.0 - t) ** steep) + end * max(0.0, t - 0.55) ** 2 / 0.2))
         r = thick * (0.4 + 0.6 * reach)
-        main = Branch(STEM, -1, 0, tuple(line), tuple(max(0.002, r * (1.0 - 0.075 * j)) for j in range(POINTS)), (k,))
-        if all(crossing(main, other, CLUMP) <= 0.0 for other in out):
-            out.append(main)
+        radii = tuple(max(0.002, r * (1.0 - 0.075 * j)) for j in range(POINTS))
+        for aside in ASIDE:
+            line = []
+            for t in (j / (POINTS - 1) for j in range(POINTS)):
+                at, far = way + aside + wag * math.sin(math.pi * t), 0.03 + (reach - 0.03) * t
+                line.append((far * math.cos(at), far * math.sin(at), rise * (1.0 - (1.0 - t) ** steep) + end * max(0.0, t - 0.55) ** 2 / 0.2))
+            main = Branch(STEM, -1, 0, tuple(line), radii, (k,))
+            if all(crossing(main, other, CLUMP) <= 0.0 for other in out):
+                out.append(main)
+                break
     return out
 
 

@@ -146,7 +146,7 @@ def measure(growth: Growth) -> Dims:
     ends += [floret.base for head in growth.heads for floret in head.florets]
     points = ends + [p for branch in growth.branches for p in branch.points]
     xs, ys, zs = zip(*points)
-    hedge = growth.outline and growth.outline.half[0] > growth.outline.half[1]
+    hedge = growth.variants.form == "hedge"
     out = sorted(abs(p[1]) if hedge else math.hypot(p[0], p[1]) for p in ends or points)
     return Dims(max(zs), (max(xs) - min(xs) + max(ys) - min(ys)) / 2, out[int(0.9 * (len(out) - 1))])
 
