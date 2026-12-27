@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from core.vegetation.seasons import SEASONS
 
 from .kinds import ENDS, KINDS, Clipped, Loose, Species
+from .potted.kinds import Bunch, Potted
+from .potted.opening import SHAPES
 
 
 @dataclass(frozen=True)
@@ -14,7 +16,12 @@ class PlantSpec:
     the species'. A clipped plant is cut to `width` and `height`, in metres; a hedge, whose width is its thickness, to
     `length` too, and `ends` says which of its ends are clipped and which go on into the next piece: `clipped`,
     `joined` (both go on), or the one that goes on, `left` (-X) or `right`. `flower` is one of the colours of a
-    species that has them. What is None the seed draws."""
+    species that has them.
+
+    A potted plant is sized to its pot's `opening` (its width, along X), of an `opening_shape`, and `opening_depth` along Y where
+    that is not round: `width`, `shape` and `depth` of the `opening` in a planter's or a vase's sidecar. Cut flowers also take
+    the vase's inside: `depth` from the mouth down to its floor, and where it has one the `neck`'s width and `neck_height` over that
+    floor. What is None the seed draws."""
 
     kind: str = "boxwood"
     seed: int = 0
@@ -26,6 +33,12 @@ class PlantSpec:
     length: float | None = None
     ends: str | None = None
     flower: str | None = None
+    opening: float | None = None
+    opening_shape: str | None = None
+    opening_depth: float | None = None
+    neck: float | None = None
+    neck_height: float | None = None
+    depth: float | None = None
 
     def __post_init__(self) -> None:
         if self.kind not in KINDS:
@@ -45,6 +58,7 @@ class PlantSpec:
         if self.flower is not None and self.flower not in getattr(species, "flowers", ()):
             raise ValueError(f"a {species.label}'s flowers are {sorted(species.flowers)}, not {self.flower!r}"
                              if isinstance(species, Loose) else f"a {species.label} has no flowers to colour")
+        self._check_opening()
         if not given:
             return
         if not isinstance(species, Clipped):
@@ -61,6 +75,36 @@ class PlantSpec:
         if self.width and self.height and not size.slender[0] <= self.height / self.width <= size.slender[1]:
             raise ValueError(f"a {species.label} {self.form} is {size.slender[0]} to {size.slender[1]} times as high as wide, "
                              f"not {self.height / self.width:.2f}")
+
+    def _check_opening(self) -> None:
+        species = self.species
+        given = [name for name in ("opening", "opening_shape", "opening_depth", "neck", "neck_height", "depth") if getattr(self, name) is not None]
+        if not given:
+            return
+        if not isinstance(species, Potted):
+            raise ValueError(f"a {species.label} grows in the ground: it takes no {given[0]}")
+        if not isinstance(species, Bunch) and {"neck", "neck_height", "depth"} & set(given):
+            raise ValueError(f"only cut flowers stand in a vase with a depth and a neck, not a {species.label}")
+        if self.opening_shape not in (None, *SHAPES):
+            raise ValueError(f"opening_shape must be one of {SHAPES}, not {self.opening_shape!r}")
+        if self.opening is None:
+            raise ValueError(f"say how wide the opening is that has this {given[0]}")
+        shape, across = self.opening_shape or "round", self.opening_depth or self.opening
+        if shape == "long" and self.opening_depth is None:
+            raise ValueError("a long opening needs its opening_depth")
+        if shape != "long" and abs(across - self.opening) > 1e-3:
+            raise ValueError(f"a {shape} opening is as deep as wide, not {self.opening} by {across} m")
+        if across > self.opening + 1e-9:
+            raise ValueError(f"a long opening is wider than deep, not {self.opening} by {across} m")
+        lo, hi = species.takes
+        if not lo <= across <= hi or self.opening > 1.3:
+            raise ValueError(f"a {species.label} grows in an opening of {lo} to {hi} m (a long one's depth, up to 1.3 m wide), not {self.opening} by {across}")
+        if (self.neck is None) != (self.neck_height is None):
+            raise ValueError("a neck has a width and a height: give both")
+        if self.depth is not None and not 0.04 <= self.depth <= 0.5:
+            raise ValueError(f"a vase is 0.04 to 0.5 m deep, not {self.depth}")
+        if self.neck is not None and (self.depth is None or not 0.0 < self.neck_height < self.depth or not 0.004 <= self.neck <= self.opening):
+            raise ValueError("a neck is no wider than the opening, and between the mouth and the floor: give the depth too")
 
     @property
     def species(self) -> Species:

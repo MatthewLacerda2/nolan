@@ -37,6 +37,7 @@ class Validation:
     size: tuple[Range, Range, Range]    # the least and the most it may measure along X, Y and Z, m
     open: Mapping[str, str] = field(default_factory=dict)
     #                                     object -> why its mesh is not a closed one; any other is
+    below: float = 0.0                  # how far under z = 0 it may reach, m: a potted plant stands on its soil, and hangs over the pot
 
 
 # ---------- shared tests ------------------------------------------------------

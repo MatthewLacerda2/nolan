@@ -1,0 +1,113 @@
+"""The opening a potted plant is sized to, the wall round it that nothing may go through, and the soil in it. Pure Python.
+
+The origin is in the middle of the soil's surface. A sidecar of `families/vessels` says how wide an opening is and no more, so the
+wall is a band round it, as wide as the widest rim and belly that its planters have at that size.
+"""
+import math
+from collections.abc import Iterable
+from dataclasses import dataclass
+
+from core.mesh import Mesh, MeshBuilder, Vec3
+from core.vegetation.paint import linear, noise
+
+SHAPES: tuple[str, ...] = ("round", "square", "long")
+BRIM = 0.06             # a planter's wall stands at most this far over its soil, m
+OVER = 0.02             # and a vase's over the height its mouth is measured at
+KEEP = 0.004            # what is in the opening keeps this far off the wall, m
+WALL = (0.02, 0.9, 0.135)       # past the opening the wall takes so much, and so much of half its width more, but at most the last, m
+APART = 1.15            # from plant to plant in a long opening, of its depth
+UNEVEN = 0.007          # how high the soil rises in places, m
+SKIRT = 0.012           # and how far it goes down along the wall
+SOIL = ("#3a2a1e", "#5a4433")
+
+
+@dataclass(frozen=True)
+class Opening:
+    shape: str          # of SHAPES
+    width: float        # along X, m
+    depth: float        # along Y
+    vase: bool = False  # it has no soil
+
+    @property
+    def brim(self) -> float:
+        """How high the wall may stand over the origin."""
+        return OVER if self.vase else BRIM
+
+    @property
+    def wall(self) -> float:
+        """How far the wall may reach past the opening."""
+        return min(WALL[2], WALL[0] + WALL[1] * self.depth / 2)
+
+    def cells(self) -> tuple[tuple[float, float], ...]:
+        """(middle along X, half the width) of the round that each plant has: one, or several side by side in a long opening."""
+        if self.shape != "long":
+            return ((0.0, min(self.width, self.depth) / 2),)
+        count = max(1, round(self.width / (APART * self.depth)))
+        return tuple((self.width * ((k + 0.5) / count - 0.5), self.depth / 2) for k in range(count))
+
+    def out(self, p: Vec3) -> float:
+        """How far a point is out of the opening, seen from above, m; negative in it. A square's corners may hold posts, so they
+        are cut off."""
+        x, y = abs(p[0]), abs(p[1])
+        if self.shape == "round":
+            return math.hypot(x, y) - self.width / 2
+        a, b = self.width / 2, self.depth / 2
+        cut = 0.3 * min(a, b)
+        return max(x - a, y - b, (x + y - a - b + cut) / math.sqrt(2.0))
+
+    def hits(self, p: Vec3) -> bool:
+        """Whether a point is where the wall may be."""
+        return p[2] < self.brim and -KEEP < self.out(p) < self.wall
+
+    def struck(self, points: Iterable[Vec3]) -> Vec3 | None:
+        """The first of some points that is where the wall may be."""
+        return next((p for p in points if self.hits(p)), None)
+
+
+def edges_near(verts, faces, opening: Opening) -> Iterable[Vec3]:
+    """Points a centimetre apart or less along the edges of a mesh, where they come down to the wall's height."""
+    for face in faces:
+        if min(verts[i][2] for i in face) >= opening.brim:
+            continue
+        for i, j in zip(face, (*face[1:], face[0])):
+            a, b = verts[i], verts[j]
+            steps = math.ceil(math.dist(a, b) / 0.01)
+            for k in range(steps):
+                t = k / steps
+                yield (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
+
+
+def soil_mesh(opening: Opening, salt: int) -> tuple[Mesh, list[Vec3]]:
+    """The soil: a slightly uneven surface from wall to wall, level with the origin at its edge and turned down along it, and its
+    colours."""
+    a, b = opening.width / 2, opening.depth / 2
+    rings, around = max(4, min(14, round(b / 0.014))), max(24, min(72, round((a + b) / 0.012)))
+    build, colors, uvs = MeshBuilder(), [], []
+    dark, pale = map(linear, SOIL)
+
+    def edge(turn: float) -> tuple[float, float]:
+        x, y = math.cos(turn), math.sin(turn)
+        if opening.shape == "round":
+            return a * x, a * y
+        far = 1.0 / max(abs(x) / 1.0, abs(y) / 1.0)     # round a square, then drawn out to the box
+        return a * x * far, b * y * far
+
+    def lay(x: float, y: float, share: float, down: float = 0.0) -> int:
+        rough = noise((x, y, 0.0), 0.035, salt), noise((x, y, 1.0), 0.011, salt + 1)
+        rise = UNEVEN * (0.65 * rough[0] + 0.35 * rough[1]) * min(1.0, 4.0 * (1.0 - share))
+        shade = 0.55 * rough[0] + 0.45 * rough[1]
+        colors.append(tuple(p + (q - p) * shade for p, q in zip(dark, pale)))
+        return build.vert((x, y, rise - down))
+    # an eighth of a step on, so that a square's corners are points of it
+    turns = [2.0 * math.pi * s / (8 * round(around / 8)) for s in range(8 * round(around / 8))]
+    middle = lay(0.0, 0.0, 0.0)
+    rows = [[lay(share * x, share * y, share) for x, y in map(edge, turns)] for share in (k / rings for k in range(1, rings + 1))]
+    rows.append([lay(x, y, 1.0, SKIRT) for x, y in map(edge, turns)])
+    for s, v in enumerate(rows[0]):
+        build.face((middle, v, rows[0][(s + 1) % len(turns)]), "soil")
+    for one, two in zip(rows, rows[1:]):
+        build.band(two, one, "soil")
+    mesh = build.mesh()
+    for face in mesh.faces:
+        uvs.append(tuple((mesh.verts[i][0], mesh.verts[i][1] - (mesh.verts[i][2] if mesh.verts[i][2] <= -SKIRT + 1e-9 else 0.0)) for i in face))
+    return Mesh(mesh.verts, mesh.faces, mesh.roles, tuple(uvs)), colors

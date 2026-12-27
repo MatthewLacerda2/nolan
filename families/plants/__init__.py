@@ -1,4 +1,4 @@
-"""Plants family: bushes and hedges by species (kinds.py). See README.md here.
+"""Plants family: bushes, hedges, potted plants and cut flowers by species (kinds.py). See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.plants.plan` works outside Blender.
@@ -6,11 +6,13 @@ inside `generate`, so `import families.plants.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = "Bushes and hedges by species: boxwood and yew, clipped; hydrangea; juniper"
+DESCRIPTION = ("Bushes and hedges by species: boxwood and yew, clipped; hydrangea; juniper; potted plants sized to a planter's opening; "
+               "cut flowers for a vase")
 
 OPEN = {"Stems": "each branch is a tube that starts inside the wood that carries it, and a stem's foot is open on the ground",
-        "Leaves": "a leaf is a single sheet",
-        "Flowers": "a petal is a single sheet"}
+        "Leaves": "a leaf is a single sheet, and a stalk is open where it starts",
+        "Flowers": "a petal is a single sheet",
+        "Soil": "only its surface is made, and a little of its side along the wall"}
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -18,6 +20,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from core.vegetation.seasons import SEASONS
 
     from .kinds import ENDS, KINDS
+    from .potted.opening import SHAPES
     forms = sorted({form for species in KINDS.values() for form in species.forms})
     parser.add_argument("--kind", default="boxwood", choices=sorted(KINDS), help="the species")
     parser.add_argument("--form", default=None, choices=forms,
@@ -32,6 +35,16 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
                         help="of a hedge: both clipped (the default), both joined to the next piece, or the one that is joined")
     parser.add_argument("--flower", default=None, choices=sorted({c for s in KINDS.values() for c in getattr(s, "flowers", ())}),
                         help="a hydrangea's colour (default: the colour seed's)")
+    parser.add_argument("--opening", type=float, default=None,
+                        help="of a potted plant or cut flowers: how wide the pot or the vase is inside, in metres, `opening.width` in its "
+                             "sidecar (default: the species')")
+    parser.add_argument("--opening-shape", default=None, choices=SHAPES, help="`opening.shape` there (default: round)")
+    parser.add_argument("--opening-depth", type=float, default=None, help="`opening.depth` there; of a long opening")
+    parser.add_argument("--depth", type=float, default=None,
+                        help="of cut flowers: how deep the vase is, its `opening.height` less its `opening.floor`")
+    parser.add_argument("--neck", type=float, default=None, help="of cut flowers: `opening.neck`, where the vase has one")
+    parser.add_argument("--neck-height", type=float, default=None,
+                        help="and how high it is over the floor: `opening.neck_height` less `opening.floor`")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -45,7 +58,9 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
-                     width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower)
+                     width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower,
+                     opening=args.opening, opening_shape=args.opening_shape, opening_depth=args.opening_depth, neck=args.neck,
+                     neck_height=args.neck_height, depth=args.depth)
 
 
 @functools.lru_cache(maxsize=1)
@@ -70,4 +85,5 @@ def validate(args: argparse.Namespace):
 
     from .rules import plant_problem, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN)
+    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN,
+                      plan.dims.below + 0.03 if plan.growth.potted else 0.0)

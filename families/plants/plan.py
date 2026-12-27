@@ -1,19 +1,26 @@
 """Plant plan: turns a PlantSpec into a plant's stems, foliage and flowers, its colours and the sidecar. Pure Python, no bpy.
 
-Conventions: metres, Z up, the plant's foot at the origin on z = 0; a hedge runs along X, its middle at the origin. Order of
+Conventions: metres, Z up, the plant's foot at the origin on z = 0; a hedge runs along X, its middle at the origin. What
+stands in a pot or a vase has the origin in the middle of its opening instead, at the height of the soil or the mouth. Order of
 work: the recipe of the species (recipes/) gives the parts as data (growth.py), then the season and the colours, the measures and
 the sidecar. `color_seed` changes colours only.
 """
+import functools
 import math
-from dataclasses import asdict, dataclass
+from collections.abc import Mapping
+from dataclasses import asdict, dataclass, field
 
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
 from core.vegetation.leaf import leaf_mesh
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
 from core.vegetation.wood import wood_mesh
 
-from .growth import Growth, Head, paint_of
+from .growth import Disc, Growth, Head, paint_of
 from .kinds import Loose
+from .potted.broad import Sheets
+from .potted.kinds import Potted
+from .potted.opening import soil_mesh
+from .potted.paint import DISC, Tints, leaf_sheets, pick_skins
 from .recipes import grow
 from .shapes import SHAPES
 from .spec import PlantSpec
@@ -30,6 +37,7 @@ class Dims:
     height: float
     spread: float               # the mean of its widths along X and Y; a hedge's length and width are its `outline`'s
     clear_radius: float         # nine tenths of it stand within this of its foot; of a hedge, of its middle line
+    below: float = 0.0          # how far under z = 0 it reaches: leaves over a pot's side, stems in a vase, m
 
 
 @dataclass(frozen=True)
@@ -40,6 +48,7 @@ class Colors:
     autumn: tuple[str, str] | None = None           # what a bush that sheds its leaves turns to
     flower: str | None = None                       # its colour by name, and the two shades it is of
     flowers: tuple[str, str] | None = None
+    skins: Mapping[str, tuple[str, ...]] = field(default_factory=dict)      # of large leaves and petals (potted/paint.py)
 
 
 @dataclass(frozen=True)
@@ -48,6 +57,27 @@ class Plan:
     growth: Growth
     dims: Dims
     colors: Colors
+
+    @property
+    def parts(self) -> dict[str, tuple[Mesh, list[Vec3]]]:
+        """All of it but the wood, by role: (mesh, a colour for each vertex or each run of as many)."""
+        growth, out = self.growth, {}
+        potted = growth.potted
+        if growth.foliage or potted and (potted.leaves or potted.fronds or potted.stalks):
+            out["leaves"] = self.leaves()
+        if growth.heads or potted and potted.petals:
+            out["flowers"] = self.flowers()
+        if potted and not potted.opening.vase:
+            out["soil"] = soil_mesh(potted.opening, self.colors.salt)
+        return out
+
+    @functools.cached_property
+    def _tints(self) -> Tints:
+        return Tints(self.spec.species, self.colors.skins, self.colors.leaf, self.colors.salt)
+
+    @functools.cached_property
+    def _large(self) -> Sheets:
+        return leaf_sheets(self.growth.potted, self.growth, self._tints, linear(self.spec.species.bark["twig"]))
 
     def wood(self, detail: Detail = FULL) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The stems' mesh, a clipped plant's dark inside with it, the colour of each of its vertices, and the normals of those
@@ -63,6 +93,8 @@ class Plan:
 
     def leaves(self) -> tuple[Mesh, list[Vec3]]:
         """The foliage's mesh and the colour of each vertex."""
+        if self.growth.potted and not self.growth.foliage:
+            return self._large.mesh()
         meshes, colors = [], []
         for part in self.growth.foliage:
             c, shape = self.colors, SHAPES[part.shape]
@@ -74,6 +106,8 @@ class Plan:
 
     def flowers(self) -> tuple[Mesh, list[Vec3]]:
         """The flower heads' mesh, a dome under the florets of each so that no gap shows, and the colour of each vertex."""
+        if self.growth.potted:
+            return self._petals()
         one, two = map(linear, self.colors.flowers)
         shape, meshes, colors = SHAPES["floret"], [], []
         for head in self.growth.heads:
@@ -87,8 +121,19 @@ class Plan:
         return joined(meshes), colors
 
 
-def _dome(head: Head) -> Mesh:
-    """The closed inside of a flower head."""
+    def _petals(self) -> tuple[Mesh, list[Vec3]]:
+        sheets = Sheets("flowers")
+        for petal in self.growth.potted.petals:
+            sheets.leaf(petal, self._tints)
+        for disc in self.growth.potted.discs:
+            dome = _dome(disc)
+            low, high = (scale(linear(DISC), share) for share in (0.55, 1.0))
+            sheets.add(dome, [low if k < 16 else high for k in range(len(dome.verts))])
+        return sheets.mesh()
+
+
+def _dome(head: Head | Disc) -> Mesh:
+    """The closed inside of a flower head, or the middle of a daisy."""
     mesh = MeshBuilder()
     one = norm(cross(head.axis, (0.31, 0.95, 0.05)))
     two = cross(head.axis, one)
@@ -127,6 +172,8 @@ def plan_plant(spec: PlantSpec) -> Plan:
         shades = {"summer": species.flowers[flower], "autumn": species.faded, "winter": (species.dry, _toward(species.dry, "#5c4a36", 0.4))}
         colors = Colors(leaf, fresh, salt, paint("autumn colours").pick(species.autumn), flower, shades[spec.season])
         return Plan(spec, growth, measure(growth), colors)
+    if isinstance(species, Potted):         # indoors, or evergreen: the same in every season
+        return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt, skins=pick_skins(species, growth.variants.form, paint)))
     if spec.season == "winter":
         leaf, fresh = (_toward(c, species.winter, dull) if c else c for c in (leaf, fresh))
     return Plan(spec, growth, measure(growth), Colors(leaf, fresh, salt))
@@ -144,16 +191,30 @@ def measure(growth: Growth) -> Dims:
             for part in growth.foliage for leaf in part.pieces]
     ends += [add(head.middle, scale(head.axis, head.rise)) for head in growth.heads]
     ends += [floret.base for head in growth.heads for floret in head.florets]
+    if growth.potted:
+        ends += _large_ends(growth.potted)
     points = ends + [p for branch in growth.branches for p in branch.points]
     xs, ys, zs = zip(*points)
     hedge = growth.variants.form == "hedge"
     out = sorted(abs(p[1]) if hedge else math.hypot(p[0], p[1]) for p in ends or points)
-    return Dims(max(zs), (max(xs) - min(xs) + max(ys) - min(ys)) / 2, out[int(0.9 * (len(out) - 1))])
+    return Dims(max(zs), (max(xs) - min(xs) + max(ys) - min(ys)) / 2, out[int(0.9 * (len(out) - 1))], max(0.0, -min(zs)))
+
+
+def _large_ends(potted) -> list[Vec3]:
+    """Points of the large leaves and the flowers: their ribs, their sides and the ends of their stalks."""
+    out = [p for frond in potted.fronds for p in frond.line] + [p for stalk in potted.stalks for p in stalk.points]
+    for leaf in (*potted.leaves, *potted.petals):
+        last = len(leaf.line) - 1
+        out += leaf.line
+        for k in (last // 3, last // 2, 2 * last // 3):
+            side = scale(cross(norm(tuple(b - a for a, b in zip(leaf.line[k], leaf.line[k + 1]))), leaf.ups[k]), 0.45 * leaf.width)
+            out += [add(leaf.line[k], side), add(leaf.line[k], scale(side, -1.0))]
+    return out
 
 
 def plan_to_dict(plan: Plan) -> dict:
     """Plain-data summary of a plant for the engine and the texture program (JSON)."""
-    growth, outline = plan.growth, plan.growth.outline
+    growth, outline, potted = plan.growth, plan.growth.outline, plan.growth.potted
     return {
         "version": PLAN_VERSION,
         "family": "plants",
@@ -166,9 +227,12 @@ def plan_to_dict(plan: Plan) -> dict:
         "outline": outline and {"length": round(2 * outline.half[0], 3), "width": round(2 * outline.half[1], 3),
                                 "height": round(outline.top, 3),
                                 "joins": [name for name, on in zip(("left", "right"), outline.joins) if on]},
-        "stems": sum(branch.parent < 0 for branch in growth.branches),
-        "leaf_pieces": sum(len(part.pieces) for part in growth.foliage),
+        "opening": potted and {"shape": potted.opening.shape, "width": round(potted.opening.width, 5), "depth": round(potted.opening.depth, 5),
+                               "in": "vase" if potted.opening.vase else "soil"},
+        "stems": len(potted.stalks) if potted and potted.stalks else sum(branch.parent < 0 for branch in growth.branches),
+        "leaf_pieces": len(potted.leaves) + len(potted.fronds) if potted and not growth.foliage else sum(len(part.pieces) for part in growth.foliage),
         "flower_heads": len(growth.heads),
         "autumn": growth.autumn and {"turned": round(growth.autumn.turned, 2), "fallen": round(growth.autumn.fallen, 2)},
-        "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark)},
+        "colors": {"leaves": plan.colors.leaf, "flowers": plan.colors.flower, "bark": dict(plan.spec.species.bark),
+                   "skins": {name: list(shades) for name, shades in plan.colors.skins.items()}},
     }

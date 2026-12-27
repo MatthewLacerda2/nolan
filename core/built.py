@@ -37,7 +37,7 @@ def built_problem(objects: Sequence[bpy.types.Object], told: Validation, ceiling
         points = mesh.points @ turn[:3, :3].T + turn[:3, 3]
         lows.append(points.min(axis=0))
         highs.append(points.max(axis=0))
-        if lows[-1][2] < -GROUND:
+        if lows[-1][2] < -told.below - GROUND:
             return Problem(obj.name, "below the ground", f"it reaches z = {lows[-1][2]:.4f} m")
     if count > ceiling:
         return Problem("asset", "over the triangle ceiling", f"{count} triangles, the ceiling is {ceiling}")
