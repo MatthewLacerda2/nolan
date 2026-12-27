@@ -12,7 +12,7 @@ so that a new kind is written down in one place:
 - [`buildings`](families/buildings/README.md): NYC-style buildings
 - [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
 - [`cars`](families/cars/README.md): traffic cars
-- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
+- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, and climbers over a wall, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, indoor and outdoor, and where the seats round them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms

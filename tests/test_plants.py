@@ -5,6 +5,7 @@
 The plans, rules, sidecar and seed sweeps are in tests/pure_plants.py. Exit code 0 means every test
 passed. Previews land in tests/out/.
 """
+import json
 import os
 import sys
 import time
@@ -21,12 +22,14 @@ from core.preview import render_preview  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from families.plants import OPEN  # noqa: E402
 from families.plants.build import build_plant  # noqa: E402
+from families.plants.climbing.kinds import CLIMBERS  # noqa: E402
 from families.plants.kinds import KINDS, Clipped  # noqa: E402
 from families.plants.plan import plan_plant  # noqa: E402
 from families.plants.rules import size_ranges  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
+from tools import generate  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 
@@ -54,6 +57,10 @@ class BuildTests(unittest.TestCase):
                 self._holds(PlantSpec(kind, 5, form="hedge", width=size.width[1], length=size.length[1],
                                       height=min(size.height[1], size.width[1] * size.slender[1])))
 
+    def test_the_largest_walls_keep_the_rules_of_every_asset(self):
+        for kind in CLIMBERS:
+            self._holds(PlantSpec(kind, 1, form="curtain", wall=(8.0, 15.0), cover=0.95))
+
     def test_every_form_and_season_keeps_the_rules_of_every_asset(self):
         for kind, species in KINDS.items():
             for form in species.forms:
@@ -63,7 +70,9 @@ class BuildTests(unittest.TestCase):
     def test_one_object_per_role(self):
         for spec, wanted in ((PlantSpec("boxwood"), ["Stems", "Leaves"]), (PlantSpec("juniper"), ["Stems", "Leaves"]),
                              (PlantSpec("hydrangea", 3), ["Stems", "Leaves", "Flowers"]),
-                             (PlantSpec("hydrangea", 3, season="winter"), ["Stems", "Flowers"])):
+                             (PlantSpec("hydrangea", 3, season="winter"), ["Stems", "Flowers"]),
+                             (PlantSpec("bougainvillea", 3), ["Stems", "Leaves", "Flowers"]),
+                             (PlantSpec("boston_ivy", 3, season="winter"), ["Stems"])):
             _fresh_scene()
             objects = build_plant(spec)
             self.assertEqual([obj.name for obj in objects], wanted)
@@ -72,6 +81,16 @@ class BuildTests(unittest.TestCase):
                 self.assertEqual([m.name for m in obj.data.materials], [names[obj.name]])
                 self.assertEqual(tuple(obj.location), (0.0, 0.0, 0.0))
                 self.assertEqual(obj["plant_gen_kind"], spec.kind)
+
+    def test_a_wall_and_its_openings_from_the_command_line(self):
+        """An opening left of the wall's middle starts with a minus."""
+        out = os.path.join(temp_dir(self), "ivy.glb")
+        generate.main(["plants", "--kind", "ivy", "--wall", "4", "3", "--openings", "-1.5,0.8,-0.5,2.2", "0.5,0,1.5,2.1",
+                       "--cover", "0.5", "--out", out])
+        with open(out[:-4] + ".json") as f:
+            wall = json.load(f)["wall"]
+        self.assertEqual(wall["openings"], [[-1.5, 0.8, -0.5, 2.2], [0.5, 0.0, 1.5, 2.1]])
+        self.assertAlmostEqual(wall["cover"], 0.5, delta=0.05)
 
     def test_time_budget(self):
         start = time.time()

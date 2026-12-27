@@ -15,7 +15,7 @@ from core.vegetation.paint import noise
 
 from ..shapes import SHAPES
 from .kinds import Climbing
-from .stems import Vines
+from .stems import COIL, Vines
 from .wall import OVERHANG, Wall
 
 GROUND = 0.004          # the least a leaf is over the ground, m
@@ -144,7 +144,7 @@ def arching(vines: Vines, species: Climbing, wall: Wall, bare: Bareness, seeded:
                 box = (min(p[0] for p in line), min(p[2] for p in line), max(p[0] for p in line), max(p[2] for p in line))
                 shoot = Branch(TWIG, index, node, line, tuple(r * (1.0 - 0.09 * k) for k in range(len(line))), (*branch.place, node))
                 if (box[1] > 0.12 and wall.over(box) <= OPEN_HANG and min(p[1] for p in line) > 0.12 - species.depth
-                        and not solid.hit(shoot)):
+                        and sum(map(math.dist, line, line[1:])) < COIL * math.dist(line[0], line[-1]) and not solid.hit(shoot)):
                     break
             else:
                 continue
