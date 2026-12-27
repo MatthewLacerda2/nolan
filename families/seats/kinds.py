@@ -32,6 +32,9 @@ class Build:
     curve: Range                # how far the middle of the back stands behind its sides, over the width
     leg: dict[str, Range]       # surface -> a leg's thickness over the width
     splay: Range                # of the legs, degrees
+    arm_height: Range = (0.17, 0.20)            # over the seat
+    arms_wide: Range | None = None              # over a bentwood's arms; None: a little more than its seat
+    rake: Range = (0.0, 0.0)    # how far behind the seat a bentwood's rear feet stand, over the depth
 
 
 @dataclass(frozen=True)
@@ -51,6 +54,7 @@ class Design:
     weaves: Odds = field(default_factory=lambda: {"plain": 1, "open": 1})      # of what is woven
     pads: Odds = field(default_factory=lambda: {"fabric": 2, "leather": 1})    # what a pad is covered in
     board: Range = (0.0208, 0.0352)         # how thick a solid seat that holds the legs is, m
+    sizes: dict[str, Range] = field(default_factory=dict)       # where it differs from its build: field -> range
 
 
 @dataclass(frozen=True)
@@ -58,7 +62,6 @@ class Kind:
     label: str
     builds: dict[str, Build]
     designs: tuple[Design, ...]
-    arm_height: Range                       # over the seat
     triangle_suggestion: int
     triangle_ceiling: int
 
@@ -91,7 +94,9 @@ CHAIR = Kind(
         Design("bistro", IN, "tube", 1, {"four_tube": 1}, {"woven": 3, "ladder": 1}, {"woven": 1}, {"metal": 3, "steel": 1},
                arms=0.4),
         Design("bistro", OUT, "bentwood", 6, {"bentwood": 1}, {"woven": 1}, {"woven": 1}, {"rattan": 1},
-               {"ring": 3, "none": 1}, 0.55, weaves={"checked": 4, "plain": 1}),
+               {"ring": 3, "none": 1}, 0.55, weaves={"checked": 4, "plain": 1},
+               sizes={"width": (0.41, 0.43), "depth": (1.06, 1.09), "splay": (4.0, 5.5), "seat_height": (0.45, 0.465), "lean": (13.0, 17.0),
+                      "arm_height": (0.218, 0.232), "arms_wide": (0.546, 0.58), "rake": (0.14, 0.18)}),
         Design("bistro", OUT, "folding", 3, {"folding": 1}, {"ladder": 4, "slats": 2, "panel": 1}, {"slatted": 1},
                {"metal": 1}, {"pair": 1}, tops={"frame": 3, "wood": 1}),
         Design("bistro", OUT, "tube", 1, {"four_tube": 1}, {"woven": 4, "ladder": 1}, {"woven": 1},
@@ -140,7 +145,6 @@ CHAIR = Kind(
         Design("traditional", OUT, "joined", 5, {"square": 2, "turned": 1}, {"slats": 4, "cross": 2, "ladder": 1},
                {"slatted": 1}, {"wood": 3, "paint": 1}, {"h": 2, "box": 1}, 0.6),
     ),
-    arm_height=(0.17, 0.20),
     triangle_suggestion=9_000,
     triangle_ceiling=150_000,
 )

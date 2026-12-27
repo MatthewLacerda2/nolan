@@ -17,6 +17,19 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     },
 }
 
+# what is narrower than its kind, by the frame's surface and whether it has arms
+RATTAN = {"seat height": (0.445, 0.47), "depth over all": (0.52, 0.62)}
+OWN: dict[tuple[str, bool], dict[str, tuple[float, float]]] = {
+    ("rattan", False): {**RATTAN, "width over all": (0.41, 0.50)},
+    ("rattan", True): {**RATTAN, "width over all": (0.54, 0.585), "arm height": (0.665, 0.70)},
+}
+
+
+def spans(plan: Plan) -> dict[str, tuple[float, float]]:
+    """Those a plan is held to: its kind's, and its own type's where that was measured by itself."""
+    v = plan.variants
+    return {**SPANS[plan.spec.kind], **OWN.get((v.frame, v.arms), {})}
+
 
 def ratios(plan: Plan) -> dict[str, float]:
     d = plan.dims

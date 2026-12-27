@@ -136,13 +136,15 @@ def splat(f: Field, v0: float, v1: float, wide: float, thick: float, low: str, h
               "plain": ((0.85, 0.0), (0.9, 0.33), (0.95, 0.66), (1.0, 1.0))}[shape]
     h, middle = (v1 - v0) / 2, (v0 + v1) / 2
     side = [(u, w) for u, w, _ in curved([(wide / 2 * a, h * (2 * t - 1), 0.0) for a, t in shapes], 3)]
+    # a place of the side nearer to the foot or the head than the rim is round would be drawn in past it
+    side = [side[0], *(p for p in side[1:-1] if h - abs(p[1]) > 2 * SPLAT_EDGE), side[-1]]
     end = side[0][0], side[-1][0]
     outline = (*((end[0] * (2 * k / STRIPS - 1), -h) for k in range(STRIPS)), *side,
                *((end[1] * (1 - 2 * k / STRIPS), h) for k in range(1, STRIPS)), *((-u, v) for u, v in side[:0:-1]))
     rise = f.curve * (wide / 2 / f.half(middle)) ** 2
     origin = add(f.at(0.0, middle, thick / 2), scale(f.behind, -rise))
-    return Slab("splat", "back", origin, X, f.up, outline, thick, (rests(low, 0.03), rests(high, 0.03)), curve=(-rise, 0.0),
-                strips=STRIPS)
+    return Slab("splat", "back", origin, X, f.up, outline, thick, (rests(low, 0.03), rests(high, 0.03)), SPLAT_EDGE,
+                (-rise, 0.0), strips=STRIPS)
 
 
 # ---------- the filling -------------------------------------------------------
@@ -168,7 +170,9 @@ class Holders:
 
 WEAVES: dict[str, dict] = {"plain": {"pitch": 0.016, "strand": 0.9}, "checked": {"pitch": 0.016, "strand": 0.9, "checks": True},
                            "open": {"pitch": 0.013, "strand": 0.55}}
+SPLATS = ("vase", "fiddle", "plain")
 STRIPS = 4                      # across a splat, which bends that way
+SPLAT_EDGE = 0.003              # the rounding of a splat's rim, m
 GROOVE = 0.004                  # how deep a panel sits in the posts and rails round it, m
 
 
@@ -214,7 +218,7 @@ def fill(v: Variants, f: Field, h: Holders, seeded: Streams) -> list[Shape]:
         room = f.half(h.low) - h.post / 2
         if v.back == "splat":
             wide = 2 * room * (0.36 + 0.2 * share)
-            shape = seeded("splat shape").pick(("vase", "fiddle", "plain") if v.frame in ("wood", "paint") else ("plain",))
+            shape = seeded("splat shape").pick(SPLATS if v.frame in ("wood", "paint") else ("plain",))
             low_top = 0.0 if low == h.seat else v0 + (0.035 + 0.02 * share) / 2
             parts.append(splat(f, low_top - 0.006, top - edge + 0.006 + (arch if not h.high else 0.0), wide,
                                0.45 * h.rail, low, high, shape))

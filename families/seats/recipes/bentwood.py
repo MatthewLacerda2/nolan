@@ -26,7 +26,7 @@ def bentwood(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
     y = 0.30 * s.depth
     x = _touching(ring, y, wide / 2 + t / 2 - 0.002)
     f = Field(y, top, s.lean, x, x - narrow, (s.height - top) / math.cos(s.lean), s.curve)
-    out, back = math.tan(s.splay) * top, 0.5 * s.depth - y
+    out, back = math.tan(s.splay) * top, 0.5 * s.depth + s.rake - y
     line = _hoop(f, t, 0.0, shoulder)
     feet = [((k * (x + 0.5 * out), y + back + 0.6 * out, 0.0), (k * (x + 0.12 * out), y + 0.35 * back, 0.55 * top),
              (k * x, y, zr)) for k in (-1, 1)]
@@ -41,7 +41,8 @@ def bentwood(v: Variants, s: Sizes, seeded: Streams) -> list[Shape]:
         parts.append(leg(f"leg front {side}", (k * (xf + 0.75 * out), yf - 0.9 * out, 0.0), (k * xf, yf, zr), t,
                          ((0, 0.72), (0.6, 1.0), (0.9, 1.04), (1, 0.98)), (sunk("ring", LAST),), False))
     if v.stretchers == "ring":
-        parts.append(_lower_ring(parts, seeded("ring height").draw((0.5, 0.62)) * top))
+        # higher on raked legs: a circle that reaches all four lower down would stand out past the seat
+        parts.append(_lower_ring(parts, seeded("ring height").draw((0.66, 0.74) if s.rake else (0.5, 0.62)) * top))
     parts += _seat(v, s, ring, wide, top)
     parts += _back(v, f, t, shoulder, seeded, parts, tall)
     if v.arms:
@@ -181,7 +182,7 @@ def _arms(s: Sizes, f: Field, seeded: Streams, parts: list[Shape], ring: tuple[V
         middle = len(hoop) // 2
         root = at_height(hoop[:middle + 1] if k < 0 else hoop[middle:][::-1], z)
         foot = reach_at(ring, front)
-        wide = max(abs(root[0]), foot) + out
+        wide = s.arms_wide / 2 - thin / 2 if s.arms_wide else max(abs(root[0]), foot) + out
         path = bent((root, (k * wide, root[1] - 0.09, z), (k * wide, front - 0.03, z - 0.004), (k * foot, front, zr)), 0.075, 8)
         made.append(Bar(f"arm {side}", "frame", path, thin, thin, joins=(sunk("hoop", FIRST), sunk("ring", LAST)), sides=10))
     return made

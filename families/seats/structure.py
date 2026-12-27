@@ -1,6 +1,6 @@
 """What a seed picks for a seat before any part: its variants, and the sizes that lead. Pure Python."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from core.streams import Streams, streams
 
@@ -43,6 +43,8 @@ class Sizes:
     splay: float
     arm: float          # the arms' height over the seat
     board: float        # how thick a seat that holds the legs is
+    arms_wide: float | None     # over a bentwood's arms, where that is given
+    rake: float         # how far behind the seat its rear feet stand
 
 
 def seeded_by(spec: SeatSpec) -> Streams:
@@ -88,8 +90,8 @@ def solid_back(build: str, frame: str, back: str) -> bool:
 
 
 def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
-    kind = KINDS[spec.kind]
-    b, size, back = kind.builds[v.build], seeded_by(spec)("size"), seeded_by(spec)("back size")
+    b = replace(KINDS[spec.kind].builds[v.build], **design.sizes)
+    size, back = seeded_by(spec)("size"), seeded_by(spec)("back size")
     width = size.draw(b.width)
     depth = width * size.draw(b.depth)
     back_width = width * (1.0 - size.draw(b.narrower))
@@ -100,4 +102,6 @@ def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:
     if v.arms:
         width, back_width = width + 0.02, back_width + 0.02
     return Sizes(width, back_width, depth, seat, height, math.radians(back.draw(b.lean) * upright), width * back.draw(b.curve),
-                 leg, splay, back.draw(kind.arm_height), seeded_by(spec)("board").draw(design.board))
+                 leg, splay, back.draw(b.arm_height), seeded_by(spec)("board").draw(design.board),
+                 seeded_by(spec)("arms over all").draw(b.arms_wide) if b.arms_wide else None,
+                 depth * seeded_by(spec)("rake").draw(b.rake))

@@ -6,7 +6,7 @@ from itertools import combinations
 from core.mesh import Vec2, dot, extrude, face_normal, sub
 from core.rules import Problem, Range, depth_inside
 
-from .measured import SPANS, ratios
+from .measured import ratios, spans
 from .parts import REST, Bar, Joint, Shape, Slab, Weave, meet, named, surface_problem
 from .plan import PERSON, Plan, is_leg
 from .solids import rim_inset
@@ -154,14 +154,14 @@ def _standing_problem(plan: Plan) -> Problem | None:
 
 def _ratio_problem(plan: Plan) -> Problem | None:
     found = ratios(plan)
-    for name, (lo, hi) in SPANS[plan.spec.kind].items():
+    for name, (lo, hi) in spans(plan).items():
         if name in found and not lo <= found[name] <= hi:
             return Problem("chair", "unlike a measured one", f"its {name} is {found[name]:.3f}, not {lo} to {hi}")
     return None
 
 
 def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
-    """The least and the most a seat of this kind measures over all."""
-    spans = SPANS[plan.spec.kind]
-    return spans["width over all"], spans["depth over all"], spans["height"]
+    """The least and the most a seat like this one measures over all."""
+    held = spans(plan)
+    return held["width over all"], held["depth over all"], held["height"]
 
