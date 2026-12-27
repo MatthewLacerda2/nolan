@@ -1,7 +1,7 @@
 """Tree plan: turns a TreeSpec into the tree's skeleton, its leaves, its colours and the sidecar.
 Pure Python, no bpy.
 
-Conventions: metres, Z up, the trunk's foot at the origin on z = 0. Order of work: the form and the
+Conventions: metres, Z up, the trunk's foot at the origin on z = 0. Wood, leaves and their colours are made by core/vegetation. Order of work: the form and the
 sizes that follow from the trunk's diameter (structure.py) -> the skeleton and its radii (growth.py)
 -> the leaves (foliage.py) -> colours (paint.py) -> sidecar. The skeleton is the same with leaves or
 without, and `color_seed` changes colours only.
