@@ -5,11 +5,13 @@ A family's recipe returns a list of parts (`parts.py`: a `Bar`, a `Slab`), each 
 family's plan and rules:
 
 - `solids.part_mesh(part, detail)` gives a part's closed meshes, `solids.joined` one mesh of a role's.
+- `boards.py` is what a case is made of: a `board`, and an `Assembly` that joins each to those it touches; `fronts.py` makes its doors and drawer fronts, and
+  `handles.py` what a hand takes them by.
 - `supports.py` is what carries a piece from the middle or from two ends: `spun`, `star` and `glides`, `crossed`, `sawhorse`.
 - `soft.py` is what is soft: a `Soft` is a cushion, a pillow or a padded arm, from an outline of `bowed` and `Folds` drawn from a
   stream; a `Quilt` a tufted or channelled panel, a `Wrap` padding that stands on a line. They are parts like the others, with
   joints whose `limit` says how far they may press in; `beside` is the joint of two that press and do not hold each other.
-- A `Basket` (`members.basket`) is a box of coarse weave, as a wicker sofa is made of; a `Weave` with strands one way only is cords.
+- A `Basket` (`members.basket`) is a box of coarse weave, as a wicker sofa is made of, `weave` how fine it is; a `Weave` with strands one way only is cords.
 - `styles.finish_colours(style, place, surface, color_seed)` colours a surface, the same as in every other family.
 - `weight.weight(parts, solids, surfaces)` gives the kilograms and where they fall. Metal is tube or sheet unless a part
   says it is `solid`, as a cast foot is.

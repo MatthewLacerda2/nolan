@@ -35,11 +35,18 @@ from families.cabinets.spec import CabinetSpec
 from families.cars.kinds import KINDS as CARS
 from families.cars.plan import plan_car
 from families.cars.spec import CarSpec
+from families.lamps.kinds import KINDS as LAMPS
+from families.lamps.plan import plan_lamp
+from families.lamps.spec import LampSpec
 from families.plants.kinds import KINDS as PLANTS
 from families.plants.plan import plan_plant
 from families.plants.spec import PlantSpec
 from families.seats.makers import MAKERS as SEATS
 from families.seats.makers import plan_of, spec_of
+from families.seats.office import base as office_base
+from families.seats.office.spec import OfficeSpec
+from families.seats.office.structure import pick as pick_office
+from families.seats.office.structure import plan_sizes
 from families.tables.kinds import KINDS as TABLES
 from families.tables.plan import plan_table
 from families.tables.spec import TableSpec
@@ -58,8 +65,8 @@ from tools import contract
 
 SEEDS = 24          # per kind; what one seed's choices never reach, another's do
 # but for the trees, whose plans take seconds, and the bushes: their species are data, so another kind reaches no other draw; and
-# the seats, whose plans are quick and whose many builds have streams that few seeds open
-OWN = {"trees": 6, "plants": 8, "seats": 96}
+# the seats and the lamps, whose plans are quick and whose many builds have streams that few seeds open
+OWN = {"trees": 6, "plants": 8, "seats": 96, "lamps": 96}
 SHARE = 3           # a seed moves one in so many of its streams, so each is moved a few times
 
 
@@ -106,12 +113,17 @@ def _table(kind, seed):
     plan_table(TableSpec(kind, seed))
 
 
+def _lamp(kind, seed):
+    plan_lamp(LampSpec(kind, seed))
+
+
 # family: (what plans one seed of a kind, its kinds), one family a line; each has its test in FamilyTests
 FAMILIES = {
     "beds": (_bed, BEDS),
     "buildings": (_building, STYLES),
     "cabinets": (_cabinet, CABINETS),
     "cars": (_car, CARS),
+    "lamps": (_lamp, LAMPS),
     "plants": (_plant_of, PLANTS),
     "seats": (_seat, SEATS),
     "tables": (_table, TABLES),
@@ -127,6 +139,7 @@ REPLANNED = {
     "plan_handle": "vessels: the same handle higher up, where it would touch the saucer",
     "_reaching": "trees: the same limbs, longer, where they would make a crown much narrower than its envelope",
     "_from_roots": "plants: a climber's growth again without a root, or a step, that would run through a thick stem",
+    "_stretched": "lamps: the same lamp with its arm out, to make its foot heavy enough",
     "_layout": "cars: the same layout again, once a short tail has moved the rear glass",
 }
 
@@ -266,6 +279,9 @@ class FamilyTests(unittest.TestCase):
     def test_streams_of_cars(self):
         self.check("cars")
 
+    def test_streams_of_lamps(self):
+        self.check("lamps")
+
     def test_streams_of_plants(self):
         self.check("plants")
 
@@ -349,6 +365,18 @@ class PlaceTests(unittest.TestCase):
                             if p.role == "cushion"} for n in (2, 3))
             self.assertEqual(short, {name: long[name] for name in short})
             self.assertGreater(len(long), len(short))
+
+    def test_a_castor_left_out_leaves_the_others_as_they_turn(self):
+        def turned(count):
+            with mock.patch.object(office_base, "ARMS", count):
+                sizes = plan_sizes(OfficeSpec(seed=3), pick_office(OfficeSpec(seed=3)))
+                parts = office_base.standing(pick_office(OfficeSpec(seed=3, headrest=False)), sizes, streams("seats", "office", 3), 0.4)
+            # the way each castor's axle points
+            return [tuple(round(a - b, 9) for a, b in zip(p.path[-1], p.path[0])) for p in parts if p.name.endswith("wheel 1")]
+        four, five = turned(4), turned(5)
+        self.assertEqual((len(four), len(five)), (4, 5))
+        self.assertEqual(four, five[:4])
+        self.assertEqual(len(set(five)), 5)
 
     def test_a_limb_cut_off_leaves_the_others_alone(self):
         """A tree's limbs, and what grows on them, hang on where each leaves its stem."""

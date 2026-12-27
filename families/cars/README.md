@@ -59,7 +59,7 @@ seed picks one, `--design` asks for one, and the sidecar names it under `variant
 
 A van's roofline says where its glass is behind the front doors: `van_panel` in the rear doors only, `van_blind`
 nowhere, `van_crew` in the sliding door too (a `highroof` has it only there), `van_windowed` and `van_lounge` to
-the tail, in three panes a side (four or more on a long `highroof`) or two.
+the tail, in three panes a side (four on a long `highroof`) or two.
 
 A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 

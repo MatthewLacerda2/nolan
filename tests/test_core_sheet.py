@@ -17,6 +17,7 @@ import numpy as np  # noqa: E402
 
 from core import preview, sheet  # noqa: E402
 from core.materials import COLOR_ATTR, paint, role_material  # noqa: E402
+from core.rules import CEILING, FLOOR  # noqa: E402
 from core.views import DIRECTIONS, VIEWS  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
@@ -84,6 +85,22 @@ class SheetTests(unittest.TestCase):
             with mock.patch.object(sheet, "CELL_MAX", (40, 40)), \
                     mock.patch.object(sheet, "CELL_MIN", 8):
                 self.assertGreater(self.render(assets, view=view).std(), 0.01, view)
+
+    def test_each_asset_is_over_the_ground_of_its_own_side(self):
+        """A clamp beside a lamp on a foot: both on z = 0; one that hangs is over a floor of its own."""
+        levels = []
+
+        def look(path, objs, side, frame, **_):
+            levels.append(preview.ground_level(side, min(c.z for c in frame.corners)))
+            sheet._write_pixels(path, np.zeros((sheet.CELL_MIN, sheet.CELL_MIN, 4), dtype=np.float32))
+            return preview.Renderer("cycles", "CPU")
+        assets = [_block(1, 1, 1), _block(1, 1, 1), _block(1, 1, 1)]
+        assets[1][0].location.z = -0.09
+        with mock.patch.object(sheet, "render_preview", look), \
+                mock.patch.object(sheet, "_cell_size", lambda *_: (sheet.CELL_MIN, sheet.CELL_MIN)):
+            self.render(assets, sides=[FLOOR, FLOOR._replace(past=0.09), CEILING])
+        self.assertEqual(levels[:2], [0.0, 0.0])
+        self.assertAlmostEqual(levels[2], -0.09 - preview.HUNG_OVER, places=5)
 
     def test_the_scene_is_left_as_it_was(self):
         assets = [_block(1, 1, 1), _block(1, 1, 1)]

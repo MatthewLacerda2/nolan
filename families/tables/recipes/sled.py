@@ -2,12 +2,14 @@
 leaning, with a rail along the front and the rear, or a bar up the middle of each; some with a bar between the two."""
 import math
 
+from core.furniture.boards import Shelf, board
 from core.furniture.lines import bent
-from core.furniture.parts import FIRST, LAST, Bar, Shape, sunk
+from core.furniture.parts import FIRST, LAST, Bar, Shape, rests, sunk
 from core.mesh import Vec3
 from core.streams import Streams
 
-from ..kinds import LEANING, Sitter
+from ..bases import LEANING, Sitter
+from ..made import Made
 from ..structure import SPARE, Sizes, Variants
 from ..tops import under
 
@@ -15,7 +17,7 @@ UP = (0.0, 0.0, 1.0)
 FURTHEST = 0.30         # how far in from the end the frames stand at most, m
 
 
-def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[Shape], list[Shape]]:
+def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> Made:
     size, top, tube = seeded("sled"), under(v, s), v.form == "tube"
     wide = size.draw((0.028, 0.036) if tube else (0.050, 0.080))       # along the table
     flat, loose = size.draw((0.020, 0.028) if v.top == "slab" else (0.019, 0.023)), size.draw((0.045, 0.080))
@@ -30,6 +32,8 @@ def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[S
     # as far in as leaves a seat its room between them, and one at the end, if it can, its feet before the frame
     most = s.width / 2 - wide - (sitter.half + SPARE) * (1 if s.width < 1.40 else 2)
     over = max(0.006, min(over * (s.width > 1.0), most - lean, FURTHEST - lean))
+    if not sitter.half:                 # a light one would tip over frames that stand far in
+        over *= 0.4
     outer = s.width / 2 - wide / 2 - over
     foot, head = (outer - lean, outer) if v.form == "tucked" else (outer, outer - lean)
     low, high = thick / 2, top - thick / 2
@@ -57,7 +61,17 @@ def sled(v: Variants, s: Sizes, seeded: Streams, sitter: Sitter) -> tuple[list[S
             parts.append(_between("beam", (foot, 0.0, seeded("beam height").draw((0.25, 0.45)) * s.height), "post", (0.020, 0.035), False))
         else:
             parts.append(_between("beam", (foot, 0.0, low), "frame", (0.8 * wide, 0.9 * thick), tube))
-    return parts, on
+    if v.shelf == "none":
+        return Made(parts, on)
+    h = seeded("shelf").draw((0.22, 0.42)) * top
+    x, d, t = foot + (head - foot) * (h - low) / (high - low), 0.6 * thick, 0.018
+    for k, side in ((-1, "left"), (1, "right")):       # a bar across each frame, and a board on the two
+        parts.append(Bar(f"shelf bar {side}", "frame", ((k * x, -y, h), (k * x, y, h)), d, d, UP, (sunk(f"frame {side}", FIRST), sunk(f"frame {side}", LAST)), tube))
+    x, y, z = x + 0.4 * d, y - thick, h + d / 2
+    parts.append(board("shelf", "body", (-x, -y, z), (x, y, z + t), "z", 0.002, joins=(rests("shelf bar left"), rests("shelf bar right"))))
+    free = min(foot, head) - wide / 2 - 0.002           # clear of the frames that lean over it
+    below = min(p.box[0][2] for p in on + parts if p.name.startswith("rail"))
+    return Made(parts, on, (), (Shelf("shelf", -free, free, -y, y, z + t, below - z - t),))
 
 
 def _between(name: str, at: Vec3, to: str, section: tuple[float, float], round_: bool) -> Bar:

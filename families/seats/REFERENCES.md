@@ -1,6 +1,6 @@
 # Seats: measured sizes
 
-What the numbers of `kinds.py` come from. The spans a seat is held to are `SPANS` in `measured.py`. This is the only file
+What the numbers of `kinds.py`, `upholstered/kinds.py` and `office/kinds.py` come from. The spans a seat is held to are `SPANS` in `measured.py`. This is the only file
 that names a product; no maker's design is copied, only the type it is of.
 
 The figures were read from the extracts a search engine gives of these pages, as the pages themselves could not be opened from
@@ -158,14 +158,62 @@ Read from extracts too, some of them a search's own summary of several listings.
 
 - **What they weigh.** Seven upholstered sofas 213 cm long on frames of hardwood or of wood and board weigh 57 to 67 kg [106]; seat foam is 24 to 40 kg/m3, most
   often 29 to 32 [107]. So the cushions here stay at 35 kg/m3 and the rest is the frame's: a base weighs 130 kg/m3 and arms and backs 95, all in, set
-  so that a padded sofa for three comes to about 65 kg. A woven box is 45 kg/m3 with its frame, which gives 20 to 45 kg for a straight one.
-- **By eye**, as no figure was found: the section of a flat bar (4 to 6 cm by 1), of posts, beams and boards, how broad a strand of wicker is (2.6 cm here,
-  coarser than the real thing, for the triangles), how far apart cords are, and the rows of a Chesterfield, 10 cm apart.
+  so that a padded sofa for three comes to about 65 kg. A woven box is 45 kg/m3 with its frame, which gives 19 to 53 kg for a straight one.
+- **By eye**, as no figure was found: the least height of an arm (51 cm), the section of a flat bar (4 to 6 cm by 1), of posts, beams and boards, how broad a strand of wicker is (2.6 cm on a sofa and 1.9
+  on an armchair, coarser than the real thing, for the triangles), how far apart cords are, and the rows of a Chesterfield, 10 cm apart.
 - **Guides** say seats 43 to 48 high and 53 to 61 deep, 89 to 97 over all in depth, and 76 to 89 in height [95]. Club and barrel chairs run from
   71 to 94 wide, 63 to 94 deep and 74 to 104 high, their seats 41 to 48 high and their arms 56 to 65 [86][87].
 - The generator draws seats 41 to 49 high and 51 to 60 deep; sofas about 116 to 305 long and up to 108 deep, a little over the deepest
   found, as is the longest; armless ones are the shortest. Armchairs are 58 to 102 wide, 102 being a broad track-armed or a tub one, over the 94 found.
 - A corner sofa's return makes it 1.4 to 2.8 m deep.
+
+## Office chairs, in cm
+
+Read from extracts too; no page could be opened.
+
+| Chair | Type | Seat height | Seat, W x D | Arms at | Over all, W x D x H | Source |
+|---|---|---|---|---|---|---|
+| Mesh, multifunction, one listing | task | 47 to 57 | 45.7 x 49.5 | 67 to 82.5 | | [108] |
+| Mesh, another | task | 47 to 54.6 | 48 x 49.5 | 68.6 to 78.7 | | [108] |
+| Mid-back mesh | task | | | | 64 x 61 x 107 | [109] |
+| High-back mesh | task | | | | 68.6 x 48 x 124.5 | [109] |
+| Boss LeatherPlus | executive, nylon base | 51 to 60 | | | 68.6 x 72.4 x 124.5 | [110] |
+| Lorell Chadwick | executive, nylon base | 45 to 54 | | | 66 x 75 x 126.5 | [111] |
+| Bush Studio C | executive, chrome base | | | | 68.5 x 66 x 115.5 | [112] |
+| Serta, big and tall | executive | | | | 70.5 x 76.8 x 124.5 | [113] |
+| State contract, high back | executive, steel base, 19 kg | 43 to 55 | | | 63.5 x 63.5 x 117 to 129 | [114] |
+| Pemberly Row | conference, low, ribbed, no arms, 9 kg | 45.7 to 58.4 | | | 45.7 x 54.6 x 79 to 91.4 | [115] |
+| OFM, ribbed | conference | | | | 67.3 x 64.8 x 92.7 | [116] |
+| Griffin | conference, chrome base, 17.5 kg | 47 to 57 | | | 64.8 x 72.4 x 101.6 to 111.8 | [117] |
+| Grey leather, polished base | conference | | | | 67.3 x 63.5 x 87.6 to 104 | [118] |
+| Sculptured vinyl | drafting, nylon base | 61 to 86.4 | | | | [119] |
+| Mesh back | drafting | 61.6 to 85.7 | | | | [120] |
+| Mesh back, foot ring | drafting, 16.3 kg | | | | | [130] |
+| Mesh, foot ring | drafting, 12.3 kg | | | | | [131] |
+| Two more | drafting | 58.4 to 83.8 | | | base 63.5 | [121] |
+| Oak, 1940s | wooden | | | | 59.7 x 56 x 86.4 | [122] |
+| Quartersawn oak | wooden | from 45.7 | | | 44.5 x 51 x 96.5 | [122] |
+| Edwardian, oak | wooden | 42 | | | 61 x 75 x 84 | [122] |
+| Two more, oak | wooden | 45.7, 48.3 | | 68, 71 | H 89.5; - | [122] |
+
+- **The seat stands in the middle of its travel**, which is what the sidecar's `seat_height` is; the range beside it is that of the gas spring, 8 to 12.5 cm, and
+  19 to 25 of a drafting chair. A task seat's comes to 41 to 56 cm. The guide of the German accident insurers asks for one adjustable over 40 to 51, a seat 40 to 42 deep, 37 to 47 if it can be set,
+  and 40 wide or, better, over 45 [123].
+- **Arms** adjustable over 17.5 to 27.4 cm over the seat in a guideline of 2002, as a maker sums it up [124], and 17 to 27 as a university asks [125]: 18 to 24 here.
+- **Back**: its top 45 cm over the seat at least, as that university asks of a task chair [125].
+- **Base**: 63.5 to 71 cm across, most often 63.5 or 68.6 [126]. **Column**: a tube of 5 cm and a rod of 2.8 [126]. **Castors**: wheels of 5 cm [126]; up to 6.2 here.
+- **Foot ring**: 46 to 52 cm across [127]. No figure was found for how high it is set, which its owner does: 40 to 44 cm under the seat here, by eye.
+- **Arm pads**: 26 x 8.3 and 25 x 7.9 cm, of covers sold for them [128].
+- **Five feet** are what that guide of the insurers calls usual. The standard for office chairs asks for a least distance from the column to the line between two feet; the
+  195 mm that `STABLE` holds it to is remembered from its older edition and **unchecked**: the search confirmed no figure.
+- **Tipping**: EN 1335-2 takes its tests from EN 1022 [129]; the loads are those of the stools below, with the seat at its highest and each castor pointing the way that is worst.
+- **A little over what was found**, as the castors of a wide base may all point outward: how deep a task, an executive, a conference and a drafting chair are (80, 82, 79 and 77 cm at most) and how wide
+  a wooden one is (75). A wooden seat's depth (51 at most) is by eye: none was found, and it is measured to the middle of a back that curves away from who sits there.
+- **By eye**: how far a back stands out at the small (1.8 to 3.4 cm) and comes round at its sides, how far a seat's front falls (2.6 to 4.2), the sections of arms, bars and
+  stars, the mechanism's box, its levers and its knob, a headrest's size, the density of moulded plastic with its hollows, how a wooden chair's base has five arms where many old ones have four.
+- **Weight**: 7.3 kg for one mesh chair [108], and the 9, 17.5 and 19 of the table. The generator's task chairs come to 7 to 11, executives to 12 to 16, lighter than the one found,
+  and drafting chairs to 8 to 13, the heaviest as the lighter of the two found [131].
+- None of these is copied: a high back in rolls, a ribbed low one and a net in a frame are types that many make.
 
 ## Throw pillows
 
@@ -307,3 +355,29 @@ leg, a seat, a slat, a cast or a concrete support is, how far legs splay, and th
      https://www.luluandgeorgia.com/products/ansley-sofa, https://www.wayfair.com/furniture/pdp/corrigan-studio-gray-sofa-w116059325.html
      and a Four Hands sofa on https://www.lumens.com
 107. https://www.simplicitysofas.com/questions_answers/view/32/what-is-the-density-of-sofa-foam and guides found with it; which gave which was not recorded
+108. Listings found by a search for "ergonomic mesh task chair dimensions", among them https://www.newegg.com/p/0EY-001J-00060, https://www.walmart.com/ip/507996376 and
+     https://www.walmart.com/ip/701874069; which gave which was not recorded, but for the first
+109. The same search, among others https://www.officedepot.com/a/products/9716845/ALPHA-HOME-Ergonomic-Mesh-Mid-Back/ and https://www.officedepot.com/a/products/898435/Boss-Office-Products-Ergonomic-Mesh-High/
+110. https://www.officedepot.com/a/products/721391/Boss-Overstuffed-High-Back-Leather-Chair/, or its neighbour https://www.globalindustrial.com/p/ntr-executive-leatherplus-chair
+111. https://officedepot.com/a/products/328654/Lorell-Chadwick-Executive-Ergonomic-Bonded-Leather/
+112. A listing on https://www.walmart.com, found by a search for "executive high back leather office chair overall dimensions"
+113. https://www.officedepot.com/a/products/8896992/Serta-Comfort-Big-andamp-Tall-Ergonomic/
+114. https://www.nj.gov/deptcor/products/furniture/seating/subproducts/executive_2.inc
+115. https://www.cymax.com/Pemberly-Row-Low-Back-Faux-Leather-Office-Swivel-Chair-in-Tan-PR-4753-1975909.htm
+116. https://www.officedepot.com/a/products/465074/Essentials-By-OFM-Ribbed-Ergonomic-Bonded/
+117. https://oklahoma.gov/content/dam/ok/en/doc/oci/product-pdf-descriptions/furniture/Griffin%20Conference%20Chair.pdf
+118. https://madisonliquidators.com/item/gray-leather-chair-with-arms/50370
+119. https://officedepot.com/a/products/1846171/Sculptured-Seat-and-Back-Vinyl-Drafting
+120. https://www.officedepot.com/a/products/1846180/Office-Star-Deluxe-Mesh-Back-Drafting/
+121. Listings on https://www.walmart.com and https://www.houzz.com, found by a search for "drafting chair foot ring diameter"
+122. Listings on https://www.chairish.com and https://www.1stdibs.com, "antique oak swivel desk chair" and "banker's chair"; which gave which was not recorded
+123. https://vorschriften.bgn-branchenwissen.de/daten/dguv/215_410/8_3_2.htm
+124. https://www.knoll.com/media/1023/321/WP_ErgoStandards.pdf
+125. https://uhs.berkeley.edu/sites/default/files/uc_task_chair_requirements_1.pdf
+126. Listings found by a search for "office chair five star base diameter gas lift cylinder", among them https://www.officedepot.com/a/products/239340/Boss-Budget-Mesh-Task-Chair-Black and
+     https://www.wayfair.com/pdp/vevor-chair-accessory-fxnu8344.html
+127. The search of [121]: https://www.homedepot.com/p/301745412, https://www.lowes.com/pd/Flash-Furniture-Gray-Contemporary-Drafting-Chair/1001078414 and https://www.lowes.com/pd/-/1001079114
+128. https://www.staples.com/product_24651199, or its neighbour, and https://www.newegg.com/p/3EB-00EK-00002, or its neighbour
+129. https://catas.com/uploads/media/articolo-1022-eng.pdf and the tables of contents of EN 1335-2 on https://www.din.de
+130. https://www.walmart.com/ip/55699969, or its neighbour https://www.walmart.com/ip/55699966
+131. https://www.wayfair.com/bed-bath/pdp/patio-wireless-table-mercury-neveah-table-zipcode-accent-pizza-w115878271.html

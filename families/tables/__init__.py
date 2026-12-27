@@ -1,4 +1,4 @@
-"""Tables family: café, dining and bar tables, indoor and outdoor. See README.md here.
+"""Tables family: café, dining and bar tables, desks and coffee tables, indoor and outdoor. See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.tables.plan` works outside Blender.
@@ -6,14 +6,15 @@ inside `generate`, so `import families.tables.plan` works outside Blender.
 import argparse
 import functools
 
-DESCRIPTION = "Café, dining and bar tables in six styles, indoor and outdoor, and where the seats round them stand"
+DESCRIPTION = "Café, dining, bar and coffee tables and desks in six styles, indoor and outdoor, and where the seats at them stand"
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the tables options to the family's subparser."""
     from core.furniture.styles import PLACES, STYLES
 
-    from .kinds import BASES, KINDS, MAKES, SHAPES, TOPS
+    from .bases import BASES, FITTINGS, MAKES, SHAPES, TOPS
+    from .kinds import KINDS
     parser.add_argument("--kind", default="cafe", choices=sorted(KINDS))
     parser.add_argument("--style", default=None, choices=sorted(STYLES), help="default: the seed's")
     parser.add_argument("--place", default=None, choices=PLACES,
@@ -22,6 +23,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--shape", default=None, choices=SHAPES, help="the top's (default: the seed's, among the design's)")
     parser.add_argument("--top", default=None, choices=MAKES, help="how it is made (default: the seed's, among the design's)")
     parser.add_argument("--surface", default=None, choices=TOPS, help="what the top is of (default: the seed's, among the design's)")
+    parser.add_argument("--fitting", default=None, choices=sorted(FITTINGS), help="something a desk or a coffee table must have (default: the seed's)")
     parser.add_argument("--color-seed", type=int, default=None, help="picks the colours only (default: same as --seed)")
 
 
@@ -35,7 +37,7 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
 def spec_from_args(args: argparse.Namespace):
     from .spec import TableSpec
     return TableSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, style=args.style, place=args.place,
-                     base=args.base, shape=args.shape, top=args.top, surface=args.surface)
+                     base=args.base, shape=args.shape, top=args.top, surface=args.surface, fitting=args.fitting)
 
 
 @functools.lru_cache(maxsize=1)

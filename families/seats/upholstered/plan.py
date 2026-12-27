@@ -22,7 +22,11 @@ PLAN_VERSION: int = 1
 RECIPES = {"padded": padded, "wicker": padded, "tub": tub, **dict.fromkeys(("joined", "tube", "lounge", "bars", "platform"), framed)}
 LARGEST = 0.60          # a throw pillow's side at most, m
 SMALLEST = 0.36         # and the smallest that is sold
+SHORTEST = 0.46         # the shortest bolster, m
 ROLL = 0.09             # the radius of a bolster, m
+SQUARE = 0.41           # the smallest square one, m
+PINCH = 0.020           # how far the shell of a tub may press into either end of one, m
+SEAM_OUT = 0.045        # from the plane a thin pillow leans on to its seam, m
 SEAM = 0.004            # between two cushions, m
 
 
@@ -85,10 +89,21 @@ class SofaPlan(Piece):
                 y = y0 + (z - z0) * t
             each = min((abs(a.x - b.x) for a in self.leans for b in self.leans if a is not b and a.quarter == b.quarter), default=9.0)
             side = self.sizes.share if len(self.places) == 1 else 0.6
-            size = (min(LARGEST, side - 0.03, each - 0.02), min(LARGEST, spot.top - z + 0.16))
+            wide = min(LARGEST, side - 0.03, each - 0.02)
+            while wide > SQUARE + 0.01 and self._in_shell(wide, y, z, spot.lean) > PINCH:
+                wide -= 0.01
+            size = (wide, min(LARGEST, spot.top - z + 0.16))
             out.append({"position": (*placed_at((spot.x, y), spot.quarter, spot.shift), z), "facing_degrees": 90.0 * ((spot.quarter + 1) % 4 - 1),
                         "lean_degrees": math.degrees(spot.lean), "largest": size})
         return tuple(out)
+
+    def _in_shell(self, wide: float, y: float, z: float, lean: float) -> float:
+        """How far the two ends of a pillow so wide, a seam that stands `SEAM_OUT` before the plane it leans on, go into a tub, which comes
+        round them."""
+        shell = next((p for p in self.parts if p.name == "shell"), None)
+        if shell is None:
+            return 0.0
+        return max(shell.depth((x, y + up * math.tan(lean) - SEAM_OUT, z + up)) for x in (-wide / 2, wide / 2) for up in (0.10, 0.16, 0.25))
 
     def roll_at(self, spot: dict) -> Vec3:
         """Where the origin of a bolster goes at one of `pillows`: a loose cushion is drawn in at its foot, so a low roll touches it
@@ -163,7 +178,7 @@ def plan_to_dict(plan: SofaPlan) -> dict:
         "sit_facing_degrees": [place.facing for place in plan.places],
         "pillow_at": [{"position": [round(c, 3) + 0.0 for c in p["position"]], "facing_degrees": p["facing_degrees"],
                        "lean_degrees": round(p["lean_degrees"], 1), "largest": [round(c, 3) for c in p["largest"]],
-                       "bolster_position": [round(c, 3) + 0.0 for c in plan.roll_at(p)]} for p in plan.pillows],
+                       "bolster_position": [round(c, 3) + 0.0 for c in plan.roll_at(p)] if p["largest"][0] >= SHORTEST else None} for p in plan.pillows],
         "swivels": False,
         "weight_kg": round(plan.weight[0], 1),
         "materials": plan.materials,

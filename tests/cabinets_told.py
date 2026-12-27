@@ -1,12 +1,9 @@
 """Whether a cabinet's sidecar says what stands there: `told_problem` holds what it tells against the meshes, by the
 surfaces that lines through them meet. Pure Python; tests/pure_cabinets.py runs it over the sweep.
 """
-from bisect import bisect_left, bisect_right
-from collections.abc import Iterable
-from typing import NamedTuple
-
-from core.mesh import Vec2, dot, face_normal
+from core.mesh import Vec2
 from families.cabinets.plan import Plan
+from tests.hits import hits_of
 
 NEAR = 0.0025           # what is told is rounded, and edges have bevels, m
 EDGE = 0.016            # a surface is looked at so far inside its rectangle: the roundest edge of a top is 13 mm
@@ -15,42 +12,6 @@ ROOM = 0.10             # with so much air over it, and so far to each side, a s
 SHUT = 0.03             # how far past a closed cell the boards round it go, m
 BEHIND = 0.012          # what a hand meets in a gap or a hole lies so far behind the face of the front, m
 IN_GAP = 0.010          # over a front that is opened by the gap over it, m
-
-
-class Hit(NamedTuple):
-    at: float           # along the line
-    out: float          # which way the surface looks along it, 1 to -1
-    part: str
-    role: str
-
-
-def _hits(plan: Plan, points: Iterable[Vec2], axis: int) -> dict[Vec2, list[Hit]]:
-    """What a line along `axis` through each point meets, in order. A point is given in the two other axes."""
-    one, two = (k for k in range(3) if k != axis)
-    points = sorted(set(points))
-    firsts, found = [p[0] for p in points], {p: [] for p in points}
-    for part in plan.parts:
-        for mesh in plan.solids[part.name]:
-            for face in mesh.faces:
-                corners = [mesh.verts[i] for i in face]
-                us, vs = [c[one] for c in corners], [c[two] for c in corners]
-                low, high = min(vs), max(vs)
-                near = [p for p in points[bisect_left(firsts, min(us)):bisect_right(firsts, max(us))] if low <= p[1] <= high]
-                if not near:
-                    continue
-                n = face_normal(mesh, face)
-                long = dot(n, n) ** 0.5
-                if abs(n[axis]) < 1e-6 * long:
-                    continue
-                for p in near:
-                    inside = False
-                    for u0, v0, u1, v1 in zip(us, vs, (*us[1:], us[0]), (*vs[1:], vs[0])):
-                        if (v0 > p[1]) != (v1 > p[1]) and p[0] < u0 + (u1 - u0) * (p[1] - v0) / (v1 - v0):
-                            inside = not inside
-                    if inside:
-                        at = corners[0][axis] - (n[one] * (p[0] - us[0]) + n[two] * (p[1] - vs[0])) / n[axis]
-                        found[p].append(Hit(at, n[axis] / long, part.name, part.role))
-    return {p: sorted(hits) for p, hits in found.items()}
 
 
 def told_problem(plan: Plan, told: dict) -> str | None:
@@ -68,7 +29,7 @@ def _surface_problem(plan: Plan, told: dict) -> str | None:
     ends = {name: [(x, y) for x in (h["x"][0] + EDGE, h["x"][1] - EDGE) for y in (h["y"][0] + EDGE, h["y"][1] - EDGE)] for name, h in surfaces}
     if len(ends) < len(surfaces):
         return "two surfaces of one name"
-    hits = {p: [h for h in some if h.role != "handle"] for p, some in _hits(plan, [*grid.values(), *(p for some in ends.values() for p in some)], 2).items()}
+    hits = {p: [h for h in some if h.role != "handle"] for p, some in hits_of(plan, [*grid.values(), *(p for some in ends.values() for p in some)], 2).items()}
 
     def on(h: dict, p: Vec2, by: float) -> bool:
         return h["x"][0] + by <= p[0] <= h["x"][1] - by and h["y"][0] + by <= p[1] <= h["y"][1] - by
@@ -119,7 +80,7 @@ def _front_problem(plan: Plan, told: dict) -> str | None:
         for x, _, z in f["pulls"]:
             aside = 0.025 if x < (x0 + x1) / 2 else -0.025
             points += [(x, z), (x, z1 + IN_GAP), (x, z1 - 0.004), (x + aside, z), (x, z - 0.025)]
-    hits, handle = _hits(plan, points, 1), plan.variants.handle
+    hits, handle = hits_of(plan, points, 1), plan.variants.handle
 
     def own(front, p: Vec2) -> list[float]:
         return [h.at for h in hits[p] if h.part in {q.name for q in front.parts}]
