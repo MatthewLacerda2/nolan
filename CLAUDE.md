@@ -111,8 +111,7 @@ Generation is **development time only**; a game ships the baked files.
   (`ci-merge`).
 - **Coding parallelises; merging does not.** **A branch is written in a cloud session by
   default** (`make coder ISSUE=<n>`), and locally when it needs the graphics card (EEVEE
-  itself), a timing on the operator's machine, the operator's files, or the pictures the
-  operator judges by (`make samples`). **Cloud coders ≤3, local coders ≤2, read-only agents
+  itself), a timing on the operator's machine, or the operator's files. **Cloud coders ≤3, local coders ≤2, read-only agents
   without limit**; **one worktree per local branch** under `.claude/worktrees/`; split
   issues by responsibility, never by parallelism. Reviewing and merging stay local.
   **The orchestrator is the session the operator talks to. It writes issues and briefs,
