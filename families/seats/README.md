@@ -187,7 +187,7 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 | `sofa` | 11,200 | 18,800 | 45,800, woven, round a corner | 590 KB | 22,000 | 150,000 |
 | `armchair` | 3,800 | 10,900 | 25,800, woven | 350 KB | 12,000 | 100,000 |
 | `pillow` | 1,500 | 3,100 | 8,100, fringed | 97 KB | 5,000 | 40,000 |
-| `office` | 9,200 | 16,900 | 25,700 | 590 KB | 18,000 | 90,000 |
+| `office` | 9,300 | 17,000 | 25,800 | 590 KB | 18,000 | 90,000 |
 
 The heaviest of 5,000 sofas, a woven one round a corner, takes 66,600.
 
