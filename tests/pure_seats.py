@@ -18,17 +18,21 @@ from core.streams import Stream
 from families.seats import styles
 from families.seats.kinds import BACKS, KINDS, LEGS, SEATS, STRETCHERS
 from families.seats.measured import SPANS, ratios
-from families.seats.parts import FIRST, LAST, Bar, Joint, Slab, rests, surface_problem
+from families.seats.back import WEAVES
+from families.seats.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
 from families.seats.plan import Plan, plan_seat, plan_to_dict
 from families.seats.rules import seat_problem, size_ranges
 from families.seats.spec import SeatSpec
-from families.seats.stacking import shifted, stack_step, way_off
+from families.seats.stacking import FIT, shifted, stack_step, way_off
 from families.seats.structure import pick_variants
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
 SEEDS = range(24)
 SWEPT, FORCED, EDGES = 1500, 25, 200    # seeds as they come, of each option forced, and with every size at an end
+STRETCHER_PARTS = {"none": "", "ring": "lower ring", "box": "stretcher front, stretcher left, stretcher rear, stretcher right",
+                   "h": "stretcher left, stretcher middle, stretcher right", "rear": "stretcher rear",
+                   "pair": "stretcher front, stretcher rear"}
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
@@ -39,14 +43,32 @@ def planned(seed: int, **options) -> Plan:
     return plan_seat(SeatSpec(seed=seed, **options))
 
 
+def _variant_problem(plan: Plan) -> str | None:
+    """A variant that names what the chair does not have, or not what it has."""
+    v, names, of = plan.variants, [p.name for p in plan.parts], plan.finishes
+    weaves = [{k: getattr(p, k) for k in WEAVES[v.weave]} if v.weave in WEAVES else None for p in plan.parts if type(p) is Weave]
+    boards = [of[p.role].surface for p in plan.parts if p.role == "seat" and type(p) not in (Weave, Rush)]
+    if v.frame in ("metal", "steel") and v.back in ("panel", "ladder", "slats", "open"):
+        boards += [of[p.role].surface for p in plan.parts if p.role == "back" and type(p) is not Weave]
+    has = {"weave": all(w == WEAVES[v.weave] for w in weaves) if v.weave in WEAVES else not weaves,
+           "a weave": bool(weaves) == (v.weave != "none"),
+           "stretchers": STRETCHER_PARTS[v.stretchers] == ", ".join(sorted(n for n in names if "stretcher" in n or n == "lower ring")),
+           "arms": v.arms == ("arm left" in names) == ("arm right" in names),
+           "pad": v.pad == (of["pad"].surface if "pad" in of else "none"),
+           "top": {v.top} == (set(boards) or {"none"}),
+           "frame": v.frame == of["frame"].surface}
+    wrong = [name for name, right in has.items() if not right]
+    return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
+
+
 def _problem(run: tuple[dict, str | None]) -> str | None:
     """What is wrong with one plan of the sweep."""
     options, end = run
     with mock.patch.object(Stream, "draw", ENDS[end] if end else Stream.draw):
         plan = plan_seat(SeatSpec(**options))
     problem = seat_problem(plan)
-    if problem:
-        return str(problem)
+    if problem or _variant_problem(plan):
+        return str(problem or _variant_problem(plan))
     for name, value in options.items():
         if name not in ("seed", "kind") and getattr(plan.variants, name) != value:
             return f"{name} is {getattr(plan.variants, name)}, not the {value} asked for"
@@ -80,14 +102,56 @@ class PlanTests(unittest.TestCase):
         self.assertEqual(planned(3), plan_seat(SeatSpec(seed=3)))
 
     def test_a_colour_seed_changes_colours_only(self):
-        differ = 0
+        differ = padded = 0
         for seed in SEEDS:
             plan, other = planned(seed), planned(seed, color_seed=seed + 100)
             self.assertEqual((other.variants, other.sizes, other.parts), (plan.variants, plan.sizes, plan.parts))
-            self.assertEqual({r: f.surface == "fabric" for r, f in other.finishes.items() if r != "pad"},
-                             {r: f.surface == "fabric" for r, f in plan.finishes.items() if r != "pad"})
+            self.assertEqual({r: f.surface for r, f in other.finishes.items()}, {r: f.surface for r, f in plan.finishes.items()})
+            self.assertEqual(other.weight, plan.weight)
+            padded += "pad" in plan.finishes
             differ += other.finishes != plan.finishes
         self.assertGreater(differ, len(SEEDS) / 2)
+        self.assertGreater(padded, 1)
+
+    def test_pieces_of_one_style_place_and_colour_seed_match(self):
+        """In every surface they share, whatever their seeds: another kind draws from the same streams."""
+        shared = 0
+        for style in styles.STYLES:
+            for place in styles.PLACES:
+                found = {}
+                for seed in range(6):
+                    for f in planned(seed, style=style, place=place, color_seed=7).finishes.values():
+                        self.assertEqual(found.setdefault(f.surface, f.colours), f.colours, (style, place, seed))
+                        self.assertEqual(f.colours, styles.finish_colours(style, place, f.surface, 7))
+                        shared += 1
+        self.assertGreater(shared, 100)
+
+    def test_a_checked_weave_shows(self):
+        """One of its two colours is the palest the style has, and the other is not."""
+        for style, row in styles.STYLES.items():
+            shades = styles.colours(style, "outdoor", "wicker")
+            light = [sum(int(c[i:i + 2], 16) for i in (1, 3, 5)) for c in shades]
+            self.assertEqual(light[0], max(light), style)
+            if len(shades) > 1:
+                for seed in range(20):
+                    one, two = styles.finish_colours(style, "outdoor", "wicker", seed)
+                    self.assertTrue(one != two and shades[0] in (one, two), (style, seed))
+
+    def test_a_metal_chair_is_hollow(self):
+        """A café chair of sheet metal weighs 4 to 7 kg; the largest, with arms, a little more."""
+        found = sorted(planned(s, style="industrial", legs="tapered", seat="solid", arms=False).weight[0] for s in range(24))
+        self.assertGreater(found[0], 4.0)
+        self.assertLess(found[-1], 7.5)
+        self.assertTrue(4.5 < found[12] < 7.0, found[12])
+
+    def test_no_build_crowds_the_sidewalk(self):
+        picked = [pick_variants(SeatSpec(seed=s, place="outdoor"))[0] for s in range(2000)]
+        builds = Counter(v.build for v in picked)
+        builds["sheet metal"] = sum(v.build == "joined" and v.frame in ("metal", "steel") for v in picked)
+        builds["wooden"] = builds["joined"] - builds["sheet metal"]
+        self.assertLess(max(builds.values()), len(picked) / 3 * 1.02, builds)
+        for name in ("folding", "tube", "bentwood", "sheet metal", "wooden"):
+            self.assertGreater(builds[name], len(picked) / 9, builds)
 
     def test_seeds_differ_in_structure(self):
         picked = [pick_variants(SeatSpec(seed=s))[0] for s in range(1500)]
@@ -152,10 +216,10 @@ class StackTests(unittest.TestCase):
 
             def deepest(z: float) -> float:
                 moved = [shifted(p, (0.0, back - slope * max(0.0, z - up), z)) for p in plan.parts]
-                return max(surface_problem(a, b)[0] for a in moved for b in plan.parts)
+                return max(max(surface_problem(a, b)[0], surface_problem(b, a)[0]) for a in moved for b in plan.parts)
             for lift in (0.0, 0.05, 0.2, 0.4):
-                self.assertLess(deepest(up + lift), 3e-3, (seed, lift))
-            self.assertGreater(deepest(up - 0.05), 2e-3, seed)
+                self.assertLess(deepest(up + lift), FIT + 1e-6, (seed, lift))
+            self.assertGreater(deepest(up - 0.001), FIT, seed)        # it stands on it: no gap shows
         self.assertGreater(found, 2)
 
     def test_legs_under_the_seat_do_not_stack(self):
@@ -206,12 +270,26 @@ class RuleTests(unittest.TestCase):
         self.assertEqual(self._rule("slat 0", ups=ups), "twists")
 
     def test_a_leg_off_or_below_the_ground(self):
-        for z, rule in ((0.01, "off the ground"), (-0.01, "below the ground")):
-            leg = next(p for p in self.plan.parts if p.name == "leg front left")
-            foot = (leg.path[0][0], leg.path[0][1], z)
-            problem = seat_problem(replace(self.plan, parts=tuple(
-                replace(p, path=(foot, *p.path[1:])) if p is leg else p for p in self.plan.parts)))
-            self.assertIn(problem.rule, (rule, "floats", "tips over"), z)
+        x, y, _ = next(p for p in self.plan.parts if p.name == "leg front left").path[0]
+        path = next(p for p in self.plan.parts if p.name == "leg front left").path
+        for z, rule in ((0.0005, "off the ground"), (0.01, "off the ground"), (-0.01, "below the ground")):
+            self.assertEqual(self._rule("leg front left", path=((x, y, z), *path[1:])), rule, z)
+
+    def test_a_sled_with_one_runner_off_the_ground(self):
+        plan = planned(5, legs="sled", place="indoor")
+        parts = tuple(replace(p, path=tuple((x, y, z + 0.004 * (z < 0.2)) for x, y, z in p.path)) if p.name == "side left" else p
+                      for p in plan.parts)
+        self.assertEqual(seat_problem(replace(plan, parts=parts))[:2], ("side left", "off the ground"))
+
+    def test_a_board_that_folds_over_itself(self):
+        """Its edge drawn in by more than a corner is round, and faces laid toward a middle that its waist hides."""
+        seat = next(p for p in self.plan.parts if p.name == "seat")
+        self.assertEqual(self._rule("seat", edge=0.0095, thick=seat.thick), "folds over itself")
+        plan = next(p for p in (planned(s, back="splat", place="indoor", style="traditional") for s in range(40))
+                    if min(u for u, _ in next(q for q in p.parts if q.name == "splat").outline[5:9]) < 0.03)
+        self.assertIsNone(seat_problem(plan))
+        parts = tuple(replace(p, strips=0) if p.name == "splat" else p for p in plan.parts)
+        self.assertEqual(seat_problem(replace(plan, parts=parts))[:2], ("splat", "folds over itself"))
 
     def test_a_chair_that_tips_over(self):
         """Its rear legs moved in under the seat's middle: a person leaning back goes over."""
@@ -281,6 +359,20 @@ class MeshTests(unittest.TestCase):
                 if type(part) in (Bar, Slab):
                     out = min(part.depth(v) for m in plan.solids[part.name] for v in m.verts)
                     self.assertGreater(out, -1.5e-3, (seed, part.name))
+
+    def test_a_strand_ends_in_what_holds_it(self):
+        """Each corner of its ends lies in the tube, the hoop or the rail round the weave, round corners too."""
+        found = 0
+        for options in ({"back": "woven", "place": "indoor"}, {"back": "woven", "place": "outdoor"}, {"seat": "woven"}):
+            for seed in (*range(6), 28):
+                plan = planned(seed, **options)
+                for sheet in (p for p in plan.parts if type(p) is Weave):
+                    holders = [p for p in plan.parts if any(j.to == p.name for j in sheet.joins)]
+                    for strand in plan.solids[sheet.name]:
+                        for corner in (*strand.verts[:6], *strand.verts[-6:]):
+                            self.assertGreater(max(h.depth(corner) for h in holders), -5e-4, (seed, options, corner))
+                            found += 1
+        self.assertGreater(found, 5000)
 
     def test_a_coarser_mesh_is_the_same_chair(self):
         for seed in SEEDS:

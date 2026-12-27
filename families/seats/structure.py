@@ -66,7 +66,7 @@ def pick_variants(spec: SeatSpec) -> tuple[Variants, Design]:
     back = spec.back or seeded("back").pick(d.backs)
     frame, top = seeded("frame surface").pick(d.frames), seeded("top surface").pick(d.tops)
     top = frame if top == "frame" else top
-    if not (solid_seat(d.build, seat) or solid_back(frame, back)):
+    if not (solid_seat(d.build, seat) or solid_back(d.build, frame, back)):
         top = "none"
     weave, pad = seeded("weave").pick(d.weaves), seeded("pad surface").pick(d.pads)
     outlines = {"stick": ("shield", "round", "square"), "bentwood": ("round",)}.get(d.build, ("square",))
@@ -81,9 +81,10 @@ def solid_seat(build: str, seat: str) -> bool:
     return seat in ("solid", "slatted") or seat == "pad" and build != "joined"
 
 
-def solid_back(frame: str, back: str) -> bool:
-    """Whether its back is of `Variants.top`: a metal frame's is, where it is broad enough to be a board."""
-    return frame in ("metal", "steel") and back in ("panel", "ladder", "slats", "open")
+def solid_back(build: str, frame: str, back: str) -> bool:
+    """Whether its back is of `Variants.top`: a metal frame's is, where it is broad enough to be a board. An open
+    back of tube is all frame."""
+    return frame in ("metal", "steel") and back in ("panel", "ladder", "slats", "open") and (build, back) != ("tube", "open")
 
 
 def plan_sizes(spec: SeatSpec, v: Variants, design: Design) -> Sizes:

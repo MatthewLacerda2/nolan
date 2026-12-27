@@ -23,7 +23,7 @@ PERSON = 80.0           # who sits on it, kg
 DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rattan": 600.0, "cane": 500.0, "cord": 700.0,
            "wicker": 900.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0}        # kg/m3
 WALL = 0.0012           # of a metal tube, m
-SHEET = 0.0010          # and how thick the sheet of a metal seat and back is
+SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
 
 
 @dataclass(frozen=True)
@@ -91,9 +91,9 @@ class Plan:
             for m in self.solids[p.name]:
                 v, x, y = _moments(m)
                 density = DENSITY[surface]
-                if surface in ("metal", "steel"):       # hollow: a tube's wall all round, or one sheet for two faces
-                    skin = sum(face_area(m, f) for f in m.faces) * (WALL if p.role == "frame" else SHEET / 2)
-                    density *= min(1.0, skin / v)
+                if surface in ("metal", "steel"):       # it is hollow, or one sheet that the mesh gives two faces
+                    wall = SHEET / 2 if p.role != "frame" else WALL if p.round else SHEET
+                    density *= min(1.0, wall * sum(face_area(m, f) for f in m.faces) / v)
                 total, mx, my = total + density * v, mx + density * x, my + density * y
         return total, mx / total, my / total
 
@@ -156,13 +156,11 @@ def finish(spec: SeatSpec, v: Variants, parts: tuple[Shape, ...]) -> dict[str, F
     woven = {"woven": "cane" if v.place == "indoor" else "wicker", "rush": "cord"}
     of = {"frame": v.frame, "seat": woven.get(v.seat, v.top), "back": woven["woven"] if v.back == "woven" else v.frame,
           "pad": v.pad, "feet": "rubber"}
-    if solid_back(v.frame, v.back):
+    if solid_back(v.build, v.frame, v.back):
         of["back"] = v.top
-    found = {}
-    for role in ("frame", "seat", "back", "pad", "feet"):
-        if any(p.role == role for p in parts):
-            found[role] = Finish(of[role], finish_colours(v.style, v.place, of[role], color_seed))
-    return found
+    there = [role for role in of if any(p.role == role for p in parts)]
+    painted = {surface: finish_colours(v.style, v.place, surface, color_seed) for surface in dict.fromkeys(of[r] for r in there)}
+    return {role: Finish(of[role], painted[of[role]]) for role in there}
 
 
 def plan_to_dict(plan: Plan) -> dict:

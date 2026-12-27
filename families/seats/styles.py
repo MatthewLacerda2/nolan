@@ -108,8 +108,8 @@ def colours(style: str, place: str, surface: str) -> tuple[str, ...]:
 
 def finish_colours(style: str, place: str, surface: str, color_seed: int) -> tuple[str, str]:
     """The colour of a surface, and the second one of a two-coloured weave, one of the two always the palest."""
-    paint, shades = streams("furniture", f"{style} {place}", color_seed), colours(style, place, surface)
-    first = paint("colour", surface).pick(shades)
+    paint, shades = streams("furniture", "any", color_seed), colours(style, place, surface)
+    first = paint("colour", style, place, surface).pick(shades)
     if first != shades[0]:
         return first, shades[0]
-    return first, paint("second colour", surface).pick(shades[1:] or shades)
+    return first, paint("second colour", style, place, surface).pick(shades[1:] or shades)

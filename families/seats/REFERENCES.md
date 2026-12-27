@@ -20,6 +20,11 @@ where this was written. Sizes in inches are given in centimetres.
 | Lancaster bistro | woven, metal frame | 44.5 | | | [8] |
 | Flash Furniture French bistro | woven, metal frame | | | 57 x 56.5 x 83.8 | [9] |
 | Flash Furniture Lila | woven, stacks, low back | | | 55 x 56 to 60 x 73.7 | [10] |
+| French café, woven, arms | rattan | 45.7 | 43.2 x 41.9 | 54.6 x 55.9 x 81.3, arms at 69.9 | [35] |
+| Drucker, set of eight | rattan, arms | 45.7 | | 57 x 57 x 86.4, arms at 68.6 | [36] |
+| Gatti, armchairs | rattan, arms | 45.7 | | 58.4 x 62.2 x 92.7 | [37] |
+| Gatti, set of four | rattan | 45.7 | | 41.3 x 52 x 89.5 | [38] |
+| French bistro side chair | rattan | 45 | | 48.3 x 55.9 x 81.3 | [39] |
 | Annetrud industrial | sheet metal | 44 | | 45 x 52 x 85 | [11] |
 | Galvanised, slatted back | sheet metal, stacks by 8 | 44.5 | | 45.7 x 50.8 x 85 | [12] |
 | Sled base, two office chairs | sled | 45, 45.7 | 47.5 x 40, - | H 73.5; 62 x 59.7 x 77.5 | [13] |
@@ -48,13 +53,17 @@ What the generator draws: seats 44 to 47.5 cm high and 40 to 50 wide, backs up t
 - **A Windsor's legs** stand at a slant of 7 degrees both ways on a stool [30]; the angles have no set values [31].
 - **Metal**: a cantilever chair's tube is 2.54 cm [32]; sled bases come in a 1.2 cm rod or 1.6 and 2.5 cm tube [33]; the frame
   of a folding bistro chair is of 0.7 cm bar [7].
+- **Weight**: the outdoor rattan side chair 4.5 kg [39], a rattan armchair of the 1970s 8.6 [40]; a galvanised sheet-metal café
+  chair 4.5 [41], where another shop says 21.6 of a like one, which is not believed. The generator's cane chairs come out at 2.1 to
+  3.2 kg, lighter than those; its sheet-metal ones at 4.3 to 7.9.
 - **A pedestal's foot** is 45 cm across [34]. The generator's is 44 to 56, as its lighter column holds a
   person who leans back.
 
 ## Judged by eye
 
 No measured figure was found for these: how far a back curves, how round a tube is bent, a turned leg's profile, the spacing of
-spindles and slats, the width of a woven strand (1.3 to 1.6 cm here, coarser than cane), the odds of every option, and every
+spindles and slats, how thick a cane pole is (2.6 to 3.2 cm here), the thickness of a tube's wall (1.2 mm) and of
+pressed sheet (1 mm), the width of a woven strand (1.3 to 1.6 cm here, coarser than cane), the odds of every option, and every
 colour. The largest depth over all, 64 cm, is a little over the deepest found (62.5), for a deep seat with a back that leans.
 The lower ends of the spans of width and depth are a little under the smallest found, too.
 
@@ -97,3 +106,10 @@ The lower ends of the spans of width and depth are a little under the smallest f
 32. https://www.officefurniture2go.com/product/HWA098/Sled+Base+Guest+Chair+Upholstered+Seat+by+WFB+Designs.aspx
 33. A wooden shell chair's spec sheet, found by the search of [13]
 34. https://www.wayfair.co.uk/furniture/sb2/scandinavian-swivel-bar-stools-counter-stools-c1804848-a503~303240-a154699~590436.html
+35. https://www.houzz.com/products/authentic-french-cafe-chair-prvw-vr~205140
+36. https://www.designplusgallery.com/product/late-20th-century-maison-drucker-bistro-chairs-set-of-eight/
+37. https://www.1stdibs.com/furniture/seating/dining-room-chairs/pair-of-maison-gatti-haussman-rattan-braided-bistro-armchairs/id-f_45897562
+38. https://www.1stdibs.com/furniture/seating/dining-room-chairs/set-of-four-vintage-j-gatti-french-handmade-bistro-dining-chairs-bamboo-cane/id-f_8546423
+39. https://www.williams-sonoma.com/products/french-bistro-dining-side-chair/pip-print.html
+40. https://www.chairish.com/product/19564252/1970s-vintage-bistro-style-rattan-curled-woven-back-and-seat-arm-chair
+41. Listings found by a search for "galvanized sheet metal stackable cafe chair weight"; which page gave which weight was not recorded

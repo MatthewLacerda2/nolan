@@ -14,7 +14,7 @@ A **kind** is what a game asks for: `chair` is the one there is. A **build** is 
 |-------|---------------|------|-------|
 | `stick` | a solid seat: legs sunk in it from below, the back from above | turned, round, a pedestal, a star | bow, spindles, slats, panel, open |
 | `joined` | four legs and the rails between them, the rear legs running up as the back's posts | square, tapered, round, turned | ladder, slats, spindles, cross, splat, panel, open |
-| `bentwood` | a rod bent into rear legs and hoop, and a ring for the seat | bentwood | hoop, woven, slats, open |
+| `bentwood` | a rod of steamed wood, or of cane, bent into rear legs and hoop, and a ring for the seat | bentwood | hoop, woven, slats, open |
 | `tube` | bent metal tube | four_tube, sled, cantilever | woven, panel, ladder, slats, open |
 | `folding` | crossed side frames; metal ones may be one tube bent over the top | folding | ladder, slats, panel, woven |
 
@@ -24,7 +24,13 @@ row.
 
 **Styles** (`styles.py`) are `bistro`, `farmhouse`, `mid_century`, `industrial`, `modern` and `traditional`: what each is made of
 and the colours it comes in. **Places** are `indoor` and `outdoor`: outdoors nothing is upholstered, and all is wood, paint,
-metal or woven plastic. Nothing in that module is about chairs, so that tables can share it.
+metal, varnished cane (`rattan`) or woven plastic (`wicker`). Nothing in that module is about chairs, so that tables can share it.
+
+**Sets match by `--color-seed`**: a surface's colours depend on the style, the place, the surface and the colour seed alone, so
+pieces that share those four match in every surface they both have. Which surface a frame or a top is of comes from the seed.
+
+**The two sidewalk classics** are both `bistro`, `outdoor`: `--legs bentwood` is the cane chair with a round back and a checked
+weave, `--legs folding` the slatted metal one. Outdoors no build is more than about a third of the seeds.
 
 **The seat's width leads**: depth, leg thickness and the back's curve are ratios of it, drawn from the ranges of measured
 chairs (`REFERENCES.md`). A high back leans less than a low one.
@@ -51,15 +57,16 @@ Objects, those that the chair has: `Frame`, `Seat`, `Back`, `Pad` and `Feet`, wi
 are in `COLOR_0`; a checked weave has two. UVs are in metres, V along the grain, the tube or the strand. Every object
 carries `seat_gen`, `seat_gen_kind`, `seat_gen_style` and `seat_gen_seed` custom properties.
 
-The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place`, the `variants` the seed chose, `dimensions` (over all; the
+The sidecar (`plan_to_dict` in `plan.py`): the spec, `style`, `place`, the `variants` the seed chose (`weave`, `stretchers`, `top`
+and `pad` are `none` on a chair without one; a folding chair's stretchers are `rear` or `pair`), `dimensions` (over all; the
 seat's height, width and depth; `arm_height` over the floor, null without arms; `leg_thickness`), `back_angle_degrees`, `folds`,
-`stacks` with its `stack_step` (how far one is moved from the one below it: x, y, z), `weight_kg` and `materials` (surface and
-colour per role).
+`stacks` with its `stack_step` (how far one is moved from the one below it: x, y, z, to within a millimetre of where they
+touch), `weight_kg` (wood solid, metal as 1.2 mm tube and 1 mm sheet) and `materials` (surface and colour per role).
 
 ## Weight
 
-Over seeds 0 to 47: 2,700 triangles for the smallest, 5,150 for the median, 41,500 for the largest. The GLB of the median is
-180 KB (106 KB to 1.5 MB). A chair without a weave takes 2,700 to 7,500; a woven back or seat adds 8,000 to 20,000, as each strand
+Over seeds 0 to 47: 2,700 triangles for the smallest, 5,450 for the median, 41,500 for the largest. The GLB of the median is
+185 KB (96 KB to 1.5 MB). A chair without a weave takes 2,700 to 7,500, one with a weave 12,000 to 42,000, as each strand
 is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's suggestion is 9,000 and its ceiling 150,000.
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
@@ -72,6 +79,8 @@ million for a woven one. A woven chair wants a coarser level for all but the nea
 - **Joints.** A part names what holds it (`Joint` in `parts.py`): an end sunk whole in another part, or resting on it. The rule
   looks for the contact, and for how far it goes in. A part that no chain of joints ties to the ground floats.
 - **Crossings.** No two parts without a joint go into each other by more than 0.8 mm.
+- **Folds.** No board or pad is laid over itself: its rounded edge goes in by less than its corners are round, and all of its
+  top looks up.
 - **Standing.** Every foot is on z = 0, and the weight falls 3 cm inside the feet: the empty chair's, and 2 cm inside with a person
   of 80 kg upright, leaning back, forward or to either side.
 - **Twists**, and the measured spans of `measured.py`.

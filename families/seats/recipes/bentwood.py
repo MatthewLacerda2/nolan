@@ -129,7 +129,7 @@ def _back(v: Variants, f: Field, t: float, shoulder: float, seeded: Streams, par
         return [Bar("inner hoop", "back", (foot[0], *line, foot[1]), thin, thin,
                     joins=(sunk("ring", FIRST), sunk("ring", LAST)), sides=10)]
     share = seeded("bentwood rails").draw((0.0, 1.0))
-    low = (0.26 + 0.1 * share) * f.top
+    low = (0.26 + 0.1 * share if v.frame != "rattan" else 0.12 + 0.26 * share) * f.top      # a cane one's may go down to the seat
     if v.back == "open":            # one broad bent rail across, and maybe one under it
         line = f.across((0.40 + 0.04 * share) * f.top, over=-0.3 * t)
         return [Bar("crest", "back", line, 0.013, 0.08 + 0.04 * share, f.up, HELD, round=False,
