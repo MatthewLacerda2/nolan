@@ -139,7 +139,7 @@ itself. An inch size is converted. Width is the widest; a dash says that the fig
 - **Glass** is 4 to 4.8 thick in a square vase, 4.8 in a tall trumpet.
 
 **Judged by eye**: every other wall, the base's thickness, how a wall curves, necks, pedestals, and the spans of
-`vases.py` wherever they are wider than the table. A trumpet's foot is drawn down to 0.44 of its rim, narrower than those found.
+`vases.py` wherever they are wider than the table. A trumpet's foot comes out down to 0.46 of its rim, narrower than those found.
 
 Sources, by form:
 

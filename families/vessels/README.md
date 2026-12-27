@@ -111,8 +111,9 @@ mouth, foot and wall are shares of the widest (`vases.py`).
 
 Materials are `ceramic`, `stoneware`, `porcelain`, `glass` (clear and tinted) and `metal`, with odds for each form.
 **The inside goes down to the base**, 1.1 to 2.4 cm thick in glass and thinner in the others. That is over the foot: a
-`ring` or a `plinth` is solid under it and adds up to 1.4 cm, and a pedestal is solid all the way up. The jug's handle is planned and joined by the cups' own `handle.py` and `join.py`. **A vase does not tip**: an
-empty one that leans less than 8 degrees before it falls is refused (`pot_rules.tips_at`).
+`ring` or a `plinth` is solid and adds up to 1.4 cm under it, and a pedestal is solid all the way up. The jug's handle is
+planned and joined by the cups' own `handle.py` and `join.py`. **A vase does not tip**: an empty one that leans less than
+8 degrees before it falls is refused (`pot_rules.tips_at`).
 
 ## Headless generation
 
@@ -152,8 +153,9 @@ Its sidecar has the cup's `spec`, `form`, `variants`, `material`, `parts`, `rest
 and `stand` null, with `variants.handle` and:
 
 - `opening`: `width` and `depth` of the mouth, `height` where they are measured, just under the brim, `floor`, where the
-  inside ends, and `neck`, the narrowest width on the way down that widens again under it, with its `neck_height`. Both are null
-  where the mouth is as narrow (within 1 mm) and where the inside only tapers to its base. A stem reaches from `floor` through the mouth;
+  inside ends, and `neck`, the narrowest width on the way down that widens again under it, with its `neck_height`. Both
+  are null where the mouth is as narrow (within 1 mm) and where the inside only tapers to its base. A stem reaches from
+  `floor` through the mouth;
 - `handle` as a cup's, or null.
 
 **A cup**: metres, Z up, the cup stands on z = 0 on its axis. The revolve's seam faces +Y (the back),
