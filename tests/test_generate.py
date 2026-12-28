@@ -115,7 +115,7 @@ class BatchTests(unittest.TestCase):
 
     def test_several_views_write_a_picture_each_from_one_build(self):
         drawn, built = [], []
-        real = generate._build
+        real = generate.build_asset
 
         def counted(family, args):
             built.append(args.seed)
@@ -124,7 +124,7 @@ class BatchTests(unittest.TestCase):
         def fake(path, assets, *_, **kw):
             drawn.append((os.path.basename(path), kw["view"], kw["plain"], kw["engine"]))
             return "EEVEE"
-        with mock.patch.object(generate, "_build", counted), \
+        with mock.patch.object(generate, "build_asset", counted), \
                 mock.patch.object(generate, "render_sheet", fake), \
                 mock.patch.object(generate, "render_preview", fake):
             self.run_tool(*VESSELS, "--count", "2", "--plain", "--out-dir", self.tmp,
@@ -161,12 +161,12 @@ class BatchTests(unittest.TestCase):
 
     def test_a_sheet_builds_each_asset_once(self):
         built = []
-        real = generate._build
+        real = generate.build_asset
 
         def counted(family, args):
             built.append(args.seed)
             return real(family, args)
-        with mock.patch.object(generate, "_build", counted), \
+        with mock.patch.object(generate, "build_asset", counted), \
                 mock.patch.object(generate, "render_sheet", lambda *_, **__: "CPU"):
             self.run_tool(*VESSELS, "--count", "3", "--plain", "--out-dir",
                           os.path.join(self.tmp, "once"))
@@ -295,7 +295,7 @@ class ProcessTests(unittest.TestCase):
         alone = {}
         for seed in range(4):
             args = parser.parse_args([*VESSELS, "--seed", str(seed)])
-            objs, _doc, _side = generate._build(contract.families()["vessels"], args)
+            objs, _doc, _side = generate.build_asset(contract.families()["vessels"], args)
             alone[str(seed)] = sum(len(o.data.polygons) for o in objs)
         self.assertEqual(shown, alone)
         self.assertEqual(os.listdir(self.out), [])
@@ -389,7 +389,7 @@ class ContractTests(unittest.TestCase):
     def test_every_family_sidecar_names_family_kind_and_variants(self):
         parser = generate._parser(contract.families())
         for name, family in contract.families().items():
-            _objs, doc, _side = generate._build(family, parser.parse_args([name]))
+            _objs, doc, _side = generate.build_asset(family, parser.parse_args([name]))
             self.assertEqual(contract.check_sidecar(name, doc), [], name)
             self.assertEqual(doc["family"], name)
 
@@ -434,7 +434,7 @@ class ContractTests(unittest.TestCase):
         fake = types.SimpleNamespace(generate=lambda args: ([], {"family": "fake"}), triangle_targets=lambda _: (1, 1),
                                      validate=lambda args: Validation("x", None, ((0.0, 1.0),) * 3))
         with mock.patch.object(generate, "built_problem", lambda *_: None), self.assertRaises(SystemExit):
-            generate._build(fake, types.SimpleNamespace(family="fake", kind="x"))
+            generate.build_asset(fake, types.SimpleNamespace(family="fake", kind="x"))
 
 
 if __name__ == "__main__":

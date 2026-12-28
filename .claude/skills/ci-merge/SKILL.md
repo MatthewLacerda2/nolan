@@ -40,7 +40,7 @@ All green, fastest-failing first, run on the committed tree:
 - `make pure`: every family module except `build.py` and `addon.py` imports in plain
   Python, where there is no `bpy`.
 - `make contract`: every family defines what `tools/generate.py` uses, declares none
-  of the tool's own options, validates its default asset without Blender and has a seed
+  of the tool's own options, lists its kinds, validates each kind by its defaults without Blender and has a seed
   sweep, a `test_every_seed_*` test in `tests/pure_<family>.py` (`tools/contract.py`). It also fails a test that makes a temp
   folder that stays behind (`mkdtemp`, `delete=False`): `temp_dir(self)` of `tests/temp.py` is removed,
   and a module of `core/` or `families/` that uses `random` outside `core/streams.py`.
@@ -98,6 +98,9 @@ sha or only merges of `main` after it.
    (`git worktree remove .claude/worktrees/<branch>`: `--delete-branch` cannot delete a
    local branch a worktree holds), then `gh pr merge <n> --squash --delete-branch`, and
    re-read the board (`issue-batch`).
+
+4. **When it changed what a family makes**, `make samples FAMILY=<name>` on the new `main`
+   (`TO=<folder>` where the operator looks): the operator's pictures of it, and the only ones.
 
 One PR at a time: the next one is updated from the new `main` and tested on it before
 it merges.
