@@ -108,7 +108,7 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     line = _up(PROFILES[style], top)
     crest = line[-1][1]
     lip: Line = (*line, (-WALL - 0.03, crest), (-WALL - 0.03, crest - 0.07))
-    quads = run(walls, lip, -0.05, "trim", "cornice", fine) if full else []
+    quads = run(walls, lip, -0.05, "trim", "cornice", fine=fine) if full else []
     if style == "corbelled":
         boxes = (face_ring(lo, hi, top, top + 0.3, 0.0, WALL, "facade", full)
                  + face_ring(lo, hi, top + 0.5, crest - 0.004, 0.0, WALL, "facade", full)
@@ -116,7 +116,7 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     elif style == "parapet":
         # a wall on these faces: a hair lower on the ones without a coping, whose plane it would share
         boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", walled)
-        quads += run(walls, _up(COURSE, top + 0.08), -0.05, "trim", "cornice", fine)
+        quads += run(walls, _up(COURSE, top + 0.08), -0.05, "trim", "cornice", fine=fine)
     else:
         boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", full)
     for w in walls:
@@ -142,11 +142,11 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
 
 def course(walls: Outline, z: float, fine: Fine = WHOLE) -> list[Quad]:
     """A string course at the height z."""
-    return run(walls, _up(COURSE, z), -0.05, "trim", "course", fine)
+    return run(walls, _up(COURSE, z), -0.05, "trim", "course", fine=fine)
 
 
 def shop_cornice(walls: Outline, z: float, low: bool, fine: Fine = WHOLE) -> list[Quad]:
     """The deeper cornice over shops, whose storey ends at z. `low` puts a shallower one, whole, under
     the brackets of a fire escape at that height."""
     line = _up(SHOP_CORNICE_LOW, z - UNDER_ESCAPE) if low else _up(SHOP_CORNICE, z)
-    return run(walls, line, -0.05, "trim", "course", fine)
+    return run(walls, line, -0.05, "trim", "course", fine=fine)

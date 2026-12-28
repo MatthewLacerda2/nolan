@@ -340,7 +340,7 @@ storeys add fewer triangles than module cells, or than one quad a cell where cor
 glass tower parts that stand on something and keep to their wall, usable doors, two materials
 never in one plane where they overlap and `variants` that match the parts (`glass_problem`), a floor
 line at every storey, deco piers past the parapet, windows with nothing in front of them and an opening each (`deco_problem`), the street side of the row
-styles (`street_problem`: held up, no two kinds of part through each other, a door in every shop, no slit windows, the stoop's
+styles (`street_problem`: held up, no two kinds of part through each other, no moulding in one plane with another part, a door in every shop, no slit windows, the stoop's
 footprint as the sidecar gives it, doors usable, steps climbable, awnings over head height, no open
 end, `variants` that match), the roof (`roof_problem`, `side_wall_problem`: parts that stand on it, clear of the parapets and of each
 other, tall ones back from the street, listed as built, side parapets without a gap), openings that do not meet behind a corner, swept rings that close and face out, each archetype's largest spec under its

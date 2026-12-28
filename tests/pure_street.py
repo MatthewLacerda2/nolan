@@ -16,11 +16,14 @@ from dataclasses import astuple, fields, replace
 from unittest import mock
 
 from core.mesh import box
+from families.buildings.art import run
+from families.buildings.cornice import WATER_TABLE
+from families.buildings.detail import WHOLE
 from families.buildings.face import Solid
 from families.buildings.fittings import fittings
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
-                                             _door_problem, _end_problem, _held_problem, _stoop_problem, _tags,
+                                             _door_problem, _doubled_problem, _end_problem, _held_problem, _stoop_problem, _tags,
                                              _variant_problem, _view_problem, _width_problem, street_problem)
 from families.buildings.rules.roof import KINDS
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
@@ -217,6 +220,37 @@ class StreetTests(unittest.TestCase):
                 self.assertIsNotNone(_variant_problem(
                     replace(plan, variants=replace(plan.variants, **{f.name: wrong})), boxes, quads), f.name)
 
+
+    def test_a_water_table_ends_at_the_steps(self):
+        """It stops at the outer sides of a straight stoop and of a side one, on the parlor floor and over a
+        lobby's; one that runs on over the landing is flagged."""
+        def through(walls, line, back, role, tag, gap=None, fine=WHOLE):
+            return run(walls, line, back, role, tag, fine=fine)
+
+        for name, kind, floors in (("brownstone", "straight", 8), ("brownstone", "straight", 4), ("brownstone", "side", 4),
+                                   ("tenement", "straight", 4)):
+            style = replace(STYLES[name], stoops=(kind,), base_heights=(max(STYLES[name].base_heights),), shops_chance=0.0)
+            with mock.patch.dict(STYLES, {name: style}):
+                spec = BuildingSpec(name, seed=1, floors=floors)
+                plan = plan_building(spec)
+                with mock.patch("families.buildings.plan.run", through):
+                    broken = plan_building(spec)
+            self.assertEqual(plan.stoop.kind, kind)
+            self.assertIsNone(_doubled_problem(plan), spec)
+            self.assertIn("stoop: lies in one plane with a moulding", str(_doubled_problem(broken)), spec)
+            wall, door = -spec.depth / 2, next(o for o in plan.openings if o.kind == "door")
+            pieces = {(min(xs), max(xs)) for q in plan.quads if q.tag == "water_table" for xs in [[p[0] for p in q.pts]]
+                      if max(xs) - min(xs) > 1e-6}
+            self.assertEqual(len(pieces), 2, spec)
+            (_, left), (right, _) = sorted(pieces)
+            self.assertAlmostEqual(left + right, 2 * door.uc)
+            # its ends lie against stone that is there from under the moulding to its top
+            low, high = plan.stoop.height + WATER_TABLE[0][1], plan.stoop.height
+            for u in (left, right):
+                flank = [q.pts for q in plan.quads if q.tag == "stoop" and all(abs(p[0] - u) < 1e-6 for p in q.pts)
+                         and min(p[1] for p in q.pts) < wall - 0.13 and max(p[1] for p in q.pts) > wall - 1e-6]
+                self.assertLess(min(p[2] for pts in flank for p in pts), low, spec)
+                self.assertGreater(max(p[2] for pts in flank for p in pts), high - 1e-6, spec)
 
     def test_no_part_floats(self):
         """Every kind of part, 1.3 m off what holds it, is flagged, and so is one that HELD lacks: raised,
