@@ -140,22 +140,26 @@ def _slice(mesh, z: float) -> list[tuple]:
     return out
 
 
-def _clear_of_posts(plan: PotPlan) -> float:
+def clear_of_posts(plan: PotPlan, level: int = 0) -> float:
     """The least room between the made pot and the posts of its stand, m."""
-    stand, pot = plan.stand, plan.mesh()
+    stand, pot = plan.stand, plan.parts(level)[0].mesh
     top = stand.legs[0][0][2] - stand.height
     return min(from_segment((x, y), *cut) - stand.thick for k in range(1, 40) for cut in _slice(pot, top * k / 40)
                for (x, y, _), _ in stand.legs)
 
 
-def _clear_of_saucer(plan: PotPlan) -> float:
-    """The least room between a turned pot and the wall of its dish, both as made, m."""
-    pot, dish = (part.mesh for part in plan.parts())
+def clear_of_saucer(plan: PotPlan, level: int = 0) -> float:
+    """The least room between a pot and the wall of its dish, both as made, m."""
+    pot, dish = (part.mesh for part in plan.parts(level))
+    square = plan.footprint.shape in ("square", "long")
+
+    def off(p) -> float:        # from the middle, as far as a side of the pot's footprint is
+        return max(abs(p[0]) - plan.section.longer, abs(p[1])) if square else math.hypot(*p)
     high, least = plan.saucer.height - plan.rest_height, 1.0
     for k in range(1, 30):
         z = high * k / 30
-        out = max(math.hypot(*p) for cut in _slice(pot, z) for p in cut)
-        walls = [math.hypot(*p) for cut in _slice(dish, z + plan.rest_height) for p in cut]
+        out = max(off(p) for cut in _slice(pot, z) for p in cut)
+        walls = [off(p) for cut in _slice(dish, z + plan.rest_height) for p in cut]
         least = min(least, min(walls) - out)
     return least
 
@@ -250,11 +254,11 @@ class PlanterTests(unittest.TestCase):
             plan = plan_pot(_spec(**run))
             self.assertTrue(plan.stand and plan.stand.bar, run)
             self.assertIsNone(pot_problem(plan), run)
-            self.assertGreater(_clear_of_posts(plan), 0.0, run)
+            self.assertGreater(clear_of_posts(plan), 0.0, run)
         for footprint in ("round", "hexagon", "octagon"):
             plan = next(p for p in (plan_pot(_spec(form="cylinder", seed=s, feature="none")) for s in range(2000))
                         if p.variants.foot == "stand" and p.variants.wall == "straight" and p.variants.footprint == footprint)
-            room = _clear_of_posts(plan)
+            room = clear_of_posts(plan)
             self.assertTrue(0.0 < room < 0.004, (footprint, room))
             legs = []
             for top, bottom in plan.stand.legs:
@@ -268,7 +272,7 @@ class PlanterTests(unittest.TestCase):
         plan = plan_pot(_spec(seed=553))
         self.assertEqual((plan.variants.form, plan.variants.saucer), ("jar", True))
         self.assertIsNone(pot_problem(plan))
-        room = _clear_of_saucer(plan)
+        room = clear_of_saucer(plan)
         self.assertGreater(room, 0.002)
         dish = plan.saucer.profile
         near = replace(dish, inner=tuple(replace(p, r=max(0.0, p.r - room - 0.005)) for p in dish.inner))
@@ -277,11 +281,11 @@ class PlanterTests(unittest.TestCase):
     def test_an_urn_stands_within_its_plinth(self):
         for seed in (552, *range(100)):
             plan = plan_pot(_spec(form="urn", seed=seed))
-            tall = max(z for block in plan.under for _, _, z in block.verts)
-            half = max(x for block in plan.under for x, _, _ in block.verts)
+            tall = max(z for block in plan.under for _, _, z in block.mesh().verts)
+            half = max(x for block in plan.under for x, _, _ in block.mesh().verts)
             foot = max(x for x, _, z in plan.mesh().verts if tall < z < tall + 0.03 * plan.section.across)
             self.assertTrue(0.002 < half - foot < 0.02, (seed, half - foot))
-        small = tuple(replace(m, verts=tuple((x * (1 - 0.005 / half), y, z) for x, y, z in m.verts)) for m in plan.under)
+        small = tuple(replace(m, hi=(m.hi[0] - 0.005, *m.hi[1:])) for m in plan.under)
         self.assertIsNone(pot_problem(plan))
         self.assertIn("over its plinth", str(pot_problem(replace(plan, under=small))))
 

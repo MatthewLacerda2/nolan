@@ -10,10 +10,14 @@ from dataclasses import dataclass
 
 from core.mesh import Detail, Mesh, Vec3
 
-from .profile import OutlinePoint, Profile
+from .profile import Line, OutlinePoint, Profile
 
 HARD: float = math.radians(30)      # the least turn between two faces that shades as an edge
-KEEP: float = 0.35                  # of a wall's least thickness: each of its faces moves by less, so they stay apart
+BESIDE: tuple[float, float] = (math.radians(10), 4.0)   # and the least beside one this many times as long: a smooth
+#                                     edge would bend the light over all of a flat side to meet a short step
+APART: float = 0.3                  # of a wall's thickness is left of it at any level: thinner, and one face would show in the other
+EASED: float = 0.7                  # a wall that has less is tried again with this share of the slack
+ACROSS: int = 12                    # columns looked at: more than one cut, flute or side of a pot has
 
 
 @dataclass(frozen=True)
@@ -30,26 +34,43 @@ def rows_of(profile: Profile) -> Rows:
 def coarser(mesh: Mesh, rows: Rows, detail: Detail, wall: float, fixed: Iterable[int] = (),
             corners: Iterable[int] | None = None) -> tuple[Mesh, Rows]:
     """`mesh`, the solid of `rows` (laid out as `core.mesh.revolve` does), as `detail` leaves it, and the
-    rows it then has. Its walls are at least `wall` thick. Rows that stay whatever their size: the top, what
+    rows it then has. Its wall is `wall` thick. Rows that stay whatever their size: the top, what
     stands on the ground, the edge of the inner floor, where a colour ends, and `fixed`. With `corners`, the first
     columns of a footprint's corners, the columns between them that a flat side does without go too."""
     if not detail.slack:
         return mesh, rows
-    detail, outline = detail.at_most(KEEP * wall), rows.outline
+    outline = rows.outline
     last = len(outline) - 1
     n = (len(mesh.verts) - 2) // (last - 1)
     zones = [mesh.roles[k * n] for k in range(last)]
     ground = [k for k in range(1, last) if outline[k].z < 1e-6]
     rings = [mesh.verts[1 + (k - 1) * n:1 + k * n] for k in range(1, last)]
     stay = {rows.top, last - 1, *ground[:1], *ground[-1:], *fixed, *(k for k in range(1, last) if zones[k] != zones[k - 1])}
-    ks = [1 + i for i in detail.kept(rings, [k - 1 for k in stay])]
+    slack = detail.slack
+    while True:
+        ks = [1 + i for i in detail.at_most(slack).kept(rings, [k - 1 for k in stay])]
+        if slack < 0.05 * wall or _apart([rings[k - 1] for k in ks], ks.index(rows.top), wall):
+            break
+        slack *= EASED
     if corners is None:
         columns = list(range(n))
     else:
         lines = [[rings[k - 1][s % n] for k in ks] for s in range(n + 1)]
-        columns = detail.kept(lines, corners)[:-1]
+        columns = detail.kept(lines, corners)[:-1]      # both faces of a wall lose the same ones
     return _rebuilt(mesh, outline, n, ks, columns, zones), Rows(
         tuple(outline[k] for k in (0, *ks, last)), 1 + ks.index(rows.top))
+
+
+def _apart(rings: Sequence[Sequence[Vec3]], top: int, wall: float) -> bool:
+    """Whether the outside, the rings up to the place `top`, and the inside after it keep APART of the wall between
+    them, across it, from the inner floor up to where the rim closes."""
+    for s in range(min(ACROSS, len(rings[0]))):
+        line = [(math.hypot(x, y), z) for x, y, z in (ring[s] for ring in rings)]
+        outer, inner = Line(tuple(line[:top + 1])), Line(tuple(line[top:]))
+        for z in (z for _, z in line if line[-1][1] <= z < line[top][1] - 1.5 * wall):
+            if outer.narrowest(z) - inner.widest(z) < APART * wall:
+                return False
+    return True
 
 
 def _rebuilt(mesh: Mesh, outline: Sequence[OutlinePoint], n: int, ks: list[int], columns: list[int], zones: list[str]) -> Mesh:
@@ -86,11 +107,11 @@ def _rebuilt(mesh: Mesh, outline: Sequence[OutlinePoint], n: int, ks: list[int],
 
 def _hard_rows(outline: Sequence[OutlinePoint], whole: list[int]) -> list[int]:
     """Which of the rows between the two ends shade hard, counted from the first: those that did, and those that
-    turn by more than HARD now."""
+    are an edge now (`_is_edge`)."""
     out = []
     for i, (a, b, c) in enumerate(zip(whole, whole[1:], whole[2:])):
         p, q, r = ((outline[k].r, 0.0, outline[k].z) for k in (a, b, c))
-        if outline[b].sharp or _turn(p, q, r) > HARD:
+        if outline[b].sharp or _is_edge(p, q, r):
             out.append(i)
     return out
 
@@ -101,11 +122,12 @@ def _hard_columns(mesh: Mesh, n: int, columns: list[int], ks: list[int], outline
         return set()
     k = max(ks, key=lambda k: outline[k].r)
     ring = [mesh.verts[1 + (k - 1) * n + s] for s in columns]
-    return {s for c, s in enumerate(columns) if _turn(ring[c - 1], ring[c], ring[(c + 1) % len(ring)]) > HARD}
+    return {s for c, s in enumerate(columns) if _is_edge(ring[c - 1], ring[c], ring[(c + 1) % len(ring)])}
 
 
-def _turn(p: Vec3, q: Vec3, r: Vec3) -> float:
-    """How far a line through three points turns at the middle one, radians."""
+def _is_edge(p: Vec3, q: Vec3, r: Vec3) -> bool:
+    """Whether a line through three points turns so at the middle one that it shades as an edge."""
     one, two = ([b - a for a, b in zip(*ends)] for ends in ((p, q), (q, r)))
-    size = math.hypot(*one) * math.hypot(*two)
-    return math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(one, two)) / size))) if size else 0.0
+    short, long = sorted((math.hypot(*one), math.hypot(*two)))
+    turn = math.acos(max(-1.0, min(1.0, sum(a * b for a, b in zip(one, two)) / (short * long))))
+    return turn > HARD or (turn > BESIDE[0] and long > BESIDE[1] * short)

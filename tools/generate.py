@@ -56,6 +56,7 @@ import threading
 import time
 import traceback
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -155,11 +156,7 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
     for level in range(max(args.lod) + 1):
         objs, doc = family.generate(argparse.Namespace(**{**vars(args), "level": level}))
         docs.append(doc)
-        problem = built_problem(objs, told, family.triangle_targets(args)[1])
-        if problem:
-            return objs, doc, problem._replace(part=f"{problem.part} at level {level}")
-        meshes = {o.data for o in objs}
-        for mesh in sorted(meshes, key=lambda m: m.name):
+        for mesh in {o.data.name: o.data for o in objs}.values():
             mesh.name = level_name(mesh.name, level)
         counts = triangle_counts(objs)
         for obj in objs:
@@ -172,8 +169,12 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
             obj.name = level_name(name, level)
             if before is None or own < before:
                 has.setdefault(name, {})[level] = obj, own
-        seen = shown(has, level)
-        solids.append(solid_of_objects([has[name][k][0] for name, k in seen.items()]))
+        seen = {name: has[name][k][0] for name, k in shown(has, level).items()}
+        opened = {seen[name].name: why for name, why in told.open.items() if name in seen}
+        problem = built_problem(list(seen.values()), replace(told, open=opened), family.triangle_targets(args)[1])
+        if problem:
+            return objs, doc, problem._replace(part=f"level {level}, {problem.part}")
+        solids.append(solid_of_objects(list(seen.values())))
         if doc != docs[0]:
             keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
             return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")

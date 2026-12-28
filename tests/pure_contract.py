@@ -124,6 +124,35 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(contract.check_sweep("fake", path), [])
         self.assertEqual(len(contract.check_sweep("fake", os.path.join(tmp, "none.py"))), 1)
 
+    def test_every_family_that_makes_levels_keeps_their_contract(self):
+        for name, family in contract.families().items():
+            self.assertEqual(contract.check_levels(name, family), [], name)
+        self.assertTrue(hasattr(contract.families()["vessels"], "level_triangles"))
+
+    def test_levels_that_do_not_fall_or_have_no_sweep_are_flagged(self):
+        def fake(levels):
+            return _family(add_arguments=lambda p: p.add_argument("--kind", choices=("oak", "elm")),
+                           triangle_targets=lambda args: (900, 9000),
+                           level_triangles=lambda args: levels if args.kind == "oak" else (900, 300))
+        tmp = temp_dir(self)
+        path = os.path.join(tmp, "pure_fake_levels.py")
+        with open(path, "w") as f:
+            f.write("def test_every_level_holds(self): pass\n")
+        self.assertEqual(contract.check_levels("fake", fake((900, 300, 90)), tmp), [])
+        for levels in ((900,), (900, 900), (900, 1000), (800, 300), (900, 0), (900, 300, 90, 30)):
+            problems = contract.check_levels("fake", fake(levels), tmp)
+            self.assertEqual(len(problems), 1, levels)
+            self.assertIn("for oak", problems[0])
+        os.remove(path)
+        problems = contract.check_levels("fake", fake((900, 300, 90)), tmp)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("test_every_level_", problems[0])
+
+    def test_a_family_that_makes_one_level_owes_nothing(self):
+        plain = _family(triangle_targets=lambda args: (900, 9000))
+        self.assertEqual(contract.check_levels("fake", plain), [])
+        self.assertEqual(contract.level_suggestions(plain, argparse.Namespace()), (900,))
+
     def test_a_temp_folder_left_behind_is_flagged(self):
         for source in ("import tempfile\npath = tempfile.mkdtemp()",
                        "import tempfile\npath = tempfile.mkstemp()[1]",

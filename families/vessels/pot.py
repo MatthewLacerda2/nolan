@@ -26,7 +26,6 @@ POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
 JOINT: float = 0.1          # a handle's ends keep off the rim and the foot by this share of the wall's height
 NECK: float = 0.001         # a neck is at least this much narrower than the mouth, and than a place under it, m
-LEFT: float = 0.45          # of its thickness is left of a wall where something is cut into it
 CUT: float = 0.5            # a flute or a rib goes at most this deep into the wall / its thickness
 CUT_THIN: float = 0.42      # and into a vase's, both faces of which are seen
 STAND_COLORS: dict[str, dict[str, float]] = {
@@ -92,7 +91,7 @@ class PotPlan:
     def mesh(self, detail: Detail = FULL) -> Mesh:
         """The pot, with its feet or its woodwork."""
         h = self.handle
-        body, rows = coarser_shell(self.section.profile, self.footprint, self.zones, detail, LEFT * self.section.wall_thickness,
+        body, rows = coarser_shell(self.section.profile, self.footprint, self.zones, detail, self.section.wall_thickness,
                                    self.waves, (lambda mesh, rows: joint_rows(mesh, rows, h, detail)) if h else None)
         if h:
             body = joined_to(body, rows, h, detail)

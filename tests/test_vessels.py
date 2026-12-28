@@ -30,6 +30,7 @@ from families.vessels.plan import pick_variants, plan_vessel, triangles  # noqa:
 from families.vessels.rules import size_ranges  # noqa: E402
 from families.vessels.spec import VesselSpec  # noqa: E402
 from tests.pure_vessels import handled  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
@@ -155,6 +156,11 @@ class BuildTests(unittest.TestCase):
                     total = sum(triangle_counts(build_vessel(spec)).values())
                     self.assertEqual(total, triangles(plan_vessel(spec)))
                     self.assertLess(total, ceiling, (form_name, option, seed, total))
+
+    def test_every_level_of_every_form_passes_what_an_export_is_held_to(self):
+        for kind, row in KINDS.items():
+            for form in row.rows:
+                self.assertIsNone(built_problem_of("vessels", "--kind", kind, "--form", form, "--seed", "5"), (kind, form))
 
     def test_time_budget(self):
         for form in FORMS:

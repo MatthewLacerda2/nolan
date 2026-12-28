@@ -20,8 +20,8 @@ class Level(NamedTuple):
     outline: float      # the asset's outline is this near to level 0's / the asset's size
 
 
-# where a level takes over, its slack is about a pixel and a half of a picture 1080 high
-LEVELS: tuple[Level, ...] = (Level(1.0, 0.0, 0.0), Level(0.66, 0.0025, 0.01), Level(0.4, 0.006, 0.02))
+# where a level takes over, its slack is about a pixel of a picture 1080 high
+LEVELS: tuple[Level, ...] = (Level(1.0, 0.0, 0.0), Level(0.66, 0.0025, 0.01), Level(0.4, 0.004, 0.02))
 # the outline is looked at from the front, a side, above and two corners: along each, what is right and up
 VIEWS: tuple[tuple[Vec3, Vec3], ...] = (
     ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)), ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
@@ -109,24 +109,32 @@ def _picture(xs: Sequence[float], ys: Sequence[float], triangles: Iterable[tuple
     """Which cells the triangles touch: a number for each row, with a bit for each cell. The points are in cells."""
     out = [0] * rows
     for a, b, c in triangles:
-        ax, bx, cx, ay, by, cy = xs[a], xs[b], xs[c], ys[a], ys[b], ys[c]
-        low = ay if ay < by else by
-        high = ay if ay > by else by
-        first, last = int(cy if cy < low else low), int(cy if cy > high else high)
-        if first == last:
-            x0, x1 = ax if ax < bx else bx, ax if ax > bx else bx
-            x0, x1 = int(cx if cx < x0 else x0), int(cx if cx > x1 else x1)
-            out[first] |= ((2 << (x1 - x0)) - 1) << x0
-            continue
-        sides = [(p, q) if p <= q else (q, p) for p, q in (((ay, ax), (by, bx)), ((by, bx), (cy, cx)), ((cy, cx), (ay, ax)))]
-        for j in range(first, last + 1):
-            ends = []
-            for (y0, x0), (y1, x1) in sides:
-                if y0 <= j + 1 and y1 >= j:
-                    run = (x1 - x0) / (y1 - y0) if y1 - y0 > 1e-12 else 0.0
-                    ends += x0 if y0 >= j else x0 + run * (j - y0), x1 if y1 <= j + 1 else x0 + run * (j + 1 - y0)
-            x0, x1 = int(min(ends)), int(max(ends))
-            out[j] |= ((2 << (x1 - x0)) - 1) << x0
+        x0, x1, x2, y0, y1, y2 = xs[a], xs[b], xs[c], ys[a], ys[b], ys[c]
+        if y1 < y0:
+            x0, y0, x1, y1 = x1, y1, x0, y0
+        if y2 < y0:
+            x0, y0, x1, y1, x2, y2 = x2, y2, x0, y0, x1, y1
+        elif y2 < y1:
+            x1, y1, x2, y2 = x2, y2, x1, y1
+        row, last, middle = int(y0), int(y2), int(y1)       # the rows that the lowest, the highest and the other corner are in
+        low = high = x0
+        while True:
+            if row == middle:
+                low, high = x1 if x1 < low else low, x1 if x1 > high else high
+            if row == last:
+                low, high = x2 if x2 < low else low, x2 if x2 > high else high
+            else:       # where the line to the next row cuts the long side and one of the others
+                line = row + 1
+                p = x0 + (x2 - x0) * (line - y0) / (y2 - y0)
+                q = x1 + (x2 - x1) * (line - y1) / (y2 - y1) if y1 < line else x0 + (x1 - x0) * (line - y0) / (y1 - y0)
+                if q < p:
+                    p, q = q, p
+                low, high = p if p < low else low, q if q > high else high
+            left = int(low)
+            out[row] |= ((2 << (int(high) - left)) - 1) << left
+            if row == last:
+                break
+            row, low, high = line, p, q
     return out
 
 
