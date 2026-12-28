@@ -4,7 +4,7 @@ that hang on it are in core/vegetation/rules.py, those on the finished mesh in c
 import math
 
 from core.mesh import add, scale
-from core.rules import Problem, Range
+from core.rules import FLOOR, Problem, Range, Side
 from core.vegetation.leaf import lowest
 from core.vegetation.rules import leaf_problem, through_problem, wood_problem
 
@@ -13,6 +13,7 @@ from .climbing.wall import OVERHANG
 from .kinds import Clipped
 from .measured import ratios, spans
 from .plan import Plan
+from .potted.rules import potted_problem
 from .recipes.clipped import showing
 from .shapes import SHAPES
 
@@ -20,12 +21,17 @@ LOOSE = 0.012           # a spray starts at most this far out of the dark inside
 SHOOT = 0.105           # a shoot stands out of a clipped outline by so much at most, m
 BARE = 0.085            # no place of the skin is further than this from a spray, m
 OFF = 1e-3              # a flower head sits at most this far off its shoot, m
+HANG_SLACK = 0.03       # a leaf's edge or the soil's side is at most this far under what `Dims.below` counts, m
 PROUD = 1.35            # a floret is at most this far from its head's middle, of the head's radius
 
 
 def plant_problem(plan: Plan) -> Problem | None:
     growth, species = plan.growth, plan.spec.species
-    problem = wood_problem(growth.branches, growth.root.top) or through_problem(growth.branches, growth.clump)
+    if growth.empty:
+        return Problem("plant", "nothing grows", "no stem and no leaf finds room")
+    problem = growth.branches and (wood_problem(growth.branches, growth.root.top) or through_problem(growth.branches, growth.clump)) or None
+    if problem is None and growth.potted:
+        problem = potted_problem(growth, plan)
     if problem is None and growth.outline:
         problem = _stems_problem(plan) or _skin_problem(plan)
     elif problem is None:
@@ -122,5 +128,13 @@ def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
         wall = plan.growth.climb.wall
         return (0.01, wall.width + 2 * OVERHANG), (0.002, species.depth + wall.most), (0.15, wall.height + OVERHANG)
     lo, hi = spans(plan.spec)["height"]
+    if plan.growth.potted:
+        opening, most = plan.growth.potted.opening, spans(plan.spec)["spread"][1]
+        return (0.3 * opening.width, opening.width + 1.4 * most), (0.3 * opening.depth, opening.depth + 1.4 * most), (0.8 * lo, hi + plan.dims.below + 0.1)
     across = (0.55 * species.spread[0], 1.5 * species.spread[1])
     return across, across, (lo, hi + 0.1)
+
+
+def side_of(plan: Plan) -> Side:
+    """What it stands on: a potted plant's soil, under which leaves hang over the pot and cut stems stand in the vase."""
+    return FLOOR._replace(past=plan.dims.below + HANG_SLACK) if plan.growth.potted else FLOOR

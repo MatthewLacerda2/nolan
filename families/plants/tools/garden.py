@@ -3,7 +3,7 @@
     blender -b --factory-startup -P families/plants/tools/garden.py -- --scene restaurant --out garden.png
 
 `restaurant`: a boxwood hedge of three joined pieces and two balls before a shop front. `garden`: hydrangeas, a juniper and a
-yew before a brownstone. Seen by a person on the pavement; `--season` and `--seed` as for the plants.
+yew before a brownstone. `terrace`: potted plants in planters before the same shop front. Seen by a person on the pavement; `--season` and `--seed` as for the plants.
 """
 import argparse
 import os
@@ -23,6 +23,7 @@ from families.buildings.build import build_building  # noqa: E402
 from families.buildings.spec import BuildingSpec  # noqa: E402
 from families.plants.build import build_plant  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
+from families.plants.tools.potted import stood  # noqa: E402
 
 # one colour seed, as the pieces of one hedge are of one green
 PIECE = {"color_seed": 1, "form": "hedge", "width": 0.45, "height": 0.75, "length": 1.4}
@@ -36,7 +37,11 @@ SCENES = {
         (PlantSpec("hydrangea", 3, flower="blue"), 0.0, 0.95), (PlantSpec("hydrangea", 6, flower="white"), 1.3, 1.0),
         (PlantSpec("hydrangea", 4, flower="pink"), 2.6, 1.0), (PlantSpec("juniper", 7), 1.1, 2.3),
         (PlantSpec("yew", 5, form="cone", width=0.6), 2.7, 2.2)]),
+    "terrace": (BuildingSpec("storefront", 7.0, 12.0, 2, 3), []),
 }
+# of the terrace: (species, its seed, the first seed of its pot, the pot's form, place along the front)
+POTS = [("olive", 4, 3, "classic", -3.0), ("boston_fern", 15, 20, "urn", -2.15), ("snake_plant", 14, 6, "trough", -1.1), ("rubber_plant", 5, 2, "cylinder", 0.0),
+        ("monstera", 5, 8, "tub", 0.95), ("fiddle_leaf_fig", 5, 4, "cylinder", 1.95), ("olive", 11, 3, "classic", 3.0)]
 
 
 def main():
@@ -58,6 +63,11 @@ def main():
         for obj in build_plant(replace(spec, seed=spec.seed + args.seed, season=args.season)):
             obj.location = (x, front - before, 0.0)
             objects.append(obj)
+    for kind, seed, pot, form, x in POTS if args.scene == "terrace" else ():
+        made = stood(kind, seed + args.seed, pot, form)
+        for obj in made:
+            obj.location = (x, front - 1.4, obj.location.z)
+        objects += made
     bpy.context.view_layer.update()
     # the plants and the ground floor behind them: the whole house would make them small in the picture
     seen = Frame([Vector((x, y, z)) for x in (-3.5, 3.5) for y in (front - 2.5, front) for z in (0.0, 2.4)], 0.0)

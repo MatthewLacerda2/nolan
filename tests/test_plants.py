@@ -25,7 +25,8 @@ from families.plants.build import build_plant  # noqa: E402
 from families.plants.climbing.kinds import CLIMBERS  # noqa: E402
 from families.plants.kinds import KINDS, Clipped  # noqa: E402
 from families.plants.plan import plan_plant  # noqa: E402
-from families.plants.rules import size_ranges  # noqa: E402
+from families.plants.potted.kinds import POTTED  # noqa: E402
+from families.plants.rules import side_of, size_ranges  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
@@ -45,7 +46,7 @@ class BuildTests(unittest.TestCase):
     def _holds(self, spec: PlantSpec) -> None:
         _fresh_scene()
         plan = plan_plant(spec)
-        told = Validation(spec.kind, None, size_ranges(plan), OPEN, FLOOR, (WALL,) if spec.kind in CLIMBERS else ())
+        told = Validation(spec.kind, None, size_ranges(plan), OPEN, side_of(plan), (WALL,) if spec.kind in CLIMBERS else ())
         self.assertIsNone(built_problem(build_plant(spec, plan), told, spec.species.triangle_ceiling), spec)
 
     def test_the_heaviest_plants_keep_the_rules_of_every_asset(self):
@@ -63,20 +64,32 @@ class BuildTests(unittest.TestCase):
 
     def test_every_form_and_season_keeps_the_rules_of_every_asset(self):
         for kind, species in KINDS.items():
-            for form in species.forms:
+            for form in species.forms if kind not in POTTED else ():
                 for k, season in enumerate(("summer", "autumn", "winter")):
                     self._holds(PlantSpec(kind, 11 + k, form=form, season=season, ends="right" if form == "hedge" else None))
+
+    def test_every_potted_plant_keeps_the_rules_of_every_asset(self):
+        """Each form, at the least and the greatest opening it takes, round and square; and a long one full of them, the heaviest."""
+        for kind, species in POTTED.items():
+            vase = kind == "cut_flowers"
+            for k, form in enumerate(species.forms):
+                self._holds(PlantSpec(kind, 21 + k, form=form))
+                self._holds(PlantSpec(kind, 31 + k, form=form, opening=species.takes[0]))
+                self._holds(PlantSpec(kind, 41 + k, form=form, opening=species.takes[1], opening_shape="square"))
+            if not vase:
+                self._holds(PlantSpec(kind, 51, opening=1.25, opening_shape="long", opening_depth=species.takes[0]))
 
     def test_one_object_per_role(self):
         for spec, wanted in ((PlantSpec("boxwood"), ["Stems", "Leaves"]), (PlantSpec("juniper"), ["Stems", "Leaves"]),
                              (PlantSpec("hydrangea", 3), ["Stems", "Leaves", "Flowers"]),
                              (PlantSpec("hydrangea", 3, season="winter"), ["Stems", "Flowers"]),
                              (PlantSpec("bougainvillea", 3), ["Stems", "Leaves", "Flowers"]),
-                             (PlantSpec("boston_ivy", 3, season="winter"), ["Stems"])):
+                             (PlantSpec("boston_ivy", 3, season="winter"), ["Stems"]), (PlantSpec("olive"), ["Stems", "Leaves", "Soil"]),
+                             (PlantSpec("snake_plant"), ["Leaves", "Soil"]), (PlantSpec("cut_flowers", form="roses"), ["Leaves", "Flowers"])):
             _fresh_scene()
             objects = build_plant(spec)
             self.assertEqual([obj.name for obj in objects], wanted)
-            names = {"Stems": "Plant_stem", "Leaves": "Plant_leaves", "Flowers": "Plant_flowers"}
+            names = {"Stems": "Plant_stem", "Leaves": "Plant_leaves", "Flowers": "Plant_flowers", "Soil": "Plant_soil"}
             for obj in objects:
                 self.assertEqual([m.name for m in obj.data.materials], [names[obj.name]])
                 self.assertEqual(tuple(obj.location), (0.0, 0.0, 0.0))

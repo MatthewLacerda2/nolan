@@ -246,7 +246,8 @@ seed chose).
   collect measurements of real examples before inventing a number. **No real makes,
   models, logos or protected designs**: generic assets only.
 - **Units and axes.** Metres, Z up, the asset stands on z = 0, its front faces -Y. What hangs has its
-  origin at the ceiling and is below z = 0; what is on a wall has its back at y = 0 (`Side`, `core/rules.py`).
+  origin at the ceiling and is below z = 0; what is on a wall has its back at y = 0 (`Side`, `core/rules.py`). What
+  grows in a pot has its origin at the soil's surface, and may hang under it.
 - **Objects.** One object per material role, so a scene batches by material; a part the
   engine moves (a wheel) is its own object with its origin at its pivot. Materials are
   shared per role across assets; an asset's own colours are in the vertex colour

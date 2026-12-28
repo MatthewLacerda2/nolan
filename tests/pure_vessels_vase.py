@@ -179,6 +179,14 @@ class VaseTests(unittest.TestCase):
         dense = replace(rows, footprint=replace(rows.footprint, shape="round"), waves=replace(rows.waves, count=60, across=6))
         self.assertGreater(_body_triangles(dense), KINDS["vase"].triangle_ceiling)      # the count sees too many
 
+    def test_a_waved_vases_throat_is_as_fine_as_a_plain_ones(self):
+        """Over its flutes or ribs, where it turns in and out again in a few millimetres: 401779 and 403326 had one row there."""
+        for seed in (401779, 403326):
+            plan = plan_pot(_spec(seed=seed))
+            made = [(p.r, p.z) for p in plan.section.profile.outline[:plan.section.profile.top] if plan.waves.high < p.z < plan.section.rim_z]
+            ways = [math.atan2(b[1] - a[1], b[0] - a[0]) for a, b in zip(made, made[1:])]
+            self.assertLess(max(abs(b - a) for a, b in zip(ways, ways[1:])), 0.8, seed)
+
     def test_every_ratio_is_of_what_is_made(self):
         """Seeds whose foot was too narrow for the widest that was made, then each ratio broken by hand."""
         for run in ({"form": "footed", "seed": 18}, {"form": "trumpet", "seed": 183}, {"form": "cylinder", "seed": 276}):

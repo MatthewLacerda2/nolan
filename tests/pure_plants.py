@@ -21,6 +21,7 @@ from families.plants.climbing.kinds import CLIMBERS
 from families.plants.kinds import ENDS, KINDS, Clipped, Loose, Spreading
 from families.plants.measured import SPANS, ratios, spans
 from families.plants.plan import Plan, plan_plant, plan_to_dict
+from families.plants.potted.kinds import POTTED
 from families.plants.recipes import clipped, loose, spreading
 from families.plants.rules import BARE, plant_problem, size_ranges
 from families.plants.shapes import SHAPES
@@ -28,7 +29,8 @@ from families.plants.spec import PlantSpec
 from tests.measured import span_problem
 from tests.sweep import sweep_problems
 
-BUSHES = {kind: species for kind, species in KINDS.items() if kind not in CLIMBERS}       # the rest: tests/pure_plants_climbing.py
+# the rest: tests/pure_plants_climbing.py and tests/pure_plants_potted.py
+BUSHES = {kind: species for kind, species in KINDS.items() if kind not in CLIMBERS and kind not in POTTED}
 HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = {Clipped: 40, Loose: 150, Spreading: 150}
 FORCED = 3              # seeds of each form, and of each of its least and greatest sizes

@@ -1,4 +1,4 @@
-"""Plants family: bushes, hedges and wall climbers by species (kinds.py). See README.md here.
+"""Plants family: bushes, hedges, wall climbers, potted plants and cut flowers by species (kinds.py). See README.md here.
 
 This module is the family's CLI contract for tools/generate.py. It imports bpy only
 inside `generate`, so `import families.plants.plan` works outside Blender.
@@ -7,11 +7,13 @@ import argparse
 import functools
 import re
 
-DESCRIPTION = "Bushes, hedges and wall climbers by species: boxwood and yew, clipped; hydrangea; juniper; ivy, Boston ivy and bougainvillea"
+DESCRIPTION = ("Bushes, hedges and wall climbers by species: boxwood and yew, clipped; hydrangea; juniper; ivy, Boston ivy and bougainvillea; "
+               "potted plants sized to a planter's opening; cut flowers for a vase")
 
 OPEN = {"Stems": "each branch is a tube that starts inside the wood that carries it, and a stem's foot is open on the ground",
-        "Leaves": "a leaf is a single sheet",
-        "Flowers": "a petal is a single sheet"}
+        "Leaves": "a leaf is a single sheet, and a stalk is open where it starts",
+        "Flowers": "a petal is a single sheet",
+        "Soil": "only its surface is made, and a little of its side along the wall"}
 
 
 def _numbers(count: int, what: str):
@@ -32,6 +34,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     from core.vegetation.seasons import SEASONS
 
     from .kinds import ENDS, KINDS
+    from .potted.opening import SHAPES
     forms = sorted({form for species in KINDS.values() for form in species.forms})
     parser.add_argument("--kind", default="boxwood", choices=sorted(KINDS), help="the species")
     parser.add_argument("--form", default=None, choices=forms,
@@ -56,6 +59,20 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--ledges", type=_numbers(5, "x0,z0,x1,z1,out"), nargs="+", default=None, metavar="X0,Z0,X1,Z1,OUT",
                         help="and what stands out of it and is grown over, as a string course or a pier, 0.3 m at the most (default: none)")
     parser.add_argument("--cover", type=float, default=None, help="and the share of it that is grown over, 0.05 to 0.95 (default: the seed's)")
+    parser.add_argument("--opening", type=float, default=None,
+                        help="of a potted plant or cut flowers: how wide the pot or the vase is inside, in metres, `opening.width` in its "
+                             "sidecar (default: the species')")
+    parser.add_argument("--opening-shape", default=None, choices=SHAPES, help="`opening.shape` there (default: round)")
+    parser.add_argument("--opening-depth", type=float, default=None, help="`opening.depth` there; of a long opening")
+    parser.add_argument("--opening-height", type=float, default=None,
+                        help="`opening.height` there: with it, leaves that hang over a planter's side end over the ground")
+    parser.add_argument("--opening-mouth", type=float, default=None,
+                        help="`opening.mouth` there: with it, a plant keeps clear of a pot that closes in over its soil")
+    parser.add_argument("--depth", type=float, default=None,
+                        help="of cut flowers: how deep the vase is, its `opening.height` less its `opening.floor`")
+    parser.add_argument("--neck", type=float, default=None, help="of cut flowers: `opening.neck`, where the vase has one")
+    parser.add_argument("--neck-height", type=float, default=None,
+                        help="and how high it is over the floor: `opening.neck_height` less `opening.floor`")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
 
@@ -70,7 +87,9 @@ def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
                      width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower, wall=args.wall and tuple(args.wall),
-                     openings=args.openings and tuple(args.openings), ledges=args.ledges and tuple(args.ledges), cover=args.cover)
+                     openings=args.openings and tuple(args.openings), ledges=args.ledges and tuple(args.ledges), cover=args.cover,
+                     opening=args.opening, opening_shape=args.opening_shape, opening_depth=args.opening_depth,
+                     opening_height=args.opening_height, opening_mouth=args.opening_mouth, neck=args.neck, neck_height=args.neck_height, depth=args.depth)
 
 
 @functools.lru_cache(maxsize=1)
@@ -93,6 +112,6 @@ def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
     from core.rules import FLOOR, WALL, Validation
 
-    from .rules import plant_problem, size_ranges
+    from .rules import plant_problem, side_of, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, FLOOR, (WALL,) if plan.growth.climb else ())
+    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, side_of(plan), (WALL,) if plan.growth.climb else ())

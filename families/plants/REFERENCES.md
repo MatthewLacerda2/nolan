@@ -68,6 +68,34 @@ it is for warmer places, and "winter" is its season without bracts.
 **Leaf over the wall.** Ivy has 2.6 to 7.7 square metres of leaf to one of wall [22], Boston ivy 3.5 to 4 [28]. Drawn it is 2 to 2.5 at the median, on the
 places the stems take: those leaves are flat, face out and hide the wall with less. The rule's spans (`SPANS`) are *by eye*, round what the seeds make.
 
+## Potted plants
+
+| What | A real one | Drawn |
+|---|---|---|
+| Snake plant, leaf | up to 1 m by 7 cm [29]; 'Laurentii' 0.3 to 1.2 m by 2.5 to 7 cm, 1 to 6 to a shoot [30]; usually about 60 cm [29] | 0.3 to 1.1 m by 4.5 to 7 cm |
+| the same, 'Hahnii' | leaves about 15 cm by 7, plant up to 20 cm [29] | `nest`: the longest 13 to 24 cm |
+| the same, round-leaved | no figure looked up | `spear`: about 2 cm thick, *by eye* |
+| Monstera, leaf | indoors 30 to 60 cm long [31], to 45 cm wide in a dwarf form [32]; small ones are whole [31] | the largest 20 to 50 cm, nine tenths as wide |
+| the same, plant | 1.5 to 2.4 m indoors [31, 32] | 0.35 to 1.6 m: younger ones, for a room |
+| the same, stalk, count of leaves | no figure found | *by eye* |
+| Rubber plant, leaf | 10 to 35 by 5 to 15 cm [33]; 12 to 30 by 10 to 20, its stalk 2.5 to 5 cm [34] | up to 32 by 18 cm, stalk 3 to 5.5 |
+| the same, plant | 1.3 to 2 m [35], rarely over 3 m indoors [36] | 0.5 to 2.3 m |
+| Fiddle-leaf fig | no figure found in the extracts | leaf up to 38 by 28 cm, plant 0.6 to 2.5 m, *by eye* |
+| Boston fern, frond | 50 to 150 cm by 7 to 15 [37]; 35 to 90 by 7 to 10, pinnae 2 to 5 cm by 6 to 9 mm [38] | 20 to 95 cm by 5 to 9 |
+| the same, pinnae | 63 and 77 to a frond in two other cultivars [39] | one each 1.25 cm along the rib, on either side |
+| Echeveria | leaf up to 6.4 by 2 cm, rosette 10 [40] to 15 cm across [41] | rosette 3 to 22 cm, leaf half as wide as long |
+| the same, count and thickness of leaves | no figure found | 21 to 58 to a rosette, *by eye* |
+| Olive standard | trunk 40 to 50 cm and head 30, in a 26 cm pot; 1.4 m tall with a head of 35 [42, 43] | trunk 0.4 to 1 m, head 30 to 80 cm |
+| the same, leaf | no figure found | about 6 cm by 1.2, *by eye* |
+
+## Cut flowers
+
+| What | A real one | Drawn |
+|---|---|---|
+| Rose, stem | sold at 40, 50 and 60 cm [44] | cut to the vase: 10 to 50 cm over its mouth |
+| Eucalyptus, young leaf | round to broadly ovate, up to 8 by 5 cm, in opposite pairs [45]; 2.5 to 7.5 cm [46] | 1.3 to 5 cm, round, in pairs |
+| Flower heads of tulip, rose, gerbera; stem thickness | no figure found | tulip about 5 cm tall, rose 6 to 8 cm across, daisy 7 to 9, stems 4 to 7 mm, *by eye* |
+
 ## Leaf area
 
 `leaf area over its ground` keeps a loose plant from looking bare. No figure was found for one plant's own ground. Pinyon and juniper woodland has
@@ -107,3 +135,21 @@ As quoted by a search engine, December 2026:
 26. Dimensions.com, the same
 27. Flora of the Guianas, the same
 28. A study of a double-skin green facade of Boston ivy in a Mediterranean climate (University of Lleida)
+29. World of Succulents, *Dracaena trifasciata*, 'Laurentii' and 'Hahnii'
+30. National Parks Board of Singapore, 'Laurentii'
+31. Epic Gardening and Garden Design, *Monstera deliciosa* as a houseplant
+32. Grange Co-op, a nursery: dwarf monstera
+33. Wikipedia, *Ficus elastica*
+34. Royal Botanic Gardens Victoria, *Ficus elastica*
+35. Kwantlen Polytechnic University plant database, *Ficus elastica*
+36. Garden Design, rubber plant
+37. University of Florida IFAS, Boston fern production
+38. National Parks Board of Singapore or Kwantlen's database, *Nephrolepis exaltata*: the extract did not say which
+39. United States plant patent 5128, a fern beside 'Curly Boston'
+40. North Carolina State Extension, *Echeveria elegans*; Garden Design for the rosette
+41. Epic Gardening or World of Succulents, the same: the extract did not say which
+42. Grasslands, a nursery: olive mini and quarter standards
+43. Ashridge, a nursery: half-standard olive
+44. Blooms by the Box, on measuring roses
+45. New Zealand Myrtaceae key, *Eucalyptus cinerea*
+46. North Carolina State Extension, the same

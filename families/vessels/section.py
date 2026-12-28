@@ -28,9 +28,11 @@ MOUTH: float = 0.45         # a narrow mouth's rim is made as for one this wide 
 STEM: float = 0.42          # without soil a pedestal takes at most this much of the height
 FINE_OUT: float = 8e-5      # without soil, a point of the outside this near the line between its neighbours is dropped, m
 FINE_IN: float = 2.5e-4     # and one of the inside
-WAVED: tuple[float, float] = (0.002, 0.003)     # with flutes or ribs, whose columns are many, those two are at least these shares of its gauge
+WAVED: tuple[float, float] = (0.002, 0.003)     # up to where flutes or ribs end, whose columns are many, those two are at least these shares of its gauge
+THROAT: tuple[float, float] = (2e-4, 3.5e-4)        # and over them, where the throat turns, they are at most these, m
 WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
 GROOVES: int = 60           # without soil, a wall has this many grooves at most: a slender one's would be hairlines
+SOIL_GROOVES: int = 45      # and with it: a planter is wider, so each of its rows has more points
 CLOSE: float = 0.0007       # and rows are at least this far apart
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
@@ -103,7 +105,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     line = [(p.r, p.z) for p in curve(controls, FINE)] if len(controls) > 2 else controls
     low, high = start + 2.2 * soft + 0.02 * height, top - max(1.6 * soft, 0.03 * height)
 
-    turned = _turned(v, seeded("turned"), low, high, gauge, t, None if form.soil else GROOVES)
+    turned = _turned(v, seeded("turned"), low, high, gauge, t, SOIL_GROOVES if form.soil else GROOVES)
     if "widest / rim" in form.spans:
         turned = _kept_in(turned, line, form.spans["widest / rim"][1] * rim.radius)
     dip = start + (top - start) * seeded("dip").draw((0.2, 0.45))
@@ -115,13 +117,13 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     rows = dict(turned.rows) | dict.fromkeys(joints, 0.0)
     if v.feature in WAVES:
         rows = _wave_rows(waves, gauge, len(controls) > 2)
-    fine = FINE_OUT, FINE_IN
+    coarse = FINE_OUT, FINE_IN
     if v.feature in WAVES:
-        fine = tuple(max(FINE_IN, min(share * gauge, WAVED_CUT * t)) for share in WAVED)
+        coarse = tuple(max(FINE_IN, min(share * gauge, WAVED_CUT * t)) for share in WAVED)
     spans = (len(controls) - 1) * SPAN
     between = [start + (top - start) * i / spans for i in range(1, spans)] if len(controls) > 2 else []
     if not form.soil:           # near a flat base height alone would leave them far apart
-        between = [p.z for p in thinned([Point(*at) for at in line], fine[0])[1:-1]]
+        between = [p.z for p in _by_height([Point(*at) for at in line], waves[1], coarse[0], min(coarse[0], THROAT[0]))[1:-1]]
     for z in (dip, *between):
         if low < z < high and min((abs(z - k) for k in rows), default=1.0) > apart \
                 and not any(a < z < b for a, b in turned.runs):
@@ -131,7 +133,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
     first = Point(*line[0], round=min(1.6 * soft, 0.12 * (top - start)))
     outer = [Point(0.0, under[0].z), *under[1:], first, *wall, *rim.outer(height)]
 
-    inside = _inside(line, t, floor, top) if form.soil else _inside_down(line, t, floor, top, fine[1])
+    inside = _inside(line, t, floor, top) if form.soil else _inside_down(line, t, floor, top, waves[1], coarse[1])
     corner = min(0.006, 0.2 * across)
     inner = [*rim.inner(height), *inside[:-1], replace(inside[-1], round=corner), Point(0.0, floor)]
     points = _resolved([*outer, *inner])
@@ -223,7 +225,7 @@ class _Turned:
     creases: frozenset[float] = frozenset()
 
 
-def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: float, limit: int | None) -> _Turned:
+def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: float, limit: int) -> _Turned:
     """One to three raised hoops, or grooves: a few or a whole wall of them, `limit` at most."""
     many, place, wide, deep, apart = (turned.share() for _ in range(5))
     tall = high - low
@@ -236,8 +238,7 @@ def _turned(v: PotVariants, turned, low: float, high: float, across: float, t: f
     elif v.feature == "grooves":
         width, out = (0.012 + 0.012 * wide) * across, -min(0.35 * t, (0.006 + 0.006 * deep) * across)
         gap = (2.2 + 5.0 * apart * apart) * width
-        if limit:
-            gap = max(gap, (tall - width) / (limit - 0.5))
+        gap = max(gap, (tall - width) / (limit - 0.5))
         most = max(1, int((tall - width) / gap) + 1)
         count = most if many > 0.55 else min(most, 2 + int(many * 6))
         first = low + width / 2 + (tall - width - gap * (count - 1)) * (0.5 if count == most else place)
@@ -296,12 +297,19 @@ def _inside(line: Sequence[RZ], t: float, floor: float, top: float) -> list[Poin
     return [*(Point(radius_at(moved, z), z, smooth=True) for z in zs), Point(end, floor)]
 
 
-def _inside_down(line: Sequence[RZ], t: float, floor: float, top: float, fine: float) -> list[Point]:
-    """The inside of a pot without soil, from under the rim to its base, true to `fine` metres."""
+def _inside_down(line: Sequence[RZ], t: float, floor: float, top: float, high: float, coarse: float) -> list[Point]:
+    """The inside of a pot without soil, from under the rim to its base, true to `coarse` metres up to `high` and to THROAT's over it,
+    where the throat turns."""
     moved = offset(line, [t] * len(line))
     down = [Point(r, z, smooth=True) for r, z in reversed(moved) if floor + 0.3 * t < z < top - 0.7 * t]
     end = Point(radius_at(moved, floor), floor)
-    return [*thinned([*down, end], fine)[:-1], end]
+    return [*_by_height([end, *reversed(down)], high, coarse, min(coarse, THROAT[1]))[:0:-1], end]
+
+
+def _by_height(points: list[Point], high: float, coarse: float, fine: float) -> list[Point]:
+    """Points from the foot up, thinned to `coarse` metres up to the height `high` and to `fine` over it."""
+    k = next((k for k, p in enumerate(points) if p.z >= high), len(points) - 1)
+    return [*thinned(points[:k + 1], coarse)[:-1], *thinned(points[k:], fine)]
 
 
 # ---------- rounds ---------------------------------------------------------

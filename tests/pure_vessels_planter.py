@@ -189,6 +189,12 @@ class PlanterTests(unittest.TestCase):
         found = sweep_problems(_mesh_problem, runs, chunk=8)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
 
+    def test_a_wide_pot_grooved_all_over_stays_under_the_ceiling(self):
+        """Seed 500859 had 60 grooves on a pot 58 cm wide; and the widest and tallest of the form."""
+        runs = [{"seed": 500859}] + [{"form": f, "feature": "grooves", "seed": s, "extreme": True} for f in ("cylinder", "classic") for s in range(40)]
+        for run in runs:
+            self.assertLess(pot_triangles(_made(run)), KINDS["planter"].triangle_ceiling, run)
+
     def test_every_choice_is_reached(self):
         seen = [pick_pot(_spec(form=f, seed=s)) for f in PLANTERS for s in range(400)]
         for field, choices in (("wall", {x for form in PLANTERS.values() for x in form.shapes}), ("foot", UNDER),
@@ -433,12 +439,29 @@ class PlanterTests(unittest.TestCase):
             self.assertTrue(lo < widths[100] < hi, (form, widths[100]))
             self.assertIn("height / rim", ratios(plan_pot(_spec(form=form))))
 
+    def test_the_mouth_told_is_the_narrowest_place_over_the_soil(self):
+        """Of the mesh, where the plane through the middle of its front cuts it: there every pot is flat or round."""
+        closed = 0
+        for form in PLANTERS:
+            for seed in range(12):
+                plan = plan_pot(_spec(form=form, seed=seed))
+                verts, up, near = plan.mesh().verts, plan.opening.height - plan.rest_height, plan.opening.depth / 2
+                for face in plan.mesh().faces:
+                    for p, q in ((verts[i], verts[j]) for i, j in zip(face, (*face[1:], face[0]))):
+                        if p[0] <= 0.0 < q[0]:
+                            t = p[0] / (p[0] - q[0])
+                            if p[2] + (q[2] - p[2]) * t > up:
+                                near = min(near, abs(p[1] + (q[1] - p[1]) * t))
+                self.assertAlmostEqual(2 * near, plan.opening.mouth, delta=0.006 * plan.opening.depth, msg=(form, seed))
+                closed += plan.opening.mouth < 0.9 * plan.opening.depth
+        self.assertGreater(closed, 1)
+
     def test_sidecar(self):
         for seed in range(40):
             plan = plan_pot(_spec(seed=seed))
             doc = json.loads(json.dumps(pot_to_dict(plan)))
             self.assertEqual((doc["family"], doc["kind"], doc["variants"]["form"]), ("vessels", "planter", doc["form"]))
-            self.assertEqual(set(doc["opening"]), {"shape", "width", "depth", "height", "floor"})
+            self.assertEqual(set(doc["opening"]), {"shape", "width", "depth", "height", "floor", "mouth"})
             self.assertGreaterEqual(doc["opening"]["height"], doc["opening"]["floor"] + 0.03)
             self.assertEqual(doc["parts"], ["body"] + ["saucer"] * bool(doc["saucer"]) + ["stand"] * bool(doc["stand"]))
             self.assertIn(doc["material"], SURFACES)

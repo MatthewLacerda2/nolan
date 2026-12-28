@@ -134,6 +134,30 @@ class PlantTests(unittest.TestCase):
         for p in line[2:-1]:
             self.assertGreaterEqual(sum(abs(math.dist(p, q) - 0.006) < 1e-6 for q in verts), 3, p)
 
+    def test_a_slow_stem_does_not_twist_where_its_foot_ends(self):
+        """Whichever way it leans, each point of its last level ring goes on in the one that the ring's lean over brings it to."""
+        low = Root(0.0, 0.006, 0.018, 5, 0.0, 0.0)
+        for turn in range(12):
+            x, y = math.cos(0.5236 * turn), math.sin(0.5236 * turn)
+            line = tuple((0.9 * t * x, 0.9 * t * y, 0.085 * (1.0 - (1.0 - t) ** 2)) for t in (k / 12 for k in range(13)))
+            verts = wood_mesh((Branch(STEM, -1, 0, line, (0.006,) * 13, (0,)),), low)[0].verts
+            level = max(k for k, p in enumerate(verts) if abs(p[2] - low.top) < 1e-9) + 1
+            sides = sum(abs(p[2] - low.top) < 1e-9 for p in verts)
+            rings = [verts[level - sides:level], verts[level:level + sides]]
+            ways = [[norm(tuple(a - b for a, b in zip(p, scale(tuple(map(sum, zip(*ring))), 1.0 / sides)))) for p in ring] for ring in rings]
+            axis = norm(cross(ways[1][0], ways[1][1]))
+            for one, two in zip(*ways):
+                lean = tuple(a - dot(one, axis) / (1.0 + axis[2]) * b for a, b in zip(one, add(axis, (0.0, 0.0, 1.0))))
+                self.assertGreater(dot(lean, two), 0.99, turn)
+
+    def test_a_stub_of_a_stem_has_wood(self):
+        """One that ends within two radii of its foot, which `wood_problem` passes."""
+        stub = Branch(STEM, -1, 0, ((0.0, 0.0, 0.0), (0.0, 0.0, 0.04), (0.0, 0.0, 0.07)), (0.045,) * 3, (0,))
+        self.assertIsNone(wood_problem((stub,), 0.01))
+        mesh = wood_mesh((stub,), Root(0.3, 0.004, 0.01, 5, 0.2, 0.0))[0]
+        self.assertEqual((min(p[2] for p in mesh.verts), max(p[2] for p in mesh.verts)), (0.0, 0.07))
+        self.assertGreater(min(face_area(mesh, face) for face in mesh.faces), 1e-8)
+
     def test_a_blades_corners_count_against_the_ground(self):
         """A leaf that lies on its side, its middle line over the ground; over a pot it may hang so."""
         foot = self.branches[0].points[1]
@@ -251,6 +275,12 @@ class FrondTests(unittest.TestCase):
         for way in ((0.0, 0.0, -1.0), (0.0, 0.0, 1.0)):
             points, _ = bent((0.0, 0.0, 9.0), way, (0.0, 1.0, 0.0), 2.0, 10, 3.0)
             self.assertAlmostEqual(math.dist(points[0], points[-1]), 2.0)
+
+    def test_an_arch_bends_it_to_its_upper_side_whichever_way_it_points(self):
+        self.assertGreater(self._rib(arch=1.0).points[-1][2], 1.5)
+        points, ups = bent((0.0, 0.0, 9.0), (0.0, 0.0, -1.0), (0.0, 1.0, 0.0), 2.0, 40, 0.0, arch=math.pi / 2)
+        self.assertAlmostEqual(points[-1][1], 4.0 / math.pi, delta=0.05)       # a quarter of a circle 2 m long
+        self.assertAlmostEqual(ups[-1][2], 1.0, places=6)
 
     def test_it_turns_to_its_left(self):
         self.assertLess(self._rib(turn=0.5).points[-1][0], -0.1)

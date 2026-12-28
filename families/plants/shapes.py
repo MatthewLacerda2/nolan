@@ -87,6 +87,19 @@ def _scale_spray(pairs: int = 8) -> Shape:
     return p.shape()
 
 
+def _olive_spray(pairs: int = 5) -> Shape:
+    """Narrow leaves in pairs, each pair turned a quarter from the last, and one at the tip."""
+    p = _Pieces()
+    p.twig(-0.15, 0.24 * pairs, RIB)
+    for k in range(pairs):
+        turn = 0.5 * math.pi * k + 0.4
+        for side in (0.0, math.pi):
+            out = (math.cos(turn + side), 0.0, math.sin(turn + side))
+            p.blade((0.0, 0.24 * k, 0.0), add(out, (0.0, 0.85 + 0.1 * k, 0.0)), (-out[0], 1.0, -out[2]), 0.86 - 0.05 * k, 0.17, 0.1)
+    p.blade((0.0, 0.24 * pairs - 0.05, 0.0), (0.1, 1.0, 0.06), (0.0, 0.0, 1.0), 0.6, 0.15, 0.1)
+    return p.shape()
+
+
 def _broad() -> Shape:
     """A hydrangea's leaf: a broad oval with a sunk rib and a tip that hangs."""
     edge = ((0.38, 0.28, 0.07), (0.5, 0.7, 0.05), (0.34, 1.12, -0.08))
@@ -157,7 +170,7 @@ def _bracts() -> Shape:
 
 
 SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale": _scale_spray(), "broad": _broad(),
-                            "floret": _floret(),
+                            "floret": _floret(), "olive": _olive_spray(),
                             "ivy": _ivy_spray(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92),
                                                (-0.04, 1.2, -0.05, 0.85))),
                             "ivy young": _ivy_spray(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))),
