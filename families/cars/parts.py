@@ -506,9 +506,10 @@ def skid_plate(on: Surface, top: float, floor: Sequence[tuple[float, float]], lo
 
 def stands_before(one: Mesh, other: Mesh) -> Vec3 | None:
     """A place of `one` that hides the foot of `other` from who stands ahead of the car, or None."""
-    (x0, _, z0), (x1, _, _) = bounds([other])
+    (x0, _, z0), (x1, _, z1) = bounds([other])
+    top = min(z1, max(z for _, _, z in one.verts))      # the height they share
     near, far = RayMesh(one), RayMesh(other)
-    for z in (z0 + up for up in (0.0005 + 0.0035 * j for j in range(16))):
+    for z in (z0 + (top - z0) * (0.02 + 0.96 * j / 15) for j in range(16) if top > z0):
         for x in (x0 + (x1 - x0) * i / 16 for i in range(1, 16)):
             hits = [rays.cast((x, -9.0, z), (0.0, 1.0, 0.0)) for rays in (near, far)]
             if None not in hits and hits[0][0][1] < hits[1][0][1]:
