@@ -247,7 +247,7 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
     slack = UNIT_OFF * face.detail.slack
     return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
                                 (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
-                 ("chrome", "chrome", "chrome", *("taillight",) * 5), (0.95,), slack),
+                 ("chrome", "chrome", "chrome", *("taillight",) * 5), (0.95, 0.86), slack),
             lens(face, core, ((1.0, DEPTH), (1.0, 0.0), (0.86, -0.006), (0.55, -0.01),
                               (0.35, -0.0115)), eye, slack=slack)]
 
