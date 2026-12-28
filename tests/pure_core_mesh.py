@@ -7,7 +7,7 @@ import math
 import unittest
 from collections import Counter
 
-from core.mesh import (BOX_FACES, FULL, Detail, MeshBuilder, bounds, box, ellipse, extrude, face_area,
+from core.mesh import (BOX_FACES, FULL, Detail, Mesh, MeshBuilder, bounds, box, cut, ellipse, extrude, face_area,
                        flipped, loft, mirror_x, moved, outward, revolve, signed_volume, sweep, triangles,
                        turned, with_mirror)
 
@@ -209,6 +209,29 @@ class DetailTests(unittest.TestCase):
         for share in (0.0, -1.0, 1.5, math.nan):
             with self.assertRaises(ValueError):
                 Detail(share)
+
+
+class CutTests(unittest.TestCase):
+    def test_a_face_with_a_hollow_is_cut_within_itself(self):
+        """Whichever corner comes first, whichever way it looks and in whichever plane: a fan would cover the hollow too."""
+        comb = [p for k in range(12) for p in ((k, 0.0), (k + 0.4, 0.0), (k + 0.5, 1.0), (k + 0.9, 1.0))] + [(12.0, 3.0), (0.0, 3.0)]
+        for outline in (ELL, comb):
+            for lie in (lambda x, y: (x, y, 0.3), lambda x, y: (0.3, x, y), lambda x, y: (x, 0.3, y), lambda x, y: (x, y, x + 2 * y)):
+                for start in (0, 1, 3):
+                    for way in (1, -1):
+                        face = tuple(range(start, len(outline))) + tuple(range(start))
+                        mesh = Mesh(tuple(lie(*p) for p in outline), (face[::way],), ("a",))
+                        corners = [tuple(mesh.faces[0][k] for k in some) for some in cut(mesh, mesh.faces[0])]
+                        self.assertEqual(len(corners), len(outline) - 2)
+                        self.assertAlmostEqual(sum(face_area(mesh, c) for c in corners), face_area(mesh, mesh.faces[0]))
+
+    def test_one_without_is_a_fan(self):
+        mesh = Mesh(tuple(CIRCLE), (tuple(range(len(CIRCLE))),), ("a",))
+        self.assertEqual(cut(mesh, mesh.faces[0]), [(0, k, k + 1) for k in range(1, len(CIRCLE) - 1)])
+
+    def test_one_that_crosses_itself_is_cut_all_the_same(self):
+        star = [(math.cos(4 * math.pi * k / 5), math.sin(4 * math.pi * k / 5), 0.0) for k in range(5)]
+        self.assertEqual(len(cut(Mesh(tuple(star), ((0, 1, 2, 3, 4),), ("a",)), (0, 1, 2, 3, 4))), 3)
 
 
 class BuilderTests(unittest.TestCase):

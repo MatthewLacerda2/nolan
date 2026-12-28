@@ -16,7 +16,7 @@ from unittest import mock
 from core.furniture import styles
 from core.furniture.parts import FIRST, LAST, Bar, Joint, Rush, Slab, Weave, rests, surface_problem
 from core.furniture.stacking import FIT, shifted, stack_step, way_off
-from core.mesh import Detail, bounds, dot, face_area, signed_volume, triangles
+from core.mesh import bounds, dot, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats.kinds import BACKS, KINDS, LEGS, OUTLINES, SEATS, STRETCHERS
 from families.seats.measured import ratios, spans
@@ -422,14 +422,6 @@ class MeshTests(unittest.TestCase):
                             self.assertGreater(max(h.depth(corner) for h in holders), -5e-4, (seed, options, corner))
                             found += 1
         self.assertGreater(found, 5000)
-
-    def test_a_coarser_mesh_is_the_same_chair(self):
-        for seed in SEEDS:
-            plan = planned(seed)
-            fine, coarse = plan.meshes(), plan.meshes(Detail(0.5))
-            self.assertLess(sum(map(triangles, coarse.values())), sum(map(triangles, fine.values())))
-            for a, b in zip(bounds(list(fine.values())), bounds(list(coarse.values()))):
-                self.assertLess(math.dist(a, b), 0.012, seed)
 
     def test_the_grain_runs_along_a_bar(self):
         """V grows with the length of a leg."""

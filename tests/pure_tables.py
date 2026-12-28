@@ -16,7 +16,7 @@ from unittest import mock
 from core.furniture import styles
 from core.furniture.lines import reach_at
 from core.furniture.parts import Bar, Shape, Slab, meet, surface_problem
-from core.mesh import Detail, Vec3, bounds, face_area, signed_volume, triangles
+from core.mesh import Vec3, bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.seats.plan import plan_seat
 from families.seats.spec import SeatSpec
@@ -685,13 +685,6 @@ class MeshTests(unittest.TestCase):
                 if type(part) in (Bar, Slab):
                     out = min(part.depth(v) for m in plan.solids[part.name] for v in m.verts)
                     self.assertGreater(out, -2e-3, (plan.spec, part.name))
-
-    def test_a_coarser_mesh_is_the_same_table(self):
-        for plan in self._plans():
-            fine, coarse = plan.meshes(), plan.meshes(Detail(0.5))
-            self.assertLess(sum(map(triangles, coarse.values())), sum(map(triangles, fine.values())))
-            for a, b in zip(bounds(list(fine.values())), bounds(list(coarse.values()))):
-                self.assertLess(math.dist(a, b), 0.012, plan.spec)
 
 
 if __name__ == "__main__":

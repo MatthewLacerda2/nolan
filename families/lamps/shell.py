@@ -166,13 +166,8 @@ class Shell(Part):
 def shell_mesh(shell: Shell, detail: Detail = FULL, angle: float = HARD) -> Mesh:
     """Closed, its faces outward. UVs in metres, V along its line. At a coarser level it has fewer sides and fewer rings, and is without pleats
     that are too small to be made."""
-    n = len(shell.outline)
     if detail.slack:
         return _fewer(shell, detail, angle)
-    if detail != FULL and n >= ROUND:           # a rounder one is cut coarser, in whole pairs, as pleats come
-        step = max(1, round(1 / detail.share)) if not shell.pleat else 1
-        shell = replace(shell, outline=shell.outline[::step])
-        n = len(shell.outline)
     return _skin(shell, shell.line, shell.inner)
 
 

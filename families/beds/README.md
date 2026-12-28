@@ -95,8 +95,17 @@ Over seeds 0 to 47, made. A batch of 48 takes 42 s of doubles and 30 of singles,
 | `single` | 12,100 | 20,300 | 36,200 | 650 KB (1.3 MB) | 26,000 | 150,000 |
 | `double` | 18,400 | 27,900 | 56,500, caned at both ends | 850 KB (2 MB) | 36,000 | 180,000 |
 
-A cover takes 9,000 to 12,000 of them, a caned panel up to 30,000, as its strands are modelled. A bare double takes 10,400 (median). `Detail` thins a cloth out by its lines;
-the strands of cane and the outlines of cushions do not thin out yet.
+A cover takes 9,000 to 12,000 of them, a caned panel up to 30,000, as its strands are modelled. A bare double takes 10,400 (median).
+
+## Levels of detail
+
+`--lod 0 1 2` makes three: the frame and the pillows by the shared parts of `core/furniture` (`families/seats/README.md`, *Levels of detail*), and a cloth (`Cloth.meshes` in `cloth.py`) with those of its lines alone
+where its folds and creases make a difference. **What lies under a cloth does not come through it** at any mix of levels: the cloth may be off its place by a third of its thickness at most, or of the thinnest
+cloth on it. Quilting goes at level 2 where it is hardly deeper than the slack. The underside has fewer lines than the upper face. `tests/pure_beds_levels.py` sweeps them.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+@@beds@@
 
 ## The rules
 

@@ -128,6 +128,16 @@ Seeds 0 to 47, on a cloud machine:
 The heaviest of the tables that people sit round is a pair of pedestals on claws, 10,196 triangles, the most of 5,000 seeds of each kind. Of 2,500 seeds each, the
 heaviest desk has 9,440 (two stacks of drawers) and the heaviest coffee table 10,072 (a reeded drum).
 
+## Levels of detail
+
+`--lod 0 1 2` makes three, by the shared parts of `core/furniture` alone (`families/seats/README.md`, *Levels of detail*): boards become boxes, round tops, columns and hoops have fewer
+sides, a fluted drum keeps its flutes longer than its outline asks for, and claws and stretchers lose the points that make no difference. `tests/pure_tables_levels.py` sweeps them.
+A plain table of boards has little to give after level 1.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+@@tables@@
+
 ## The rules
 
 `rules.py`, held on every plan by the sweep and by the command line. Joints, crossings, folds, twists and the ground are those of

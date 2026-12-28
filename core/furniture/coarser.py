@@ -37,7 +37,7 @@ def lost(part: Part, detail: Detail) -> bool:
 def sides_of(radius: float, sides: int, detail: Detail, least: int = 4) -> int:
     """How many sides a round of this radius has that has `sides` at full detail: `least` or more, or three where it is no thicker than the slack."""
     if not detail.slack:
-        return detail.turn(sides)
+        return sides
     enough = math.pi / math.acos(1.0 - detail.slack / 2 / radius) if radius > detail.slack else 3
     return max(least if radius > detail.slack else 3, min(detail.turn(sides), math.ceil(enough)))
 
@@ -45,7 +45,7 @@ def sides_of(radius: float, sides: int, detail: Detail, least: int = 4) -> int:
 def steps_of(radius: float, steps: int, detail: Detail) -> int:
     """How many steps a quarter round of this radius has that has `steps` at full detail."""
     if not detail.slack:
-        return detail.steps(steps)
+        return steps
     return next((n for n in range(1, steps) if radius * (1.0 - math.cos(math.pi / 4 / n)) <= detail.slack / 2), steps)
 
 
@@ -54,7 +54,7 @@ def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, siz
     whose few sides shade hard at full detail, as they turn by more than `angle`, is a prism of every
     other one of them, or as it was where only some do or that is too coarse."""
     if not detail.slack:
-        return ellipse(a, b, sides, detail), False, 1.0
+        return ellipse(a, b, sides), False, 1.0
     reach, full = math.cos(math.pi / sides), [(*p, 0.0) for p in ellipse(a, b, sides)]
     turns = [_turn(full, k) > angle for k in range(sides)]
     if any(turns) and (not all(turns) or sides % ROUNDED or max(a, b) * size * (1.0 - math.cos(math.pi * ROUNDED / sides)) > 2 * detail.slack):

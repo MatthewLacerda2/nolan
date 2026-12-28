@@ -192,7 +192,24 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 The heaviest of 5,000 sofas, a woven one round a corner, takes 66,600.
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
-million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.
+million for a woven one: ask for `--lod 0 1 2`.
+
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), by the rules of `core/furniture/coarser.py`: what stays stands where it did.
+
+- **Bars and boards** lose their broken edges and shade hard there; what is round has fewer sides and stays smooth, but for a wire whose six sides shade hard at level 0, which
+  becomes a prism of three; rings and points go where they make no difference, to the light either.
+- **Cushions** keep their plumpness, with fewer lines across them. Piping and buttons go once they stand out by less than the slack, and a tufted panel keeps only its pleats and
+  the middles between them, so it is nearly flat at level 2. A fringe's tufts are straight, then in pairs.
+- **A close weave is a sheet**, a checked one in squares of its two colours, from level 1 on; an open one's strands run straight, then it is a sheet as well. A wicker box has rounded
+  strands, then none. The check of light passes these objects over (`relit` in `core/furniture/solids.py`), as every strand tilts at level 0; `tests/pure_furniture_levels.py` holds which
+  way they face.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+@@seats@@
+A pillow gives least, as it is small and all folds.
 
 ## The rules
 
@@ -223,7 +240,7 @@ and nobody tips it, at the top of its travel, upright, leaning back, or leaning 
 They read the parts, not the meshes (but for what an office chair's seat meets on its way): `Bar.depth` and `Slab.depth` say how far inside a part a point is.
 `tests/pure_seats.py`, `tests/pure_seats_stools.py`, `tests/pure_seats_sofas.py` and `tests/pure_seats_office.py` hold the meshes to the parts,
 `tests/pure_seats_options.py` every pair of options to what comes out, `tests/pure_furniture.py` the shared
-rules to a plain piece.
+rules to a plain piece, and `tests/pure_seats_levels.py` every level to the check of any family and to what may show through at any mix of levels.
 
 **Stacking is tried, not declared** (`core/furniture/stacking.py`): a second chair is let down over the first until a part of it would cross one,
 and lifted off again. Four-legged tube chairs stack where their legs stand far enough outside their seat, most without arms, and

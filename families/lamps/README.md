@@ -89,6 +89,16 @@ Seeds 0 to 47, on a cloud machine:
 
 The heaviest found is a bar of five cages on two chains of 4 m, 56,000 triangles; each link of a chain is 168.
 
+## Levels of detail
+
+`--lod 0 1 2` makes three: the shared parts by `core/furniture` (`families/seats/README.md`, *Levels of detail*), and a shade (`shell.py`) with fewer sides and fewer rings, the same ones on both faces of its wall, and
+without pleats once they are too shallow to be made. What hangs or is on a wall keeps its origin, and the sidecar's lights are the plan's at every level. Lamps give less than a tenth at level 2, as nearly all of one is
+round and thin, and a profile needs its rings to keep its light. `tests/pure_lamps_levels.py` sweeps them.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+@@lamps@@
+
 ## The rules
 
 `rules.py`, held on every plan by the sweep and by the command line. Joints, crossings, folds, twists and the ground are those of

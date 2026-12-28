@@ -45,10 +45,10 @@ def mesh_problem(mesh: Mesh) -> str | None:
 
 def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collection[str] = (), by_area: bool = False,
                    sides: Collection[Side] = (FLOOR,)) -> str | None:
-    """What is wrong with the levels of an asset that keeps to the planes `sides`, the ground alone if not said, the finest first: a mesh of one, a level with
-    more triangles than the last or as many as level 0, an object that is new or whose origin moved, an outline that strays, a
-    surface that catches the light another way (core/light.py), for a family that shades `smooth` or one that shades flat, its normals weighed `by_area` or by the angle, but for the
-    objects `relit`, those of its `Validation.light`.
+    """What is wrong with the levels of an asset that keeps to the planes `sides`, the ground alone if not said, the finest first: a mesh of one,
+    a level with more triangles than the last or as many as level 0, an object that has more, is new or whose origin moved, an outline that
+    strays, a surface that catches the light another way (core/light.py), but for the objects `relit`, those of its `Validation.light`. The
+    family shades `smooth`, its normals weighed by the angle or `by_area`, or it shades flat.
     One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
     has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
@@ -62,8 +62,6 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
                 problem = "not in level 0"
             if not problem and level and abs(up - has[name][0][1]) > GROUND:
                 problem = "another origin than at level 0"
-            if not problem and level and triangles(mesh) > min(triangles(own) for own, _ in has[name].values()):
-                problem = f"{triangles(mesh)} triangles, more than at a level before it"
             if problem:
                 return f"{name} at level {level}: {problem}"
             has.setdefault(name, {})[level] = mesh, up
@@ -71,6 +69,9 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
         count = sum(triangles(mesh) for mesh, _ in now)
         if level and (count > counts[-1] or count >= counts[0]):
             return f"level {level}: {count} triangles, and {counts} at the levels before it"
+        for name, own in has.items():
+            if level in own and level and triangles(own[level][0]) > min(triangles(mesh) for k, (mesh, _) in own.items() if k < level):
+                return f"{name} at level {level}: {triangles(own[level][0])} triangles, more than at a level before it"
         counts.append(count)
         solids.append(solid_of(now))
     problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth, by_area) for name, (mesh, _) in own.items()} for own in levels], relit)

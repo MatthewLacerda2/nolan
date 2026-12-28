@@ -4,7 +4,9 @@ A family's recipe returns a list of parts (`parts.py`: a `Bar`, a `Slab`), each 
 `Joint`s that hold it. `members.py` makes the usual ones, `lines.py` the lines and outlines they follow. Then, in the
 family's plan and rules:
 
-- `solids.part_mesh(part, detail)` gives a part's closed meshes, `solids.joined` one mesh of a role's.
+- `solids.part_mesh(part, detail)` gives a part's closed meshes, `solids.joined` several as one, `solids.role_meshes` one for each role at a level of detail.
+- **Levels of detail**: `coarser.py` has the rules of what stays, and each part says where it is made (`solids.py`, `soft_solids.py`) what it becomes: a family that adds
+  a part of its own gives `role_meshes` a maker of meshes that takes a `Detail` too. `solids.relit` names the objects whose weave the check of light passes over.
 - `boards.py` is what a case is made of: a `board`, and an `Assembly` that joins each to those it touches; `fronts.py` makes its doors and drawer fronts, and
   `handles.py` what a hand takes them by.
 - `supports.py` is what carries a piece from the middle or from two ends: `spun`, `star` and `glides`, `crossed`, `sawhorse`.

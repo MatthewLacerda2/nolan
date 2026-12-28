@@ -28,6 +28,7 @@ BENT = 0.25             # how much of a bar's thickness the slack takes at most 
 THIN = 0.035             # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
 APART = 0.3             # how much of a tub's wall the slack takes at most
+NARROW = 0.13           # a basket is plain where the slack is this much of a strand's breadth
 WAVE = 0.16             # how far a basket's strand swings to either side of its ribs, over its breadth
 
 
@@ -68,8 +69,8 @@ def joined(meshes: list[Mesh]) -> Mesh:
 
 def relit(parts: Iterable[Part]) -> dict[str, str]:
     """The objects a coarser level of which may catch the light another way, with why: `Validation.light`."""
-    return {p.role.capitalize(): "its weave is a sheet, or strands laid straight, where at level 0 each strand tilts over one and under the next"
-            for p in parts if isinstance(p, Weave) and len(p.ways) == 2}
+    return {p.role.capitalize(): "its weave is a sheet, or strands laid straight or rounded, where at level 0 each is flat and tilts over one and under the next"
+            for p in parts if isinstance(p, Basket) or isinstance(p, Weave) and len(p.ways) == 2}
 
 
 def role_meshes(parts: Sequence[Part], solids: Mapping[str, Sequence[Mesh]], roles: Iterable[str], level: int,
@@ -286,7 +287,7 @@ def _halves(outline: list[Vec2], hole: list[Vec2]) -> list[tuple[list[int], list
 
 def _tub(tub: Tub, detail: Detail) -> Mesh:
     """One skin: up its outside, over its rim, down its inside and over its floor."""
-    n, t, h = detail.steps(3), tub.wall, tub.thick
+    n, t, h = 3, tub.wall, tub.thick
     e = min(tub.edge, 0.45 * t)
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
     line = [(e, 0.0), (0.0, e)]                 # (drawn in by, height)
@@ -420,10 +421,11 @@ def _checks(sheet: Weave, pitch: list[float]) -> Mesh:
 
 def _basket(box: Basket, detail: Detail) -> Mesh:
     """Its strands go round it one over another, each out over one rib and in behind the next, the one above it the other way: rings
-    of points that swing out and in by turns, two to a strand. They run on over its top, inward, and end in a flat strip. Where the swing is too small to be made it is a plain box."""
+    of points that swing out and in by turns, two to a strand. They run on over its top, inward, and end in a flat strip. At a coarser level a strand is one ring of
+    points and no longer flat, and where it is too narrow for that it is a plain box."""
     (hu, hv), (row, rib) = box.half, box.weave
     rows, swing = max(2, round(box.thick / row)), min(0.0042, WAVE * row + 5e-5)
-    plain = detail.slack >= swing
+    plain, whole = detail.slack >= NARROW * row, not detail.slack
     along = [1 if plain else max(1, round(2 * (h - box.corner) / rib)) for h in (hv, hu)]
     mb, uvs = MeshBuilder(), []
 
@@ -449,12 +451,13 @@ def _basket(box: Basket, detail: Detail) -> Mesh:
             ids.append(mb.vert(box.place(box.spread(u, w), v, w)))
         return ids
     rings = [ring(0.0 if plain else 0.004, 0.0, 0.0, 0)]
-    rings += [] if plain else [ring(0.0, (j + t) / rows, swing * (0.15 if box.rim and j == rows - 1 else 1.0), j) for j in range(rows) for t in (0.07, 0.93)]
+    rings += [] if plain else [ring(0.0, (j + t) / rows, swing * (0.15 if box.rim and j == rows - 1 else 1.0), j) for j in range(rows) for t in ((0.07, 0.93) if whole else (0.5,))]
     if box.blind or plain:
         rings.append(ring(0.0, 1.0, 0.0, 0))
     else:
+        rings += [] if whole else [ring(0.0, 1.0, 0.0, 0)]
         count = max(1, int((min(hu, hv) - 0.012) / row))
-        rings += [ring((j + t) * row, 1.0, swing * (0.15 if box.rim and j == 0 else 1.0), rows + j, True) for j in range(count) for t in (0.12, 0.93)]
+        rings += [ring((j + t) * row, 1.0, swing * (0.15 if box.rim and j == 0 else 1.0), rows + j, True) for j in range(count) for t in ((0.12, 0.93) if whole else (0.5,))]
         rings.append(ring(count * row, 1.0, 0.0, 0, True))
     around, up, n = [0.0], 0.0, len(rings[0])
     for i, j in zip(rings[1], (*rings[1][1:], rings[1][0])):

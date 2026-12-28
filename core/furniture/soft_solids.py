@@ -73,7 +73,7 @@ def _inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
 
 def _cushion(part: Soft, detail: Detail) -> Mesh:
     outline, ways = part.outline, _ways(part.outline)
-    e, n = min(part.edge, 0.45 * part.thick), detail.steps(3) if not detail.slack else 3
+    e, n = min(part.edge, 0.45 * part.thick), 3
     mb, uvs = MeshBuilder(), []
     inset = _inset(outline, 1.0)            # square to the sides, so further at a corner
     ins = [(u - x, v - y) for (u, v), (x, y) in zip(outline, inset)]
@@ -93,10 +93,7 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
     if part.full:
         walls += [ring(0.0, k / 4, 0.0) for k in (1, 2, 3)]
     walls += [ring(e * (1 - math.cos(a)), 1.0, e * math.sin(a)) for a in turns]
-    grid, first, shares = part.grid, ARC // 2, {}
-    for top in (False, True):
-        some = FACE if part.crown[top] > 0.012 or part.dents else PLAIN
-        shares[top] = some[::-1][::max(1, round(1 / detail.share))][::-1] if not detail.slack else some
+    grid, first, shares = part.grid, ARC // 2, {top: FACE if part.crown[top] > 0.012 or part.dents else PLAIN for top in (False, True)}
     if detail.slack:
         walls, outline, rim, grid, first, shares = _fewer(part, walls, n, rim, shares, detail)
     count = len(outline)
@@ -177,7 +174,7 @@ def _fewer(part: Soft, walls: list[list[Vec3]], rounds: int, rim: list[Vec2], sh
         middle = {top: [part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top])] * len(rim) for top in seen}
         shares = {top: tuple(shares[top][k - 1] for k in
                              kept_along([eased(over([(u * s, v * s) for u, v in rim], top)) for s in (1.0, *shares[top])] + [eased(middle[top])], detail)[1:-1]) for top in seen}
-    walls = [walls[k] for k in kept_along([eased(some, SEAMS) for some in walls], detail, (rounds, len(walls) - 1 - rounds))]
+    walls = [walls[k] for k in kept_along(walls, detail, (rounds, len(walls) - 1 - rounds))]
     return [[some[c] for c in columns] for some in walls], [part.outline[c] for c in columns], [rim[c] for c in columns], grid, first, shares
 
 
@@ -230,7 +227,7 @@ def _cord(part: Soft, seam: str, detail: Detail) -> Mesh:
         out = (0.35 * part.cord if seam == "middle" else -0.3 * e)
         path.append(part.place(u + out * a, v + out * b, w))
         ups.append(part.normal)
-    sides = detail.turn(5) if not detail.slack else 5
+    sides = 5
     section = ellipse(part.cord, part.cord, sides)
     cord = sweep(path, section, ups, f"{part.role} 2", closed=True)
     if not detail.slack:
@@ -371,7 +368,7 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
 
 def wrap_mesh(part: Wrap, detail: Detail) -> list[Mesh]:
     """Sections across the line, from the foot of its left side over the top to the foot of the right one."""
-    r, n = part.thick / 2, 4 if detail.slack else detail.steps(4)
+    r, n = part.thick / 2, 4
     stations = [(p, way, top, 1.0, flute) for p, way, top, flute in
                 zip(part.line, part.ways, part.tops, part.flutes or (0.0,) * len(part.line))]
     if part.round and not part.closed:      # its ends rounded over: each a few narrower sections past the last point

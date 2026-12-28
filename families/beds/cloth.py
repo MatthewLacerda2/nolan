@@ -407,8 +407,7 @@ class Cloth(Part):
         if detail.slack:
             me = self._fewer(detail)
             return [me._mesh(me._under(detail, math.prod(map(len, self._thin))))]
-        me = self if detail == FULL else replace(self, step=self.step / detail.share)
-        return [me._mesh()]
+        return [self._mesh()]
 
     def _fewer(self, detail: Detail) -> "Cloth":
         """It with those of its lines alone that make a difference, their points where they are on it: by less than would let what it lies on

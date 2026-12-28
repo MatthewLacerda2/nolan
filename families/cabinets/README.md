@@ -137,6 +137,16 @@ Seeds 0 to 47, on a cloud machine:
 
 The heaviest are kitchens with reeded fronts, 41,676 the most of 3,500 seeds, and dressers with them, 18,448 of 5,000.
 
+## Levels of detail
+
+`--lod 0 1 2` makes three, by the shared parts of `core/furniture` alone (`families/seats/README.md`, *Levels of detail*). Most of a cabinet is boards: a board is a box from level 1 on, 12
+triangles, and takes no fewer after that, so a cabinet of many gives a third to a quarter at level 2 and not a tenth. Handles and turned legs have fewer sides and rings, reeds lose their round and
+then go, and louvres, slats and the bars of a pane stay. `tests/pure_cabinets_levels.py` sweeps them; each small sort of part, as the knobs, is held to its light by itself.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+@@cabinets@@
+
 ## The rules
 
 `rules.py`, held on every plan by the sweep and by the command line. Joints, crossings, folds, twists and the ground are those of

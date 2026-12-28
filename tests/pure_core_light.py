@@ -6,8 +6,9 @@ import math
 import random
 import unittest
 from dataclasses import replace
+from unittest import mock
 
-from core.light import ALONE, LEAST, POINTS, REACH, TURNED, _mixed, _nearest, _spots, _Surface, corner_normals, light_problem, shaded
+from core.light import ALONE, LEAST, POINTS, REACH, TURNED, _mixed, _nearest, _spots, _Surface, corner_normals, creased, light_problem, shaded
 from core.levels import LEVELS
 from core.mesh import Mesh, box, moved, revolve
 from families.vessels.trim import joined
@@ -75,7 +76,33 @@ class NormalTests(unittest.TestCase):
             self.assertTrue(least - 0.1 < away <= least + 1e-9, (away, least))
 
 
+    def test_a_weight_by_area_leans_to_the_wide_face(self):
+        """A board, whose broad face takes nearly all of a corner shared with its edge."""
+        board = box((0.0, 0.0, 0.0), (1.0, 1.0, 0.01), "a")
+        up = max(n[2] for own in corner_normals(board, by_area=True) for n in own)
+        self.assertGreater(up, 0.999)
+        self.assertLess(max(n[2] for own in corner_normals(board) for n in own), 0.6)
+
+    def test_an_angle_makes_edges_hard_but_for_the_soft_ones(self):
+        """The sides of a drum of six turn by 60 degrees."""
+        mesh = drum(6, sharp=())
+        sides = tuple(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])) if mesh.verts[e[0]][2] != mesh.verts[e[1]][2] and 0.4 < math.hypot(*mesh.verts[e[0]][:2]) and 0.4 < math.hypot(*mesh.verts[e[1]][:2]))
+        hard = {frozenset(e) for e in creased(mesh, math.radians(50)).sharp}
+        self.assertLessEqual({frozenset(e) for e in sides}, hard)
+        softly = {frozenset(e) for e in creased(replace(mesh, soft=sides), math.radians(50)).sharp}
+        self.assertEqual(softly, hard - {frozenset(e) for e in sides})
+        self.assertIn((1, 2), creased(replace(mesh, sharp=((1, 2),)), math.radians(170)).sharp)
+
+
 class LightTests(unittest.TestCase):
+    def test_what_few_points_refuse_is_looked_at_again(self):
+        """One of two pieces, of 150 points each, with 20 wrong at first: on more of them it is under the share, or as wrong as before."""
+        full, coarse = (joined([drum(n), moved(drum(n), (2.0, 0.0, 0.0))]) for n in (48, 20))
+        for wrong, passes in ((20, True), (10 ** 6, False)):
+            turns = iter([1.0] * wrong)
+            with mock.patch.object(_Surface, "turn", lambda *told: next(turns, 0.0)):
+                self.assertEqual(problem(full, coarse, 1) is None, passes)
+
     def test_fewer_sides_that_shade_smooth_pass(self):
         for level, sides in ((1, 32), (2, 20), (2, 12)):
             self.assertIsNone(problem(drum(48), drum(sides), level), sides)
