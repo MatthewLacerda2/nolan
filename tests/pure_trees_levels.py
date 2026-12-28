@@ -3,7 +3,7 @@
     make test-pure T=tests/pure_trees_levels.py
 
 `levels_problem` (tests/levels.py) is for closed meshes, which neither wood nor leaves are; what it holds is held here, and by the
-tool itself in tests/test_trees.py.
+tool itself in tests/test_trees.py. That a crown at one level stands on the wood at another is in tests/pure_trees_meeting.py.
 """
 import unittest
 from collections import Counter
@@ -139,8 +139,7 @@ class CoarserTests(unittest.TestCase):
         for shape, levels in COARSER.items():
             for count in (1, 2, 7, 1000):
                 one, two = (kept(count, share) for _, share in levels)
-                if levels[1][1] <= levels[0][1]:
-                    self.assertLessEqual(set(two), set(one), shape)
+                self.assertLessEqual(set(two), set(one), shape)
                 self.assertTrue(two)
         gaps = [b - a for a, b in zip(kept(1000, 0.2), kept(1000, 0.2)[1:])]
         self.assertLessEqual(max(gaps), 8)          # evenly, never a run of a twig's leaves
