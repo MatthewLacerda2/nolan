@@ -17,6 +17,7 @@ HARD: float = math.radians(50)  # an edge that turns more than this is shaded ha
 ROUNDED: int = 2                # sides of a round that shades hard at full detail, for each one left
 EASED: float = 0.42             # how far a corner that is rounded over stands in from a sharp one / the radius
 SOFTER: float = 4.0             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
+SEAMS: float = 2.0              # and its seams and its wall, which are its outline
 RUN: float = 10.0               # a flat run is this many times as long as the slack, ..
 BESIDE: float = 4.0             # .. and this many times as long as what it ends at
 
@@ -72,9 +73,9 @@ def widened(sides: int) -> float:
     return math.pi / (sides * math.sin(math.pi / sides))
 
 
-def eased(line: Line) -> Line:
-    """A line over a soft face as `kept_along` and `kept_round` are to see it: with its folds smaller by `SOFTER`."""
-    return [(x / SOFTER, y / SOFTER, z / SOFTER) for x, y, z in line]
+def eased(line: Line, by: float = SOFTER) -> Line:
+    """A line over a soft face as `kept_along` and `kept_round` are to see it: with its folds smaller."""
+    return [(x / by, y / by, z / by) for x, y, z in line]
 
 
 # ---------- which lines stay --------------------------------------------------

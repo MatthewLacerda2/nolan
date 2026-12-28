@@ -9,10 +9,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 
-from core.furniture.coarser import HARD, kept_along, kept_round, lost, softened
+from core.furniture.coarser import HARD, kept_along, kept_round, lost, sides_of, softened, widened
 from core.furniture.parts import TOUCH, Bar, Joint, Part, Shape, rests
 from core.furniture.solids import part_mesh
-from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, outward, scale, sub
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, ellipse, outward, scale, sub
 from core.rules import Box, box_of, depth_inside
 
 Line = Sequence[tuple[float, float]]        # (how far along the axis, radius)
@@ -177,6 +177,7 @@ def shell_mesh(shell: Shell, detail: Detail = FULL, angle: float = HARD) -> Mesh
 
 
 def _fewer(shell: Shell, detail: Detail, angle: float) -> Mesh:
+    n = len(shell.outline)
     if 0 < shell.pleat <= detail.slack:         # as wide as its pleats are in the middle
         half = shell.pleat / 2
         shell = replace(shell, line=tuple((h, r - half if r > half else r) for h, r in shell.line), pleat=0.0)
@@ -184,6 +185,9 @@ def _fewer(shell: Shell, detail: Detail, angle: float) -> Mesh:
     line, inner = [shell.line[k] for k in rows], [shell.inner[k] for k in rows]
     if not shell.pleat:
         widest = max(r for _, r in line)
+        if n >= ROUND:              # a round or an oval one is cut afresh, as wide as it was in the middle of its sides
+            sides, deep = sides_of(widest, n, detail), max(v for _, v in shell.outline)
+            return _skin(replace(shell, outline=tuple(ellipse(widened(sides), deep * widened(sides), sides))), line, inner, range(sides))
         keep = kept_round([[(widest * u, widest * v, 0.0)] for u, v in shell.outline], detail)
         flat = [(u, v, 0.0) for u, v in shell.outline]
         round_at = softened(flat, keep, angle)

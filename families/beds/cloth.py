@@ -30,7 +30,9 @@ CELL = 0.07             # of the grid in which the nearest place of a cloth is l
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
 WITHIN = 0.008          # how far the underside of its mesh stays under its upper face, m
 INWARD = 0.020          # and how far it is drawn in for that where it hangs, at most, m
-THROUGH = 0.35          # how much of its thickness a coarser level may leave it off its place
+THROUGH = 0.33          # how much of its thickness a coarser level may leave it off its place
+PINCHED = 0.5           # quilting goes where the slack is this much of the cloth's thickness
+FLATTENED = 0.8         # and the cloth is then this much as thick, as it was between its seams and its middles
 FAR = 0.11              # what is further than this from a cloth is not near it, m
 
 
@@ -407,7 +409,11 @@ class Cloth(Part):
 
     def _fewer(self, detail: Detail) -> "Cloth":
         """It with those of its lines alone that make a difference, their points where they are on it: by less than would let what it lies on
-        come through."""
+        come through. Its quilting goes where that is hardly deeper than the slack."""
+        if self.quilting != "none" and detail.slack > PINCHED * self.thick:
+            plain = replace(self, quilting="none", thick=FLATTENED * self.thick)
+            plain.__dict__["lines"] = self.lines
+            return plain._fewer(detail)
         (ps, qs), (low, high, ways) = self.lines, self._faces
         detail = detail.at_most(THROUGH * self.thick / SOFTER)
         seen = [eased(row) for row in high]

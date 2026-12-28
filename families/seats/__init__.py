@@ -84,8 +84,9 @@ def generate(args: argparse.Namespace) -> tuple[list, dict]:
 
 def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
+    from core.furniture.solids import relit
     from core.rules import Validation
 
     from .makers import MAKERS
     plan, maker = _plan(spec_from_args(args)), MAKERS[args.kind]
-    return Validation(plan.spec.kind, maker.problem(plan), maker.size_ranges(plan))
+    return Validation(plan.spec.kind, maker.problem(plan), maker.size_ranges(plan), light=relit(plan.parts))

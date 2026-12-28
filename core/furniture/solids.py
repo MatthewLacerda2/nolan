@@ -21,6 +21,8 @@ from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
 STRAND = 0.0024         # how thick a woven strand is, m
+OPEN = 0.8              # a weave whose strands are a smaller share of their pitch is seen through
+BENT = 0.25             # how much of a bar's thickness the slack takes at most where it bends
 THIN = 0.035             # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
 APART = 0.3             # how much of a tub's wall the slack takes at most
@@ -60,6 +62,12 @@ def joined(meshes: list[Mesh]) -> Mesh:
         sharp += [(a + base, b + base) for a, b in m.sharp]
         soft += [(a + base, b + base) for a, b in m.soft]
     return Mesh(tuple(verts), tuple(faces), tuple(roles), tuple(uvs), tuple(sharp), tuple(soft))
+
+
+def relit(parts: Iterable[Part]) -> dict[str, str]:
+    """The objects a coarser level of which may catch the light another way, with why: `Validation.light`."""
+    return {p.role.capitalize(): "the strands of its open weave run straight, where at level 0 each tilts over one and under the next"
+            for p in parts if isinstance(p, Weave) and p.strand < OPEN and len(p.ways) == 2}
 
 
 def role_meshes(parts: Sequence[Part], solids: Mapping[str, Sequence[Mesh]], roles: Iterable[str], level: int,
@@ -140,7 +148,8 @@ def _bar(bar: Bar, detail: Detail, angle: float) -> Mesh:
 
 def _fewer(mesh: Mesh, section: list[Vec2], path: list[Vec3], bar: Bar, detail: Detail, angle: float, smooth: bool, reach: float) -> Mesh:
     """The sweep of a section along a path, without the sections that make no difference, to its light too."""
-    n, detail = len(section), detail.at_most(min(detail.slack / 2, THIN * max(bar.width, bar.height) * max(bar.scales)))
+    n, thick = len(section), max(bar.width, bar.height) * max(bar.scales)
+    detail = detail.at_most(min(detail.slack / 2, THIN * thick) if bar.sizes else BENT * thick)
     rings = [mesh.verts[i:i + n] for i in range(0, len(mesh.verts), n)]
     keep = kept_round(rings, detail) if bar.closed else kept_along(rings, detail)
     left = fewer_rings(mesh, section, path, keep, bar.closed)

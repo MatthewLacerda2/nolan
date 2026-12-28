@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from core.mesh import Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sweep
 
-from .coarser import cornered, eased, fewer_rings, kept_along, kept_grid, kept_round, sides_of
+from .coarser import SEAMS, cornered, eased, fewer_rings, kept_along, kept_grid, kept_round, sides_of
 from .soft import ARC, SETTLE, Quilt, Soft, Wrap
 
 FACE = (0.985, 0.95, 0.89, 0.80, 0.68, 0.53, 0.36, 0.18)       # the rings over a soft face, as shares of its rim
@@ -98,7 +98,7 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
         some = FACE if part.crown[top] > 0.012 or part.dents else PLAIN
         shares[top] = some[::-1][::max(1, round(1 / detail.share))][::-1] if not detail.slack else some
     if detail.slack:
-        walls, outline, rim, grid, first, shares = _fewer(part, walls, rim, shares, detail)
+        walls, outline, rim, grid, first, shares = _fewer(part, walls, n, rim, shares, detail)
     count = len(outline)
     walls = [mb.ring(some) for some in walls]
     around, up = [0.0], 0.0
@@ -147,14 +147,14 @@ def _side(top: bool) -> str:
     return "top" if top else "under"
 
 
-def _fewer(part: Soft, walls: list[list[Vec3]], rim: list[Vec2], shares: dict[bool, tuple[float, ...]], detail: Detail) -> tuple:
+def _fewer(part: Soft, walls: list[list[Vec3]], rounds: int, rim: list[Vec2], shares: dict[bool, tuple[float, ...]], detail: Detail) -> tuple:
     """(the rings of its wall, its outline, its rim, the grid of its faces, where that starts, the rings over each face) of a cushion without
-    the lines that make no difference."""
+    the lines that make no difference. Its wall stands between two edges that go round in so many steps: it stays upright."""
     seen = [top for top in (False, True) if _side(top) not in part.blind]
 
     def over(places: list[Vec2], top: bool) -> list[Vec3]:
         return [part.place(u, v, part.faces_at(u, v)[top]) for u, v in places]
-    lines = [list(line) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
+    lines = [eased(line, SEAMS) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
     grid, first = part.grid, ARC // 2
     if grid:
         rows = _lattice(rim, grid, first)
@@ -177,7 +177,7 @@ def _fewer(part: Soft, walls: list[list[Vec3]], rim: list[Vec2], shares: dict[bo
         middle = {top: [part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top])] * len(rim) for top in seen}
         shares = {top: tuple(shares[top][k - 1] for k in
                              kept_along([eased(over([(u * s, v * s) for u, v in rim], top)) for s in (1.0, *shares[top])] + [eased(middle[top])], detail)[1:-1]) for top in seen}
-    walls = [walls[k] for k in kept_along(walls, detail)]
+    walls = [walls[k] for k in kept_along([eased(some, SEAMS) for some in walls], detail, (rounds, len(walls) - 1 - rounds))]
     return [[some[c] for c in columns] for some in walls], [part.outline[c] for c in columns], [rim[c] for c in columns], grid, first, shares
 
 
@@ -281,7 +281,7 @@ def _strands(part: Soft, detail: Detail) -> list[Mesh]:
             p, way = (u + (u1 - u) * t, v + (v1 - v) * t), (a + (a1 - a) * t, b + (b1 - b) * t)
             size = math.hypot(*way)
             way, mid = (way[0] / size, way[1] / size), w + (w1 - w) * t
-            long = part.fringe * (0.88 + 0.12 * math.sin(2.4 * k))
+            long = part.fringe * max(0.88 + 0.12 * math.sin(2.4 * i) for i in range(k, k + 1 + paired))
             skew, hang = 0.10 * math.sin(1.7 * k), 0.12 * math.sin(3.1 * k)
             path = [part.place(p[0] + way[0] * long * s - way[1] * long * s * skew, p[1] + way[1] * long * s + way[0] * long * s * skew,
                                mid + long * hang * s * s) for s in ((-0.1, 1.0) if detail.slack else (-0.1, 0.5, 1.0))]
