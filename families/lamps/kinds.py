@@ -137,6 +137,7 @@ class Kind:
     wide: dict[str, Range]              # shade -> how wide it is, m
     designs: tuple[Design, ...]
     triangle_suggestion: int
+    coarser_suggestions: tuple[int, ...]    # the same at levels 1 and 2
     triangle_ceiling: int
     drop: Range = (0.0, 0.0)            # how long its cord, rod or chain is; none for what does not hang
     never: tuple[tuple[str, str], ...] = ()     # the (base, shade) it is not made with
@@ -170,7 +171,7 @@ TABLE = Kind(
         Design("modern", 6, {"block": 3, "loop": 2, "stick": 1, "stack": 2, "vase": 2}, {"drum": 4, "globe": 2, "dome": 1, "cone": 1}, ANY,
                {"stone": 2, "concrete": 1, "wood": 1, "ceramic": 2, "blown": 1}),
         Design("bistro", 4, {"candlestick": 2, "stick": 2, "vase": 1}, {"pleated": 2, "empire": 2, "globe": 1, "bell": 2}, {"brass": 3, "metal": 1}, {"ceramic": 1, "blown": 1}),
-    ), 5_000, 60_000, never=(("stick", "bowl"), ("stick", "bare")),       # they would shine in the eyes of who sits
+    ), 5_000, (1_000, 500), 60_000, never=(("stick", "bowl"), ("stick", "bare")),       # they would shine in the eyes of who sits
     cloth_share=0.38, foot=(0.070, 0.095), stem=(0.0065, 0.0095), harps=True)
 
 FLOORLAMP = Kind(
@@ -186,7 +187,7 @@ FLOORLAMP = Kind(
         Design("industrial", 5, {"tripod": 2, "stick": 1, "pharmacy": 2, "tree": 1, "arc": 1}, {"cage": 1, "dome": 2, "cone": 2, "bare": 1}, DARK, {"wood": 1, "none": 2}),
         Design("modern", 6, {"arc": 2, "stick": 3, "tree": 1, "loop": 1}, {"drum": 3, "globe": 2, "bowl": 2, "dome": 1, "cone": 1}, ANY, {"stone": 1, "none": 1}),
         Design("bistro", 3, {"stick": 2, "candlestick": 1, "tree": 1}, {"globe": 1, "bowl": 1, "pleated": 1, "bell": 2, "empire": 1}, {"brass": 3, "metal": 1}, {"none": 1}),
-    ), 6_000, 80_000, heights={"arc": (1.80, 2.12), "pharmacy": (1.15, 1.45), "tree": (1.50, 1.75)}, small={"tree": (0.15, 0.21), "pharmacy": (0.16, 0.24)}, harps=True,
+    ), 6_000, (1_000, 500), 80_000, heights={"arc": (1.80, 2.12), "pharmacy": (1.15, 1.45), "tree": (1.50, 1.75)}, small={"tree": (0.15, 0.21), "pharmacy": (0.16, 0.24)}, harps=True,
     covers={"dome": ("linen", "metal", "milk"), "bell": ("linen", "metal", "milk")})
 
 PENDANT = Kind(
@@ -200,7 +201,7 @@ PENDANT = Kind(
         Design("industrial", 6, {"single": 4, "cluster": 2, "bar": 2}, {"cage": 2, "bare": 2, "dome": 3, "cone": 1, "bell": 1}, DARK, {"wood": 1, "none": 2}),
         Design("modern", 6, {"single": 3, "bar": 2, "cluster": 2, "hoop": 1, "spokes": 1}, {"drum": 2, "globe": 3, "dome": 2, "cone": 1}, ANY, {"none": 3, "wood": 1}),
         Design("bistro", 4, {"single": 4, "bar": 2, "cluster": 1}, {"globe": 3, "bell": 2, "dome": 1, "pleated": 1}, {"brass": 3, "metal": 1}, {"none": 1}),
-    ), 9_000, 120_000, (0.30, 0.95),
+    ), 9_000, (1_000, 500), 120_000, (0.30, 0.95),
     small={"cluster": (0.13, 0.19), "bar": (0.15, 0.25), "chandelier": (0.115, 0.15), "hoop": (0.12, 0.15), "spokes": (0.11, 0.15)})
 
 WALL_LAMP = Kind(
@@ -214,7 +215,7 @@ WALL_LAMP = Kind(
         Design("industrial", 5, {"arm": 3, "swing": 2, "plate": 1}, {"cage": 2, "bare": 1, "dome": 2, "cone": 1}, DARK),
         Design("modern", 5, {"spot": 2, "plate": 3, "arm": 3, "swing": 2}, {"tube": 1, "globe": 2, "bowl": 1, "drum": 2}, ANY),
         Design("bistro", 4, {"arm": 3, "plate": 1, "sconce": 1}, {"globe": 2, "bell": 2, "pleated": 1, "bowl": 1, "empire": 1}, {"brass": 1}),
-    ), 6_000, 60_000, small={"sconce": (0.115, 0.15)}, pairs=0.5, plates={"round": 2, "tall": 2, "square": 1, "oval": 1})
+    ), 6_000, (1_000, 500), 60_000, small={"sconce": (0.115, 0.15)}, pairs=0.5, plates={"round": 2, "tall": 2, "square": 1, "oval": 1})
 
 GLAZED = ("metal", "milk", "tinted")
 DESK = Kind(
@@ -227,7 +228,7 @@ DESK = Kind(
         Design("mid_century", 5, {"jointed": 2, "gooseneck": 2, "boom": 3, "ball": 3}, {"cone": 2, "dome": 2, "bell": 1, "globe": 1}, {"metal": 3, "brass": 1}, {"none": 2, "wood": 1}),
         Design("modern", 6, {"jointed": 3, "beam": 5, "boom": 1, "ball": 3}, {"strip": 3, "cone": 2, "dome": 1, "globe": 2}, {"metal": 3, "steel": 1}, {"none": 2, "wood": 1, "stone": 1, "concrete": 1}),
         Design("farmhouse", 2, {"gooseneck": 3, "jointed": 2, "student": 4, "boom": 2}, {"dome": 1, "bell": 1, "cone": 1, "empire": 1}, {"metal": 1}, {"none": 1, "wood": 1}),
-    ), 6_000, 60_000, heights={"banker": (0.36, 0.44), "gooseneck": (0.36, 0.52), "boom": (0.38, 0.52), "student": (0.40, 0.56), "ball": (0.40, 0.56), "beam": (0.36, 0.48)},
+    ), 6_000, (1_000, 500), 60_000, heights={"banker": (0.36, 0.44), "gooseneck": (0.36, 0.52), "boom": (0.38, 0.52), "student": (0.40, 0.56), "ball": (0.40, 0.56), "beam": (0.36, 0.48)},
     covers={"cone": ("metal",), "dome": GLAZED, "bell": GLAZED, "globe": ("milk", "tinted")})
 
 KINDS: dict[str, Kind] = {"table": TABLE, "floor": FLOORLAMP, "pendant": PENDANT, "wall": WALL_LAMP, "desk": DESK}

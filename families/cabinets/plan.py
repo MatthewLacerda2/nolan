@@ -6,15 +6,16 @@ against the wall, y = 0, under the middle of its run. Order of work: the
 variants and the leading sizes (structure.py) -> the parts (recipes/) -> colours -> how it stands (standing.py) -> sidecar.
 The meshes are made on demand, and `color_seed` changes colours only.
 """
+import math
 from dataclasses import asdict, dataclass, replace
 from functools import cached_property
 
 from core.furniture.boards import Assembly, Shelf
 from core.furniture.parts import Shape
 from core.furniture.rules import feet
-from core.furniture.solids import joined, part_mesh
+from core.furniture.solids import part_mesh, role_meshes
 from core.furniture.weight import weight
-from core.mesh import FULL, Detail, Mesh, bounds
+from core.mesh import Mesh, bounds
 from core.rules import FLOOR, WALL, Side
 
 from .finishes import colours_of
@@ -28,6 +29,7 @@ from .standing import SCOPE, drawers, hidden, tips
 from .structure import Sizes, Variants, form_of, pick_variants, plan_sizes, seeded_by
 
 PLAN_VERSION: int = 1
+HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard
 ROLES = ("frame", "body", "front", "panel", "top", "handle", "inside", "upper", "sink", "tap", "label", "feet")
 DARK = "#0d0b0a"                # what shows in the gaps round a front
 
@@ -63,10 +65,13 @@ class Plan:
         """Each part's closed meshes at full detail, by its name."""
         return {p.name: part_mesh(p) for p in self.parts}
 
-    def meshes(self, detail: Detail = FULL) -> dict[str, Mesh]:
-        """One mesh per role."""
-        solids = self.solids if detail == FULL else {p.name: part_mesh(p, detail) for p in self.parts}
-        return {role: joined([m for p in self.parts if p.role == role for m in solids[p.name]]) for role in self.finishes}
+    def hard(self, role: str) -> float:
+        """An edge of a role's mesh that turns more than this is shaded hard."""
+        return HARD
+
+    def meshes(self, level: int = 0) -> dict[str, Mesh]:
+        """One mesh per role at a level of detail."""
+        return role_meshes(self.parts, self.solids, self.finishes, level, part_mesh)
 
     @cached_property
     def size(self) -> tuple[float, float, float]:

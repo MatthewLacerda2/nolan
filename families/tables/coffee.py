@@ -43,5 +43,5 @@ COFFEE = Kind(
         Design("mid_century", OUT, 2, {"pegs": 1, "drum": 1}, {"round": 2, "free": 1, "oval": 1}, {("slab", "wood"): 1, ("slab", "metal"): 1, ("slab", "stone"): 1}, {"metal": 2, "wood": 1}),
         Design("traditional", OUT, 2, {"turned": 1, "square": 1}, {"rectangular": 1, "square": 1}, SLATS, {"wood": 2, "paint": 1}),
     ),
-    triangle_suggestion=5_000, triangle_ceiling=60_000,
+    triangle_suggestion=5_000, coarser_suggestions=(1_000, 500), triangle_ceiling=60_000,
 )

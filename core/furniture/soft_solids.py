@@ -1,30 +1,36 @@
 """The meshes of the soft parts (`soft.py`): a closed one for the cloth, first, then its piping and its buttons. Pure
 Python. UVs are in metres, V along the cloth. Triangles go to the rim of a face, where the outline is soft; a blind face is
-one polygon."""
+one polygon.
+
+At a coarser level a cushion keeps its shape with fewer lines across it and fewer rings, its folds among what makes a difference; its piping,
+its buttons and the pleats of a tufted panel go where they stand out by no more than the slack, and a fringe becomes a hem."""
 import math
 from dataclasses import replace
 
 from core.mesh import Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sweep
 
+from .coarser import kept_along, kept_grid, kept_round, sides_of
 from .soft import ARC, SETTLE, Quilt, Soft, Wrap
 
 FACE = (0.985, 0.95, 0.89, 0.80, 0.68, 0.53, 0.36, 0.18)       # the rings over a soft face, as shares of its rim
 PLAIN = (0.96, 0.84, 0.62, 0.32)                                # and over one that hardly stands out
 STRAND = 0.009          # between two tufts of a fringe, m
+BUTTON = (0.012, 0.0065)        # how large a button is, and how far it stands out, m
+PROUD = 1.35            # how far piping stands out of its cushion / its radius
 TUFT = 6                # steps between two buttons, and over a channel
 
 
 def soft_mesh(part: Soft, detail: Detail) -> list[Mesh]:
     body = _quilt(part, detail) if isinstance(part, Quilt) else _cushion(part, detail)
-    out = [body]
-    for seam in part.piped:
+    out, slack = [body], detail.slack
+    for seam in part.piped if PROUD * part.cord > slack else ():
         out.append(_cord(part, seam, detail))
-    for u, v in part.studs if isinstance(part, Quilt) else part.buttons:
-        out.append(_button(part, u, v, 0.012, detail))
+    for u, v in (part.studs if isinstance(part, Quilt) else part.buttons) if BUTTON[1] > slack else ():
+        out.append(_button(part, u, v, BUTTON[0], detail))
     if part.flange:
-        out.append(_flange(part, detail))
+        out.append(_flange(part, part.flange, part.role, detail))
     if part.fringe:
-        out += _strands(part)
+        out += [_flange(part, 0.9 * part.fringe, f"{part.role} 2", detail)] if slack else _strands(part)
     return _settled(out, part.floor) if part.floor is not None else out
 
 
@@ -65,27 +71,35 @@ def _inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
 
 
 def _cushion(part: Soft, detail: Detail) -> Mesh:
-    outline, ways, count = part.outline, _ways(part.outline), len(part.outline)
-    e, n = min(part.edge, 0.45 * part.thick), detail.steps(3)
+    outline, ways = part.outline, _ways(part.outline)
+    e, n = min(part.edge, 0.45 * part.thick), detail.steps(3) if not detail.slack else 3
     mb, uvs = MeshBuilder(), []
     inset = _inset(outline, 1.0)            # square to the sides, so further at a corner
     ins = [(u - x, v - y) for (u, v), (x, y) in zip(outline, inset)]
     rim = [(u - e * a, v - e * b) for (u, v), (a, b) in zip(outline, ins)]
     ends = [part.faces_at(u, v) for u, v in rim]
 
-    def ring(drawn: float, up: float, off: float) -> list[int]:
+    def ring(drawn: float, up: float, off: float) -> list[Vec3]:
         """Round the wall, at a share of its height between its two rounded edges and `off` from that."""
-        ids = []
+        out = []
         for (u, v), way, corner, (low, high) in zip(outline, ways, ins, ends):
             w = low + e + up * (high - low - 2 * e) + off
             swell = part.bulge(way, up if 0 < up < 1 else 0.0)
-            ids.append(mb.vert(part.place(u + swell * way[0] - drawn * corner[0], v + swell * way[1] - drawn * corner[1], w)))
-        return ids
+            out.append(part.place(u + swell * way[0] - drawn * corner[0], v + swell * way[1] - drawn * corner[1], w))
+        return out
     turns = [math.pi / 2 * i / n for i in range(n + 1)]
     walls = [ring(e * (1 - math.sin(a)), 0.0, -e * math.cos(a)) for a in turns]
     if part.full:
         walls += [ring(0.0, k / 4, 0.0) for k in (1, 2, 3)]
     walls += [ring(e * (1 - math.cos(a)), 1.0, e * math.sin(a)) for a in turns]
+    grid, first, shares = part.grid, ARC // 2, {}
+    for top in (False, True):
+        some = FACE if part.crown[top] > 0.012 or part.dents else PLAIN
+        shares[top] = some[::-1][::max(1, round(1 / detail.share))][::-1] if not detail.slack else some
+    if detail.slack:
+        walls, outline, rim, grid, first, shares = _fewer(part, walls, rim, shares, detail)
+    count = len(outline)
+    walls = [mb.ring(some) for some in walls]
     around, up = [0.0], 0.0
     for p, q in zip(outline, (*outline[1:], outline[0])):
         around.append(around[-1] + math.dist(p, q))
@@ -98,19 +112,17 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
         up = more
     for border, top in ((walls[0], False), (walls[-1], True)):
         turn = 1 if top else -1
-        if ("top" if top else "under") in part.blind:
+        if _side(top) in part.blind:
             mb.face(border[::turn], part.role)
             uvs.append(tuple(rim[::turn]))
             continue
-        if part.grid:
-            for ids, at in _patch(part, mb, border, rim, part.grid, top):
+        if grid:
+            for ids, at in _patch(part, mb, border, rim, grid, first, top):
                 mb.face(ids[::turn], part.role)
                 uvs.append(at[::turn])
             continue
-        shares = FACE if part.crown[top] > 0.012 or part.dents else PLAIN
-        shares = shares[::-1][::max(1, round(1 / detail.share))][::-1]
         loop, places = border, rim
-        for s in (*shares, None):
+        for s in (*shares[top], None):
             if s is None:
                 middle = mb.vert(part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top]))
                 for k in range(count):
@@ -128,14 +140,52 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
     return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
 
-def _patch(part: Soft, mb: MeshBuilder, border: list[int], rim: list[Vec2], grid: tuple[int, int], top: bool):
-    """(corners, places) of the faces of a grid within a border: each inner point as far along as its row and its column are at
-    the sides."""
+def _side(top: bool) -> str:
+    return "top" if top else "under"
+
+
+def _fewer(part: Soft, walls: list[list[Vec3]], rim: list[Vec2], shares: dict[bool, tuple[float, ...]], detail: Detail) -> tuple:
+    """(the rings of its wall, its outline, its rim, the grid of its faces, where that starts, the rings over each face) of a cushion without
+    the lines that make no difference."""
+    seen = [top for top in (False, True) if _side(top) not in part.blind]
+
+    def over(places: list[Vec2], top: bool) -> list[Vec3]:
+        return [part.place(u, v, part.faces_at(u, v)[top]) for u, v in places]
+    lines = [list(line) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
+    grid, first = part.grid, ARC // 2
+    if grid:
+        rows = _lattice(rim, grid, first)
+        inner = [[(top, over([p for _, p in row], top)) for top in seen] for row in rows]
+        (nu, nv), n = grid, len(rim)
+        ring = [(first + k - nu) % n for k in range(n)]      # from the front left corner on
+        lines = [lines[k] for k in ring]
+        for k in range(nu + 1):
+            lines[k] += [some[k] for row in inner for _, some in row]
+        for r, row in enumerate(inner):
+            lines[(nu + r) % n] += [p for _, some in row for p in some]
+        keep, across = kept_grid(lines, nu, detail)
+        columns, grid, first = [ring[k] for k in keep], (across, len(keep) // 2 - across), across
+    else:
+        for top in seen:
+            for s in shares[top]:
+                for line, p in zip(lines, over([(u * s, v * s) for u, v in rim], top)):
+                    line.append(p)
+        columns = kept_round(lines, detail)
+        middle = {top: [part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top])] * len(rim) for top in seen}
+        shares = {top: tuple(shares[top][k - 1] for k in
+                             kept_along([over([(u * s, v * s) for u, v in rim], top) for s in (1.0, *shares[top])] + [middle[top]], detail)[1:-1]) for top in seen}
+    walls = [walls[k] for k in kept_along(walls, detail)]
+    return [[some[c] for c in columns] for some in walls], [part.outline[c] for c in columns], [rim[c] for c in columns], grid, first, shares
+
+
+def _lattice(rim: list[Vec2], grid: tuple[int, int], first: int) -> list[list[tuple[int | None, Vec2]]]:
+    """(which of the rim's points it is, its place) of each point of a grid within a rim, row by row from the front left: each inner
+    point is as far along as its row and its column are at the sides. `first` is the front right corner's."""
     nu, nv = grid
-    n, first = len(border), ARC // 2
+    n = len(rim)
 
     def edge(k: int) -> tuple[int, Vec2]:
-        return border[(first + k) % n], rim[(first + k) % n]
+        return (first + k) % n, rim[(first + k) % n]
     right = [edge(k) for k in range(nv + 1)]
     back = [edge(nv + nu - k) for k in range(nu + 1)]           # from the left
     left = [edge(2 * nv + nu - k) for k in range(nv + 1)]
@@ -154,10 +204,16 @@ def _patch(part: Soft, mb: MeshBuilder, border: list[int], rim: list[Vec2], grid
             u, v = ((1 - t) * front[i][1][c] + t * back[i][1][c] + (1 - s) * left[j][1][c] + s * right[j][1][c]
                     - ((1 - s) * (1 - t) * corners[0][c] + s * (1 - t) * corners[1][c] + s * t * corners[2][c] + (1 - s) * t * corners[3][c])
                     for c in (0, 1))
-            row.append((mb.vert(part.place(u, v, part.faces_at(u, v)[top])), (u, v)))
+            row.append((None, (u, v)))
         rows.append([*row, right[j]])
+    return rows
+
+
+def _patch(part: Soft, mb: MeshBuilder, border: list[int], rim: list[Vec2], grid: tuple[int, int], first: int, top: bool):
+    """(corners, places) of the faces of a grid within a border."""
+    rows = [[(mb.vert(part.place(*p, part.faces_at(*p)[top])) if k is None else border[k], p) for k, p in row] for row in _lattice(rim, grid, first)]
     for low, high in zip(rows, rows[1:]):
-        for i in range(nu):
+        for i in range(grid[0]):
             yield tuple(zip(low[i], low[i + 1], high[i + 1], high[i]))
 
 
@@ -171,7 +227,10 @@ def _cord(part: Soft, seam: str, detail: Detail) -> Mesh:
         out = (0.35 * part.cord if seam == "middle" else -0.3 * e)
         path.append(part.place(u + out * a, v + out * b, w))
         ups.append(part.normal)
-    return sweep(path, ellipse(part.cord, part.cord, 5, detail), ups, f"{part.role} 2", closed=True)
+    keep, sides = kept_round([[p] for p in path], detail), sides_of(part.cord, 5, detail)
+    cord = sweep([path[k] for k in keep], ellipse(part.cord, part.cord, sides), [ups[k] for k in keep], f"{part.role} 2", closed=True)
+    n = len(keep)
+    return replace(cord, soft=tuple((r * sides + k, (r + 1) % n * sides + k) for r in range(n) for k in range(sides))) if detail.slack else cord
 
 
 def _seam(part: Soft) -> list[tuple[Vec2, Vec2, float]]:
@@ -179,7 +238,7 @@ def _seam(part: Soft) -> list[tuple[Vec2, Vec2, float]]:
     return [((u, v), way, sum(part.faces_at(u, v)) / 2) for (u, v), way in zip(part.outline, _ways(part.outline))]
 
 
-def _flange(part: Soft, detail: Detail) -> Mesh:
+def _flange(part: Soft, long: float, role: str, detail: Detail) -> Mesh:
     """A flat hem round the seam, wavy at its edge: a ring of cloth with two faces."""
     mb, uvs, t, rings = MeshBuilder(), [], 0.0022, []
     seam = _seam(part)
@@ -187,13 +246,15 @@ def _flange(part: Soft, detail: Detail) -> Mesh:
     for share, up in ((-0.15, -t), (0.5, -t), (1.0, -t), (1.0, t), (0.5, t), (-0.15, t)):
         ring = []
         for k, ((u, v), (a, b), w) in enumerate(seam):
-            wave = 0.10 * part.flange * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
-            ring.append(mb.vert(part.place(u + share * part.flange * a, v + share * part.flange * b, w + up + wave)))
+            wave = 0.10 * long * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
+            ring.append(part.place(u + share * long * a, v + share * long * b, w + up + wave))
         rings.append(ring)
+    keep = kept_round(list(zip(*rings)), detail)
+    rings, n = [mb.ring([ring[k] for k in keep]) for ring in rings], len(keep)
     for one, two in zip(rings, [*rings[1:], rings[0]]):
         for k in range(n):
             face = (one[k], one[(k + 1) % n], two[(k + 1) % n], two[k])
-            mb.face(face, part.role)
+            mb.face(face, role)
             uvs.append(tuple(_flat(part, mb.verts[i]) for i in face))
     return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
@@ -223,10 +284,10 @@ def _strands(part: Soft) -> list[Mesh]:
 
 def _button(part: Soft, u: float, v: float, radius: float, detail: Detail) -> Mesh:
     """A flat dome on the top."""
-    n, w = detail.turn(8), part.faces_at(u, v)[1]
+    n, w = sides_of(radius, 8, detail), part.faces_at(u, v)[1]
     mb = MeshBuilder()
     rings = [mb.ring([part.place(u + r * math.cos(2 * math.pi * k / n), v + r * math.sin(2 * math.pi * k / n), w + h) for k in range(n)])
-             for r, h in ((0.7 * radius, -0.004), (radius, 0.002), (0.72 * radius, 0.0065))]
+             for r, h in ((0.7 * radius, -0.004), (radius, 0.002), (0.72 * radius, BUTTON[1]))]
     mb.face(rings[0][::-1], f"{part.role} 2")
     for one, two in zip(rings, rings[1:]):
         mb.band(one, two, f"{part.role} 2")
@@ -255,7 +316,12 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
     us = cuts(hu, part.pitch[0] / n)
     vs = cuts(hv, part.pitch[1] / n, part.shift * part.pitch[1]) if tufts else cuts(hv, 0.08)
     mb, uvs = MeshBuilder(), []
-    top = [mb.ring([part.place(u, v, part.faces_at(u, v)[1]) for u, _ in us]) for v, _ in vs]
+    high = [[part.place(u, v, part.faces_at(u, v)[1]) for u, _ in us] for v, _ in vs]
+    if detail.slack:            # every line of a pattern of tufts stays
+        rows, columns = (kept_along(lines, detail, [i for i, (_, k) in enumerate(cut) if tufts and k is not None])
+                         for lines, cut in ((high, vs), (list(zip(*high)), us)))
+        us, vs, high = [us[i] for i in columns], [vs[j] for j in rows], [[high[j][i] for i in columns] for j in rows]
+    top = [mb.ring(row) for row in high]
     for j in range(len(vs) - 1):
         for i in range(len(us) - 1):
             a, b, c, d = top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]
@@ -289,7 +355,7 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
 
 def wrap_mesh(part: Wrap, detail: Detail) -> list[Mesh]:
     """Sections across the line, from the foot of its left side over the top to the foot of the right one."""
-    r, n = part.thick / 2, detail.steps(4)
+    r, n = part.thick / 2, 4 if detail.slack else detail.steps(4)
     stations = [(p, way, top, 1.0, flute) for p, way, top, flute in
                 zip(part.line, part.ways, part.tops, part.flutes or (0.0,) * len(part.line))]
     if part.round and not part.closed:      # its ends rounded over: each a few narrower sections past the last point
@@ -313,7 +379,12 @@ def wrap_mesh(part: Wrap, detail: Detail) -> list[Mesh]:
         lift = flute * 0.6
         ring += [at(-half * math.cos(t) - lift * max(0.0, math.cos(t)), shoulder + (top - shoulder) * math.sin(t)) for t in arc]
         ring += [at(half + s, part.low + (shoulder - part.low) * t) for t, s in zip(heights[::-1], swell[::-1])]
-        rings.append(mb.ring(ring))
+        rings.append(ring)
+    if detail.slack:
+        around = kept_along(list(zip(*rings)), detail)
+        rings = [[ring[k] for k in around] for ring in rings]
+        rings = [rings[k] for k in (kept_round if part.closed else kept_along)(rings, detail)]
+    rings = [mb.ring(ring) for ring in rings]
     count = len(rings[0])
     pairs = list(zip(rings, [*rings[1:], rings[0]] if part.closed else rings[1:]))
     for one, two in pairs:

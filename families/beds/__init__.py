@@ -33,6 +33,13 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return kind.triangle_suggestion, kind.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    from .kinds import KINDS
+    kind = KINDS[args.kind]
+    return kind.triangle_suggestion, *kind.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .spec import BedSpec
     return BedSpec(args.kind, args.seed, args.color_seed, **{name: getattr(args, name) for name in OPTIONS})
@@ -46,12 +53,13 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one bed from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one bed from the parsed args. Returns (objects, sidecar dict).
+    `args.level` is seen by the geometry alone."""
     from .build import build_bed
     from .plan import plan_to_dict
 
     plan = _plan(spec_from_args(args))
-    return build_bed(plan.spec, plan=plan), plan_to_dict(plan)
+    return build_bed(plan.spec, plan=plan, level=args.level), plan_to_dict(plan)
 
 
 def validate(args: argparse.Namespace):

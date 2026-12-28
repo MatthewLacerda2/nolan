@@ -284,6 +284,7 @@ class Kind:
     label: str
     forms: dict[str, Form]
     triangle_suggestion: int
+    coarser_suggestions: tuple[int, ...]    # the same at levels 1 and 2
     triangle_ceiling: int
     looks: Mapping[str, Look] = field(default_factory=lambda: LOOKS)
     load: float = CLOTHES           # in its drawers
@@ -297,13 +298,13 @@ class Kind:
 
 
 KINDS: dict[str, Kind] = {
-    "bedside": Kind("Bedside table", BEDSIDE, 3_000, 40_000),
-    "bookcase": Kind("Bookcase", BOOKCASE, 3_000, 50_000),
-    "dresser": Kind("Chest of drawers", DRESSER, 5_000, 60_000),
-    "filing": Kind("Filing cabinet", FILING, 3_000, 50_000, FILING_LOOKS, PAPER, True, True),
-    "kitchen": Kind("Kitchen", KITCHEN, 8_000, 250_000, KITCHEN_LOOKS),
-    "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, 60_000),
-    "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, 60_000),
+    "bedside": Kind("Bedside table", BEDSIDE, 3_000, (1_000, 500), 40_000),
+    "bookcase": Kind("Bookcase", BOOKCASE, 3_000, (1_000, 500), 50_000),
+    "dresser": Kind("Chest of drawers", DRESSER, 5_000, (1_000, 500), 60_000),
+    "filing": Kind("Filing cabinet", FILING, 3_000, (1_000, 500), 50_000, FILING_LOOKS, PAPER, True, True),
+    "kitchen": Kind("Kitchen", KITCHEN, 8_000, (1_000, 500), 250_000, KITCHEN_LOOKS),
+    "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, (1_000, 500), 60_000),
+    "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, (1_000, 500), 60_000),
 }
 
 

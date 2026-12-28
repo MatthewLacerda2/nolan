@@ -225,6 +225,7 @@ class Kind:
     lean: float                             # what leans on its edge, kg
     designs: tuple[Design, ...]
     triangle_suggestion: int
+    coarser_suggestions: tuple[int, ...]    # the same at levels 1 and 2
     triangle_ceiling: int
     fittings: dict[str, Odds] = field(default_factory=dict)        # what else it can have, and how common
 

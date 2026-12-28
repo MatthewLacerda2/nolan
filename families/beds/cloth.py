@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import pairwise
 
+from core.furniture.coarser import kept_along
 from core.furniture.parts import Part
 from core.furniture.soft import smooth
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, norm, outward, scale, sub
@@ -29,6 +30,7 @@ CELL = 0.07             # of the grid in which the nearest place of a cloth is l
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
 WITHIN = 0.008          # how far the underside of its mesh stays under its upper face, m
 INWARD = 0.020          # and how far it is drawn in for that where it hangs, at most, m
+THROUGH = 0.35          # how much of its thickness a coarser level may leave it off its place
 FAR = 0.11              # what is further than this from a cloth is not near it, m
 
 
@@ -398,8 +400,22 @@ class Cloth(Part):
 
     def meshes(self, detail: Detail = FULL) -> list[Mesh]:
         """One closed mesh: the upper face, the hem rounded over, and an underside with fewer lines where nobody sees it."""
+        if detail.slack:
+            return [self._fewer(detail)._mesh()]
         me = self if detail == FULL else replace(self, step=self.step / detail.share)
         return [me._mesh()]
+
+    def _fewer(self, detail: Detail) -> "Cloth":
+        """It with those of its lines alone that make a difference, their points where they are on it: by less than would let what it lies on
+        come through."""
+        (ps, qs), (low, high, ways) = self.lines, self._faces
+        detail = detail.at_most(THROUGH * self.thick)
+        rows = kept_along(high, detail, [len(qs) - 1 - k for k in (1, 2, 3)] if self.band else ())
+        columns = kept_along(list(zip(*high)), detail)
+        out = replace(self)
+        out.__dict__.update(lines=(tuple(ps[i] for i in columns), tuple(qs[j] for j in rows)),      # in the place of what it would work out
+                            _faces=tuple([[face[j][i] for i in columns] for j in rows] for face in (low, high, ways)))
+        return out
 
     def split(self, mesh: Mesh) -> tuple[Mesh, Mesh]:
         """Its finished mesh in two: its upper face with its hem, and its underside."""
