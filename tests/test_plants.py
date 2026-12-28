@@ -19,7 +19,7 @@ import bpy  # noqa: E402
 from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Validation  # noqa: E402
+from core.rules import FLOOR, WALL, Validation  # noqa: E402
 from families.plants import OPEN  # noqa: E402
 from families.plants.build import build_plant  # noqa: E402
 from families.plants.climbing.kinds import CLIMBERS  # noqa: E402
@@ -45,7 +45,7 @@ class BuildTests(unittest.TestCase):
     def _holds(self, spec: PlantSpec) -> None:
         _fresh_scene()
         plan = plan_plant(spec)
-        told = Validation(spec.kind, None, size_ranges(plan), OPEN)
+        told = Validation(spec.kind, None, size_ranges(plan), OPEN, FLOOR, (WALL,) if spec.kind in CLIMBERS else ())
         self.assertIsNone(built_problem(build_plant(spec, plan), told, spec.species.triangle_ceiling), spec)
 
     def test_the_heaviest_plants_keep_the_rules_of_every_asset(self):
@@ -59,7 +59,7 @@ class BuildTests(unittest.TestCase):
 
     def test_the_largest_walls_keep_the_rules_of_every_asset(self):
         for kind in CLIMBERS:
-            self._holds(PlantSpec(kind, 1, form="curtain", wall=(8.0, 15.0), cover=0.95))
+            self._holds(PlantSpec(kind, 1, form="curtain", wall=(8.0, 15.0), cover=0.95, ledges=((-4.0, 3.0, 4.0, 3.3, 0.23),)))
 
     def test_every_form_and_season_keeps_the_rules_of_every_asset(self):
         for kind, species in KINDS.items():
@@ -86,10 +86,11 @@ class BuildTests(unittest.TestCase):
         """An opening left of the wall's middle starts with a minus."""
         out = os.path.join(temp_dir(self), "ivy.glb")
         generate.main(["plants", "--kind", "ivy", "--wall", "4", "3", "--openings", "-1.5,0.8,-0.5,2.2", "0.5,0,1.5,2.1",
-                       "--cover", "0.5", "--out", out])
+                       "--ledges", "-2,2.4,2,2.6,0.1", "--cover", "0.5", "--out", out])
         with open(out[:-4] + ".json") as f:
             wall = json.load(f)["wall"]
         self.assertEqual(wall["openings"], [[-1.5, 0.8, -0.5, 2.2], [0.5, 0.0, 1.5, 2.1]])
+        self.assertEqual(wall["ledges"], [[-2.0, 2.4, 2.0, 2.6, 0.1]])
         self.assertAlmostEqual(wall["cover"], 0.5, delta=0.05)
 
     def test_time_budget(self):

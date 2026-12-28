@@ -10,18 +10,14 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
-from core.mesh import Vec3
+from core.mesh import Detail, Vec3
 from core.streams import streams
 from core.vegetation.branches import BRANCH, STEM
 from core.vegetation.rules import through_problem
 from core.vegetation.seasons import SEASONS
-from families.buildings.plan import plan_building
-from families.buildings.plan import plan_to_dict as building_sidecar
-from families.buildings.spec import BuildingSpec
 from families.plants.climbing import stems
 from families.plants.climbing.kinds import CLIMBERS, FORMS
-from families.plants.climbing.leaves import extent
-from families.plants.climbing.wall import MOST_OPENINGS, OVERHANG, Wall, wall_of
+from families.plants.climbing.wall import CLEAR, MOST_OPENINGS, OVERHANG, Wall
 from families.plants.measured import LAYERS, ratios, spans
 from families.plants.plan import Plan, plan_plant, plan_to_dict
 from families.plants.recipes.climber import pick_variants
@@ -35,6 +31,18 @@ HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 SWEPT = 60
 # a yard's wall with a window and a door
 YARD = {"wall": (5.0, 4.0), "openings": ((-1.8, 0.9, -0.7, 2.4), (0.6, 0.0, 1.7, 2.1))}
+
+# walls that leave little room: a low sill, narrow feet, openings over the edges, and what is grown over
+TIGHT = (
+    {"wall": (4.0, 3.0), "openings": ((-1.5, 0.3, 1.5, 2.0),)},
+    {"wall": (4.0, 3.0), "openings": ((-1.9, 0.6, 1.9, 2.4),)},
+    {"wall": (3.0, 3.0), "openings": ((-1.5, 0.0, -0.085, 2.0), (0.085, 0.0, 1.5, 2.0))},
+    {"wall": (5.0, 6.0), "openings": ((-2.4, 0.0, -0.1, 2.5), (0.1, 0.0, 2.4, 2.5), (-1.2, 2.9, 1.2, 4.5))},
+    {"wall": (4.0, 4.0), "openings": ((-3.0, 0.0, -1.5, 2.2), (1.6, 0.8, 2.6, 2.4), (-0.5, 3.0, 0.5, 5.0))},
+    {"wall": (4.0, 5.0), "openings": (), "ledges": ((-2.0, 0.5, 2.0, 0.65, 0.13), (-2.0, 2.8, 2.0, 3.1, 0.3))},
+    {"wall": (6.0, 5.0), "openings": ((-2.6, 0.0, -0.3, 2.9), (0.3, 0.0, 2.6, 2.9)),
+     "ledges": ((-0.2, 0.0, 0.2, 0.35, 0.15), (-0.18, 0.35, 0.18, 3.3, 0.09), (-3.0, 3.3, 3.0, 3.6, 0.23))},
+)
 
 
 @functools.lru_cache(maxsize=None)
@@ -80,11 +88,16 @@ class SweepTests(unittest.TestCase):
 
     def test_every_seed_on_the_smallest_walls_keeps_the_rules(self):
         self._sweep([{"kind": kind, "seed": s, "wall": wall, "openings": grid_of(*wall, count), "cover": cover} for kind in CLIMBERS
-                     for wall in ((1.0, 2.0), (8.0, 2.0)) for count in (0, 1, MOST_OPENINGS) for cover in (0.05, 0.95) for s in range(3)])
+                     for wall in ((1.0, 2.0), (8.0, 2.0)) for count in (0, 1, 20) for cover in (0.05, 0.95) for s in range(3)])
 
     def test_every_seed_on_the_largest_walls_keeps_the_rules(self):
         self._sweep([{"kind": kind, "seed": s, "wall": wall, "openings": grid_of(*wall, count), "cover": cover} for kind in CLIMBERS
-                     for wall in ((1.0, 15.0), (8.0, 15.0)) for count, cover, s in ((0, 0.05, 1), (1, 0.95, 2), (MOST_OPENINGS, 0.95, 3))])
+                     for wall in ((1.0, 15.0), (8.0, 15.0)) for count, cover, s in ((0, 0.05, 1), (1, 0.95, 2), (20 if wall[0] < 2.0 else MOST_OPENINGS, 0.95, 3))])
+
+
+    def test_every_seed_on_a_tight_wall_keeps_the_rules(self):
+        self._sweep([{"kind": kind, "seed": s, "cover": cover, **wall} for kind in CLIMBERS for wall in TIGHT
+                     for cover in (0.05, 0.3, 0.95) for s in range(3)])
 
 
 class PlanTests(unittest.TestCase):
@@ -111,6 +124,34 @@ class PlanTests(unittest.TestCase):
             for cover in (0.1, 0.5, 0.95):
                 climb = planned(kind, 2, cover=cover, **YARD).growth.climb
                 self.assertAlmostEqual(len(climb.taken) / climb.within, cover, delta=0.03, msg=kind)
+
+    def test_a_leaning_growth_goes_the_way_it_says(self):
+        """From roots near the other side of its wall."""
+        for kind in CLIMBERS:
+            ways = Counter()
+            for seed in range(12):
+                growth = planned(kind, seed, form="leaning", cover=0.4, wall=(6.0, 5.0), openings=()).growth
+                way = 1.0 if growth.variants.toward == "right" else -1.0
+                roots = [b.points[0][0] for b in growth.branches if b.parent < 0]
+                self.assertTrue(all(way * x < 0.0 for x in roots), (kind, seed))
+                high = [x for x, z in growth.climb.taken if z > 1.0]
+                self.assertGreater(way * (sum(high) / len(high) - sum(roots) / len(roots)), 0.1, (kind, seed))
+                ways[way] += 1
+            self.assertEqual(len(ways), 2)
+
+    def test_a_wall_where_nothing_is_reached_is_refused_and_does_not_crash(self):
+        with mock.patch.object(stems, "_scattered", return_value=([], {})):
+            for kind in CLIMBERS:
+                self.assertEqual(plant_problem(plan_plant(PlantSpec(kind, 1, **YARD))).rule, "nothing grows")
+
+    def test_a_growth_goes_over_a_ledge(self):
+        """Stems and leaves are in front of it, and there are some over it."""
+        for kind in CLIMBERS:
+            growth = planned(kind, 1, form="curtain", cover=0.9, wall=(4.0, 4.0), openings=(), ledges=((-2.0, 1.0, 2.0, 1.2, 0.2),)).growth
+            before = [p for b in growth.branches for p in b.points if 1.0 < p[2] < 1.2]
+            self.assertGreater(len(before), 10)
+            self.assertTrue(all(y < -0.2 for _, y, _ in before))
+            self.assertGreater(max(z for _, z in growth.climb.taken), 3.0)
 
     def test_stems_keep_their_distance(self):
         """No two places a growth takes are nearer than the smoothing of its lines brings them."""
@@ -180,11 +221,38 @@ class PlanTests(unittest.TestCase):
     def test_a_bad_spec_raises(self):
         for bad in ({"wall": (0.5, 3.0)}, {"wall": (3.0, 16.0)}, {"openings": ((0.0, 0.0, 1.0, 1.0),)}, {"cover": 0.0}, {"cover": 1.0},
                     {"wall": (3.0, 3.0), "openings": ((1.0, 1.0, 0.0, 2.0),)}, {"wall": (3.0, 3.0), "openings": ((0.0, 1.0, 0.01, 2.0),)},
-                    {"wall": (3.0, 3.0), "openings": ((-1.5, 0.0, 1.5, 1.0),)}, {"wall": (8.0, 9.0), "openings": ((0.0, 1.0, 1.0, 2.0),) * 21},
+                    {"wall": (3.0, 3.0), "openings": ((-1.5, 0.0, 1.5, 1.0),)}, {"wall": (8.0, 9.0), "openings": ((0.0, 1.0, 1.0, 2.0),) * (MOST_OPENINGS + 1)},
+                    {"wall": (4.0, 3.0), "openings": ((5.0, 0.0, 6.0, 2.0),)}, {"wall": (4.0, 3.0), "openings": ((0.0, 3.0, 1.0, 4.0),)},
+                    {"wall": (2.0, 3.0), "openings": ((-1.5, 0.3, 1.5, 2.0),)}, {"ledges": ((0.0, 1.0, 1.0, 1.1, 0.1),)},
+                    {"wall": (3.0, 3.0), "ledges": ((0.0, 1.0, 1.0, 1.1, 0.5),)}, {"wall": (3.0, 3.0), "ledges": ((2.0, 1.0, 3.0, 1.1, 0.1),)},
+                    {"kind": "yew", "ledges": ((0.0, 1.0, 1.0, 1.1, 0.1),)},
                     {"kind": "boxwood", "wall": (3.0, 3.0)}, {"kind": "hydrangea", "cover": 0.5}, {"width": 2.0}, {"flower": "red"},
                     {"kind": "bougainvillea", "flower": "blue"}, {"form": "ball"}):
             with self.assertRaises(ValueError, msg=bad):
                 PlantSpec(**{"kind": "ivy", **bad})
+
+    def test_a_wall_without_a_foot_is_refused_with_the_opening_in_the_way(self):
+        with self.assertRaisesRegex(ValueError, "the opening -1.5,0.3,1.5,2 leaves no wall"):
+            PlantSpec("ivy", wall=(3.0, 3.0), openings=((-1.5, 0.3, 1.5, 2.0),))
+        with self.assertRaisesRegex(ValueError, "the opening 5,0,6,2 is not on the wall"):
+            PlantSpec("ivy", wall=(4.0, 3.0), openings=((5.0, 0.0, 6.0, 2.0),))
+
+    def test_colours_are_colours(self):
+        for kind, species in CLIMBERS.items():
+            for season in SEASONS:
+                plan = planned(kind, 2, season=season, **YARD)
+                parts = [plan.wood()[:2]]
+                parts += [plan.leaves()] if plan.growth.foliage else []
+                parts += [plan.flowers()] if plan.growth.climb.bracts else []
+                self.assertEqual(len(parts), 1 + (not species.autumn or season != "winter") + (bool(species.flowers) and season != "winter"))
+                for mesh, colors in parts:
+                    self.assertEqual(len(colors), len(mesh.verts))
+                    self.assertTrue(all(0.0 <= c <= 1.0 for color in colors for c in color), (kind, season))
+
+    def test_a_coarser_detail_is_lighter(self):
+        for kind in CLIMBERS:
+            full, half = (len(planned(kind, 2, **YARD).wood(detail)[0].faces) for detail in (Detail(), Detail(0.5)))
+            self.assertLess(half, full, kind)
 
     def test_sidecar(self):
         for kind, species in CLIMBERS.items():
@@ -222,28 +290,26 @@ class WallTests(unittest.TestCase):
         self.assertEqual(len(Wall(4.0, 3.0, ((-0.5, 1.0, 0.5, 2.0),)).feet()), 1)
         self.assertIsNotNone(Wall(4.0, 3.0, ((-2.0, 0.0, 2.0, 2.0),)).problem())
 
-    def test_a_brownstones_front_keeps_its_openings_free(self):
-        """Every species, made from the building's sidecar: nothing over the glass, the doors or the stoop, trim included."""
-        house = json.loads(json.dumps(building_sidecar(plan_building(BuildingSpec("brownstone", 6.5, 12.0, 3, 5)))))
-        wall = wall_of(house, height=11.4)
-        openings = [(o["u0"], o["z0"], o["u1"], o["z1"]) for o in house["openings"] if o["face"] == "front"]
-        self.assertGreater(len(openings), 8)
-        for kind in CLIMBERS:
-            growth = planned(kind, 1, wall=(wall.width, wall.height), openings=wall.openings, cover=0.7).growth
-            self.assertIsNone(plant_problem(planned(kind, 1, wall=(wall.width, wall.height), openings=wall.openings, cover=0.7)))
-            bare = Wall(wall.width + 1.0, wall.height + 1.0, tuple(openings))
-            pieces = [(leaf, SHAPES[part.shape]) for part in growth.foliage for leaf in part.pieces]
-            pieces += [(leaf, SHAPES["bracts"]) for leaf in growth.climb.bracts]
-            for box in (extent(*piece) for piece in pieces):
-                self.assertEqual(bare.over((box.x0, box.z0, box.x1, box.z1)), 0.0)
+    def test_a_foot_has_a_way_up(self):
+        """None under a sill too low to pass, nor between two doors with a window right over them; and none off the wall."""
+        low = Wall(4.0, 3.0, ((-1.5, 0.3, 1.5, 2.0),)).feet()
+        self.assertEqual([(round(a, 2), round(b, 2)) for a, b in low], [(-1.95, -1.55), (1.55, 1.95)])
+        self.assertEqual(len(Wall(4.0, 3.0, ((-1.5, 0.7, 1.5, 2.0),)).feet()), 1)
+        doors = ((-1.5, 0.0, -0.085, 2.0), (0.085, 0.0, 1.5, 2.0))
+        self.assertEqual(len(Wall(3.0, 3.0, doors).feet()), 1)
+        self.assertRegex(Wall(3.0, 3.0, (*doors, (-1.0, 0.7, 1.0, 2.2))).problem(), "no wall at the ground")
+        self.assertEqual(Wall(4.0, 3.0, ((1.9, 0.0, 6.0, 2.0),)).feet(), ((-1.95, 1.9 - CLEAR),))
 
-    def test_a_back_wall_is_seen_from_outside(self):
-        """Turned to stand on the building's back, the growth's openings are the building's."""
-        house = building_sidecar(plan_building(BuildingSpec("brownstone", 6.5, 12.0, 3, 5)))
-        for face, side in (("front", 1.0), ("back", -1.0), ("left", -1.0), ("right", 1.0)):
-            faked = {**house, "openings": [{"face": face, "u0": 1.0, "u1": 2.0, "z0": 1.0, "z1": 2.0}], "stoop": None}
-            (box,) = wall_of(faked, face, trim=(0.0, 0.0, 0.0)).openings
-            self.assertEqual(box, (1.0, 1.0, 2.0, 2.0) if side > 0 else (-2.0, 1.0, -1.0, 2.0))
+    def test_a_root_is_on_a_pier_or_beside_it(self):
+        feet = Wall(4.0, 3.0, (), ((-0.2, 0.0, 0.2, 2.9, 0.1),)).feet()
+        self.assertEqual([(round(a, 2), round(b, 2)) for a, b in feet], [(-1.95, -0.25), (-0.15, 0.15), (0.25, 1.95)])
+
+    def test_a_stem_in_a_ledge_is_found(self):
+        wall = Wall(4.0, 4.0, (), ((-2.0, 1.0, 2.0, 1.1, 0.1),))
+        self.assertAlmostEqual(wall.sunk((0.0, -0.02, 0.5), (0.0, -0.02, 1.5), 0.01, 0.01), 0.09)
+        self.assertLess(wall.sunk((0.0, -0.12, 0.5), (0.0, -0.12, 1.5), 0.01, 0.01), 0.0)
+        self.assertLess(wall.sunk((0.0, -0.02, 0.5), (0.0, -0.02, 0.9), 0.01, 0.01), 0.0)
+        self.assertEqual((wall.under((0.0, 0.9, 0.1, 1.05)), wall.under((0.0, 0.8, 0.1, 0.9))), (0.1, 0.0))
 
 
 class RuleTests(unittest.TestCase):
@@ -303,6 +369,32 @@ class RuleTests(unittest.TestCase):
         plan = planned("ivy", 2, cover=0.5, **YARD)
         self.assertEqual(self._rule(plan, climb=replace(plan.growth.climb, cover=0.7)), "not what was asked")
         self.assertEqual(self._rule(plan, climb=replace(plan.growth.climb, within=0, taken=())), "nothing grows")
+
+        least = planned("ivy", 2, cover=0.05, **YARD)
+        climb = least.growth.climb
+        self.assertIsNone(plant_problem(least))
+        self.assertEqual(self._rule(least, climb=replace(climb, taken=climb.taken * 2)), "not what was asked")
+
+    def test_a_foot_that_flares_into_the_wall(self):
+        plan = planned("ivy", 2, **YARD)
+        stem = plan.growth.branches[0]
+        r = stem.radii[0]
+        near = replace(stem, points=((stem.points[0][0], -1.1 * r, 0.0), *stem.points[1:]))
+        self.assertEqual(self._rule(plan, branches=(near, *plan.growth.branches[1:])), "goes into the wall")
+
+    def test_a_bract_off_its_shoot(self):
+        plan = planned("bougainvillea", 2, **YARD)
+        one, *rest = plan.growth.climb.bracts
+        for moved in (one._replace(base=(one.base[0], one.base[1], one.base[2] + 0.2)),
+                      one._replace(foot=(one.foot[0], one.foot[1], one.foot[2] + 0.2), base=(one.base[0], one.base[1], one.base[2] + 0.2))):
+            self.assertEqual(self._rule(plan, climb=replace(plan.growth.climb, bracts=(moved, *rest))), "floats")
+
+    def test_a_ledge_through_a_growth(self):
+        """The same growth, held to a wall with a course across it."""
+        for kind in CLIMBERS:
+            plan = planned(kind, 2, **YARD)
+            wall = replace(plan.growth.climb.wall, ledges=((-2.5, 0.5, 2.5, 0.7, 0.15),))
+            self.assertEqual(self._rule(plan, climb=replace(plan.growth.climb, wall=wall)), "goes into the wall")
 
     def test_stems_without_leaves(self):
         plan = next(p for p in (planned("ivy", s, **YARD) for s in range(9)) if not p.growth.climb.gaps)

@@ -22,6 +22,7 @@ RISE = (0.0, 0.07, 0.15)            # the first points of a stem: straight up ou
 ROOT = Root(0.25, 0.012, 0.03, 5, 0.2, 0.0)
 REACH = 1.9             # a stem steps this far at the most, of the distance between places
 GAPS = (1.0, 1.6, 2.5)  # and where the growth can get no further, by so much more
+SPILL = 0.04            # the stems that run ahead take so much of the wall more than is meant for them, at the most
 FEW = 12                # a growth of so few places has no stems that run ahead
 ROUGH = 0.75            # the size of the parts of a wall that are easy or hard to climb, m
 OFF = 0.0015            # from a stem's skin to the wall, m
@@ -153,6 +154,7 @@ def _taken(before, cost, share: float, runners: str, seeded: Streams) -> tuple[l
         while k >= 0 and k not in inside:
             way.append(k)
             k = before[k]
+        way = way[max(0, len(more) + len(way) - room - max(2, round(SPILL * len(order)))):]
         inside.update(way)
         more += way[::-1]
     # in the order in which they are reached, so that each comes after the one before it

@@ -112,7 +112,7 @@ class Wall:
         """How far a piece of a stem, of the radius `r` at p and `end` at q, goes into the wall or a ledge at the most, m; negative where it is off them."""
         most = max(p[1] + r, q[1] + end)
         for a, b, c, d, out in self.ledges:
-            first, last = _within(p[::2], q[::2], (a, b, c, d))
+            first, last = _within(p[::2], q[::2], (a - r, b - r, c + r, d + r))
             if first < last:
                 most = max(most, *(lerp(p, q, t)[1] + r + t * (end - r) + out for t in (first, last)))
         return most

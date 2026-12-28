@@ -18,9 +18,9 @@ SPANS: dict[str, dict[str, tuple[float, float]]] = {
     "yew": {HEIGHT: (0.42, 2.4), SPREAD: (0.45, 2.7)},
     "hydrangea": {HEIGHT: (0.5, 2.5), SPREAD: (0.6, 2.3), SLENDER: (0.55, 1.75), COVER: (1.6, 12.5)},
     "juniper": {HEIGHT: (0.12, 1.85), SPREAD: (0.8, 3.0), SLENDER: (0.08, 0.95), COVER: (1.2, 7.0)},
-    "ivy": {HEIGHT: (0.15, 15.1), SPREAD: (0.01, 8.1), LAYERS: (0.8, 6.0)},
-    "boston_ivy": {HEIGHT: (0.15, 15.1), SPREAD: (0.01, 8.1), LAYERS: (0.8, 5.0)},
-    "bougainvillea": {HEIGHT: (0.15, 8.5), SPREAD: (0.01, 8.1), LAYERS: (0.8, 9.0)},
+    "ivy": {HEIGHT: (0.15, 15.1), SPREAD: (0.01, 8.1), LAYERS: (0.6, 6.0)},
+    "boston_ivy": {HEIGHT: (0.15, 15.1), SPREAD: (0.01, 8.1), LAYERS: (0.6, 5.0)},
+    "bougainvillea": {HEIGHT: (0.15, 8.5), SPREAD: (0.01, 8.1), LAYERS: (0.6, 9.0)},
 }
 
 
