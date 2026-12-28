@@ -21,6 +21,7 @@ from core.objects import mesh_object, stamp
 from core.shapes import add_box
 from core.uv import box_uvs
 
+from .detail import drawn
 from .plan import Box, Plan, Quad, Solid, Tier, plan_building
 from .spec import BuildingSpec
 
@@ -149,8 +150,9 @@ def _assign_roof(obj: bpy.types.Object, roof: bpy.types.Material,
 
 
 def build_building(spec: BuildingSpec, collection: bpy.types.Collection | None = None,
-                   plan: Plan | None = None) -> list[bpy.types.Object]:
-    """Build one building into `collection` (created if omitted).
+                   plan: Plan | None = None, level: int = 0) -> list[bpy.types.Object]:
+    """Build one building into `collection` (created if omitted), at a level of detail. Its tiers are the same at
+    every one, holes included: what fills a hole may be shown at another level than the wall.
 
     Returns the list of final objects, in ROLE_NAMES order.
     """
@@ -164,13 +166,14 @@ def build_building(spec: BuildingSpec, collection: bpy.types.Collection | None =
     for k, tier in enumerate(plan.tiers):
         groups[tier.role].append(_cut_solid(tier, f"Tier{k:02d}", collection))
 
+    boxes, quads, solids = drawn(plan, level)
     extra_boxes: dict[str, list[Box]] = {}
     extra_quads: dict[str, list[Quad]] = {}
-    for part in plan.parts:
+    for part in boxes:
         extra_boxes.setdefault(part.role, []).append(part)
-    for quad in plan.quads:
+    for quad in quads:
         extra_quads.setdefault(quad.role, []).append(quad)
-    extra_meshes = _by_role(plan.solids)
+    extra_meshes = _by_role(solids)
     for role in dict.fromkeys((*extra_boxes, *extra_quads, *extra_meshes)):
         groups[role].append(_make_object(f"{ROLE_NAMES[role]}_extra", extra_boxes.get(role, []),
                                          collection, extra_quads.get(role, ()), extra_meshes.get(role, ())))

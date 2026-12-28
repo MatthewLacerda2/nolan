@@ -3,6 +3,8 @@
 Frames of stone step inward to tall glass behind a metal grille, with the doors at its
 foot; a crest climbs over them to the belt course. `stepped` has three equal frames,
 `fluted` two with ribs up the outer one, `corbelled` steps in at the head of the opening.
+
+Its sides and its glass go coarser by the `fine` of the wall it is drawn on.
 """
 from core.streams import Stream
 
@@ -84,7 +86,7 @@ def portal(s: Side, hall: Outline, u0: float, u1: float, top: float, kind: str,
 
     # glass, doors and grille
     shift = hall[0].p0[0]
-    art = WallArt(hall, 0)
+    art = WallArt(hall, 0, s.fine)
     units = door_units(b - a - 0.16, "swing")
     run = sum(w for _, w in units) + DOOR_GAP * (len(units) - 1)
     glass_bay(art, a - shift, b - shift, 0.0, head, POSTS,

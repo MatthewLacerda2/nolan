@@ -168,6 +168,42 @@ that can be seen; Facade, Base and Curtain are closed solids, and on a tower als
 hold open strips on them (piers, bands, parapets, stone panels). Dimensions are metres, Z up, the street faces -Y, and the building
 stands on z = 0. Same spec and seed give identical geometry.
 
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*). The plan draws every part once, at full detail, for its rules and
+its sidecar, and keeps how it drew them; `detail.py` has the same functions draw them again with less, from the same numbers. So no choice, size or
+place sees the level, and `fittings` and the rest of the sidecar are always level 0's. Each role is an object with a size of its own, and gets its own `Detail` by it.
+
+What stands out from a wall by no more than the slack (0.15% of its object's size at level 1, 0.4% at level 2) lies flat, as far out as it was, and a moulding
+loses the points that change neither its shape nor its light. What stands before no wall, or far out from one, keeps the sides that close it (treads,
+newels, finials, a canopy, a sign, a parapet's cap), as one would look in where a side is gone; `tests/seen.py` checks that by rays. The rest is said in each part's module:
+
+| Part | Level 1, then 2 |
+|---|---|
+| window | a face of frame behind its lights, with the casing and the sashes before it as flat faces, glazing bars as strips; on a tower the face alone, then one light as large as those it had. A blind stays |
+| wall | **the same at every level, its holes too**: what fills one may be shown at another level than the wall |
+| fire escape | platforms, rails, stairs and ladder as flat strips, with half the slats, as much wider; then half the bars too |
+| stoop | steps without a nosing, each with its tread, balusters with fewer rings, then none; its rails stay |
+| cornice | a plainer profile and scrolls; then no dentils, and a corbel is one block |
+| door, shop | loses its raised fields, panels and handles; a sign's rim lies flat; what stands beside glass (posts, bars, stiles) and a sign keep their sides; a lamp is its shade |
+| roof | pots, pipes and columns get half their sides once that shows no more than the slack, a tank loses its grooves and some hoops, a bulkhead's door is two sheets, a skylight's bars are strips and its ends stay closed |
+| curtain wall | a cap has no underside over the roof; mullions and floor lines are their fronts, as much broader as their sides hid of the glass; a louvre is its slope |
+| deco tower | what is cast in a spandrel and the ribs up a pier go; masonry keeps its depth |
+
+Each archetype's suggestions are in `styles.py` (`coarser_suggestions`). Medians of seeds 0 to 23 on the typical lot (0 to 5 of the deco tower):
+
+| Archetype | Level 0 | Level 1 | Level 2 |
+|---|---|---|---|
+| `brownstone` | 3991 | 2864 (0.72) | 2232 (0.56) |
+| `tenement` | 5198 | 3575 (0.69) | 2606 (0.50) |
+| `storefront` | 3768 | 2724 (0.72) | 2169 (0.58) |
+| `deco_setback` | 150583 | 17259 (0.11) | 12855 (0.09) |
+| `glass_tower` | 11200 | 6540 (0.58) | 5174 (0.46) |
+
+Level 1 is no third and level 2 no tenth but on the deco tower, whose windows are most of it. On a row building the walls with their holes, the
+parapets and what stands on the roof take some 1100 triangles that nothing can be left out of, and a sill or a head keeps the depth that throws its shadow. A glass
+tower is lines already: without the sides of its mullions it turned visibly darker.
+
 ## Texturing
 
 Which texture goes on which material, and how to make it, is in the root `README.md`,
@@ -284,7 +320,9 @@ make test-pure T=tests/pure_deco.py           # and for the deco tower
 make test-pure T=tests/pure_street.py         # shops, awnings, doors, stoops and cornices of the row styles
 make test-pure T=tests/pure_roofs.py          # rooftops and side walls: every form of every part on every size of roof
 python3 -m tests.pure_deco 3000            # by hand: that many drawn specs, on every core (or pure_glass_towers, pure_street)
+make test-pure T=tests/pure_buildings_levels.py   # every level of detail, over seeds, options and small lots
 make test T=tests/test_buildings.py        # the built meshes, the GLB, previews, the add-on
+make test T=tests/test_buildings_levels.py # whole buildings at every level, the largest lots too
 ```
 
 Covers plan determinism, spec validation, door placement, silhouette variety of the
@@ -327,6 +365,7 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `deco.py` the deco tower: bay grid, massing, tiers, windows
 - `deco_wall.py` its walls: shapes on the bay grid, piers, spandrels, parapets, finials (`clad`)
 - `deco_entrance.py`, `deco_crown.py` its portal and its top
+- `detail.py` how a plan keeps what drew its parts, and has them drawn coarser: a `Detail` for each role, and what goes flat, plainer or together
 - `grid.py` bay grids, and the setback footprints of the glass tower on them
 - `tower.py` the glass tower: massing, tiers, plant floors
 - `curtain.py` what its walls carry: mullions, fins, louvres (`CURTAINS`)

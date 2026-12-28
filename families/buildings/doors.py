@@ -3,6 +3,9 @@
 A `door_unit` fills a hole in any wall (`art.Art`): a frame, one or two leaves and what is over
 them. A leaf is stiles and rails standing proud of its panels, each panel with a raised field.
 Old doors are 2 ft 8 in to 3 ft 6 in a leaf and about 7 ft high, stiles 4 to 5 in wide (estimates).
+
+Coarser, a leaf's fields go into its panels and its panels into the leaf, a few centimetres at a time; its glass stays glass.
+The frame, the stiles and the rails keep their sides: their glass and panels end beside them, with the bare hole behind.
 """
 from .art import Art, Line
 from .face import OUT_ONLY, STEP_FACES, Opening
@@ -36,26 +39,28 @@ def _leaf(art: Art, u0: float, u1: float, z0: float, z1: float, front: float, ki
     a, b, c, d = u0 + stile, u1 - stile, z0 + 0.2, z1 - RAIL
     plate = front - 0.035
     for p, q in ((u0, a), (b, u1)):
-        art.block(p, q, z0, z1, front, plate - 0.01, "door", ("out", "u-", "u+"))
-    art.block(a, b, z0, c, front, plate - 0.01, "door", ("out", "z+"))
-    art.block(a, b, d, z1, front, plate - 0.01, "door", ("out", "z-"))
+        art.block(p, q, z0, z1, front, plate - 0.01, "door", ("out", "u-", "u+"), whole=True)
+    art.block(a, b, z0, c, front, plate - 0.01, "door", ("out", "z+"), whole=True)
+    art.block(a, b, d, z1, front, plate - 0.01, "door", ("out", "z-"), whole=True)
     rows = LEAVES[kind]
     clear = d - c - RAIL * (len(rows) - 1)
     z = c
     for k, (share, columns, glazed) in enumerate(rows):
         top = z + share * clear
         if k:
-            art.block(a, b, z - RAIL, z, front - 0.002, plate - 0.01, "door", ("out", "z-", "z+"))
+            art.block(a, b, z - RAIL, z, front - 0.002, plate - 0.01, "door", ("out", "z-", "z+"), whole=True)
         columns = columns if b - a > 0.5 else 1
         width = (b - a - 0.09 * (columns - 1)) / columns
         for i in range(columns):
             p = a + i * (width + 0.09)
             if i:
-                art.block(p - 0.09, p, z, top, front - 0.003, plate - 0.01, "door", ("out", "u-", "u+"))
+                art.block(p - 0.09, p, z, top, front - 0.003, plate - 0.01, "door", ("out", "u-", "u+"), whole=True)
             art.block(p, p + width, z, top, plate, plate - 0.01, "glass" if glazed else "door", OUT_ONLY)
-            if not glazed:
+            if not glazed and not art.fine.under("door", 0.02, 3.0):
                 art.block(p + 0.045, p + width - 0.045, z + 0.045, top - 0.045, plate + 0.02, plate, "door")
         z = top + RAIL
+    if art.fine.under("metal", 0.04):
+        return
     art.block(handle - 0.02, handle + 0.02, z0 + 0.88, z0 + 1.14, front + 0.012, front, "metal")
     art.block(handle - 0.03, handle + 0.03, z0 + 0.95, z0 + 1.01, front + 0.065, front + 0.012, "metal")
 
@@ -77,26 +82,26 @@ def door_unit(art: Art, u0: float, u1: float, z0: float, z1: float, depth: float
               style: str, transom: str) -> None:
     """Frame, leaves and transom filling a hole, the frame's face `depth` behind the wall."""
     a, b, top, back = u0 + JAMB, u1 - JAMB, z1 - JAMB, -depth - 0.1
-    art.block(u0, a, z0, z1, -depth, back, "frame", ("out", "u+"))
-    art.block(b, u1, z0, z1, -depth, back, "frame", ("out", "u-"))
-    art.block(a, b, top, z1, -depth, back, "frame", ("out", "z-"))
+    art.block(u0, a, z0, z1, -depth, back, "frame", ("out", "u+"), whole=True)
+    art.block(b, u1, z0, z1, -depth, back, "frame", ("out", "u-"), whole=True)
+    art.block(a, b, top, z1, -depth, back, "frame", ("out", "z-"), whole=True)
     if transom != "none":
         head = z0 + min(LEAF, 0.86 * (top - z0))
-        art.block(a, b, head, head + JAMB, -depth + 0.015, back, "frame", ("out", "z-", "z+"))
+        art.block(a, b, head, head + JAMB, -depth + 0.015, back, "frame", ("out", "z-", "z+"), whole=True)
         art.block(a, b, head + JAMB, top, back + 0.02, back, "glass", OUT_ONLY)
         if transom == "bars":
             n = max(2, round((b - a) / 0.24))
             for k in range(1, n):
                 u = a + (b - a) * k / n
                 art.block(u - 0.015, u + 0.015, head + JAMB, top, -depth - 0.03, back + 0.02, "frame",
-                          ("out", "u-", "u+"))
+                          ("out", "u-", "u+"), whole=True)
         top = head
     front = -depth - 0.03
     if door == "double":
         mid = (a + b) / 2
         _leaf(art, a, mid - 0.004, z0, top, front, style, mid - 0.06)
         _leaf(art, mid + 0.004, b, z0, top, front, style, mid + 0.06)
-        art.block(mid - 0.018, mid + 0.018, z0, top, front + 0.012, front - 0.02, "door", ("out", "u-", "u+"))
+        art.block(mid - 0.018, mid + 0.018, z0, top, front + 0.012, front - 0.02, "door", ("out", "u-", "u+"), whole=True)
     else:
         _leaf(art, a, b, z0, top, front, style, b - 0.055)
 
@@ -126,7 +131,8 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
         for a, b, inner in ((u0 - w, u0, "u-"), (u1, u1 + w, "u+")):
             art.block(a, b, z0, z1, 0.06, 0.0, "trim", ("out", "u-", "u+"))
             e = a if inner == "u-" else b - 0.05
-            art.block(e, e + 0.05, z0, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
+            if not art.fine.under("trim", 0.03, 1.5):
+                art.block(e, e + 0.05, z0, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
             art.block(a, b, z0, z0 + 0.22, 0.11, 0.0, "trim", STEP_FACES)
         art.block(u0 - w, u1 + w, z1, z1 + w, 0.075, 0.0, "trim")
         if kind == "architrave":
@@ -146,7 +152,7 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
     for a, b in ((p, p + w), (q - w, q)):
         art.block(a, b, z0, z0 + 0.3, 0.13, 0.0, "trim", STEP_FACES)
         art.block(a + 0.03, b - 0.03, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
-        if w > 0.2:
+        if w > 0.2 and not art.fine.under("trim", 0.02, 1.5):
             art.block(a + 0.08, b - 0.08, z0 + 0.45, z1 - 0.25, 0.11, 0.09, "trim")
         art.mould(a, b, ((0.1, z1 - 0.1), (0.14, z1 - 0.05), (0.14, z1)), "trim")
     art.block(p + 0.02, q - 0.02, z1, z1 + 0.22, 0.1, 0.0, "trim", ("out", "u-", "u+", "z-"))
@@ -178,7 +184,7 @@ def lobby_door(art: Art, o: Opening) -> None:
     """Glass with metal swing doors, drawn by the towers' helpers, and a canopy."""
     lift, wall = o.z0, art.wall
     back = Wall(wall.at(0.0, -0.6 * o.recess), wall.at(1.0, -0.6 * o.recess), True, 1.0)
-    hall = WallArt((back,), 0)
+    hall = WallArt((back,), 0, art.fine)
     units = door_units(o.u1 - o.u0 - 0.2, "swing")
     width = sum(w for _, w in units) + DOOR_GAP * (len(units) - 1)
     glass_bay(hall, o.u0, o.u1, 0.0, o.z1 - lift, 1.1, (o.uc - width / 2, o.uc + width / 2))
@@ -190,8 +196,8 @@ def lobby_door(art: Art, o: Opening) -> None:
         art.quads.append(type(q)(q.role, tuple((x, y, z + lift) for x, y, z in q.pts), art.tag))
     canopy = art.on(wall, "canopy")
     z = o.z1 + 0.12
-    canopy.mould(o.u0 - 0.35, o.u1 + 0.35, ((1.1, z), (1.1, z + 0.14), (1.16, z + 0.18), (1.16, z + 0.24)), "trim")
-    canopy.block(o.u0 - 0.2, o.u1 + 0.2, z + 0.24, z + 0.3, 1.0, 0.0, "frame")
+    canopy.mould(o.u0 - 0.35, o.u1 + 0.35, ((1.1, z), (1.1, z + 0.14), (1.16, z + 0.18), (1.16, z + 0.24)), "trim", whole=True)
+    canopy.block(o.u0 - 0.2, o.u1 + 0.2, z + 0.24, z + 0.3, 1.0, 0.0, "frame", whole=True)
 
 
 LOBBY_MIN: float = DOOR_HEAD + 0.35        # lowest hole the lobby's glass and doors fit

@@ -5,10 +5,14 @@ out, a railing of at least 2 ft 9 in, floor slats 1 1/2 in wide and at most 1 1/
 at most 4 ft apart, treads of at least 6 in and risers of at most 9.
 A thin bar is one flat strip facing the way it is looked at (the metal is double-sided);
 only what shows its thickness is a box.
+
+Coarser, every bar is a flat strip, and bars, slats and rungs that would stand too close to tell apart are fewer and as much
+wider, so an escape hides as much of the wall behind it. Its platforms, rails and stairs are there at every level.
 """
 import math
 from dataclasses import dataclass, replace
 
+from .detail import WHOLE, Fine
 from .face import NO_BACK, Bay, Box, Quad, Vec3, face_box, face_pt
 
 ESC_DEPTH: float = 0.92                # fire escape platform depth
@@ -74,8 +78,9 @@ def _spread(a: float, b: float, gap: float) -> list[float]:
 class _Iron:
     """Collects the metal boxes and strips of one escape, placed on its face."""
 
-    def __init__(self, lo: Vec3, hi: Vec3, face: str) -> None:
-        self.wall = (lo, hi, face)
+    def __init__(self, lo: Vec3, hi: Vec3, face: str, fine: Fine) -> None:
+        self.wall, self.fine = (lo, hi, face), fine
+        self.flat_bars = fine.under("metal", IRON, 3.0)
         self.boxes: list[Box] = []
         self.quads: list[Quad] = []
 
@@ -83,6 +88,10 @@ class _Iron:
             keep: tuple[str, ...]) -> None:
         if u1 <= u0 or z1 <= z0:    # face_box would turn it round and hide the mistake
             raise ValueError(f"fire escape part of no size: {(u0, u1, z0, z1)}")
+        if self.flat_bars:          # its broadest face, the outer one of two
+            deep = abs(off1 - off0)
+            area = {"out": (u1 - u0) * (z1 - z0), "z-": (u1 - u0) * deep, "u-": (z1 - z0) * deep}
+            keep = (max(area, key=lambda k: (round(area[k], 6), k == "out")),)
         self.boxes.append(replace(face_box(*self.wall, u0, u1, z0, z1, off1, off0, "metal", keep), tag="escape"))
 
     def quad(self, *pts: tuple[float, float, float]) -> None:
@@ -113,21 +122,25 @@ def _railing(iron: _Iron, u0: float, u1: float, z: float, inner_edge: float) -> 
     side_keep = ("out", "in", "u-", "u+")
 
     posts = _spread(u0, u1 - IRON, POST_GAP)
-    for u in posts:
+    many = iron.fine.together("metal", BAR_GAP)
+    if many > 1:
+        posts, levels = [u0, u1 - IRON], levels[1:]
+    for u in posts if many == 1 else ():       # a post among bars as wide is one of them
         iron.box(u, u + IRON, z, top - 0.025, ESC_DEPTH - IRON, ESC_DEPTH, side_keep)
     iron.box(u0, u1, top - 0.025, top, ESC_DEPTH - IRON, ESC_DEPTH, (*NO_BACK, "in"))
     for a, b in levels:                 # a hair in front of the bars, so they never share a plane
         iron.across(u0 + IRON, u1 - IRON, a, b, front + 0.004)
+    gap, bar = many * BAR_GAP, many * BAR
     for a, b in zip(posts, posts[1:]):
-        for u in _spread(a + IRON, b, BAR_GAP)[1:-1]:
-            iron.across(u - BAR / 2, u + BAR / 2, foot, top - 0.025, front)
+        for u in _spread(a + IRON, b, gap)[1:-1]:
+            iron.across(u - bar / 2, u + bar / 2, foot, top - 0.025, front)
 
     for end, u, inner in ((u0, u0 + IRON / 2, 0.004), (u1 - IRON, u1 - IRON / 2, -0.004)):
         iron.box(end, end + IRON, top - 0.025, top, 0.0, ESC_DEPTH - IRON, ("u-", "u+", "z-", "z+"))
-        for (a, b), start in zip(levels, (inner_edge, 0.0)):
+        for (a, b), start in zip(levels, (inner_edge, 0.0)[-len(levels):]):
             iron.outward(start, ESC_DEPTH - IRON, a, b, u + inner)
-        for off in _spread(inner_edge, ESC_DEPTH - IRON, BAR_GAP)[1:-1]:
-            iron.outward(off - BAR / 2, off + BAR / 2, foot, top - 0.025, u)
+        for off in _spread(inner_edge, ESC_DEPTH - IRON, gap)[1:-1]:
+            iron.outward(off - bar / 2, off + bar / 2, foot, top - 0.025, u)
 
 
 def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[tuple[float, float]],
@@ -143,17 +156,19 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[tuple[f
         iron.box(u, u + IRON, under, z, back, ESC_DEPTH - IRON, ("u-", "u+", "z-", "z+"))
 
     inner = ESC_DEPTH - IRON - back
-    count = round(inner / SLAT_PITCH)
+    many = iron.fine.together("metal", SLAT_PITCH)
+    count = max(1, round(inner / (many * SLAT_PITCH)))
+    slat = SLAT * round(inner / SLAT_PITCH) / count
     for i in range(count):
         off = back + (i + 0.5) * inner / count
-        a, b = off - SLAT / 2, off + SLAT / 2
+        a, b = off - slat / 2, off + slat / 2
         cuts = sorted((h0, h1) for h0, h1, o0, o1 in hatches if a < o1 and b > o0)
         start = u0 + IRON
         for h0, h1 in [*cuts, (u1 - IRON, u1)]:
             if h0 - start > 0.02:
                 iron.flat(start, h0, a, b, z - 0.01)
             start = max(start, h1)
-    for h0, h1, o0, o1 in hatches:
+    for h0, h1, o0, o1 in hatches if not iron.fine.under("metal", ESC_SLAB, 2.0) else ():
         for u in (h0, h1):
             iron.outward(o0, o1, under, z, u)
         for off in (o0, o1):
@@ -161,11 +176,14 @@ def _platform(iron: _Iron, u0: float, u1: float, z: float, bearers: list[tuple[f
 
     # a level bearer per bracket with a brace under it, clear of the window heads
     for u, drop in bearers:
-        iron.box(u, u + IRON, under - 0.03, under, 0.0, ESC_DEPTH - 0.06, NO_BACK)
+        if not iron.fine.under("metal", 0.03):
+            iron.box(u, u + IRON, under - 0.03, under, 0.0, ESC_DEPTH - 0.06, NO_BACK)
         foot, tip, thick = z - drop, ESC_DEPTH - 0.12, min(0.045, drop - ESC_SLAB - 0.03)
-        for side in (u, u + IRON):
+        for side in (u, u + IRON)[:1 if iron.flat_bars else 2]:
             iron.quad((side, foot, 0.0), (side, under - 0.03 - thick, tip),
                       (side, under - 0.03, tip), (side, foot + thick, 0.0))
+        if iron.flat_bars:
+            continue
         iron.quad((u, foot, 0.0), (u + IRON, foot, 0.0),
                   (u + IRON, under - 0.03 - thick, tip), (u, under - 0.03 - thick, tip))
 
@@ -197,13 +215,15 @@ def _flight(iron: _Iron, a: float, b: float, z0: float, z1: float, band: tuple[f
         iron.quad((toe, z0, off), (b, z1 - STRING, off), (b, z1 + STRING, off), (a, z0 + STRING, off))
         iron.quad((a, z0 + HANDRAIL, off), (b, z1 + HANDRAIL, off),
                   (b, z1 + HANDRAIL + 0.035, off), (a, z0 + HANDRAIL + 0.035, off))
-        for f in (0.04, 0.5, 0.96):
+        for f in (0.04, 0.5, 0.96) if not iron.fine.under("metal", 0.028) else ():
             u, z = a + f * (b - a), z0 + f * (z1 - z0)
             iron.across(u - 0.014, u + 0.014, z + STRING, z + HANDRAIL, off)
     steps = max(2, math.ceil((z1 - z0) / RISER))
     for i in range(1, steps):
         u, z = a + (b - a) * i / steps, z0 + (z1 - z0) * i / steps
         iron.flat(u - ahead * TREAD / 2, u + ahead * TREAD / 2, *band, z)
+        if iron.fine.under("metal", 0.03, 2.0):
+            continue
         nose = u - ahead * TREAD / 2
         iron.outward(*band, z - 0.03, z, nose)
 
@@ -213,20 +233,20 @@ def _ladder(iron: _Iron, u: float, z0: float, z1: float) -> None:
     for a in (u, u + LADDER_WIDTH - 0.04):
         iron.box(a, a + 0.04, z0, z1, LADDER_OFF - 0.012, LADDER_OFF + 0.012,
                  (*NO_BACK, "in"))
-    for z in _spread(z0, z1, RUNG_GAP)[:-1]:
+    for z in _spread(z0, z1, iron.fine.together("metal", RUNG_GAP) * RUNG_GAP)[:-1]:
         iron.box(u + 0.04, u + LADDER_WIDTH - 0.04, z + 0.1, z + 0.125, LADDER_OFF - 0.01,
                  LADDER_OFF + 0.01, ("out", "in", "z-", "z+"))
 
 
 def fire_escape(lo: Vec3, hi: Vec3, face: str, run: list[Bay], storey_z: list[float],
-                direction: int, course: float, dressing: float = 0.0) -> tuple[list[Box], list[Quad], Escape]:
+                direction: int, course: float, dressing: float = 0.0, fine: Fine = WHOLE) -> tuple[list[Box], list[Quad], Escape]:
     """The escape over the bays of `run` (`escape_run`), a platform at every storey but
     the first. Flights zigzag, the first one rising from the u0 end when `direction` is
     0. All of it stands inside u0..u1, so an escape at a party wall stays on its lot. Where a
     string course stands `course` out from the wall at the platforms, their floors stop short of
     it and only the brackets under it and the rails over it reach the wall. The flights pass in front
     of the sills and heads of the windows, which stand `dressing` out."""
-    iron = _Iron(lo, hi, face)
+    iron = _Iron(lo, hi, face, fine)
     u0, u1 = run[0].u0, run[-1].u1
     length = u1 - u0
     zs = storey_z[1:]

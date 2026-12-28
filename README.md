@@ -124,7 +124,7 @@ to leave out at a level has none there, and stays at its last. The sidecar gains
 m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
 each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
 
-It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the seats, the tables, the cabinets, the beds and the lamps do so far. Every level is built from
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the buildings, the seats, the tables, the cabinets, the beds and the lamps make them so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
@@ -393,7 +393,8 @@ sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/swee
 long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
 
-**Levels of detail in a family.** `families/vessels` is the model.
+**Levels of detail in a family.** `families/vessels` is the model; `families/buildings/detail.py` is one for a family whose plan already holds its
+geometry, drawn on walls, and where many objects make one thing together.
 
 1. The tool calls `generate(args)` once for each level, `args.level` saying which. The plan never reads it: only what makes a mesh
    does, from `detail_at(level, size)` (`core/levels.py`), `size` being the largest extent of the object the mesh goes in.
@@ -426,6 +427,9 @@ What the shared checks hold, and what they let pass, which is for the family's o
   that is gone, sides that shade hard but turn less than 20 degrees from one to the next, a fault on a small share of a piece
   (a handle is one piece with its cup) or on a few of many small pieces, and hard sides on a round so thin that its next side is within
   that reach. It says nothing of colours, or of a surface that level 0 has and a level lost.
+- **What is seen through a hole** is not a shared check: a family whose parts are open sheets, or closed only by each other, calls
+  `hole_problem` (`tests/seen.py`) with its parts at each level, as `closed_problem` in `tests/pure_buildings_levels.py` does. It flags a step without
+  its tread and an end that shows another colour; it says nothing of a face under the slack or of a triangle under 30 cm long.
 - **An object whose coarser levels cannot lie along level 0**, as fewer and larger leaves, is excepted from the check of light by the
   family, with the reason: `Validation(..., light={"Leaves": "why"})` (`core/rules.py`), as `open` does for a mesh that is not closed, and
   the same names as `relit` of `levels_problem`. Its light and which way its sheets face are then for the family's own tests.
