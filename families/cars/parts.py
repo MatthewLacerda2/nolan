@@ -55,12 +55,11 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
     mb = MeshBuilder()
     whole = not detail.slack
 
-    rows = replace(detail, slack=ROWS_SLACK * detail.slack)
 
-    def spin(outline: Sequence[tuple[float, float]], segments: int, role: str | Sequence[str]) -> None:
+    def spin(outline: Sequence[tuple[float, float]], segments: int, role: str | Sequence[str], slack: float = 1.0) -> None:
         """An outline turned about the axle, without the rows that make no difference; its ends meet other rings."""
         bands = [role] * (len(outline) - 1) if isinstance(role, str) else role
-        ks = rows.kept([[(r, 0.0, z)] for r, z in outline], [k for k in range(1, len(bands)) if bands[k] != bands[k - 1]])
+        ks = replace(detail, slack=slack * detail.slack).kept([[(r, 0.0, z)] for r, z in outline], [k for k in range(1, len(bands)) if bands[k] != bands[k - 1]])
         mb.spin([outline[k] for k in ks], segments, [bands[k] for k in ks[:-1]], DOWN)
     hw = width / 2
     rr = radius * rim_ratio                 # radius of the rim's flange
@@ -70,7 +69,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
             (rr + 0.45 * sw, hw), (rr + 0.7 * sw, hw - 0.004), (rr + 0.86 * sw, hw - 0.014),
             (radius - 0.006, hw - 0.027), (radius - 0.001, hw - 0.04), (radius, hw - 0.06)]
     inner = [(r, -x) for r, x in (half[0], half[3], half[6], half[8])]      # rarely seen
-    spin(inner + half[::-1], max(TYRE_LEAST, detail.turn(TYRE_SEGMENTS)), "tyre")
+    spin(inner + half[::-1], max(TYRE_LEAST, detail.turn(TYRE_SEGMENTS)), "tyre", TYRE_SLACK)
     face = hw - 0.016                       # x of the rim's outer face
     m = max(RIM_LEAST, detail.turn(VENTS * VENT_EVERY if style in ("steel", "hubcap") else RIM_SEGMENTS, VENTS))
     flange = [(rr - 0.004, face - 0.014), (rr + 0.005, face - 0.006), (rr + 0.004, face + 0.002),
@@ -143,7 +142,7 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
         mb.face(floor, "rim_recess")
 
 
-ROWS_SLACK = 1.5            # a wheel is a dark tyre and a rim full of edges: the rows of its rings may stray by more
+TYRE_SLACK = 2.5            # a tyre is dark: its rows may stray by so many times what the rim's may
 HUB_PLAIN = 0.002           # with this much slack a hub has no cap of its own, m
 SPOKE_DEEP = 0.045          # how deep a spoke is, m
 
@@ -228,10 +227,14 @@ def arch(on: Surface, y: float, z: float, radius: float, form: float, half_span:
 def well_core(on: Surface, y: float, z: float, radius: float, form: float, half: float, z_low: float) -> Made:
     """What stands between the two wheels of an axle, |x| <= half: without it a wheel well
     is a tunnel, and daylight shows beside the tyres. The arch's own round, a little larger
-    so its rim hides in the body, flat at z_low; a coarser one is as large as the arch is, point for point."""
+    so its rim hides in the body, flat at z_low; a coarser one has the points of the arch, and is
+    no more than what closes it on either side."""
     if on.detail != FULL:
-        ring = [(-half, y + b, z + c) for b, c in _over(arch_outline(radius, form, on.detail), z_low - z)]
-        return None, [extrude(ring, (2 * half, 0.0, 0.0), "under")]
+        ring = [(half, y + b, z + c) for b, c in _over(arch_outline(radius, form, on.detail), z_low - z)]
+        mb = MeshBuilder()          # its two ends, all that is seen of it
+        mb.face(mb.ring(ring), "under")
+        mb.face(mb.ring([(-x, b, c) for x, b, c in ring[::-1]]), "under")
+        return None, [mb.mesh()]
     a0 = _foot(z_low - z, radius, form)
     n = ARCH_SEGMENTS // 2
     angles = [a0 + (math.pi - 2 * a0) * i / n for i in range(n + 1)]

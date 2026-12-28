@@ -62,7 +62,7 @@ def make(on: Surface, parts: Sequence[Part], wheel: dict[str, Any], detail_of: C
 
 
 WHEEL = "wheel"             # what `make` asks the detail of a wheel by
-END_SLACK = (0.0, 0.004, 0.0065)        # the two ends of the shell are this near to level 0's at each level, m: a lamp stands on them,
+END_SLACK = (0.0, 0.004, 0.005)        # the two ends of the shell are this near to level 0's at each level, m: a lamp stands on them,
 #                                         and may be at a coarser level than the body is
 
 

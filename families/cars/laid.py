@@ -403,8 +403,9 @@ class Tilt(Face):
     def __init__(self, face: Face, a: float, b: float, reach: float) -> None:
         self.__dict__.update(face.__dict__)
         self._under, self._middle = face, (a, b)
-        self._lean = ((face.depth(a + reach, b) - face.depth(a - reach, b)) / (2 * reach),
-                      (face.depth(a, b + reach) - face.depth(a, b - reach)) / (2 * reach))
+        full = face.full        # so that it faces one way at every level
+        self._lean = ((full.depth(a + reach, b) - full.depth(a - reach, b)) / (2 * reach),
+                      (full.depth(a, b + reach) - full.depth(a, b - reach)) / (2 * reach))
 
     def _off(self, a: float, b: float) -> float:
         return self._lean[0] * (a - self._middle[0]) + self._lean[1] * (b - self._middle[1])
@@ -441,12 +442,14 @@ class Bridge(Face):
 # ---------- solids and surfaces on a face ----------------------------------
 
 def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Sequence[str],
-           start: Vec3 | None = None, fixed: Sequence[int] = (), slack: float = math.inf) -> Mesh:
+           start: Vec3 | None = None, fixed: Sequence[int] = (), slack: float = math.inf,
+           like: Sequence[Sequence[Vec3]] | None = None) -> Mesh:
     """Rings joined by quads, each band in its role, from the outside in as the view sees
     them; `middle` closes the last ring and `start` the first. Every level keeps the rings `fixed`, those that a flat
-    face ends at."""
+    face ends at. What it leaves out is chosen on `like`, the rings and the middle as they are at level 0, where the caller has them:
+    a coarser level's are then some of a finer one's."""
     if face.detail.slack:
-        rings, roles = _thin_rings(face.detail.at_most(slack), rings, middle, roles, fixed)
+        rings, roles = _thin_rings(face.detail.at_most(slack), rings, like or [*rings, [middle] * len(rings[0])], roles, fixed)
     mb = MeshBuilder()
     ids = [mb.ring(ring) for ring in rings]
     for outer, inner, role in zip(ids, ids[1:], roles):
@@ -457,13 +460,12 @@ def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Seq
     return flipped(mb.mesh()) if face.flip else mb.mesh()
 
 
-def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Sequence[str], fixed: Sequence[int]
+def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], like: Sequence[Sequence[Vec3]], roles: Sequence[str], fixed: Sequence[int]
                 ) -> tuple[list[list[Vec3]], list[str]]:
     """What a level keeps of `_rings`' own: the first ring, those where the role changes, and what makes a difference."""
     bands = [*(roles[k] for k in range(len(rings) - 1)), roles[-1]]       # the last closes on the middle
-    n = len(rings[0])
-    ks = detail.kept([*rings, [middle] * n], [*fixed, *(k for k in range(1, len(rings)) if bands[k] != bands[k - 1])])[:-1]
-    keep = around([rings[k] for k in ks], detail)
+    ks = detail.kept(like, [*fixed, *(k for k in range(1, len(rings)) if bands[k] != bands[k - 1])])[:-1]
+    keep = around(like, detail)
     return [[rings[k][s] for s in keep] for k in ks], [bands[k] for k in ks]
 
 
@@ -493,6 +495,9 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
                           start=face.plane(ca, cb, front))), []
 
 
+SUNK = 0.02             # a lens whose rim goes down so far stands in a pocket, m
+
+
 def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, float]],
          roles: str | Sequence[str]) -> Mesh:
     """A surface that follows the body: rings at (share of the outline, sink into the body)
@@ -500,12 +505,18 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
     ca, cb = centre_of(points)
     if isinstance(roles, str):
         roles = (roles,) * len(profile)
-    rings = [[face.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points]
-             for s, sink in profile]
-    return _rings(face, rings, face.at(ca, cb, profile[-1][1]), roles, fixed=(1,))
+    if face.detail.slack and profile[0][1] > SUNK:      # without its side, which its pocket hides
+        profile, roles = profile[1:], roles[1:]
+    def drawn(on: Face) -> tuple[list[list[Vec3]], Vec3]:
+        return ([[on.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points] for s, sink in profile],
+                on.at(ca, cb, profile[-1][1]))
+    rings, middle = drawn(face)
+    like = [*drawn(face.full)[0], [drawn(face.full)[1]] * len(points)] if face.detail.slack else None
+    return _rings(face, rings, middle, roles, fixed=(1,) if profile[0][1] > 0 else (0,), like=like)
 
 
-CROWN_OFF, SLACK_OFF = 0.25, 0.15       # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
+CROWN_OFF, SLACK_OFF = 0.15, 0.1        # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
+NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
 WALL_OFF = 0.3          # and a pocket's outline / how deep it is: its floor stays in the body
 
 
@@ -517,8 +528,6 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     ribs in it, each at one place on that axis (0: upright flutes, 1: level ribs). Its rim
     lies `sink` under the body, the ribs' feet `press` under their tops.
     None where the outline has no room for one."""
-    if face.detail.slack:
-        ribs = None
     axis = ribs or 0
     lo, hi = spread(points)[2 * axis:2 * axis + 2]
     soft = min(edge, 0.3 * (hi - lo))
@@ -531,13 +540,13 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
-        valley = 0.35 * crown + 0.002 if press is None else press
+        valley = 0.0 if face.detail.slack else 0.35 * crown + 0.002 if press is None else press
         places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
     inside = max(2, math.ceil((b1 - b0 - 2 * edge) / 0.028))
     mb = MeshBuilder()
-    rows = []
+    rows, drawn = [], []        # of vertices, and of where on the face each is and how far under the body
     for s, low in places:
         t0, t1 = across(points, axis, s)
         length = t1 - t0
@@ -552,19 +561,22 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         for d in steps:
             swell = side * round_off(min(d, length - d) / near)
             q = (s, t0 + d) if axis == 0 else (t0 + d, s)
-            row.append(face.at(*q, sink - (crown - low) * swell))
+            row.append((q, sink - (crown - low) * swell))
         ends = [(s, t) if axis == 0 else (t, s) for t in (t0, t1)]
-        rows.append([mb.vert(p) for p in (face.at(*ends[0], back), *row, face.at(*ends[1], back))])
+        drawn.append([(ends[0], back), *row, (ends[1], back)])
+        rows.append([mb.vert(face.at(*q, by)) for q, by in drawn[-1]])
 
     def wind(ids: Sequence[int]) -> Sequence[int]:
         return face._wind(ids if axis == 0 else ids[::-1])
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(CROWN_OFF * crown + SLACK_OFF * face.detail.slack)
+        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)))
         at = [[mb.verts[i] for i in row] for row in rows]
-        ks = detail.kept(at)
-        across_ = detail.kept([[at[k][s] for k in ks] for s in range(len(at[0]))], (1, len(at[0]) - 2))
+        # chosen on level 0's surface, so that a coarser level's are some of a finer one's
+        like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
+        ks = detail.kept(like)
+        across_ = detail.kept([list(line) for line in zip(*like)], (1, len(at[0]) - 2))
         mb = MeshBuilder()
         rows = [[mb.vert(at[k][s]) for s in across_[1:-1]] for k in ks]        # without its sides, which its pocket hides
     for one, two in zip(rows, rows[1:]):
@@ -585,7 +597,8 @@ def cup(face: Face, points: Sequence[Point2], front: float,
         profile, roles = profile[1:], roles[1:]
     rings = [[face.plane(ca + (a - ca) * s, cb + (b - cb) * s, front + t) for a, b in points]
              for s, t in profile]
-    return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack)
+    return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack,
+                  like=[[(ca + (a - ca) * s, cb + (b - cb) * s, t) for a, b in points] for s, t in (*profile, (0.0, profile[-1][1]))])
 
 
 def slab(face: Face, points: Sequence[Point2], role: str, proud: float,

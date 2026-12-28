@@ -69,8 +69,7 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
-EYE, EYE_LEAST = 0.25, 0.0012       # an eye keeps its dome, which catches the light: this share of the slack is what may be left
-#                                     out of it, or this much, m
+EYE = 0.0012            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it, m
 
 
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
@@ -79,12 +78,12 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     a0, a1, b0, b1 = spread(points)
     r = 0.5 * min(a1 - a0, b1 - b0)
     c = ((a0 + a1) / 2, (b0 + b1) / 2)
-    face = Tilt(face, *c, 0.8 * r)
-    front = max(face.depth(*p) for p in points[::2]) + 0.006
-    back = max(face.depth(*p) for p in points) + deepest + 0.004
-    deep = max(0.02, min(0.034, back - front - 0.012))
+    face, full = (Tilt(on, *c, 0.8 * r) for on in (face, face.full))
+    front, first = (max(on.depth(*p) for p in points[::2]) + 0.006 for on in (face, full))
+    room = max(full.depth(*p) for p in points) + deepest + 0.004 - first
+    deep = max(0.02, min(0.034, room - 0.012))
     share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
-    out = [cup(face, points, front, ((1.0, back - front), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
+    out = [cup(face, points, front, ((1.0, room), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
     # fewer sides on a bulb a few millimetres wide
@@ -93,10 +92,10 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
                        ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
-                        "headlight"), max(EYE_LEAST, EYE * face.detail.slack)))
+                        "headlight"), EYE))
     else:
         out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
-                       ("chrome", "headlight", "headlight", "headlight"), max(EYE_LEAST, EYE * face.detail.slack)))
+                       ("chrome", "headlight", "headlight", "headlight"), EYE))
     return out
 
 

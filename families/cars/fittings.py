@@ -7,7 +7,7 @@ from dataclasses import replace
 from core.mesh import Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, moved, revolve, scale, turned
 
 from .body import Surface
-from .laid import (Bridge, Face, Made, Outline, Path, across, around, bar, bead, groove, lens, lofted, pocket, ribbon, rounded,
+from .laid import (Bridge, Face, Made, Outline, Path, across, around, bar, bead, groove, lens, pocket, ribbon, rounded,
                    shifted, sides, slab, spread, thinned_path)
 from .parts import DOWN
 
@@ -274,10 +274,10 @@ def mirror(on: Surface, y: float, z: float, reach: float, height: float, role: s
     for t, h, d in ((0.0, 0.05, 0.075), (0.35, 0.036, 0.062), (0.7, 0.03, 0.055), (1.0, 0.03, 0.05)):
         x = rx - 0.03 + (0.03 + 0.045 + 0.45 * hw) * t
         z = rz + 0.012 + (0.045 + 0.02) * t ** 1.5
-        sections.append([(x, ry - 0.03 + u * d / 2, z + v * h / 2) for u, v in
-                         ((1, -0.6), (1, 0.6), (0.6, 1), (-0.5, 1), (-1, 0.4), (-1, -0.4),
-                          (-0.5, -1), (0.6, -1))])
-    return None, [shell.mesh(), glass, lofted(on.detail, sections, role, fan=True)]
+        sections.append([(x, ry - 0.03 + u * d / 2, z + v * h / 2) for u, v in (
+            ((1, -0.8), (1, 0.8), (-1, 0.8), (-1, -0.8)) if on.detail.slack else
+            ((1, -0.6), (1, 0.6), (0.6, 1), (-0.5, 1), (-1, 0.4), (-1, -0.4), (-0.5, -1), (0.6, -1)))])
+    return None, [shell.mesh(), glass, loft([sections[k] for k in on.detail.kept(sections)], role, fan=not on.detail.slack)]
 
 
 # ---------- wipers and exhaust ---------------------------------------------
