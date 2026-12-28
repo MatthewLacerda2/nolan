@@ -564,6 +564,10 @@ def build_shell(lay: Layout, detail: Detail = FULL, ends: Detail = FULL) -> Mesh
     return mb.mesh()
 
 
+TURNS = {J_CREASE, J_CREASE + 1}        # the shoulder turns between two rows, and an end over a bumper's ledge: without the
+LEDGE_ROWS = {J_BUMPER_TOP, J_BUMPER_TOP + 1, J_BUMPER_TOP + 2}         # row past it, that would bend the light of all the panel over it
+
+
 def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
     """The shell without the stations and the rows that make no difference. The front, the middle and the tail have
     rows of their own, sewn together where they meet; a row or a station where a role changes stays."""
@@ -579,7 +583,7 @@ def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
     for low, high, own in blocks:
         ks = [low + k for k in own.kept(sections[low:high + 1], [k - low for k in turns if low < k < high])]
         parted = {j for i in range(low, high) for j in range(1, ROWS - 1) if roles[i][j] != roles[i][j - 1]}
-        rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE) | {J_CREASE, J_CREASE + 1})      # the shoulder turns between two rows
+        rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE) | TURNS | (LEDGE_ROWS if own is ends else set()))
         for k in ks:
             of.setdefault(k, set()).update(rows)
     mb = MeshBuilder()
