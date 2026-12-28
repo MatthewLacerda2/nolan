@@ -63,7 +63,7 @@ def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str, fi
     def cap(w: Wall):
         o = out if w.full else 0.0
         lip = o + (0.06 if w.full else 0.0)
-        if fine.under("trim", 0.06):        # without its undersides
+        if fine.slack("trim"):       # without its undersides, a hand wide
             return (lip, z1), (lip, z1 + 0.12), (-PARAPET_THICK - 0.06, z1 + 0.12)
         return ((o, z1), (lip, z1), (lip, z1 + 0.12), (-PARAPET_THICK - 0.06, z1 + 0.12),
                 (-PARAPET_THICK - 0.06, z1), (-PARAPET_THICK, z1))
@@ -149,7 +149,8 @@ def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: Curt
             corners.append((p, height(p)))
         lo = [(*p, z) for p, z in corners]
         hi = [(*p, z + 0.18) for p, z in corners]
-        faces = [hi] if fine.under("trim", 0.18) else [hi] + [[lo[m], lo[(m + 1) % 4], hi[(m + 1) % 4], hi[m]] for m in range(4)]
+        shown = () if fine.under("trim", 0.18) else (0, 2) if fine.slack("trim") else range(4)      # its sides, then its ends too
+        faces = [hi] + [[lo[m], lo[(m + 1) % 4], hi[(m + 1) % 4], hi[m]] for m in shown]
         for f in faces:
             quads.append(Quad("trim", tuple(f if axis == 0 else reversed(f)), "crown"))
     return tier, quads

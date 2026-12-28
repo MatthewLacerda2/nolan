@@ -8,8 +8,8 @@ the same plane where the glass would be, never a surface inside.
 Depths run inward from the casing's front, which stands 0.6 of the recess behind the
 wall: casing, upper sash, lower sash, each set back from the one before.
 
-Coarser (`plainer`), a window is made from the same lights and bars: flat faces with the casing and the sashes in one, and later
-one face of frame with the lights before it. The hole in the wall stays at every level, and the lights keep
+Coarser (`plainer`), a window is made from the same lights and bars: a face of frame behind the lights, and before it the casing and
+the sashes in one, flat, until the face alone will do. The hole in the wall stays at every level, and the lights keep
 their depth: the wall, the frames and the glass are objects of their own, and each may be shown at another level.
 """
 import math
@@ -36,12 +36,12 @@ AC_WIDTH: float = 0.5       # a small window unit: about 20 x 14 in, 10 in past 
 AC_HEIGHT: float = 0.35
 AC_OUT: float = 0.25
 
-BEHIND: float = 0.14        # from the casing's front to a face of frame behind the lights, where the hole is that deep
+BEHIND: tuple[float, float] = (0.02, 0.35)      # from the deepest light to a face of frame behind them: metres, or slacks if that is more
+MOST_BEHIND: float = 0.14   # and from the casing's front, at the most
 HOLE_ROOM: float = 0.01     # and from there to the back of the hole
-ONE_FACE: float = 0.04      # slack from which a frame is that one face
-JOINED: float = 0.6         # lights with no more than this many slacks between them are one
-BAR_MIN: float = 0.4        # a glazing bar under this many slacks goes
-TUCKED: float = 0.05        # how far a light goes on behind a flat frame, which has no sides to hide its edge
+ONE_FACE: float = 0.1        # slack from which a frame is that face alone: its casing stands less than that before it
+JOINED: float = 0.5         # lights with no more than this many slacks between them are one
+BAR_MIN: float = 0.3        # a glazing bar under this many slacks goes
 Span = tuple[float, float]
 
 
@@ -297,11 +297,11 @@ def plainer(lo: Vec3, hi: Vec3, o: Opening, boxes: list[Box], fine: Fine, under:
               for p in _lights([flat(b) for b in boxes if b.role in ("glass", "blind")])]
     out = [b for b in boxes if b.role not in ("glass", "blind", "frame")] if not fine.under("ac", 0.024, 3.0) else _cases(boxes, fine)
 
-    one = steel >= ONE_FACE
     front = 0.6 * o.recess
-    if one:
-        out.append(strip("frame", o.u0, o.u1, o.z0, o.z1, min(front + BEHIND, o.recess - HOLE_ROOM)))
-    elif steel:
+    if steel:       # seen past the edge of a light, as the sides of its frame were
+        behind = max(p.near for p in lights) + max(BEHIND[0], BEHIND[1] * steel)
+        out.append(strip("frame", o.u0, o.u1, o.z0, o.z1, min(behind, front + MOST_BEHIND, o.recess - HOLE_ROOM)))
+    if 0.0 < steel < ONE_FACE:
         out += [strip("frame", *part, front) for part in _members((o.u0, o.u1, o.z0, o.z1), lights) if min(
             part[1] - part[0], part[3] - part[2]) > 1e-4]
     if steel:       # the bars in a light
@@ -314,10 +314,9 @@ def plainer(lo: Vec3, hi: Vec3, o: Opening, boxes: list[Box], fine: Fine, under:
 
     hem = o.z1 - o.blind * (o.z1 - o.z0) if o.blind else math.inf
     for p in _joined(lights, JOINED * glass) if glass else lights:
-        tuck, sliver = TUCKED if glass and not one else 0.0, max(BLIND_SLIVER, glass)
-        u0, u1 = max(o.u0, p.u0 - tuck), min(o.u1, p.u1 + tuck)
-        z0, z1 = max(o.z0, p.z0 - tuck), min(o.z1, p.z1 + tuck)
-        at = z0 if hem - p.z0 < sliver else z1 if p.z1 - hem < sliver else hem
+        u0, u1, z0, z1, *_ = p
+        sliver = max(BLIND_SLIVER, 0.5 * glass)
+        at = z0 if hem - z0 < sliver else z1 if z1 - hem < sliver else hem
         if at > z0:
             out.append(strip("glass", u0, u1, z0, at, p.near))
         if at < z1:

@@ -38,7 +38,8 @@ def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str, fine: 
     """The moulding `line` round every full wall, mitred where two meet and closed, a hair short,
     where it stops at a party wall. `back` is how deep its ends are closed: inside the wall."""
     out: list[Quad] = []
-    line = fine.line(role, line, 0.0)
+    inside = next((k for k, (off, _) in enumerate(line) if off < 0.0), len(line))      # where its lip goes in over the wall
+    line = (*fine.line(role, line[:inside], 0.0), *line[inside:])
     for i, w in enumerate(walls):
         if not w.full:
             continue

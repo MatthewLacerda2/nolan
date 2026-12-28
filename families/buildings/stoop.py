@@ -5,7 +5,7 @@ door (`side`). Its open sides have an iron railing on a low curb, a stone balust
 stone wall, between newel posts. Risers, treads and the landing are inside what was measured
 (REFERENCES.md); the rails, about 3 ft high, are judged by eye.
 
-Coarser, a step loses its nosing and is one block, a newel a post and its cap, and a baluster has four sides and then one swelling;
+Coarser, a step loses its nosing and is one block, a newel a post and its cap, and a baluster has fewer rings and then none;
 iron is flat strips. The flight, its steps and its rails are there at every level.
 """
 import math
@@ -126,12 +126,12 @@ def _newel(art: Art, u: float, off: float, foot: float, kind: str) -> None:
 def _baluster(art: Art, u: float, off: float, foot: float, height: float) -> None:
     slack = art.fine.slack("trim")
     line = BALUSTER if not slack else BALUSTER[1::3] if slack < 0.03 else ((0.044, 0.0), (0.036, 0.76))
-    line, sides = (line, SIDES) if not slack else (((line[0][0], 0.0), *line[1:-1], (line[-1][0], 0.76)), 4)
-    rings = [[(u + r * math.cos(2 * math.pi * k / sides), off + r * math.sin(2 * math.pi * k / sides),
-               foot + z * height / 0.76) for k in range(sides)] for r, z in line]
+    line = ((line[0][0], 0.0), *line[1:-1], (line[-1][0], 0.76))
+    rings = [[(u + r * math.cos(2 * math.pi * k / SIDES), off + r * math.sin(2 * math.pi * k / SIDES),
+               foot + z * height / 0.76) for k in range(SIDES)] for r, z in line]
     for low, high in zip(rings, rings[1:]):
-        for k in range(sides):
-            j = (k + 1) % sides
+        for k in range(SIDES):
+            j = (k + 1) % SIDES
             art.quad("trim", low[j], low[k], high[k], high[j])
 
 
