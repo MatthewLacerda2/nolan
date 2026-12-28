@@ -5,6 +5,8 @@ that the objects of one car still fit where each is at a level of its own. Run i
 
 What needs no built mesh is in tests/pure_cars_levels.py.
 """
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -29,11 +31,14 @@ from families.cars.plan import plan_car  # noqa: E402
 from families.cars.spec import CarSpec  # noqa: E402
 from tests.levels import built_problem_of  # noqa: E402
 from tests.pure_cars import drawn_runs  # noqa: E402
+from tests.pure_cars_levels import LONGEST  # noqa: E402
 
 ALL = range(len(LEVELS))
 OUT_OF = 0.1            # a ray starts this far out of the body, m ..
 WITHIN = 0.06           # .. and is to meet a face that looks at it no deeper than this in it
 PAINT = ("Body", "Trim", "Chrome")
+WHITE = 1e-3            # of a plate's sides that may show, m2: its two edges as thick as itself
+FELL_BACK = 1           # objects of a kind's sweep that may be made with less slack, or stay as they were
 
 
 def _fresh_scene():
@@ -68,7 +73,7 @@ class CarLevelTests(unittest.TestCase):
     drawn over all it accepts, its sizes at an end of their range or between."""
 
     def _sweep(self, kind):
-        rows = {(r[0].design, r[0].kind): r for r in drawn_runs(1, seed=141)}
+        rows, told = {(r[0].design, r[0].kind): r for r in drawn_runs(1, seed=141)}, io.StringIO()
         for n, (design, row) in enumerate(KINDS[kind].rows.items()):
             spec, drawn, _ = rows[design, kind]
             made = [([], replace(row, options=dict.fromkeys(row.options, 1.0)))] if n % 2 else [
@@ -77,10 +82,13 @@ class CarLevelTests(unittest.TestCase):
                 designs = {design: own} if own else KINDS[kind].designs
                 with mock.patch.dict(KINDS, {kind: replace(KINDS[kind], designs=designs)}):
                     cars._plan.cache_clear()
-                    problem = built_problem_of("cars", "--kind", kind, "--design", design, "--seed", str(spec.seed), *argv)
+                    with contextlib.redirect_stdout(told):
+                        problem = built_problem_of("cars", "--kind", kind, "--design", design, "--seed", str(spec.seed), *argv)
                 cars._plan.cache_clear()
                 with self.subTest(kind=kind, design=design, seed=spec.seed, argv=argv, options=own and own.options):
                     self.assertIsNone(problem)
+        fell = [line for line in told.getvalue().splitlines() if ", level " in line]
+        self.assertLessEqual(len(fell), FELL_BACK, "the tool mends these, but so many have a cause to find:\n" + "\n".join(fell))
 
     def test_every_level_of_a_sedan(self):
         self._sweep("sedan")
@@ -164,26 +172,43 @@ class MixTests(unittest.TestCase):
                         with self.subTest(kind=kind, lamp=name, level=lamp, body=body):
                             self.assertGreater(shown, 0.8 * whole)
 
-    def test_a_number_plate_is_whole_at_every_level(self):
-        """No body, holder or bumper stands before any of it, on cars whose tails curve under theirs; one drawn a little into the body is flagged."""
-        def hidden(plan, body, plates):
-            paint, plate = _tree([body[n] for n in PAINT if n in body]), _tree([plates])
-            for name, way in (("plate_front", 1.0), ("plate_rear", -1.0)):
-                x, y, z = plan.points[name]
-                for i, j in ((i, j) for i in range(-3, 4) for j in range(-2, 3)):
-                    start = Vector((x + 0.049 * i, y - 0.3 * way, z + 0.036 * j))
-                    own, other = (_seen(tree, start, Vector((0.0, way, 0.0)), 0.5) for tree in (plate, paint))
-                    if own is None or other is not None and other < own:
-                        return name, i, j
-            return None
-        for kind, seed in (("hatchback", 1), ("hatchback", 2), ("hatchback", 11), ("sedan", 5), ("van", 0), ("pickup", 1)):
+    def _plate_fault(self, plan, body, plates):
+        """A place of a number plate that the body, its holder or a bumper stands before, or a side of it that shows, white where the
+        front curves away behind it; or None."""
+        paint, own = _tree([body[n] for n in PAINT if n in body]), _tree([plates])
+        for name, way in (("plate_front", 1.0), ("plate_rear", -1.0)):
+            x, y, z = plan.points[name]
+            for i, j in ((i, j) for i in range(-6, 7) for j in range(-4, 5)):
+                start = Vector((x + 0.151 * i / 6, y - 0.3 * way, z + 0.0745 * j / 4))
+                near, other = (_seen(tree, start, Vector((0.0, way, 0.0)), 0.5) for tree in (own, paint))
+                if near is None and abs(i) + abs(j) < 10 or None not in (near, other) and other < near:
+                    return f"{name} is hidden at {i, j}"
+        white = 0.0
+        for p in plates.data.polygons:
+            if abs(p.normal.y) < 0.5 and _seen(paint, p.center + p.normal * 0.3, -p.normal, 0.3 - 1e-4) is None:
+                white += p.area
+        return f"{white * 1e4:.0f} cm2 of its sides show" if white > WHITE else None
+
+    def test_a_number_plate_is_whole_and_flat_at_every_mix_of_levels(self):
+        """On cars whose fronts and tails curve under theirs, and on the longest of each kind, where the holder goes first; one drawn a
+        little into the body is flagged, and one with a white block for a back."""
+        for kind, seed in (("hatchback", 3), ("hatchback", 11), ("sedan", 5), ("pickup", 1), *LONGEST.items()):
             plan, levels = self._levels(kind, seed)
-            for level in ALL:
-                with self.subTest(kind=kind, seed=seed, level=level):
-                    self.assertIsNone(hidden(plan, levels[level], levels[level]["Plates"]))
-        for v in levels[2]["Plates"].data.vertices:
+            for body in ALL:
+                for plates in ALL:
+                    with self.subTest(kind=kind, seed=seed, body=body, plates=plates):
+                        self.assertIsNone(self._plate_fault(plan, levels[body], levels[plates]["Plates"]))
+        plate = levels[2]["Plates"].data
+        was = [v.co.copy() for v in plate.vertices]
+        for v in plate.vertices:
             v.co.y *= 0.99
-        self.assertIsNotNone(hidden(plan, levels[2], levels[2]["Plates"]))
+        self.assertIn("hidden", self._plate_fault(plan, levels[2], levels[2]["Plates"]))
+        front = plan.points["plate_front"][1]
+        for v, co in zip(plate.vertices, was):
+            v.co = co
+            if co.y > front + 0.001 and co.y < 0.0:
+                v.co.y += 0.05
+        self.assertIn("sides show", self._plate_fault(plan, levels[2], levels[2]["Plates"]))
 
     def test_the_kinds_suggest_what_a_middling_car_takes(self):
         for kind, row in KINDS.items():

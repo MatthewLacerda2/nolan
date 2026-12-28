@@ -6,9 +6,9 @@ drawn there as a flat outline, and every point of it takes its depth from a ray 
 shell, so the part follows whatever shape the body has. A `Path` is a line on the shell with
 its normals: a shut line, a bumper's edge, a moulding.
 
-At a coarser level a part is drawn as at level 0, on the shell of that level, and what makes its mesh here leaves
-out the points and the rings that make no difference (`around`, `_thin_rings`). Where an outline is sized by the room the body
-leaves, that is asked of `Face.full`, so that no level lays a lamp out another way.
+At a coarser level a part is drawn as at level 0, on level 0's shell, and what makes its mesh here leaves
+out the points and the rings that make no difference (`around`, `_thin_rings`). So no level lays a lamp out another way, and what
+lies over something does at every mix of levels. Only what is of one piece with the paint goes by the shell of its level, `Face.own`.
 """
 import copy
 import math
@@ -26,7 +26,6 @@ Made = tuple[Mesh | None, Sequence[Mesh]]       # what makes a part gives: its c
 
 CLEAR_OUT = 0.05        # a pocket's cutter starts this far outside the body, m
 VIEW_CELL = 0.14        # side of a View's grid cells, m
-LAY_REACH = 0.05        # a coarser level's shell is this near to level 0's, m
 
 
 # ---------- outlines -------------------------------------------------------
@@ -203,12 +202,9 @@ def boxed(section: Sequence[Point2], detail: Detail) -> Sequence[Point2]:
     return box if turn > 0 else box[::-1]
 
 
-def thinned_path(on: "Skin", path: Path, slack: float) -> Path:
-    """The points of a line that a level keeps, within `slack` of it, on that level's shell."""
-    detail = on.detail.at_most(slack)
-    if not detail.slack:
-        return path
-    return [(on.lay(p, n), n) for p, n in (path[k] for k in detail.kept([[p] for p, _ in path]))]
+def thinned_path(path: Path, detail: Detail) -> Path:
+    """The points of a line that a level keeps."""
+    return [path[k] for k in detail.kept([[p] for p, _ in path])]
 
 
 # ---------- the shell seen along one direction -----------------------------
@@ -223,18 +219,18 @@ class Place:
 
 
 class Skin(RayMesh):
-    """The car's shell as parts are laid on it, at the `detail` they are made with."""
+    """The car's shell as parts are laid on it, at the `detail` they are made with (`body.Surface`)."""
 
-    def __init__(self, shell: Mesh, detail: Detail = FULL, full: "Skin | None" = None) -> None:
+    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
         super().__init__(shell)
-        self.detail, self.full = detail, full or self      # the shell of level 0, which outlines are measured on
+        self.detail, self.own = detail, self
         self._views: dict[Vec3, View] = {}
         self._faces: dict[Place, Face] = {}
 
-    def at(self, detail: Detail) -> "Skin":
-        """The same shell for a part of another `detail`; what was seen of it is shared."""
+    def at(self, detail: Detail, own: "Skin | None" = None) -> "Skin":
+        """The same shell for a part of another `detail`, on a car whose shell is `own`; what was seen of it is shared."""
         out = copy.copy(self)
-        out.detail, out._faces = detail, {}
+        out.detail, out.own, out._faces = detail, own or out, {}
         return out
 
     def view(self, direction: Vec3) -> "View":
@@ -246,18 +242,10 @@ class Skin(RayMesh):
     def face(self, at: Place) -> "Face":
         """The shell seen from a place, kept with the rays cast there."""
         if at not in self._faces:
-            self._faces[at] = Face(self, at.centre, at.toward)
-            if self.full is not self:
-                self._faces[at].full = self.full.face(at)
+            self._faces[at] = face = Face(self, at.centre, at.toward)
+            if self.own is not self:
+                face.own = self.own.face(at)
         return self._faces[at]
-
-    def lay(self, p: Vec3, n: Vec3) -> Vec3:
-        """Where the shell is at a point of level 0's, along the normal there."""
-        ua = norm(cross(n, (0.0, 0.0, 1.0) if abs(n[2]) < 0.9 else (1.0, 0.0, 0.0)))
-        ub = cross(n, ua)
-        a, b = dot(p, ua), dot(p, ub)
-        hit = self.near(ua, ub, (a, a, b, b)).cast(add(p, scale(n, LAY_REACH)), scale(n, -1.0))
-        return hit[0] if hit and math.dist(hit[0], p) < LAY_REACH else p
 
 
 class View:
@@ -332,7 +320,7 @@ class Face:
     """The shell seen along `direction`, with (0, 0) at `centre`."""
 
     def __init__(self, skin: Skin, centre: Vec3, direction: Vec3) -> None:
-        self.detail, self.full = skin.detail, self      # `Skin.face` says which one is level 0's
+        self.detail, self.own = skin.detail, self       # `Skin.face` says where the car's shell is another
         self.view = view = skin.view(norm(direction))
         self.d, self.ua, self.ub, self.flip = view.d, view.ua, view.ub, view.flip
         self.centre = centre
@@ -405,9 +393,8 @@ class Tilt(Face):
     def __init__(self, face: Face, a: float, b: float, reach: float) -> None:
         self.__dict__.update(face.__dict__)
         self._under, self._middle = face, (a, b)
-        full = face.full        # so that it faces one way at every level
-        self._lean = ((full.depth(a + reach, b) - full.depth(a - reach, b)) / (2 * reach),
-                      (full.depth(a, b + reach) - full.depth(a, b - reach)) / (2 * reach))
+        self._lean = ((face.depth(a + reach, b) - face.depth(a - reach, b)) / (2 * reach),
+                      (face.depth(a, b + reach) - face.depth(a, b - reach)) / (2 * reach))
 
     def _off(self, a: float, b: float) -> float:
         return self._lean[0] * (a - self._middle[0]) + self._lean[1] * (b - self._middle[1])
@@ -444,14 +431,12 @@ class Bridge(Face):
 # ---------- solids and surfaces on a face ----------------------------------
 
 def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Sequence[str],
-           start: Vec3 | None = None, fixed: Sequence[int] = (), slack: float = math.inf,
-           like: Sequence[Sequence[Vec3]] | None = None) -> Mesh:
+           start: Vec3 | None = None, fixed: Sequence[int] = (), slack: float = math.inf) -> Mesh:
     """Rings joined by quads, each band in its role, from the outside in as the view sees
     them; `middle` closes the last ring and `start` the first. Every level keeps the rings `fixed`, those that a flat
-    face ends at. What it leaves out is chosen on `like`, the rings and the middle as they are at level 0, where the caller has them:
-    a coarser level's are then some of a finer one's."""
+    face ends at."""
     if face.detail.slack:
-        rings, roles = _thin_rings(face.detail.at_most(slack), rings, like or [*rings, [middle] * len(rings[0])], roles, fixed)
+        rings, roles = _thin_rings(face.detail.at_most(slack), rings, middle, roles, fixed)
     mb = MeshBuilder()
     ids = [mb.ring(ring) for ring in rings]
     for outer, inner, role in zip(ids, ids[1:], roles):
@@ -462,16 +447,14 @@ def _rings(face: Face, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Seq
     return flipped(mb.mesh()) if face.flip else mb.mesh()
 
 
-def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], like: Sequence[Sequence[Vec3]], roles: Sequence[str], fixed: Sequence[int]
+def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], middle: Vec3, roles: Sequence[str], fixed: Sequence[int]
                 ) -> tuple[list[list[Vec3]], list[str]]:
     """What a level keeps of `_rings`' own: the first ring, those where the role changes, and what makes a difference."""
     bands = [*(roles[k] for k in range(len(rings) - 1)), roles[-1]]       # the last closes on the middle
-    ks = detail.kept(like, [*fixed, *(k for k in range(1, len(rings)) if bands[k] != bands[k - 1])])[:-1]
-    keep = around(like, detail)
+    whole = [*rings, [middle] * len(rings[0])]
+    ks = detail.kept(whole, [*fixed, *(k for k in range(1, len(rings)) if bands[k] != bands[k - 1])])[:-1]
+    keep = around(whole, detail)
     return [[rings[k][s] for s in keep] for k in ks], [bands[k] for k in ks]
-
-
-DEEP = 0.025            # a pocket this deep keeps its floor in the body whichever level's shell that is measured from, m
 
 
 def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor: str) -> Mesh:
@@ -482,15 +465,15 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
     front = min(face.depth(*p) for ring in grid for p in ring)
     front = min(front, face.depth(ca, cb)) - CLEAR_OUT
     rings = [[face.plane(a, b, front) for a, b in points]]
-    under = face.full if depth > DEEP else face     # a deep floor turns as level 0's does, whatever the level
-    rings += [[under.at(a, b, depth) for a, b in ring] for ring in grid]
-    return outward(_rings(face, rings, under.at(ca, cb, depth), (wall, *(floor,) * 3),
+    rings += [[face.at(a, b, depth) for a, b in ring] for ring in grid]
+    return outward(_rings(face, rings, face.at(ca, cb, depth), (wall, *(floor,) * 3),
                           start=face.plane(ca, cb, front), slack=min(WALL_MOST * depth, max(WALL_OFF * depth, WALL_LEAST) * loose(face.detail))))
 
 
 def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 0.018) -> Made:
     """A panel pressed into the paint: a shallow cutter in the body's colour, whose sides slope in by `slope` so that
     they catch the light. Its floor keeps the body's curve."""
+    face = face.own
     ca, cb = centre_of(points)
     floor = [[(ca + (a - ca) * s, cb + (b - cb) * s) for a, b in inset_ring(points, slope)]
              for s in (1.0, 0.9, 0.75, 0.55, 0.35, 0.15)]
@@ -502,6 +485,7 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
 
 
 LENS_OFF = 0.12         # the outline of a coarser one is this near to its own / the narrower way across it: a badge stays an oval
+ROOTED = 0.012          # the rim of a coarser lens on the body is this far in it, m
 SUNK = 0.03             # a lens whose rim goes down so far stands in a pocket, m
 
 
@@ -515,20 +499,16 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
         roles = (roles,) * len(profile)
     if face.detail.slack and profile[0][1] > SUNK:      # without its side, which its pocket hides
         profile, roles = profile[1:], roles[1:]
-
-    def drawn(on: Face) -> tuple[list[list[Vec3]], Vec3]:
-        return ([[on.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points] for s, sink in profile],
-                on.at(ca, cb, profile[-1][1]))
-    rings, middle = drawn(face)
-    like = [*drawn(face.full)[0], [drawn(face.full)[1]] * len(points)] if face.detail.slack else None
-    return _rings(face, rings, middle, roles, like=like, slack=min(slack, LENS_OFF * min(a1 - a0, b1 - b0)),
+    elif face.detail.slack:     # one that stands on the body goes into it at any level of that
+        profile = [(profile[0][0], ROOTED), *profile[1:]]
+    rings = [[face.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points] for s, sink in profile]
+    return _rings(face, rings, face.at(ca, cb, profile[-1][1]), roles, slack=min(slack, LENS_OFF * min(a1 - a0, b1 - b0)),
                   fixed=[int(profile[0][1] > 0), *(k for k, (share, _) in enumerate(profile) if share in crest)])
 
 
 FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light, ..
 MERGED = (2, 3)         # .. or where it is bright: then each stands for so many, at level 1 and at 2
 CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
-PANE_LOOSE = 1.8        # and at most so many times as much at a coarser level than 1
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
 WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0018, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
 
@@ -564,7 +544,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
     inside = max(2, math.ceil((b1 - b0 - 2 * edge) / 0.028))
     mb = MeshBuilder()
-    rows, drawn = [], []        # of vertices, and of where on the face each is and how far under the body
+    rows = []
     for s, low in places:
         t0, t1 = across(points, axis, s)
         length = t1 - t0
@@ -581,20 +561,18 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
             q = (s, t0 + d) if axis == 0 else (t0 + d, s)
             row.append((q, sink - (crown - low) * swell))
         ends = [(s, t) if axis == 0 else (t, s) for t in (t0, t1)]
-        drawn.append([(ends[0], back), *row, (ends[1], back)])
-        rows.append([mb.vert(face.at(*q, by)) for q, by in drawn[-1]])
+        rows.append([mb.vert(face.at(*q, by)) for q, by in ((ends[0], back), *row, (ends[1], back))])
 
     def wind(ids: Sequence[int]) -> Sequence[int]:
         return face._wind(ids if axis == 0 else ids[::-1])
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * min(PANE_LOOSE, loose(face.detail)) if role != "chrome" or ribs is None else 0.25 * valley)
+        off = min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0))
+        detail = face.detail.at_most(off if role != "chrome" or ribs is None else 0.25 * valley)
         at = [[mb.verts[i] for i in row] for row in rows]
-        # chosen on level 0's surface, so that a coarser level's are some of a finer one's
-        like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
-        ks = detail.kept(like)
-        line = detail.kept(list(zip(*like)), (1, len(at[0]) - 2))
+        ks = detail.kept(at)
+        line = detail.kept(list(zip(*at)), (1, len(at[0]) - 2))
         mb = MeshBuilder()
         rows = [[mb.vert(at[k][s]) for s in line[1:-1]] for k in ks]        # without its sides, which its pocket hides
     for one, two in zip(rows, rows[1:]):
@@ -615,17 +593,16 @@ def cup(face: Face, points: Sequence[Point2], front: float,
         profile, roles = profile[1:], roles[1:]
     rings = [[face.plane(ca + (a - ca) * s, cb + (b - cb) * s, front + t) for a, b in points]
              for s, t in profile]
-    return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack,
-                  like=[[(ca + (a - ca) * s, cb + (b - cb) * s, t) for a, b in points] for s, t in (*profile, (0.0, profile[-1][1]))])
+    return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack)
 
 
 def slab(face: Face, points: Sequence[Point2], role: str, proud: float,
-         bevel: float = 0.0, front: float | None = None) -> Mesh:
+         bevel: float = 0.0, front: float | None = None, back: float | None = None) -> Mesh:
     """A flat plate over the body, its face `proud` of the body's nearest point (or at the
-    given depth) and its back sunk in it everywhere."""
+    given depth) and its back sunk in it everywhere, or where it is given."""
     depths = [face.depth(*p) for p in (*points, centre_of(points))]
     front = min(depths) - proud if front is None else front
-    back = max(max(depths), front) + 0.012
+    back = max(max(depths), front) + 0.012 if back is None else back
     bevel = bevel if bevel > face.detail.slack else 0.0
     ca, cb = centre_of(points)
     rings = [[face.plane(a, b, back) for a, b in points],
@@ -658,16 +635,17 @@ SMALL_RIM = 0.03        # .. but no more than this / the narrower way across it
 
 
 def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, float]],
-         role: str) -> Mesh:
-    """A closed rim round an outline: `section` is a loop of (out from the outline, sink)."""
+         role: str, box: bool = True, slack: float = math.inf) -> Mesh:
+    """A closed rim round an outline: `section` is a loop of (out from the outline, sink). A coarser one is a `box`
+    where its edges may go, and strays by no more than `slack`."""
     rings = []
-    if len(section) > 5:
+    if box and len(section) > 5:
         section = boxed(section, face.detail)
     for (a, b), (na, nb) in zip(points, _edge_normals(points)):
         rings.append([face.at(a + na * out, b + nb * out, sink) for out, sink in section])
     if face.detail.slack:
         a0, a1, b0, b1 = spread(points)
-        detail = face.detail.at_most(min(RIM_OFF * face.detail.slack, SMALL_RIM * min(a1 - a0, b1 - b0)))
+        detail = face.detail.at_most(min(slack, RIM_OFF * face.detail.slack, SMALL_RIM * min(a1 - a0, b1 - b0)))
         return _strip(face, [rings[k] for k in around(list(zip(*rings)), detail)], section, role, True)
     return loft(rings, role, closed=True)
 
@@ -686,6 +664,9 @@ def _strip(face: Face, rings: Sequence[Sequence[Vec3]], section: Sequence[Point2
     return strip if seen < 0 else flipped(strip)
 
 
+BAR_OFF = 0.002         # a coarser bar follows the body this closely, m: a floor a centimetre behind it never comes through
+
+
 def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]], role: str,
         step: float = 0.12, box: bool = True) -> Mesh:
     """A straight bar from p to q that follows the body: `section` is a loop of (across,
@@ -701,7 +682,7 @@ def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]]
         depth = face.depth(a, b)
         rings.append([face.plane(a + na * u, b + nb * u, depth + sink) for u, sink in section])
     if face.detail.slack:
-        return _strip(face, [rings[k] for k in face.detail.kept(rings)], section, role)
+        return _strip(face, [rings[k] for k in face.detail.at_most(BAR_OFF).kept(rings)], section, role)
     return loft(rings, role)
 
 

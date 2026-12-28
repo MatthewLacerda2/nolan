@@ -71,7 +71,7 @@ class Shape:
 
 EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it at level 1, m
 BOWL_OFF = 0.35         # a bowl is all slopes: the share of the slack that it may stray
-EYE_OFF = 0.1           # and at a coarser one than this / its own size
+EYE_OFF = 0.07          # and at any than this / its own size
 
 
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
@@ -80,9 +80,9 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     a0, a1, b0, b1 = spread(points)
     r = 0.5 * min(a1 - a0, b1 - b0)
     c = ((a0 + a1) / 2, (b0 + b1) / 2)
-    face, full = (Tilt(on, *c, 0.8 * r) for on in (face, face.full))
-    front, first = (max(on.depth(*p) for p in points[::2]) + 0.006 for on in (face, full))
-    room = max(full.depth(*p) for p in points) + deepest + 0.004 - first
+    face = Tilt(face, *c, 0.8 * r)
+    front = max(face.depth(*p) for p in points[::2]) + 0.006
+    room = max(face.depth(*p) for p in points) + deepest + 0.004 - front
     deep = max(0.02, min(0.034, room - 0.012))
     share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
     out = [cup(face, points, front, ((1.0, room), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
@@ -90,7 +90,7 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"), BOWL_OFF * face.detail.slack)]
     # fewer sides on a bulb a few millimetres wide
     rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
-    fine = max(EYE, min(EYE * loose(face.detail), EYE_OFF * r * share))
+    fine = min(EYE * loose(face.detail), EYE_OFF * r * share)
     if eye == "projector":
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
@@ -153,7 +153,7 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
     """A head lamp of `units` in a `housing` of role trim (smoked) or chrome (bright). Where
     the body curves away to the side its outer end is a ribbed pane: `clear`, with an `amber`
     foot, or parted from the units by an amber `stripe`."""
-    points, full = shape.fitted(face.full), face.full
+    points = shape.fitted(face)
     cutter = pocket(face, points, DEPTH, "trim", housing)
     inner = inset(points, GAP + 0.0015)
     meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")] if face.detail.slack < LIP_WIDE / 2 else []
@@ -174,8 +174,8 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
     end = a1 - 0.13 * (a1 - a0)
     p, q = (a0 + t * (a1 - a0) for t in (0.1, 0.45))
     level = (b0 + b1) / 2
-    slope = (full.depth(q, level) - full.depth(p, level)) / (q - p)
-    while end > q and full.depth(end, level) > full.depth(q, level) + slope * (end - q) + FLAT:
+    slope = (face.depth(q, level) - face.depth(p, level)) / (q - p)
+    while end > q and face.depth(end, level) > face.depth(q, level) + slope * (end - q) + FLAT:
         end -= 0.005
     main = clip(inner, 1.0, 0.0, end)
     wing = inset(clip(inner, -1.0, 0.0, -end), 0.0015)
@@ -238,7 +238,7 @@ def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float 
 
 def fog_points(face: Face, shape: Shape | Outline) -> Outline:
     """What a fog lamp covers of the body; an outline without a round in it is given as it is."""
-    return face.full.fit(shape.on(face) if isinstance(shape, Shape) else shape)
+    return face.fit(shape.on(face) if isinstance(shape, Shape) else shape)
 
 
 def fog_lamp(face: Face, shape: Shape | Outline) -> Made:

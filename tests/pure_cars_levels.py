@@ -9,16 +9,17 @@ import unittest
 from dataclasses import replace
 
 from core.levels import LEVELS, detail_at
-from core.mesh import FULL, Detail, face_normal, norm, triangles
+from core.mesh import FULL, Detail, MeshBuilder, add, bounds, face_normal, lerp, moved as shifted, norm, scale, triangles
+from core.rays import RayMesh
 from families.cars import geometry, parts
 from families.cars.body import Surface
-from families.cars.fittings import DARK_DEPTH
+from families.cars.fittings import DARK_DEPTH, PLATE
 from families.cars.kinds import KINDS
 from families.cars.laid import Skin
 from families.cars.lines import WIDTH
-from families.cars.parts import ARCH_SEGMENTS, wheel_mesh
+from families.cars.parts import ARCH_SEGMENTS, WELD, wheel_mesh
 from families.cars.plan import plan_car, plan_to_dict
-from families.cars.rules import _face_problem, _winding_problem, floating_problem
+from families.cars.rules import _face_problem, _Inside, _piece_problem, _pieces, _winding_problem, floating_problem
 from families.cars.spec import WHEEL_STYLES, CarSpec
 from tests.levels import mesh_problem
 from tests.pure_cars import _plan_from, _rows, drawn_runs
@@ -27,6 +28,8 @@ from tests.sweep import sweep_problems
 ALL = range(len(LEVELS))
 SEEDS = 2               # of every design, beside DRAWN with every range held at an end or between, and every option on or off,
 DRAWN = 2               # and one with every option it can have at once
+LONGEST = {"sedan": 4, "hatchback": 21, "coupe": 34, "suv": 27, "pickup": 11, "van": 6}     # of each kind's seeds 0 to 39: the longer a car,
+#                         the more its parts leave out, and a plate's holder goes sooner
 MEETS = 1e-6            # m
 KEPT = {"headlight", "taillight", "mirror", "plate_front", "plate_rear", "handle", "arch_flare", "spare_wheel", "spoiler",
         "rails", "rack", "bull_bar", "roll_bar", "ladder_rack", "bed_cap", "bed_cover", "roof_cap", "running_board", "step_bumper",
@@ -100,6 +103,133 @@ def wheel_problem(plan, car, wheel):
     return None
 
 
+SHEET = 0.05                # an open piece looks one way where its faces' normals add up to this much of their area
+
+
+def turned_problem(name, part, inside):
+    """Whether a piece of a part is wound against itself or turned: a closed one, or one open on two sides alike, by its volume, and an
+    open sheet, as most of a coarser part is, by where it looks as a whole: out of the body, a wheel's to +X, an end of a well to its wheel."""
+    for faces in _pieces(part.faces):
+        runs = {e for f in faces for e in zip(f, (*f[1:], f[0]))}
+        if len(runs) < sum(map(len, faces)):
+            return f"wound against itself at {part.verts[faces[0][0]]}"
+        rim = [part.verts[a] for a, b in runs if (b, a) not in runs]
+        normals = [face_normal(part, f) for f in faces]
+        whole = tuple(map(sum, zip(*normals)))
+        if not rim or math.hypot(*whole) < SHEET * sum(math.hypot(*n) for n in normals):
+            if problem := _piece_problem("wheel", part.verts, faces, inside):      # by its volume alone
+                return str(problem)
+            continue
+        at, way = tuple(sum(c) / len(rim) for c in zip(*rim)), norm(whole)
+        if way[0] <= 0 if name == "wheel" else way[0] * at[0] <= 0 if name == "well_core" else inside(add(at, scale(way, 0.15))):
+            return f"it looks into the car at {at}"
+    return None
+
+
+def _by_name(car):
+    """Each part of a car, all its pieces in one mesh, and its wheel, the rings of which are welded as the build does."""
+    out = {}
+    for part in car.parts:
+        out.setdefault(part.name, MeshBuilder()).add(part.mesh)
+    first = {}
+    same = [first.setdefault(tuple(round(c / WELD) for c in v), i) for i, v in enumerate(car.wheel.verts)]
+    wheel = replace(car.wheel, faces=tuple(tuple(same[i] for i in f) for f in car.wheel.faces))
+    return {**{name: mb.mesh() for name, mb in out.items()}, "wheel": wheel}
+
+
+def winding_problem(plan, car):
+    """The first part of a coarser car of which a piece is turned (`turned_problem`)."""
+    inside = _Inside(plan.surface.skin)
+    return next((f"{name}: {p}" for name, mesh in _by_name(car).items() if (p := turned_problem(name, mesh, inside))), None)
+
+
+def mix_problem(plan, cars):
+    """A part that floats where a car's objects are each at a level of its own: the body at one, what is bright, a rail's rack
+    lies on among it, at another and the rest at a third. The body is the largest, so no other is finer, but one that a level
+    left as it was at 1."""
+    for body, bright, rest in itertools.product(ALL, ALL, ALL):
+        if min(bright, rest) < min(body, 1):
+            continue
+        def other(part):
+            return part.name == "rails" or part.mesh.roles[0] == "chrome"
+        parts = (*(p for p in cars[bright].parts if other(p)), *(p for p in cars[rest].parts if not other(p)))
+        if problem := floating_problem(replace(cars[body], parts=parts), Skin(cars[body].shell), plan.surface.skin):
+            return f"the body at level {body}, the bright parts at {bright}, the rest at {rest}: {problem}"
+    return None
+
+
+def opening_problem(cars):
+    """A bar, or a frame, of a grille or an intake that the floor of its opening comes through, at any mix of their levels; or a
+    grille that has lost its frame or its brightness: its bright bars cover as much of it at every level."""
+    floors = [{name: RayMesh(mesh) for name, mesh in car.cutters if name in ("grille", "intake")} for car in cars]
+    cover = []
+    for level, car in enumerate(cars):
+        bright = 0.0
+        for part in car.parts:
+            mesh = part.mesh
+            if part.name not in floors[0]:
+                continue
+            for f in mesh.faces:
+                n = face_normal(mesh, f)
+                if n[1] > -0.5 * math.hypot(*n):
+                    continue
+                bright -= n[1] / 2 * (part.name == "grille" and mesh.roles[0] == "chrome")
+                bodies = [(level, floors[level])] if mesh.roles[0] == "trim" else list(enumerate(floors))      # one object with its floor
+                corners = [mesh.verts[i] for i in f]
+                for t in (0.05, 0.35, 0.65, 0.95):
+                    x, y, z = lerp(lerp(corners[0], corners[1], t), lerp(corners[-1], corners[-2], t), 0.5)
+                    for body, floor in bodies:
+                        # from inside the car to the front: the first it meets is the opening's floor
+                        hit = floor[part.name].near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast((x, 0.0, z), (0.0, -1.0, 0.0))
+                        if hit and hit[0][1] < y + 0.001:
+                            return f"the floor of the {part.name} at level {body} comes through its bars at level {level}, at {(x, y, z)}"
+        cover.append(bright)
+        frames = [m for m in (p.mesh for p in car.parts if p.name == "grille") if _is_frame(m)]
+        if "grille" in floors[0] and len(frames) != 1:
+            return f"{len(frames)} frames round the grille at level {level}"
+    if any(abs(c - cover[0]) > BRIGHT_OFF * cover[0] for c in cover):
+        return f"the bright parts of its grille cover {[round(c, 4) for c in cover]} m2"
+    return None
+
+
+BRIGHT_OFF = 0.12           # what the bright parts of a grille cover may change by / what they cover at level 0
+
+
+def _is_frame(mesh):
+    """Whether a piece of a grille runs round it: its middle is empty."""
+    lo, hi = bounds([mesh])
+    x, z = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+    return hi[2] - lo[2] > 0.06 and hi[0] - lo[0] > 0.2 and not any(
+        min(mesh.verts[i][0] for i in f) < x < max(mesh.verts[i][0] for i in f)
+        and min(mesh.verts[i][2] for i in f) < z < max(mesh.verts[i][2] for i in f) for f in mesh.faces)
+
+
+def plate_problem(plan, cars):
+    """A number plate that is not where its level 1 is at level 2, or a body at any level, its hollow cut, that comes nearer than
+    a millimetre to its face."""
+    faces = {name: [min((p.mesh for p in car.parts if p.name == name and p.mesh.roles[0] == "plate"),
+                        key=lambda m: len(m.verts)) for car in cars] for name in ("plate_front", "plate_rear")}
+    for name, meshes in faces.items():
+        x, y, z = plan.points[name]
+        way = -1.0 if name == "plate_front" else 1.0
+        hollows = [RayMesh(next(mesh for n, mesh in car.cutters if n == name)) if name in {n for n, _ in car.cutters} else None for car in cars]
+        fronts = [max(way * v[1] for v in m.verts) for m in meshes]
+        if abs(fronts[1] - fronts[2]) > 1e-6:
+            return f"{name} moves from level 1 to 2 by {fronts[2] - fronts[1]}"
+        for body, car in enumerate(cars):
+            shell = Surface(car.shell)
+            for i, j in itertools.product(range(-8, 9), range(-6, 7)):
+                at = (x + PLATE[0] * i / 8, z + PLATE[1] * j / 6)
+                skin = -shell.nose(*at) if way < 0 else shell.tail(*at)
+                if hollows[body]:       # its floor, met from inside the car
+                    hit = hollows[body].cast((at[0], 0.0, at[1]), (0.0, way, 0.0))
+                    skin = min(skin, way * hit[0][1]) if hit else skin
+                for level, front in enumerate(fronts):
+                    if front < skin + 0.001:
+                        return f"{name} at level {level} is {1000 * (skin - front):.1f} mm in the body at level {body}, at {at}"
+    return None
+
+
 def _problem(run):
     spec, row, _ = run
     plan = _plan_from(spec, row) if row else plan_car(spec)
@@ -116,7 +246,7 @@ def _problem(run):
     names = {p.name for p in cars[0].parts}
     for level, car in enumerate(cars):
         seen = {p.name for p in car.parts}
-        problem = (_face_problem(car) or floating_problem(car, Skin(car.shell)) or well_problem(plan, car)
+        problem = (_face_problem(car) or floating_problem(car, Skin(car.shell), plan.surface.skin) or well_problem(plan, car)
                    or next((f"{name}: {p}" for name, m in (("shell", car.shell), *car.cutters) if (p := mesh_problem(m))), None))
         if not problem and (lost := (names & KEPT) - seen):
             problem = f"lost {lost}"
@@ -132,10 +262,34 @@ def _problem(run):
     return None
 
 
+def _planned(run):
+    spec, row, _ = run
+    plan = _plan_from(spec, row) if row else plan_car(spec)
+    return plan, [plan.meshes(level) for level in ALL]
+
+
+def _meeting(run):
+    plan, cars = _planned(run)
+    return mix_problem(plan, cars) or opening_problem(cars) or plate_problem(plan, cars)
+
+
+def _winding(run):
+    plan, cars = _planned(run)
+    return next((f"level {level}: {p}" for level in ALL[1:] if (p := winding_problem(plan, cars[level]))), None)
+
+
+def _longest():
+    return [(CarSpec(kind, seed), None, None) for kind, seed in LONGEST.items()]
+
+
+def _laden():
+    """A car of every design with every option it can have at once."""
+    return [(CarSpec(kind, 1, design=design), replace(row, options=dict.fromkeys(row.options, 1.0)), None) for kind, design, row in _rows()]
+
+
 def _runs():
     runs = [(CarSpec(kind, seed, design=design), None, None) for kind, design, _ in _rows() for seed in range(SEEDS)]
-    runs += [(CarSpec(kind, 1, design=design), replace(row, options=dict.fromkeys(row.options, 1.0)), None) for kind, design, row in _rows()]
-    return runs + drawn_runs(DRAWN, seed=140)
+    return runs + _laden() + _longest() + drawn_runs(DRAWN, seed=140)
 
 
 def _at_share(plan, share):
@@ -146,9 +300,73 @@ def _at_share(plan, share):
 
 class CarLevelTests(unittest.TestCase):
     def test_every_level_is_the_same_car_and_its_wheels_turn(self):
-        runs = _runs()
-        found = sweep_problems(_problem, runs, chunk=2)
+        self._sweep(_problem, _runs())
+
+    def _sweep(self, check, runs):
+        found = sweep_problems(check, runs, chunk=2)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(f"{problem} ({spec})" for (spec, _, _), problem in found[:8]))
+
+    def test_what_lies_on_a_car_does_at_every_mix_of_levels(self):
+        """What stands on another part, the bars and the frame of a grille over its floor, and the plates over the body."""
+        self._sweep(_meeting, _runs())
+
+    def test_every_piece_of_a_coarser_part_looks_out(self):
+        """Piece by piece, at the levels as the tool makes them."""
+        self._sweep(_winding, _laden() + _longest())
+
+    def test_a_part_that_is_turned_is_flagged(self):
+        """Each part of three cars in turn, one of its pieces wound the other way."""
+        names = set()
+        for spec in (CarSpec("van", 6), CarSpec("pickup", 4), CarSpec("suv", 3)):
+            plan = plan_car(spec)
+            inside = _Inside(plan.surface.skin)
+            for level in ALL[1:]:
+                for name, mesh in _by_name(plan.meshes(level)).items():
+                    with self.subTest(spec=spec, level=level, part=name):
+                        self.assertIsNone(turned_problem(name, mesh, inside))
+                        one = set(_pieces(mesh.faces)[-1])
+                        turned = replace(mesh, faces=tuple(f[::-1] if f in one else f for f in mesh.faces))
+                        self.assertIsNotNone(turned_problem(name, turned, inside))
+                    names.add(name)
+        self.assertGreater(len(names), 18)
+
+    def test_what_does_not_lie_on_a_car_is_flagged(self):
+        """A rack off its rails, a floor before its bars, a grille that lost its frame or its bars, a plate in the bumper."""
+        def moved(car, name, by, role=None):
+            return replace(car, parts=tuple(replace(p, mesh=shifted(p.mesh, by)) if p.name == name and role in (None, p.mesh.roles[0]) else p
+                                            for p in car.parts))
+        plan = plan_car(CarSpec("van", 1015, design="cargo"))
+        self.assertIn("rack", {p.name for p in plan.parts})
+        cars = [plan.meshes(level) for level in ALL]
+        self.assertIsNone(mix_problem(plan, cars))
+        self.assertIn("rack", mix_problem(plan, [*cars[:2], moved(cars[2], "rack", (0.0, 0.0, 0.012))]))
+        plan = plan_car(CarSpec("sedan", 7))
+        self.assertEqual((plan.variants.grille_frame, plan.variants.grille_fill), ("chrome", "slats"))
+        cars = [plan.meshes(level) for level in ALL]
+        self.assertIsNone(opening_problem(cars))
+        self.assertIn("comes through", opening_problem([*cars[:2], moved(cars[2], "grille", (0.0, 0.04, 0.0))]))
+        for lost, words in ((lambda m: _is_frame(m), "0 frames"), (lambda m: not _is_frame(m), "cover")):
+            less = replace(cars[2], parts=tuple(p for p in cars[2].parts if p.name != "grille" or not lost(p.mesh)))
+            self.assertIn(words, opening_problem([*cars[:2], less]))
+        self.assertIsNone(plate_problem(plan, cars))
+        both = [cars[0], *(moved(car, "plate_front", (0.0, 0.012, 0.0)) for car in cars[1:])]
+        self.assertIn("in the body", plate_problem(plan, both))
+        self.assertIn("moves", plate_problem(plan, [*both[:2], cars[2]]))
+
+    def test_less_is_left_out_of_what_is_eased(self):
+        """The parts of a role, the wheel, or the shell with all that is cut from it, and nothing else."""
+        plan = plan_car(CarSpec("coupe", 1))
+        base = plan.meshes(2)
+
+        def counts(car):
+            return {name: triangles(mesh) for name, mesh in (*_by_name(car).items(), ("shell", car.shell))}
+        for role, finer in (("headlight", "headlight"), ("wheel", "wheel"), ("body", "shell")):
+            eased = plan.meshes(2, {role: 0.25})
+            more = {name for name, n in counts(eased).items() if n > counts(base).get(name, 0)}
+            self.assertIn(finer, more)
+            if role != "body":
+                self.assertLessEqual(more, {finer, "fog"}, role)
+            self.assertEqual(eased, plan.meshes(2, {role: 0.25}))
 
     def test_the_faults_that_coarser_cars_had(self):
         """Each at the share of the segments that showed it: a gap round the wheel well, a bull bar's lower tube that floats,

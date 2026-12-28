@@ -259,8 +259,8 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low:
         return None, []
     d = (-1.0, 0.0, 0.0)
     reach = 1.2 * radius + 0.05
-    near = on.skin.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
-                        (y - reach, y + reach, z - reach, z + reach))
+    near = on.own.skin.near((0.0, 1.0, 0.0), (0.0, 0.0, 1.0),
+                            (y - reach, y + reach, z - reach, z + reach))
     a0 = _foot(z_low - z, radius, form)
     # radius beyond the arch, x out of the body's surface, and where between the two rays
     # below that surface is taken

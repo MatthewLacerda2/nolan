@@ -7,6 +7,7 @@ import argparse
 import functools
 
 DESCRIPTION = "Traffic cars of about 1985-2015: sedan, hatchback, coupe, SUV, pickup, van"
+LEVEL_EASES = (0.5, 0.25)       # of its slack, what an object that fails at a coarser level is made again with
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -61,7 +62,7 @@ def generate(args: argparse.Namespace) -> tuple[list, dict]:
     from .plan import plan_to_dict
 
     plan = _plan(spec_from_args(args))
-    return build_car(plan.spec, plan=plan, level=args.level), plan_to_dict(plan)
+    return build_car(plan.spec, plan=plan, level=args.level, eased=args.eased), plan_to_dict(plan)
 
 
 def validate(args: argparse.Namespace):

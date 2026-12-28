@@ -14,8 +14,9 @@ material reads and the GLB exports.
 """
 import itertools
 import math
-from collections.abc import Collection, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import replace
+from types import MappingProxyType
 
 import bmesh
 import bpy
@@ -25,16 +26,18 @@ from mathutils.bvhtree import BVHTree
 from mathutils.geometry import closest_point_on_tri
 from mathutils.interpolate import poly_3d_calc
 
-from core.built import SKIPPED
+from core.built import LOOSE, SKIPPED
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
 from core.mesh import Mesh, mirror_x
 from core.objects import mesh_object, stamp
 from core.uv import box_uvs
 
 from .body import SHELL_ROLES
-from .geometry import Car
+from .geometry import WHEEL, Car
+from .laid import Skin
 from .parts import WELD
 from .plan import ROLES, Plan, plan_car
+from .rules import floating_problem
 from .spec import CarSpec
 
 PREFIX: str = "CarGen_"
@@ -58,9 +61,12 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "reverse": (0.12, 0.0),
     "plate": (0.45, 0.0),
     "under": (0.9, 0.0),
+    "opening": (0.65, 0.0),     # never seen: what has it becomes trim
     "tyre": (0.85, 0.0),
     "rim": (0.3, 0.8),
 }
+SLOTS: tuple[str, ...] = (*ROLES, "opening")        # what a face may be before the split: the floor of an opening that has lost its bars ..
+OPENING: tuple[str, str] = ("trim", "#000000")      # .. goes in this one, in a colour that stands for the shade behind bars
 WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
 SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
 FRAME: float = 0.013        # width of the strip round a window, m
@@ -154,7 +160,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
     skipped, noise = [], COARSE_NOISE if coarse else VOLUME_NOISE
     for name, m in cutters:
-        tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
+        tool = _mesh_object(f"cut_{name}", m, SLOTS, collection)
         most = _closed_volume(tool.data) or 0.0
         inner = {role for role in m.roles if role != "body"}
         walls = _walls(body.data, inner) + WALLS_SHARE * _walls(tool.data, inner)
@@ -397,6 +403,7 @@ def _keep_normals(body: bpy.types.Object) -> None:
     kept.data.foreach_set("vector", normals.ravel())
 
 
+ALIKE: float = 0.03         # two faces lie alike where the cosines of their turn from a third are this near: some 14 degrees
 NUDGE: float = 0.03         # how far into a face its corner is looked at, past a crease's narrow strip, m
 
 
@@ -427,7 +434,8 @@ def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.ty
             at = me.vertices[me.loops[i].vertex_index].co
             inside = at + (middle - at) * min(1.0, NUDGE / max((middle - at).length, 1e-9))
             near = tree.find_nearest_range(inside, NUDGE) or [tree.find_nearest(inside)]
-            k = max(near, key=lambda hit: (round(hit[1].dot(face.normal), 3), -hit[3]))[2]      # the one that lies most as the face does
+            most = max(hit[1].dot(face.normal) for hit in near)
+            k = min((hit for hit in near if hit[1].dot(face.normal) > most - ALIKE), key=lambda hit: (hit[3], hit[2]))[2]      # the nearest that lies as the face does
             shares = poly_3d_calc(corners[k], closest_point_on_tri(at, *corners[k]))
             kept[i].vector = sum((n * share for n, share in zip(normals[k], shares)), Vector()).normalized()
     bpy.data.objects.remove(whole, do_unlink=True)
@@ -444,13 +452,15 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, 
             continue
         bm = bmesh.new()
         bm.from_mesh(src.data)
-        drop = [f for f in bm.faces if mats[f.material_index] != role]
+        of = (role, "opening") if role == OPENING[0] else (role,)
+        drop = [f for f in bm.faces if mats[f.material_index] not in of]
         bmesh.ops.delete(bm, geom=drop, context="FACES")
         if not bm.faces:
             bm.free()
             continue
         if level and role == "glass":
             _set_in(bm)
+        dark = [k for k, f in enumerate(bm.faces) if mats[f.material_index] != role]
         for f in bm.faces:
             f.material_index = 0
         name = ROLE_NAMES[role]
@@ -461,6 +471,7 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, 
         obj = bpy.data.objects.new(name, me)
         collection.objects.link(obj)
         _finish(obj, [plan.colors[role]], plan)
+        _repaint(me, dark, OPENING[1])
         out.append(obj)
     return out
 
@@ -480,9 +491,17 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, angle: flo
     stamp(obj, TAG, kind=plan.spec.kind, seed=plan.spec.seed)
 
 
+def _repaint(me: bpy.types.Mesh, faces: Collection[int], colour: str) -> None:
+    """Give some faces a colour of their own."""
+    colours, own = me.color_attributes[COLOR_ATTR].data, (*hex_to_linear(colour), 1.0)
+    for k in faces:
+        for i in me.polygons[k].loop_indices:
+            colours[i].color = own
+
+
 def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_ROLES)
+    body = _mesh_object("CarShell", car.shell, SLOTS, collection, SHELL_ROLES)
     bright = "window_chrome" in plan.variants.options
     _glaze(body, car.shell.roles, bright, car.slack)
     _keep_normals(body)
@@ -493,18 +512,20 @@ def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.t
 
 
 def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
-              plan: Plan | None = None, level: int = 0) -> list[bpy.types.Object]:
-    """Build one car into `collection` (created if omitted), at a level of detail.
+              plan: Plan | None = None, level: int = 0, eased: Mapping[str, float] = MappingProxyType({})) -> list[bpy.types.Object]:
+    """Build one car into `collection` (created if omitted), at a level of detail; of the objects `eased` that leaves
+    out only a share of what it would.
 
     Returns the body objects in ROLES order, then the four wheels."""
     plan = plan or plan_car(spec)
-    car = plan.meshes(level)
+    role_of = {name: role for role, name in ROLE_NAMES.items()} | {w.name: WHEEL for w in plan.wheels}
+    car = plan.meshes(level, {role_of[name]: share for name, share in eased.items()})
     if collection is None:
         collection = bpy.data.collections.new(f"CarGen_{spec.kind}_{spec.seed}")
         bpy.context.scene.collection.children.link(collection)
 
     body = build_shell(plan, car, collection)
-    parts = _mesh_object("CarParts", car.fittings, ROLES, collection)
+    parts = _mesh_object("CarParts", car.fittings, SLOTS, collection)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     parts.select_set(True)
@@ -513,6 +534,9 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     result = _split(body, plan, collection, level)
     if body[SKIPPED]:       # core/built.py refuses the car for it
         result[0][SKIPPED] = body[SKIPPED]
+    if level and (found := floating_problem(car, Skin(car.shell), plan.surface.skin)):       # and for a part that this level leaves without hold
+        role = next(piece.mesh.roles[0] for piece in car.parts if piece.name == found.part)
+        next(obj for obj in result if obj.name.split(".")[0] == ROLE_NAMES[role])[LOOSE] = str(found)
     me = body.data
     bpy.data.objects.remove(body, do_unlink=True)
     bpy.data.meshes.remove(me)
@@ -527,15 +551,10 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=WELD)
         bm.to_mesh(me)
         bm.free()
-    dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
         _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, WHEEL_ANGLE if level else SMOOTH_ANGLE)
-        col = src.data.color_attributes[COLOR_ATTR].data
-        for poly, role in zip(src.data.polygons, car.wheel.roles):
-            if role == "rim_recess":
-                for li in poly.loop_indices:
-                    col[li].color = dark
+        _repaint(src.data, [k for k, role in enumerate(car.wheel.roles) if role == "rim_recess"], plan.colors["rim_recess"])
         bpy.data.objects.remove(src, do_unlink=True)
     for w in plan.wheels:
         obj = bpy.data.objects.new(w.name, meshes[w.side])

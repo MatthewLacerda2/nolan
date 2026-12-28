@@ -4,8 +4,9 @@ Blender objects. Only here do a car's parts become geometry, and only here is th
 A car is one object for each role, and each goes coarse by its own size: the body by the car's length, the lamps by
 the car's width, a wheel by its own. So a part is made for the smallest object that something of it goes in (`_sizes`).
 """
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 from core.levels import detail_at
@@ -48,35 +49,45 @@ def _sided(mesh: Mesh, sides: tuple[int, ...]) -> Mesh:
     return with_mirror(mesh) if sides == BOTH else mirror_x(mesh) if sides == RIGHT else mesh
 
 
-def make(on: Surface, parts: Sequence[Part], wheel: dict[str, Any], detail_of: Callable[[str], Detail] = lambda name: FULL) -> Car:
-    """Every part made on the shell `on`, each at the detail its name has, and the wheel, which is made on its own."""
+def make(on: Surface, parts: Sequence[Part], wheel: dict[str, Any], detail_of: Callable[[str], Detail] = lambda name: FULL,
+         own: Surface | None = None) -> Car:
+    """Every part made on the shell `on`, each at the detail its name has, and the wheel, which is made on its own. A coarser car
+    has a shell of its `own` under them."""
+    body = own or on
     cutters: list[tuple[str, Mesh]] = []
     pieces: list[Piece] = []
     for part in parts:
-        ground = on if (detail := detail_of(part.name)) == on.detail else on.at(detail)
+        ground = on if (detail := detail_of(part.name)) == on.detail else on.at(detail, own)
         cutter, meshes = part.make(ground.face(part.at) if part.at else ground, **part.size)
         if cutter:
             cutters.append((part.name, _sided(cutter, part.sides)))
         pieces += [Piece(part.name, _sided(m, part.sides), part.sides == BOTH) for m in meshes]
-    return Car(on.shell, tuple(cutters), tuple(pieces), library.wheel_mesh(**wheel, detail=detail_of(WHEEL)), on.detail.slack)
+    return Car(body.shell, tuple(cutters), tuple(pieces), library.wheel_mesh(**wheel, detail=detail_of(WHEEL)), body.detail.slack)
 
 
 WHEEL = "wheel"             # what `make` asks the detail of a wheel by
-END_SLACK = (0.0, 0.004, 0.0065)       # the two ends of the shell are this near to level 0's at each level, m: a lamp stands on them,
+END_SLACK = (0.0, 0.003, 0.004)       # the two ends of the shell are this near to level 0's at each level, m: a lamp stands on them,
 #                                         and may be at a coarser level than the body is
 
 
 SHELL_SLACK = (0.0, 0.005, 0.009)       # and the rest of it this near: over so large and smooth a thing the light bends before the outline does
 
 
-def at_level(on: Surface, lay: Layout, parts: Sequence[Part], wheel: dict[str, Any], full: Car, level: int) -> Car:
-    """The car at a coarser level: the shell of that level, and the parts of the plan on it."""
+def at_level(on: Surface, lay: Layout, parts: Sequence[Part], wheel: dict[str, Any], full: Car, level: int, eased: Mapping[str, float] = MappingProxyType({})
+             ) -> Car:
+    """The car at a coarser level: the shell of that level, and the parts of the plan on it. What has something in a role
+    `eased` leaves out only that share of what the level would."""
     sizes, own = _sizes(full), _role_sets(full)
-    body = detail_at(level, sizes["body"])
-    shell = build_shell(lay, body.at_most(SHELL_SLACK[level]), body.at_most(END_SLACK[level]))
-    details = {name: detail_at(level, min(sizes[role] for role in roles)) for name, roles in own.items()}
-    details[WHEEL] = detail_at(level, 2 * wheel["radius"])
-    return make(Surface(shell, body, on), parts, wheel, lambda name: details.get(name, body))
+
+    def of(roles: Iterable[str], size: float) -> Detail:
+        detail, share = detail_at(level, size), min(eased.get(role, 1.0) for role in roles)
+        return Detail(1.0 - share * (1.0 - detail.share), share * detail.slack)
+    body = of(skins := {SHELL_ROLES.get(role, role) for role in full.shell.roles}, sizes["body"])
+    less = min(eased.get(role, 1.0) for role in skins)
+    shell = build_shell(lay, body.at_most(less * SHELL_SLACK[level]), body.at_most(less * END_SLACK[level]))
+    details = {name: of(roles, min(sizes[role] for role in roles)) for name, roles in own.items()}
+    details[WHEEL] = of((WHEEL,), 2 * wheel["radius"])
+    return make(on, parts, wheel, lambda name: details.get(name, body), Surface(shell, body))
 
 
 def _role_sets(full: Car) -> dict[str, set[str]]:

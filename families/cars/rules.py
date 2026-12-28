@@ -239,12 +239,15 @@ def _face_problem(car):
     return None
 
 
-def floating_problem(car, skin):
-    """The first piece that touches neither the body, `skin`, nor a piece of its own part that does. It holds at every level."""
-    inside = _Inside(skin)
+def floating_problem(car, skin, laid=None):
+    """The first piece that touches neither the body, `skin`, nor a piece of its own part that does. It holds at every level: what
+    lies in a pocket of its own does in level 0's body, `laid`, which it is drawn on, as a pane has no sides at a coarser level."""
+    pockets = {name for name, _ in car.cutters} if laid else ()
+    body, at_first = _Inside(skin), laid and _Inside(laid)
     held, loose = {}, {}
     for part in car.parts:
         verts, _ = _drawn(part)
+        inside = at_first if part.name in pockets else body
         fixed = any(map(inside, verts[::3])) or any(map(inside, verts))
         (held if fixed else loose).setdefault(part.name, []).append(box_of(verts))
     for name, boxes in loose.items():

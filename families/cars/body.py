@@ -710,17 +710,17 @@ OTHER_AXES = ((_Y, _Z), (_X, _Z), (_X, _Y))     # the two axes across each
 
 class Surface:
     """The built shell as parts are placed on it: each query casts a ray at the shell, so
-    a part follows whatever shape the body takes. A ray that misses raises."""
+    a part follows whatever shape the body takes. A ray that misses raises. Parts stand on level 0's shell at every level, so
+    that two that meet do at any mix of levels; the coarser shell under them, near to it (`geometry.SHELL_SLACK`), is `own`."""
 
-    def __init__(self, shell: Mesh, detail: Detail = FULL, full: "Surface | None" = None) -> None:
-        self.shell, self.detail = shell, detail
-        self.full = full or self        # the shell of level 0
-        self.skin = Skin(shell, detail, full and full.skin)
+    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
+        self.shell, self.detail, self.skin, self.own = shell, detail, Skin(shell, detail), self
 
-    def at(self, detail: Detail) -> "Surface":
-        """The same shell for a part of another `detail`."""
+    def at(self, detail: Detail, own: "Surface | None" = None) -> "Surface":
+        """The same shell for a part of another `detail`, on a car whose shell is `own`."""
         out = copy.copy(self)
-        out.detail, out.skin = detail, self.skin.at(detail)
+        out.detail, out.own = detail, own or out
+        out.skin = self.skin.at(detail, own and own.skin)
         return out
 
     def face(self, at: Place) -> Face:

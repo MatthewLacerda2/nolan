@@ -46,7 +46,7 @@ def shut_line(on: Surface, path: Path, closed: bool) -> Made:
         return None, []
     if not on.detail.slack:
         return groove(path, WIDTH, DEPTH, closed), []
-    return ribbon(thinned_path(on.skin, [*path, path[0]] if closed else path, LINE_OFF)[:-1 if closed else None], PLAIN_SLOT, "trim", closed), []
+    return ribbon(thinned_path([*path, path[0]] if closed else path, on.detail.at_most(LINE_OFF))[:-1 if closed else None], PLAIN_SLOT, "trim", closed), []
 
 
 def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]],

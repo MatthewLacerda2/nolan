@@ -49,7 +49,8 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
         merged = max(1, math.ceil(THIN_BAR * face.detail.slack / (2 * half)))
         if merged > 1 and role != "chrome":
             return
-        count, half = max(1, round(count / merged)), merged * half
+        fewer = max(1, round(count / merged))
+        count, half = fewer, half * count / fewer       # which cover as much
         lo, hi = (b0, b1) if axis == 1 else (a0, a1)
         front, back = sinks
         section = ((-half, back), (half, back), (half, front + 0.4 * half), (0.5 * half, front),
@@ -74,6 +75,9 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
     return out
 
 
+FRAME_OFF = 0.25        # of a frame's width, what it may stray at a coarser level: it is what marks the front of a dark car
+
+
 def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, bar_role: str,
            frame: str) -> Made:
     """The grille's pocket, what fills it and its frame. A `split` one has a body-coloured bar
@@ -84,12 +88,13 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
         _, _, b0, b1 = spread(points)
         face, over = Bridge(face, b0 - 0.004, b1 + 0.004), 0.05
     meshes = fill(face, points, style, bar_role, GRILLE_DEPTH)
-    cutter = pocket(seen, points, _open_depth(meshes, GRILLE_DEPTH), "trim", "trim")
+    cutter = _opening(seen, points, meshes, GRILLE_DEPTH)
     width, role = FRAMES[frame]
-    if width > 0.6 * seen.detail.slack:
-        deep = max(over, 0.03)
-        meshes.append(bead(face, points, ((-0.004, deep), (-0.004, -0.0065), (width, -0.0045), (width, deep)) if seen.detail.slack
-                           else frame_section(width, over), role))
+    section = frame_section(width, over)
+    if seen.detail.slack:       # both its sides go as deep, so that what joins them is its back, which goes
+        deep = max(sink for _, sink in section)
+        section = ((section[0][0], deep), *section[1:-1], (section[-1][0], deep))
+    meshes.append(bead(face, points, section, role, box=False, slack=FRAME_OFF * width))
     if shape == "split":
         a0, a1, b0, b1 = spread(points)
         ends = across(points, 1, (b0 + b1) / 2)
@@ -100,8 +105,10 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
     return cutter, meshes
 
 
-def _open_depth(bars: Sequence[Mesh], depth: float) -> float:
-    return depth if bars else DARK_DEPTH
+def _opening(face: Face, points: Outline, bars: Sequence[Mesh], depth: float) -> Mesh:
+    """The pocket that `bars` stand in, or a shallow one that has lost them: its floor is as dark as they were with what is
+    behind them, darker than one of their own plastic in the light."""
+    return pocket(face, points, depth, "trim", "trim") if bars else pocket(face, points, DARK_DEPTH, "trim", "opening")
 
 
 def frame_section(width: float, over: float = 0.01) -> tuple[tuple[float, float], ...]:
@@ -112,9 +119,9 @@ def frame_section(width: float, over: float = 0.01) -> tuple[tuple[float, float]
 
 
 def intake(face: Face, points: Outline, style: str) -> Made:
-    points = face.full.fit(points)
+    points = face.fit(points)
     bars = fill(face, points, style, "trim", INTAKE_DEPTH)
-    return pocket(face, points, _open_depth(bars, INTAKE_DEPTH), "trim", "trim"), bars
+    return _opening(face, points, bars, INTAKE_DEPTH), bars
 
 
 # ---------- number plates --------------------------------------------------
@@ -128,9 +135,15 @@ PLATE_RIM = 0.008               # what its holder shows round a plate, m
 PLATE_OUT = 0.0025              # a plate's face stands this far out of its holder's, m
 
 
+PLATE_CLEAR = 0.0045            # and at a coarser level a holder's stands this far before all of level 0's body: what any level's strays by, m
+
+
 def _holder_front(face: Face, b: float, sunk: bool) -> float:
-    """How far along the view the face of a plate's holder lies."""
+    """How far along the view the face of a plate's holder lies: at the same place at every coarser level, clear of the body at each."""
     front = min(face.depth(*p) for p in (*plate_outline(b, 0.008), (0.0, b)))
+    if face.detail.slack and not sunk:
+        hw, hh = PLATE[0] + PLATE_RIM, PLATE[1] + PLATE_RIM
+        front = min(front, min(face.depth(hw * i / 8, b + hh * j / 6) for i in range(-8, 9) for j in range(-6, 7)) - PLATE_CLEAR + 0.004)
     return front - (-0.012 if sunk else 0.004)
 
 
@@ -140,15 +153,15 @@ def plate_centre(face: Face, b: float, sunk: bool = False) -> Vec3:
 
 
 def plate(face: Face, b: float, sunk: bool = False) -> Made:
-    """A number plate at height b in a black holder, `sunk` in a hollow or standing on the body. The holder and the
-    hollow go where the slack is as wide as what shows of them."""
-    front, plain = _holder_front(face, b, sunk), face.detail.slack > PLATE_RIM
-    if plain:
+    """A number plate at height b in a black holder, `sunk` in a hollow or standing on the body. Where the slack is as wide as
+    what shows of the holder it is no larger than the plate, whose sides stay dark; the hollow stays, as the plate of any level lies in it."""
+    front, cutter = _holder_front(face, b, sunk), pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None
+    if face.detail.slack > PLATE_RIM:
         hw, hh = PLATE
-        near = min(face.depth(hw * i / 4, b + hh * j / 3) for i in range(-4, 5) for j in range(-3, 4))
         corners = [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)]
-        return None, [slab(face, corners, "plate", 0.0, front=near - 2 * PLATE_OUT)]
-    return pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None, [
+        behind = [(a * (1 - PLATE_OUT / hw), v) for a, v in corners]
+        return cutter, [slab(face, behind, "trim", 0.0, front=front), slab(face, corners, "plate", 0.0, front=front - PLATE_OUT, back=front + PLATE_OUT)]
+    return cutter, [
         slab(face, plate_outline(b, PLATE_RIM), "trim", 0.0, bevel=0.003, front=front),
         slab(face, plate_outline(b), "plate", 0.0, bevel=0.001, front=front - PLATE_OUT)]
 
@@ -180,12 +193,12 @@ def moulding(on: Surface, path: Path, height: float, out: float, role: str) -> M
         return None, []         # the paint goes on over it
     section = ((-h, -0.012), (h, -0.012), (h, out), (-h, out)) if slack else (
         (-h, -0.012), (h, -0.012), (h, 0.4 * out), (0.7 * h, out), (-0.7 * h, out), (-h, 0.4 * out))
-    return None, [ribbon(thinned_path(on.skin, path, 0.3 * max(out, slack)), section, role)]
+    return None, [ribbon(thinned_path(path, on.detail.at_most(0.3 * out)), section, role)]
 
 
 def door_rail(on: Surface, path: Path) -> Made:
     """The slot in which a sliding door runs back, and the bright rail in it."""
-    path = thinned_path(on.skin, path, 0.003)
+    path = thinned_path(path, on.detail.at_most(0.003))
     return groove(path, 0.03, 0.016), [] if on.detail.slack > 0.01 else [ribbon(path, ((-0.005, -0.02), (0.005, -0.02), (0.005, -0.005), (-0.005, -0.005)), "chrome")]
 
 
@@ -228,7 +241,7 @@ def handle(face: Face, a: float, b: float, style: str, role: str) -> Made:
         rings = []
         for u, out, k in stations:
             depth, h = face.depth(a + u, b), height * k
-            under = max(out - thick, -0.006)
+            under = max(out - thick, -0.012 if face.detail.slack else -0.006)
             if face.detail.slack:       # a bar with a flat face
                 rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in ((-h, under), (-h, out), (h, out), (h, under))])
                 continue
@@ -289,7 +302,7 @@ def wiper(on: Surface, blade: Sequence[Vec3], normals: Sequence[Vec3], pivot: Ve
     """A wiper: its blade along points on the glass, its arm from the pivot in the cowl."""
     if on.detail.slack > 0.012:         # as thin as it is
         return None, []
-    path = thinned_path(on.skin, list(zip(blade, normals)), 0.004)
+    path = thinned_path(list(zip(blade, normals)), on.detail.at_most(0.004))
     rubber = ribbon(path, ((-0.005, -0.002), (0.005, -0.002), (0.004, 0.012), (-0.004, 0.012)),
                     "trim")
     k = len(blade) // 2
