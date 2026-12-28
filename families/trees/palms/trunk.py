@@ -1,7 +1,8 @@
 """The mesh of a palm's trunk and of the old leaf bases on it, with their colours. Pure Python.
 
 A trunk is ringed with the scars of its leaves, each ring a small step and its line in the colours; or covered in the diamonds
-that cut leaf bases leave, each a low point of its own. Both are deep enough to show in its outline.
+that cut leaf bases leave, each a low point of its own. Both are deep enough to show in its outline. At level 1 a scar is
+drawn with two rings for three; at level 2, where they would run together, a trunk is plain and as light as all of its bark was.
 """
 import math
 from dataclasses import dataclass
@@ -9,8 +10,9 @@ from typing import NamedTuple
 
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
 from core.streams import Streams
+from core.vegetation.coarser import kept
 from core.vegetation.paint import linear, noise
-from core.vegetation.wood import ROLE
+from core.vegetation.wood import ROLE, STEP
 
 from .crown import GOLDEN
 from .kinds import Palm
@@ -21,6 +23,7 @@ DIAMOND = 0.21          # how wide one is, about, m
 LEVEL = 1.1             # the metres of trunk over which its rings turn from level, on the ground, to square to it
 BOOTS = {"none": (0.0, 0.0), "some": (0.35, 1.3), "long": (2.0, 6.0)}       # metres of trunk under the crown that carry them
 PER_METRE = 26          # boots
+STUBBY = 0.6            # the share of the boots at level 2, each one face
 BARE = 1.0              # the metres of trunk from the ground that carry none
 FOOT = 0.7              # the height up to which the trunk's foot is darker, m
 TIP = 0.08              # how far the trunk's end stands over its top, m
@@ -99,12 +102,17 @@ class _Trunk:
         self.mb.face(idx, ROLE)
 
 
-def trunk_mesh(stem: Stem, species: Palm, bark: Bark, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
-    """The trunk and its boots, and a colour per vertex."""
-    made = _Trunk(stem, species, bark)
-    (_diamonds if species.trunk.surface == "diamonds" else _ringed)(made, detail)
-    for boot in bark.boots:
-        _boot(made, boot, species.trunk.surface != "diamonds")
+def trunk_mesh(stem: Stem, species: Palm, bark: Bark, level: int = 0, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
+    """The trunk and its boots at a level of detail, `detail` what that gives a trunk of this size, and a colour per vertex."""
+    made, forked = _Trunk(stem, species, bark), species.trunk.surface != "diamonds"
+    if level == 2:
+        _plain(made, detail)
+        for k in kept(len(bark.boots), STUBBY):
+            _flap(made, bark.boots[k])
+    else:
+        (_ringed if forked else _diamonds)(made, level)
+        for boot in bark.boots:
+            _boot(made, boot, forked)
     mesh = made.mb.mesh()
     girth = math.pi * stem.breast
     uvs = []
@@ -115,17 +123,31 @@ def trunk_mesh(stem: Stem, species: Palm, bark: Bark, detail: Detail = FULL) -> 
     return Mesh(mesh.verts, mesh.faces, mesh.roles, tuple(uvs)), made.colors
 
 
-def _ringed(made: _Trunk, detail: Detail) -> None:
-    n, relief, tone = detail.turn(SIDES, 4), made.trunk.relief, made.tone
+def _ringed(made: _Trunk, level: int) -> None:
+    n, relief, tone = (10 if level else SIDES), made.trunk.relief, made.tone
+    old, scar, pale = tone["old"], tone["scar"], tone["pale"]
+    drawn = ((0.0, relief, old), (0.3, -0.3 * relief, scar), (0.5, 0.0, pale))      # how far to the next scar, m out, colour
+    if level:       # as light in the mean
+        drawn = ((0.0, relief / 2, lerp(old, pale, 0.5)), (0.4, -relief / 4, _mixed(tone, 0.3, 0.5, 0.2)))
     turns = [2 * math.pi * s / n for s in range(n)]
-    every = max(1, round(1 / detail.share))
-    scars = made.bark.scars[::every]
+    scars = made.bark.scars
     rings = [[made.place(0.0, t, 0.0, tone["foot"]) for t in turns]]
     for k, (gone, after) in enumerate(zip(scars, (*scars[1:], made.stem.length))):
         step = after - gone
         tilt = [0.12 * step * math.cos(t - k * GOLDEN) for t in turns]          # a leaf's scar is a little lower on one side
-        for at, out, color in ((0.0, relief, tone["old"]), (0.3, -0.3 * relief, tone["scar"]), (0.5, 0.0, tone["pale"])):
+        for at, out, color in drawn:
             rings.append([made.place(min(made.stem.length, gone + at * step + d), t, out, color) for t, d in zip(turns, tilt)])
+    _skin(made, rings)
+
+
+def _mixed(tone: dict[str, Vec3], old: float, scar: float, pale: float) -> Vec3:
+    """A colour of so much of each of a ringed bark's."""
+    return tuple(old * a + scar * b + pale * c for a, b, c in zip(tone["old"], tone["scar"], tone["pale"]))
+
+
+def _skin(made: _Trunk, rings: list[list[int]]) -> None:
+    """The faces from ring to ring, and to the trunk's tip."""
+    n = len(rings[0])
     for one, two in zip(rings, rings[1:]):
         for s in range(n):
             made.face(one[s], one[(s + 1) % n], two[(s + 1) % n], two[s])
@@ -134,8 +156,25 @@ def _ringed(made: _Trunk, detail: Detail) -> None:
         made.face(rings[-1][s], rings[-1][(s + 1) % n], end)
 
 
-def _diamonds(made: _Trunk, detail: Detail) -> None:
-    n, rows, tone = made.bark.around, made.bark.scars[::max(1, round(1 / detail.share))], made.tone
+def _plain(made: _Trunk, detail: Detail) -> None:
+    """A trunk without scars, rings only where its line, its width or its patches need one; its colour and how far it stands
+    out are the mean of the bark's."""
+    stem, tone, n = made.stem, made.tone, detail.turn(SIDES, 4)
+    if made.trunk.surface == "diamonds":
+        out, color = made.trunk.relief / 3, lerp(tone["scar"], tone["old"], 1 / 3)
+    else:
+        out, color = 0.0, _mixed(tone, 0.4, 0.25, 0.35)
+    gone, patched = 0.0, []
+    for k, at in enumerate(stem.walk):
+        if at - gone >= STEP * detail.slack:
+            gone = at
+            patched.append(k)
+    keep = detail.kept([(p, (p[0], p[1], p[2] + r)) for p, r in zip(stem.points, stem.radii)], patched)
+    _skin(made, [[made.place(stem.walk[k], 2 * math.pi * s / n, out if k else 0.0, color) for s in range(n)] for k in keep])
+
+
+def _diamonds(made: _Trunk, _level: int) -> None:
+    n, rows, tone = made.bark.around, made.bark.scars, made.tone
     half = math.pi / n
     grid = [[made.place(gone, 2 * half * s + half * (j % 2), 0.0, tone["scar"]) for s in range(n)] for j, gone in enumerate(rows)]
     length = made.stem.length
@@ -181,6 +220,20 @@ def _boot(made: _Trunk, boot: Boot, forked: bool) -> None:
         start = add(add(middle, scale(foot, 0.93 * radius)), scale(way, -0.12 * boot.length))
         _bar(made, (start, add(apex, scale(aside, side * 0.012))), (0.3 * wide, 0.42 * wide), 0.012, aside, out, boot)
     _bar(made, (add(apex, scale(up, -0.03)), end), (0.62 * wide, 0.5 * wide), 0.014, aside, out, boot)
+
+
+def _flap(made: _Trunk, boot: Boot) -> None:
+    """A stub's outer face alone, which is all of it that is a point or two of the picture wide."""
+    middle, radius, way = made.stem.at(boot.gone)
+    out, a, wide = around(way, boot.azimuth), math.radians(boot.rise), min(0.075, 0.4 * radius) / math.sqrt(STUBBY)
+    aside, foot = beside(way, out), add(middle, scale(out, radius))
+    end = add(foot, scale(add(scale(way, math.cos(a)), scale(out, math.sin(a))), boot.length))
+    corners = []
+    for p, u, share in ((foot, -wide, 0.25), (foot, wide, 0.25), (end, 0.6 * wide, 0.6), (end, -0.6 * wide, 0.6)):
+        made.colors.append(lerp(made.tone["crown"], made.tone["pale"], share))
+        made.flat.append((u, boot.gone + (boot.length if p is end else 0.0)))
+        corners.append(made.mb.vert(add(p, scale(aside, u))))
+    made.face(*corners)
 
 
 def _bar(made: _Trunk, ends: tuple[Vec3, Vec3], halves: tuple[float, float], thick: float, aside: Vec3, out: Vec3, boot: Boot) -> None:

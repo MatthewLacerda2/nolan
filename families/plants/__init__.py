@@ -110,7 +110,7 @@ def generate(args: argparse.Namespace) -> tuple[list, dict]:
 
 def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
-    from core.rules import FLOOR, WALL, Validation
+    from core.rules import WALL, Validation
 
     from .rules import plant_problem, side_of, size_ranges
     plan = _plan(spec_from_args(args))

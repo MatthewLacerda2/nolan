@@ -20,7 +20,9 @@ from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
-LEVELS_COUNT = 2    # and of every kind with all its levels of detail: each is built once a level
+LIGHT = 20_000      # triangles: of a kind that is suggested more, a batch of its levels has FEW assets, and of one over ..
+HEAVY = 80_000      # .. this, none here: it takes a minute by itself, and its family repeats a small one (tests/test_trees.py)
+FEW = 2
 
 
 def generate_all(folder: str, jobs: int) -> None:
@@ -30,17 +32,19 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
-def kinds_with_levels() -> list[tuple[str, str, list[str]]]:
-    """Every kind of the families that make levels of detail: the family, the kind and the arguments that ask for all of these."""
+def kinds_with_levels() -> list[tuple[str, str, int, list[str]]]:
+    """Every kind but the HEAVY of the families that make levels of detail: the family, the kind, how many assets of it, and the
+    arguments that ask for all of its levels."""
     found = []
     for name, family in sorted(contract.families().items()):
-        option = next((a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind"), None)
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
             args.kind = kind
-            levels = len(contract.level_suggestions(family, args))
-            if levels > 1:
-                found.append((name, kind, [name, option, kind, "--lod", *map(str, range(levels))]))
+            suggestions = contract.level_suggestions(family, args)
+            levels, count = len(suggestions), COUNT if suggestions[0] <= LIGHT else FEW
+            if levels > 1 and suggestions[0] <= HEAVY:
+                option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
+                found.append((name, kind, count, [name, option, kind, "--lod", *map(str, range(levels))]))
     return found
 
 
@@ -71,10 +75,10 @@ class RepeatTests(unittest.TestCase):
                     f"(a bevel does, with UVs), or that frees faces in that order, whose "
                     f"places the next operator's faces take"))
 
-    def levels_repeat(self, argv: list[str]) -> None:
+    def levels_repeat(self, argv: list[str], count: int) -> None:
         for folder, jobs in ((self.here, 1), (self.there, 2)):
-            generate.main([*argv, "--count", str(LEVELS_COUNT), "--no-sheet", "--jobs", str(jobs), "--out-dir", folder])
-        self.assertEqual(len(os.listdir(self.here)), 2 * LEVELS_COUNT + 1)
+            generate.main([*argv, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--out-dir", folder])
+        self.assertEqual(len(os.listdir(self.here)), 2 * count + 1)
         self.assertEqual(differing(self.here, self.there), [], f"{argv}: a level of detail differs in two Blender processes")
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
@@ -87,14 +91,14 @@ class RepeatTests(unittest.TestCase):
         self.assertEqual(differing(self.here, self.there), ["byte", "gone"])
 
 
-def _of_kind(argv: list[str]):
+def _of_kind(argv: list[str], count: int):
     def test(self):
-        self.levels_repeat(argv)
+        self.levels_repeat(argv, count)
     return test
 
 
-for _name, _kind, _argv in kinds_with_levels():     # a test each, so that CI's parts can share them out
-    setattr(RepeatTests, f"test_every_level_of_{_name}_{_kind}_repeats_in_another_process", _of_kind(_argv))
+for _name, _kind, _count, _argv in kinds_with_levels():     # a test each, so that CI's parts can share them out
+    setattr(RepeatTests, f"test_every_level_of_{_name}_{_kind}_repeats_in_another_process", _of_kind(_argv, _count))
 
 
 if __name__ == "__main__":

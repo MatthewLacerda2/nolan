@@ -244,7 +244,7 @@ def _make_level(family, args, told: Validation, level: int, eased: Mapping[str, 
     if problem:
         return _Made(objs, doc, own, None, problem)
     solid = solid_of_objects(list(seen.values()))
-    return _Made(objs, doc, own, solid, level and (outline_problem([*solids, solid])
+    return _Made(objs, doc, own, solid, level and (outline_problem([*solids, solid], any(name in told.light for name in has))
                                                  or lit.problem(level, {name: shaded_of(obj) for name, (obj, _) in own.items()})) or None)
 
 
