@@ -1,6 +1,6 @@
 """The levels of detail of the buildings, without Blender: the shared checks (core/levels.py, core/light.py) on what the plan's
 drawings give at each, and the family's own rules: a part stands where it stood and as far out, an iron railing hides as much, and
-what two objects make together holds with each of them at any level.
+what two objects make together holds with each of them at any level; and what was closed is not open (tests/seen.py).
 
     make test-pure T=tests/pure_buildings_levels.py
 
@@ -21,8 +21,10 @@ from families.buildings.detail import WHOLE, Fine, drawn, extents
 from families.buildings.face import NORMAL_AXIS, U_AXIS, Box, Quad, Solid
 from families.buildings.plan import Plan, plan_building
 from families.buildings.spec import DEPTH_RANGE, FACE_NAMES, WIDTH_MIN, BuildingSpec
+from families.buildings.spec import LEVELS as FACE_LEVELS
 from families.buildings.styles import STYLES
 from families.buildings.windows import FRAME, PANE_IN
+from tests.seen import hole_problem
 from tests.sweep import sweep_problems
 
 ALL = range(len(LEVELS))
@@ -85,7 +87,7 @@ def by_part(plan: Plan, level: int) -> dict[tuple[str, str], Mesh]:
 
 def level_problem(plan: Plan) -> str | None:
     """What is wrong with the levels of a building."""
-    return shared_problem(plan) or part_problem(plan) or window_problem(plan) or tank_problem(plan)
+    return shared_problem(plan) or part_problem(plan) or closed_problem(plan) or window_problem(plan) or tank_problem(plan)
 
 
 def shared_problem(plan: Plan) -> str | None:
@@ -141,8 +143,18 @@ def part_problem(plan: Plan) -> str | None:
     return None
 
 
+def closed_problem(plan: Plan) -> str | None:
+    """Whether something closed is open at a coarser level: a flight without its treads, a parapet's cap without its inner side, a skylight
+    without its ends. A window has a rule of its own, iron is bars, seen through at every level, and close behind the frame
+    of the door under a stoop is the stone of its casing."""
+    size = extents(plan)
+    slacks = [{role: detail_at(level, across).slack for role, across in size.items()} for level in ALL]
+    return hole_problem([by_part(plan, level) for level in ALL], slacks, both_sides={"metal", "awning"}, skip=lambda tag, role: (
+        tag in GONE | {"tier", "window"} or role == "metal" or (tag, role) == ("under_door", "frame")))
+
+
 def window_problem(plan: Plan) -> str | None:
-    """Whether the lights of a window lie in its hole and before the face of its frame, with the frames at any level and the glass at any other,
+    """Whether the lights of a window lie in its hole, behind the bars of its full frame and before the face of a coarser one, with the frames at any level and the glass at any other,
     and as much of it is glass, and blind, as at full detail."""
     at = [_by_window(plan, level) for level in ALL]
     for k, o in enumerate(plan.openings):
@@ -160,6 +172,11 @@ def window_problem(plan: Plan) -> str | None:
             whole, before = (sum(area[n, r] for r in ("glass", "blind")) for n in (level, 0))
             if not 0.8 < whole / before < 1.1 or abs(area[level, "blind"] - area[0, "blind"]) > 0.2 * before:
                 return f"level {level}: glass {area[level, 'glass']:.2f} m2 and blind {area[level, 'blind']:.2f}, not {area[0, 'glass']:.2f} and {area[0, 'blind']:.2f}: {o}"
+        for glass in ALL:
+            lights = [box for role, box in at[glass][k] if role != "frame"]
+            for a, b, c, d, near in (box for role, box in at[0][k] if role == "frame"):
+                if any(min(b, q) - max(a, p) > 1e-3 and min(d, s) - max(c, r) > 1e-3 and off < near + 1e-3 for p, q, r, s, off in lights):
+                    return f"levels 0 and {glass}: a light before its frame at {(a, c)}: {o}"
         for frame, glass in itertools.product(ALL[1:], ALL):
             behind = [box for role, box in at[frame][k] if role == "frame" and box[1] - box[0] > o.u1 - o.u0 - 1e-6 and box[3] - box[2] > o.z1 - o.z0 - 1e-6]
             deepest = max(box[4] for role, box in at[glass][k] if role != "frame") - wall
@@ -214,6 +231,19 @@ def tank_problem(plan: Plan) -> str | None:
     return None
 
 
+def _bar(mesh: Mesh) -> bool:
+    """Whether a flat face is a skylight's bar, 6 cm wide."""
+    ring = mesh.faces[0]
+    return min(math.dist(mesh.verts[a], mesh.verts[b]) for a, b in zip(ring, (*ring[1:], ring[0]))) < 0.0601 and len(ring) == 4
+
+
+def _ends(plan: Plan, level: int) -> list[tuple[tuple[float, ...], ...]]:
+    """The corners of each upright face of frame of the skylights that is no bar: the sides of their bars, and their ends."""
+    return sorted(tuple(sorted(tuple(round(c, 5) for c in mesh.verts[k]) for k in f)) for i in drawn(plan, level)[2] if i.tag == "skylight"
+                  for role, whole in faces_of(i) if role == "frame" for f in whole.faces
+                  for mesh in (Mesh(whole.verts, (f,), ("frame",)),) if abs(face_normal(mesh, f)[2]) < 1e-9 and not _bar(mesh))
+
+
 # ---------- the sweep -----------------------------------------------------------
 
 def _run_problem(run: dict) -> str | None:
@@ -234,10 +264,10 @@ def _forced(name: str) -> list[dict]:
 
 
 def _small(name: str) -> list[dict]:
-    """The smallest lots, of one storey and of three, with faces of every level in turn."""
-    ways = itertools.cycle(itertools.product(("full", "plain", "blank"), repeat=4))
-    return [dict(archetype=name, seed=k, width=WIDTH_MIN + k % 2, depth=DEPTH_RANGE[0], floors=1 + k % 3, **dict(zip(FACE_NAMES, next(ways))))
-            for k in range(3 * SEEDS)]
+    """The smallest lots, of one storey to three. Of any two faces, nine in a row have each level of the one beside each of the other."""
+    ways = [(a, b, (a + b) % 3, (a + 2 * b) % 3) for a in range(3) for b in range(3)]
+    return [dict(archetype=name, seed=k, width=WIDTH_MIN + k % 2, depth=DEPTH_RANGE[0], floors=1 + k // 2 % 3,
+                 **{face: FACE_LEVELS[way] for face, way in zip(FACE_NAMES, ways[k % len(ways)])}) for k in range(3 * SEEDS)]
 
 
 class LevelTests(unittest.TestCase):
@@ -303,6 +333,19 @@ class PlanTests(unittest.TestCase):
                     for level in (1, 2):
                         self.assertLess(abs(seen[level] / seen[0] - 1), 0.3, (seed, axis, seen))
 
+    def test_what_closes_a_part_stays_on_the_tallest(self):
+        """There a tread and the cap of a parapet are under the slack, too small for `closed_problem`."""
+        for floors in (3, 8, 30):
+            plan = plan_building(BuildingSpec("brownstone", seed=1, floors=floors))
+            treads = [sum(face_area(m, m.faces[0]) for i in items(plan, level) if i.tag == "stoop" for role, m in faces_of(i)
+                          if role == "trim" and face_normal(m, m.faces[0])[2] > 0.99 * math.hypot(*face_normal(m, m.faces[0]))) for level in ALL]
+            self.assertGreater(min(treads), 0.9 * treads[0], (floors, treads))
+        for floors in (12, 60):
+            plan = plan_building(BuildingSpec("glass_tower", 20.0, 20.0, floors, 1))
+            full, *coarser = ([i for i in items(plan, level) if i.tag == "parapet"] for level in ALL)
+            self.assertTrue(full)
+            self.assertEqual([full, full], coarser, floors)
+
     def test_a_skylight_keeps_its_bars_on_every_side(self):
         """Up its high side as over its top: the fronts of its bars, 6 cm wide, are as large at every level."""
         found = 0
@@ -333,6 +376,17 @@ class PlanTests(unittest.TestCase):
                 self.assertLess(abs(counts[len(counts) // 2] / suggested[level] - 1), 0.25, (name, level, counts))
 
 
+def _changed(plan: Plan, change) -> Plan:
+    """The plan whose coarser drawings are changed item by item."""
+    def again(make):
+        def draw(fine):
+            made = make(fine)
+            return [new for part in (made if isinstance(made, tuple) else (made,)) if isinstance(part, list) for item in part
+                    if isinstance(item, Item) and (new := change(item))]
+        return draw
+    return replace(plan, drawings=tuple(map(again, plan.drawings)))
+
+
 class FlagTests(unittest.TestCase):
     """The rules above have something to say of a building that breaks them."""
 
@@ -340,27 +394,60 @@ class FlagTests(unittest.TestCase):
         plan = plan_building(BuildingSpec("tenement", 9.0, 12.0, 4, 3))
         self.assertIsNone(level_problem(plan))
 
-        def without(change) -> Plan:
-            """The plan whose coarser drawings are changed item by item."""
-            def again(make):
-                def draw(fine):
-                    made = make(fine)
-                    return [new for part in (made if isinstance(made, tuple) else (made,)) if isinstance(part, list) for item in part
-                            if isinstance(item, Item) and (new := change(item))]
-                return draw
-            return replace(plan, drawings=tuple(map(again, plan.drawings)))
-        self.assertIn("escape", part_problem(without(lambda i: None if i.tag == "escape" else i)))
+        self.assertIn("escape", part_problem(_changed(plan, lambda i: None if i.tag == "escape" else i)))
 
         def flat(i: Item) -> Item:
             return replace(i, lo=(i.lo[0], max(i.lo[1], -6.0), i.lo[2])) if i.tag == "dressing" else i
-        self.assertIn("dressing at level 1", part_problem(without(flat)))
+        self.assertIn("dressing at level 1", part_problem(_changed(plan, flat)))
 
-        self.assertIsNone(window_problem(without(lambda i: i)))         # and now the panes go in behind the face of their frame
-        deep = without(lambda i: replace(i, lo=(i.lo[0], i.lo[1] + 0.2, i.lo[2]), hi=(i.hi[0], i.hi[1] + 0.2, i.hi[2]))
+        self.assertIsNone(window_problem(_changed(plan, lambda i: i)))         # and now the panes go in behind the face of their frame
+        deep = _changed(plan, lambda i: replace(i, lo=(i.lo[0], i.lo[1] + 0.2, i.lo[2]), hi=(i.hi[0], i.hi[1] + 0.2, i.hi[2]))
                        if isinstance(i, Box) and i.role == "glass" and i.lo[1] < 0 else i)
         self.assertIn("the face of its frame", window_problem(deep))
-        dark = without(lambda i: replace(i, role="glass") if isinstance(i, Box) and i.role == "blind" else i)
+        proud = _changed(plan, lambda i: replace(i, lo=(i.lo[0], i.lo[1] - 0.15, i.lo[2]), hi=(i.hi[0], i.hi[1] - 0.15, i.hi[2]))
+                        if isinstance(i, Box) and i.role in ("glass", "blind") and i.lo[1] < 0 else i)
+        self.assertIn("levels 0 and 1: a light before its frame", window_problem(proud))
+        dark = _changed(plan, lambda i: replace(i, role="glass") if isinstance(i, Box) and i.role == "blind" else i)
         self.assertIn("and blind 0.00", window_problem(dark))
+
+    def test_a_closed_thing_that_is_open_is_flagged(self):
+        """A flight without its treads, on a middling house and a tall one, a tower's parapet without the inner side of its cap, and a
+        skylight of each form without the faces of its ends."""
+        def faces(plan: Plan, tag: str, role: str, gone) -> str:
+            """What is said of the plan without the coarser faces of a part that `gone` says of, by their normal and corners."""
+            def cut(i: Item) -> Item | None:
+                if i.tag != tag or isinstance(i, Box):
+                    return i
+                mesh = next(m for r, m in faces_of(i))
+                normal = face_normal(mesh, mesh.faces[0])
+                size = math.hypot(*normal)
+                corners = [mesh.verts[k] for k in mesh.faces[0]]
+                return None if role in {r for r, _ in faces_of(i)} and len(mesh.faces) == 1 and gone([c / size for c in normal], corners) else i
+            self.assertIsNone(closed_problem(plan), (tag, plan.spec))
+            return closed_problem(_changed(plan, cut)) or ""
+
+        for floors in (3, 8):
+            plan = plan_building(BuildingSpec("brownstone", seed=1, floors=floors))
+            self.assertIn("stoop trim +z is open", faces(plan, "stoop", "trim", lambda n, _: n[2] > 0.99))
+
+        plan = plan_building(BuildingSpec("glass_tower", 20.0, 20.0, 12, 1))
+        middle = [(a + b) / 2 for a, b in zip(plan.tiers[-1].lo, plan.tiers[-1].hi)]
+        self.assertRegex(faces(plan, "parapet", "trim", lambda n, at: n[0] * (at[0][0] - middle[0]) + n[1] * (at[0][1] - middle[1]) < -0.1),
+                         "parapet trim .* inward is open")
+
+        forms = {}
+        with mock.patch.dict(STYLES, {"brownstone": replace(STYLES["brownstone"], tank_chance=0.0)}):
+            for seed in range(60):
+                plan = plan_building(BuildingSpec("brownstone", seed=seed))
+                if len(ends := _ends(plan, 1)) == 2:
+                    heights = sorted({z for _, _, z in ends[0]})
+                    forms.setdefault("ridge" if len(ends[0]) == 5 else "lean" if heights[-1] - heights[-2] > 0.15 else "flat", plan)
+        self.assertEqual(sorted(forms), ["flat", "lean", "ridge"])
+        for form, plan in forms.items():
+            self.assertIsNone(closed_problem(plan), form)
+            open_ends = _changed(plan, lambda i: None if i.tag == "skylight" and any(
+                r == "frame" and len(m.faces) == 1 and abs(face_normal(m, m.faces[0])[2]) < 1e-9 and not _bar(m) for r, m in faces_of(i)) else i)
+            self.assertIn("skylight frame", closed_problem(open_ends) or "", form)
 
     def test_hoops_inside_the_staves_are_flagged(self):
         plan = next(p for s in range(20) for p in [plan_building(BuildingSpec("tenement", 9.0, 16.0, 8, s))] if any(r.kind == "tank" for r in p.rooftop))
@@ -394,6 +481,7 @@ class FineTests(unittest.TestCase):
         self.assertEqual(self.fine.sides("trim", ("out", "u-", "u+", "z+"), 1.0, 1.0, 0.029), ("out",))
         self.assertEqual(self.fine.sides("trim", ("out", "u-", "z+"), 1.0, 1.0, 0.1), ("out", "u-", "z+"))
         self.assertEqual(self.fine.sides("trim", ("u-", "u+"), 1.0, 1.0, 0.01), ("u-",))      # one without a front keeps a face
+        self.assertEqual(self.fine.sides("trim", ("out", "in", "u-", "z+"), 0.1, 0.1, 0.01), ("out", "in", "u-", "z+"))    # before no wall
 
     def test_a_moulding_keeps_its_reach_and_the_way_it_looks(self):
         line = ((0.0, 0.0), (0.2, 0.2), (0.205, 0.21), (0.2, 0.4), (0.0, 0.41))
