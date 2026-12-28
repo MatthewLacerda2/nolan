@@ -140,7 +140,8 @@ rows, and on flat sides the columns, that make no difference at the object's siz
 the ground, the inner floor's edge, the rows a handle joins between and those where a colour ends always do. The two faces of a wall keep
 0.3 of its thickness between them. What a level makes of the rest: handles, legs and finials have fewer sides and rings, flutes and ribs
 fewer points across, boards, posts, plinths and feet lose their broken edges, and bands and grooves go, all of a wall's
-together, once they are lower than the slack. Where a flat run ends, and where a cut or a rib does, stays. A corner whose round is gone shades hard. Each kind's suggestions are in `kinds.py`: `coarser_suggestions`, about a third of level 0 and an eighth.
+together, once they are lower than the slack. Where a flat run ends, and where a cut or a rib does, stays. A corner whose round is gone shades
+hard. Each kind's suggestions are in `kinds.py`: `coarser_suggestions`, about a third of level 0 and an eighth.
 
 ## Output
 

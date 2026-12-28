@@ -1,8 +1,8 @@
 """The solid of a profile at a coarser level: made whole, then without the rows and the columns that make
 no difference there. Pure Python, no bpy.
 
-What is left are points of the full surface, so nothing bulges out of it, and what a cut, a flute or a
-handle does to a row is as it is at level 0. A corner whose round is gone shades hard.
+What is left are points of the full surface, so what a cut, a flute or a handle does to a row is as it is at
+level 0. A corner whose round is gone shades hard.
 """
 import math
 from collections.abc import Iterable, Sequence
@@ -48,7 +48,8 @@ def coarser(mesh: Mesh, rows: Rows, detail: Detail, wall: float, fixed: Iterable
     ground = [k for k in range(1, last) if outline[k].z < 1e-6]
     rings = [mesh.verts[1 + (k - 1) * n:1 + k * n] for k in range(1, last)]
     turned, gone = _turned(rows, detail.slack)
-    stay = {rows.top, last - 1, *ground[:1], *ground[-1:], *turned, *_run_ends(outline, detail), *fixed, *(k for k in range(1, last) if zones[k] != zones[k - 1])}
+    stay = {rows.top, last - 1, *ground[:1], *ground[-1:], *turned, *_run_ends(outline, detail), *fixed,
+            *(k for k in range(1, last) if zones[k] != zones[k - 1])}
     left = [k for k in range(1, last) if k in stay or k not in gone]
     slack = detail.slack
     while True:
