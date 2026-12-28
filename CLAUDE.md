@@ -111,8 +111,7 @@ Generation is **development time only**; a game ships the baked files.
   (`ci-merge`).
 - **Coding parallelises; merging does not.** **A branch is written in a cloud session by
   default** (`make coder ISSUE=<n>`), and locally when it needs the graphics card (EEVEE
-  itself), a timing on the operator's machine, the operator's files, or a big set of
-  renders for the operator to judge. **Cloud coders ≤3, local coders ≤2, read-only agents
+  itself), a timing on the operator's machine, or the operator's files. **Cloud coders ≤3, local coders ≤2, read-only agents
   without limit**; **one worktree per local branch** under `.claude/worktrees/`; split
   issues by responsibility, never by parallelism. Reviewing and merging stay local.
   **The orchestrator is the session the operator talks to. It writes issues and briefs,
@@ -261,7 +260,8 @@ seed chose).
   branch that changes what a generator makes renders it, opens the images and fixes
   what is plainly wrong before readying (`issue-batch`, `coder-brief.md`). One good seed
   proves nothing: a sheet of 48, in grey and in colour, shows what is broken or repeats (a
-  cloud coder looks at 16, and the orchestrator draws the 48 before the review).
+  cloud coder looks at 16, and the orchestrator draws the 48 before the review). Those are an agent's, kept in
+  scratch: **the operator is shown what `make samples` draws and no other picture.**
   **No image goes on GitHub**: the PR carries a `Looked at` line.
 - **Files.** `out/` is generated output, rebuildable, never committed. A one-off part
   made by hand or downloaded may be committed as a small `.blend`, saved uncompressed;

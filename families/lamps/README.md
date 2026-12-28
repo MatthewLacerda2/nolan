@@ -30,7 +30,7 @@ glass.
 its own stem), a `gallery` round a glass's neck, a metal `cap`, or a `candle`'s sleeve. A head is made along any direction, so the same one stands, hangs or leans.
 
 A **design** is a row of `kinds.py`: the bases, shades, metals and materials that go together in one style, and their odds. What differs between kinds and bases is
-data in their rows (`Kind`, `Base`, `Form`), never a test on a name in `structure.py`. The seed picks a style, a design, and then from
+data in their rows (`Kind`, `Base`, `Form`), never a test on a name in `structure.py`, but for how deep a few forms of shade have to be (`plan_shade`). The seed picks a style, a design, and then from
 its lists. A new look is a new row; a new base is a row of `BASES` and a function in a recipe.
 
 **What leads the sizes**: the height of what stands, the shade's width of what hangs or is on a wall (`structure.py`).

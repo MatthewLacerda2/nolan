@@ -296,6 +296,8 @@ class Basket(Slab):
     ends: Vec2 = (0.0, 0.0)         # how much further out its two ends along x are at the top than at the foot
     blind: bool = False             # its top is seen by nobody: flat
     filled: float = 45.0            # what it weighs with the frame inside, kg/m3
+    weave: Vec2 = (0.026, 0.042)    # how broad a strand is, and how far apart the ribs it goes over and under are
+    rim: bool = False               # its strands lie flat along its upper edge, as under a braid
 
     def faces_at(self, u: float, v: float) -> tuple[float, float]:
         return 0.0, self.thick + self.rise * v

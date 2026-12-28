@@ -11,6 +11,9 @@ family's `add_arguments` never declares one of them; `generate(args)` still read
 makes, from its plan alone: it runs without Blender (`check_validate`). The tool refuses an asset
 that breaks one of its rules, or one of core/built.py on the finished meshes.
 
+The option that picks the kind lists every kind in its `choices`, no more than the sample
+pictures hold (`check_kinds`): `make samples` draws each as the family's defaults make it.
+
 Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without Blender
 (`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
 and holds the family's own rules on each (`check_sweep`).
@@ -81,6 +84,20 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
                              "one for a small batch); the files are the same whatever it is")
 
 
+def family_parser(family) -> argparse.ArgumentParser:
+    """The options of `family` alone, its own and the tool's: no arguments give its default asset."""
+    p = argparse.ArgumentParser(add_help=False)
+    family.add_arguments(p)
+    add_common_arguments(p)
+    return p
+
+
+def kinds(family) -> list[str]:
+    """Every kind of `family`: the choices of the option that stores `args.kind`."""
+    return [kind for action in family_parser(family)._actions if action.dest == "kind"
+            for kind in action.choices or ()]
+
+
 def tool_options() -> set[str]:
     """Every option string the tool owns."""
     p = argparse.ArgumentParser(add_help=False)
@@ -104,25 +121,46 @@ def check_family(name: str, family) -> list[str]:
     return problems
 
 
+def check_kinds(name: str, family) -> list[str]:
+    """Whether the family says which kinds it has, and no more than its sample pictures hold. One
+    sentence, or none."""
+    from tools.samples import share_out     # which imports this module
+    found = kinds(family)
+    if not found:
+        return [f"families/{name}/__init__.py: the option that picks the kind has no choices; list the kinds there "
+                f"(choices=sorted(KINDS)), from which `make samples` draws each of them"]
+    try:
+        share_out(found)
+    except ValueError as err:
+        return [f"{name}: {err}"]
+    return []
+
+
 def check_validate(name: str, family) -> list[str]:
-    """Whether `validate` answers for the family's default asset, one sentence each."""
+    """Whether `validate` answers for the asset that the family's defaults give of every kind, one
+    sentence each."""
+    args = family_parser(family).parse_args([])
+    default = getattr(args, "kind", None)
+    return [problem for kind in kinds(family) or [default]
+            for problem in _check_kind(name, family, argparse.Namespace(**{**vars(args), "kind": kind}))]
+
+
+def _check_kind(name: str, family, args: argparse.Namespace) -> list[str]:
     where = f"families/{name}/__init__.py"
-    p = argparse.ArgumentParser(add_help=False)
-    family.add_arguments(p)
-    add_common_arguments(p)
-    args = p.parse_args([])
+    asset = f"the default {args.kind}"
     try:
         told = family.validate(args)
     except Exception as err:  # noqa: BLE001 - any raise is a breach to report
-        return [f"{where}: validate(args) raises {err!r} on the default asset; it reads the plan alone, "
-                f"without Blender"]
+        return [f"{where}: validate(args) raises {err!r} on {asset}; it reads the plan alone, without Blender, and "
+                f"`make samples` gives a kind no option but its name and a seed: one that needs another gets that "
+                f"option's default from its own data (default=None in add_arguments, resolved in spec_from_args)"]
     if not isinstance(told, Validation):
         return [f"{where}: validate(args) returns {type(told).__name__}, not a Validation (core/rules.py)"]
-    if getattr(args, "kind", None) != told.kind:
-        return [f"{where}: args.kind is {getattr(args, 'kind', None)!r} where validate(args) says {told.kind!r}; the "
+    if args.kind != told.kind:
+        return [f"{where}: args.kind is {args.kind!r} where validate(args) says {told.kind!r}; the "
                 f"option that picks the kind stores it there (dest=\"kind\"), for the tool to name a refused asset"]
     if told.problem:
-        return [f"{where}: the default asset is refused: {told.problem}"]
+        return [f"{where}: {asset} is refused: {told.problem}"]
     return []
 
 
@@ -225,7 +263,8 @@ def main() -> int:
     found = families()
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
-    problems += [] if problems else [m for name, fam in sorted(found.items()) for m in check_validate(name, fam)]
+    problems += [] if problems else [m for name, fam in sorted(found.items())
+                                       for m in check_kinds(name, fam) + check_validate(name, fam)]
     problems += check_test_files() + check_modules()
     for msg in problems:
         print(f"contract: {msg}")
