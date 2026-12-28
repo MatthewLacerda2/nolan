@@ -21,6 +21,9 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
+from mathutils.geometry import closest_point_on_tri
+from mathutils.interpolate import poly_3d_calc
 
 from core.built import SKIPPED
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
@@ -361,12 +364,26 @@ def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
     return values.reshape(-1, 3)
 
 
-def _weigh_normals(obj: bpy.types.Object) -> None:
+def _harden(me: bpy.types.Mesh) -> None:
+    """Make every edge past SMOOTH_ANGLE sharp. `set_sharp_from_angle` leaves some of a cut mesh soft, which the dense mesh
+    of level 0 hides, and the few wide faces of a coarser one do not."""
+    bm = bmesh.new()
+    bm.from_mesh(me)
+    hard = [e.index for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > SMOOTH_ANGLE]
+    bm.free()
+    sharp = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
+    for i in hard:
+        sharp.data[i].value = True
+
+
+def _weigh_normals(obj: bpy.types.Object, coarse: bool = False) -> None:
     """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
     faces stay flat, and the narrow strip along a crease takes the whole turn."""
     me = obj.data
     me.shade_smooth()
     me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
+    if coarse:
+        _harden(me)
     mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
     mod.mode = "FACE_AREA_WITH_ANGLE"
     mod.keep_sharp = True
@@ -384,6 +401,44 @@ def _keep_normals(body: bpy.types.Object) -> None:
     normals = _corner_vectors(me.corner_normals)
     kept = me.attributes.new(SHELL_NORMAL, "FLOAT_VECTOR", "CORNER")
     kept.data.foreach_set("vector", normals.ravel())
+
+
+NUDGE: float = 0.03         # how far into a face its corner is looked at, past a crease's narrow strip, m
+
+
+def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.types.Collection) -> None:
+    """Light a coarser shell as level 0's is: each corner of a face takes the normal that the shell `full` has there once it is
+    glazed, on the side of a crease that the face is on. `_keep_normals` has stored the coarser shell's own."""
+    glass = ROLES.index("glass")
+
+    def lit(glazed: bool) -> tuple:
+        """The shell's surface, or that of its panes alone: a tree of its triangles, their corners and the normals there."""
+        whole = _mesh_object("FullShell", full, ROLES, collection, SHELL_ROLES)
+        if glazed:
+            _glaze(whole, full.roles, bright, 0.0)
+        _weigh_normals(whole)
+        source = whole.data
+        source.calc_loop_triangles()
+        found = [t for t in source.loop_triangles if not glazed or t.material_index == glass]
+        points = [v.co.copy() for v in source.vertices]
+        corners = [tuple(points[i] for i in t.vertices) for t in found]
+        ways = _corner_vectors(source.corner_normals)
+        normals = [tuple(Vector(ways[i]) for i in t.loops) for t in found]
+        tree = BVHTree.FromPolygons(points, [tuple(t.vertices) for t in found])
+        bpy.data.objects.remove(whole, do_unlink=True)
+        bpy.data.meshes.remove(source)
+        return tree, corners, normals
+    panes, paint_ = lit(True), lit(False)
+    me = body.data
+    kept = me.attributes[SHELL_NORMAL].data
+    for face in me.polygons:
+        middle = face.center
+        tree, corners, normals = panes if face.material_index == glass else paint_
+        for i in face.loop_indices:
+            at = me.vertices[me.loops[i].vertex_index].co
+            k = tree.find_nearest(at + (middle - at) * min(1.0, NUDGE / max((middle - at).length, 1e-9)))[2]
+            shares = poly_3d_calc(corners[k], closest_point_on_tri(at, *corners[k]))
+            kept[i].vector = sum((n * share for n, share in zip(normals[k], shares)), Vector()).normalized()
 
 
 def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, level: int
@@ -412,15 +467,15 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, 
         me.materials.append(_material(role))
         obj = bpy.data.objects.new(name, me)
         collection.objects.link(obj)
-        _finish(obj, [plan.colors[role]], plan)
+        _finish(obj, [plan.colors[role]], plan, level)
         out.append(obj)
     return out
 
 
-def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
+def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, level: int) -> None:
     kept = obj.data.attributes.get(SHELL_NORMAL)
     normals = _corner_vectors(kept.data) if kept else None
-    _weigh_normals(obj)
+    _weigh_normals(obj, level > 0)
     me = obj.data
     if normals is not None:     # a face no shell normal reached (a cut, a part) has zeros there
         bare = ~normals.any(axis=1)
@@ -435,8 +490,11 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
 def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
     body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_ROLES)
-    _glaze(body, car.shell.roles, "window_chrome" in plan.variants.options, car.slack)
+    bright = "window_chrome" in plan.variants.options
+    _glaze(body, car.shell.roles, bright, car.slack)
     _keep_normals(body)
+    if car.slack:
+        _lit_as(body, plan.surface.shell, bright, collection)
     body[SKIPPED] = " ".join(_cut(body, car.cutters, collection))
     return body
 
@@ -479,7 +537,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
-        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan)
+        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, level)
         col = src.data.color_attributes[COLOR_ATTR].data
         for poly, role in zip(src.data.polygons, car.wheel.roles):
             if role == "rim_recess":

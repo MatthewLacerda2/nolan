@@ -21,8 +21,7 @@ VENTS = 8                   # of a vented rim, at every level, each ..
 VENT_EVERY = 4              # .. in this many of its segments at level 0
 TYRE_LEAST, RIM_LEAST = 20, 16      # sides at the coarsest level: a wheel has its own size, so it is seen as large as a car is
 ARCH_SEGMENTS = 48
-ROD_SIDES = 6
-ROD_LEAST = 4               # fewer, and a tube no longer reaches what holds it
+ROD_SIDES = 6               # at every level: with fewer, a tube no longer reaches what holds it, and takes the light another way
 WELD = 1e-6                 # build.py welds the rings two parts of a rim share, m: far below the
                             # gap of two spokes that all but touch, which must stay apart
 LIP_OUT = 0.006             # how far the lip round a wheel arch stands out of the body, m
@@ -56,10 +55,12 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
     mb = MeshBuilder()
     whole = not detail.slack
 
+    rows = replace(detail, slack=ROWS_SLACK * detail.slack)
+
     def spin(outline: Sequence[tuple[float, float]], segments: int, role: str | Sequence[str]) -> None:
         """An outline turned about the axle, without the rows that make no difference; its ends meet other rings."""
         bands = [role] * (len(outline) - 1) if isinstance(role, str) else role
-        ks = detail.kept([[(r, 0.0, z)] for r, z in outline], [k for k in range(1, len(bands)) if bands[k] != bands[k - 1]])
+        ks = rows.kept([[(r, 0.0, z)] for r, z in outline], [k for k in range(1, len(bands)) if bands[k] != bands[k - 1]])
         mb.spin([outline[k] for k in ks], segments, [bands[k] for k in ks[:-1]], DOWN)
     hw = width / 2
     rr = radius * rim_ratio                 # radius of the rim's flange
@@ -95,9 +96,10 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
          ["rim"] * (len(flange) + 1) + ["rim_recess"])
     hub_r = rr * 0.27
     hub = face - 0.026
-    spin([(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
-          (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011),
-          (0.0, hub + 0.012)], sides(detail, hub_r, RIM_SEGMENTS // 2, 8), "rim")
+    cap = [(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
+           (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011), (0.0, hub + 0.012)]
+    spin(cap if whole else [*cap[:3], *([(rr * 0.15, hub), (rr * 0.15, hub + 0.011)] if detail.slack < HUB_PLAIN else []),
+                            (0.0, hub + 0.011 * (detail.slack < HUB_PLAIN))], sides(detail, hub_r, RIM_SEGMENTS // 2, 10), "rim")
     count, w_hub, w_rim, apart, across = SPOKES[style]
     for k in range(count):
         for off in ((-1, 1) if apart else (0,)):
@@ -115,7 +117,7 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
     every = segments // VENTS
     wide, narrow = (0.02, 0.98), (0.1, 0.9)     # of a segment, at its outer and its inner end
     if every != VENT_EVERY:
-        wide, narrow = (tuple(0.5 + (u - 0.5) * every / VENT_EVERY for u in ends) for ends in (wide, narrow))
+        wide, narrow = (tuple(u * every / VENT_EVERY for u in ends) for ends in (wide, narrow))
     walls = depth > 5 * detail.slack
     def at(p: tuple[float, float], s: float, back: float = 0.0) -> int:
         a = DOWN + 2 * math.pi * s / segments
@@ -141,6 +143,8 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
         mb.face(floor, "rim_recess")
 
 
+ROWS_SLACK = 1.5            # a wheel is a dark tyre and a rim full of edges: the rows of its rings may stray by more
+HUB_PLAIN = 0.002           # with this much slack a hub has no cap of its own, m
 SPOKE_DEEP = 0.045          # how deep a spoke is, m
 
 
@@ -150,7 +154,7 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
     """A tapered spoke from the hub (angle ang0) to the rim (ang1), its front face bevelled
     and curving out from fronts[0] to fronts[1]. Its ends are hidden in the hub and the
     rim, so they are left open. `step` moves its middle rings along it. A coarser one loses its bevels and the back
-    that no one sees, and at last its sides."""
+    that no one sees, its face between where the bevels began and ended, and at last its sides."""
     if detail.slack:
         section = ((1, True), (1, False), (-1, False), (-1, True)) if 5 * detail.slack < SPOKE_DEEP / 4 else ((1, False), (-1, False))
     else:
@@ -165,7 +169,7 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
         z0 = max(back, z1 - SPOKE_DEEP)
         base = (r * c, r * s, 0.0)
         if section:
-            rings.append([add(base, (-s * sw * w / 2, c * sw * w / 2, z0 if low else z1)) for sw, low in section])
+            rings.append([add(base, (-s * sw * w / 2, c * sw * w / 2, z0 if low else z1 - 0.0045)) for sw, low in section])
             continue
         rings.append(mb.ring([add(base, (-s * sw * w / 2, c * sw * w / 2, z)) for sw, z in (
             (-1, z0), (1, z0), (1, z1 - 0.009), (0.7, z1), (-0.7, z1), (-1, z1 - 0.009))]))
@@ -495,7 +499,7 @@ def rod(path: Sequence[Vec3], radius: float, role: str, detail: Detail = FULL) -
     along = norm(sub(path[-1], path[0]))
     up = (0.0, 0.0, 1.0) if abs(dot(along, (0.0, 0.0, 1.0))) < 0.9999 else (1.0, 0.0, 0.0)
     path = [path[k] for k in detail.kept([[p] for p in path])]
-    return sweep(path, ellipse(radius, radius, sides(detail, radius, ROD_SIDES, ROD_LEAST)), [up] * len(path), role, mitre=True)
+    return sweep(path, ellipse(radius, radius, ROD_SIDES), [up] * len(path), role, mitre=True)
 
 
 def tube(on: Surface, path: Sequence[Vec3], radius: float, role: str) -> Made:

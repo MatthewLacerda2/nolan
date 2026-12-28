@@ -4,7 +4,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import replace
 
-from core.mesh import Mesh, MeshBuilder, Vec3, add, ellipse, extrude, moved, revolve, scale, turned
+from core.mesh import Mesh, MeshBuilder, Vec3, add, ellipse, extrude, loft, moved, revolve, scale, turned
 
 from .body import Surface
 from .laid import (Bridge, Face, Made, Outline, Path, across, around, bar, bead, groove, lens, lofted, pocket, ribbon, rounded,
@@ -224,10 +224,13 @@ def handle(face: Face, a: float, b: float, style: str, role: str) -> Made:
         for u, out, k in stations:
             depth, h = face.depth(a + u, b), height * k
             under = max(out - thick, -0.006)
+            if face.detail.slack:       # a bar with a flat face
+                rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in ((-h, under), (-h, out), (h, out), (h, under))])
+                continue
             rings.append([face.plane(a + u, b + v, depth - up - lift) for v, up in (
                 (-h, under), (-h, out - 0.004), (-0.6 * h, out), (0.6 * h, out), (h, out - 0.004),
                 (h, under))])
-        return lofted(face.detail, rings, colour, fan=True)
+        return loft([rings[k] for k in face.detail.kept(rings)], colour, fan=not face.detail.slack)
     bar = [loop(0.0165, 0.016, 0.0, role)]
     if role != edge and face.detail.slack < 0.0055:
         bar.append(loop(0.0055, 0.008, 0.0025, edge))
@@ -250,12 +253,15 @@ def mirror(on: Surface, y: float, z: float, reach: float, height: float, role: s
     # from the nose of the housing back to its rim, then in to the glass
     profile = ((-0.085, 0.42), (-0.08, 0.6), (-0.065, 0.8), (-0.04, 0.94), (-0.005, 1.0), (0.02, 1.0),
                (0.024, 0.97), (0.022, 0.92), (0.012, 0.9))
+    if on.detail.slack:         # its rim falls to the glass in one face
+        profile = (*profile[:5], (0.022, 1.0), (0.019, 0.9))
     # x falls as the outline runs, so that the rings wind outward along +Y
     rings = [[(x0 + hw + a * k, ry + dy, zc + b * k) for a, b in face[::-1]] for dy, k in profile]
     shell = MeshBuilder()       # open at the back, where the glass stands
     if on.detail.slack:
-        ks = on.detail.kept(rings)
-        keep = around([rings[k] for k in ks], on.detail)
+        detail = on.detail.at_most(0.035 * height)
+        ks = detail.kept(rings, (len(rings) - 2,))
+        keep = around([rings[k] for k in ks], detail)
         rings = [[rings[k][s] for s in keep] for k in ks]
     ids = [shell.ring(ring) for ring in rings]
     for one, two in zip(ids, ids[1:]):

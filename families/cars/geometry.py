@@ -66,11 +66,14 @@ END_SLACK = (0.0, 0.004, 0.0065)        # the two ends of the shell are this nea
 #                                         and may be at a coarser level than the body is
 
 
+SHELL_SLACK = 0.005        # and the rest of it this near: over so large and smooth a thing the light bends before the outline does
+
+
 def at_level(on: Surface, lay: Layout, parts: Sequence[Part], wheel: dict[str, Any], full: Car, level: int) -> Car:
     """The car at a coarser level: the shell of that level, and the parts of the plan on it."""
     sizes, own = _sizes(full), _role_sets(full)
     body = detail_at(level, sizes["body"])
-    shell = build_shell(lay, body, body.at_most(END_SLACK[level]))
+    shell = build_shell(lay, body.at_most(SHELL_SLACK), body.at_most(END_SLACK[level]))
     details = {name: detail_at(level, min(sizes[role] for role in roles)) for name, roles in own.items()}
     details[WHEEL] = detail_at(level, 2 * wheel["radius"])
     return make(Surface(shell, body, on), parts, wheel, lambda name: details.get(name, body))

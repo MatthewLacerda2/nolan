@@ -69,6 +69,9 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
+EYE = 0.35              # an eye keeps its dome, which catches the light: this share of the slack is what may be left out of it
+
+
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
     """A bright bowl standing in the housing. Its `eye` is a `bulb` behind a small cap or a
     `projector`, a dome in a ring. The pocket is `deepest`."""
@@ -89,10 +92,10 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
                        ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
-                        "headlight")))
+                        "headlight"), EYE * face.detail.slack))
     else:
         out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
-                       ("chrome", "headlight", "headlight", "headlight")))
+                       ("chrome", "headlight", "headlight", "headlight"), EYE * face.detail.slack))
     return out
 
 
