@@ -16,7 +16,6 @@ SIDES = ((1.0, 0.0), (0.0, 1.0), (0.7071, 0.7071))      # what is right in each 
 BLOCKS = 10                         # the asset's size is so many blocks, each of which is compared by itself
 WHOLE = 0.06                        # the whole crown covers no more or less than this, of what it did at level 0
 SPREAD = 0.09                       # and a block differs by this share of it, in the mean of those with anything in them
-Sums = tuple[float, float, float]
 
 
 def cover_problem(levels: Sequence[Solid]) -> Problem | None:

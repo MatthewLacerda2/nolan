@@ -142,7 +142,7 @@ LONDON_PLANE = Species(
     bark={"foot": "#6f6455", "old": "#857a66", "olive": "#8f8d6d", "pale": "#c9c3a5", "twig": "#6b5d49"},
     greens=("#5f7f35", "#557733", "#698a3c", "#4d6d30"),
     autumn=(("#b39b3c", "#8a6836"), ("#a88a3a", "#7d5b31"), ("#9c9040", "#86693a")),
-    triangle_suggestion=250_000, coarser_suggestions=(82_500, 30_000),
+    triangle_suggestion=250_000, coarser_suggestions=(80_000, 30_000),
     triangle_ceiling=1_000_000,
 )
 
@@ -185,7 +185,7 @@ HONEY_LOCUST = Species(
     bark={"foot": "#3d352e", "old": "#41382f", "pale": "#75685a", "twig": "#54412f"},
     greens=("#86a146", "#7c9a3f", "#90a94f", "#739139"),
     autumn=(("#d9b431", "#c4962c"), ("#dfc044", "#caa035"), ("#cfa92f", "#b58a2c")),
-    triangle_suggestion=475_000, coarser_suggestions=(156_750, 57_000),
+    triangle_suggestion=475_000, coarser_suggestions=(180_000, 38_000),
     triangle_ceiling=2_000_000,
 )
 
@@ -228,7 +228,7 @@ PIN_OAK = Species(
     bark={"foot": "#3a3631", "old": "#3f3a35", "pale": "#706a61", "twig": "#4e4033"},
     greens=("#4a6b2c", "#42632a", "#547531", "#3c5a27"),
     autumn=(("#8c4527", "#643a24"), ("#8f3322", "#66281d"), ("#96602f", "#6b482c")),
-    triangle_suggestion=275_000, coarser_suggestions=(90_750, 33_000),
+    triangle_suggestion=275_000, coarser_suggestions=(80_000, 30_000),
     triangle_ceiling=2_000_000,
 )
 
@@ -271,7 +271,7 @@ GINKGO = Species(
     bark={"foot": "#4d463c", "old": "#544c40", "pale": "#8d8272", "twig": "#6e604f"},
     greens=("#7a9a3e", "#6f9038", "#86a348", "#668634"),
     autumn=(("#e6c32c", "#d4a926"), ("#ecce43", "#dcb431"), ("#dcb92e", "#c89d2a")),
-    triangle_suggestion=300_000, coarser_suggestions=(99_000, 36_000),
+    triangle_suggestion=300_000, coarser_suggestions=(70_000, 22_000),
     triangle_ceiling=1_500_000,
 )
 
@@ -314,7 +314,7 @@ AMERICAN_ELM = Species(
     bark={"foot": "#413b34", "old": "#474038", "pale": "#7f766a", "twig": "#4f4033"},
     greens=("#4f7030", "#47682c", "#5a7b36", "#406028"),
     autumn=(("#d0b03a", "#b08a32"), ("#c6a43c", "#a07a32"), ("#d6ba48", "#b89338")),
-    triangle_suggestion=550_000, coarser_suggestions=(181_500, 66_000),
+    triangle_suggestion=550_000, coarser_suggestions=(175_000, 66_000),
     triangle_ceiling=2_500_000,
 )
 
@@ -338,7 +338,7 @@ PARK: dict[str, Species] = {
                 "dome": CrownShape((0.26, 0.36), (0.7, 0.85), (1.9, 2.2), -0.2, 0.4)},
         limb_angle=(66.0, 30.0),
         limb_goal=((0.04, 0.24), (0.12, 0.34)),
-        triangle_suggestion=275_000, coarser_suggestions=(90_750, 33_000)),
+        triangle_suggestion=275_000, coarser_suggestions=(90_000, 34_000)),
     "honey_locust": replace(
         HONEY_LOCUST,
         low_limbs=1.8,
@@ -363,7 +363,7 @@ PARK: dict[str, Species] = {
                 "steeple": CrownShape((0.06, 0.13), (0.85, 0.95), (1.8, 2.0), -0.4, 0.4),
                 "broad": CrownShape((0.14, 0.24), (0.8, 0.95), (1.9, 2.2), 0.6, -0.5)},
         limb_goal=((-0.3, -0.12), (0.15, 0.35)),
-        triangle_suggestion=350_000, coarser_suggestions=(115_500, 42_000)),
+        triangle_suggestion=350_000, coarser_suggestions=(100_000, 38_000)),
     "ginkgo": replace(
         GINKGO,
         low_limbs=1.8,
@@ -378,7 +378,7 @@ PARK: dict[str, Species] = {
                 "cone": CrownShape((0.14, 0.24), (0.7, 0.9), (1.2, 1.5), 0.2, 0.0)},
         limb_angle=(60.0, 30.0),
         limb_goal=((0.16, 0.38), (0.35, 0.7)),
-        triangle_suggestion=425_000, coarser_suggestions=(140_250, 51_000)),
+        triangle_suggestion=425_000, coarser_suggestions=(100_000, 32_000)),
     "american_elm": replace(
         AMERICAN_ELM,
         low_limbs=2.8,

@@ -179,7 +179,20 @@ different trees, placed many times and turned, and coarser levels for all but th
 
 ## Levels of detail
 
-`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), each from the same plan. LEVELTABLE
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), each from the same plan. Medians at levels 0, 1 and 2, over seeds 0 to 7
+(winter 0 to 5, palms 40 to 55), and what levels 1 and 2 have of level 0's in summer:
+
+| kind | Summer | In a park | Winter | Share |
+|---|---|---|---|---|
+| `london_plane` | 241,000, 76,000, 28,000 | 268,000, 87,000, 33,000 | 108,000, 40,000, 18,000 | 33%, 12% |
+| `honey_locust` | 445,000, 170,000, 35,000 | 467,000, 178,000, 37,000 | 46,000, 20,000, 8,700 | 38%, 8% |
+| `pin_oak` | 210,000, 61,000, 23,000 | 301,000, 89,000, 34,000 | 48,000, 18,000, 9,800 | 28%, 11% |
+| `ginkgo` | 218,000, 48,000, 15,000 | 366,000, 87,000, 27,000 | 86,000, 25,000, 4,400 | 23%, 7% |
+| `american_elm` | 488,000, 157,000, 59,000 | 567,000, 185,000, 71,000 | 256,000, 82,000, 34,000 | 32%, 12% |
+| `coconut_palm` | 69,000, 25,000, 5,300 |  |  | 36%, 8% |
+| `date_palm` | 90,000, 34,000, 9,500 |  |  | 38%, 11% |
+| `fan_palm` | 36,000, 14,000, 3,100 |  |  | 41%, 9% |
+
 A level leaves out what is about a pixel wide where rusty switches to it, half and a quarter of a picture 1080 lines high:
 
 - **Leaves**: fewer, larger and plainer ones over the same area (`core/vegetation/coarser.py`; `COARSER` in `leaf.py` has each shape's).
