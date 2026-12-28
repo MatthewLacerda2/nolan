@@ -6,18 +6,20 @@ ducts, vent pipes. A part asks for a seeded spot and gets the nearest one that i
 finds none is left out. What is tall stands back from the street.
 """
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from functools import partial
 
-from core.mesh import Vec3, bounds, moved
+from core.mesh import Mesh, Vec3, bounds, moved
 from core.streams import Stream, Streams
 
+from ..detail import WHOLE, Fine
 from ..face import RoofPart, Solid
 from ..grid import Footprint
 from .bulkhead import landing, lift_bulkhead, stair_bulkhead
 from .chimney import chimney
 from .light import hatch, skylight
 from .plant import pipes, unit
-from .shape import Meshes, centred, quarter
+from .shape import Meshes, centre, centred, quarter
 from .tank import tank
 
 WALK_UP: int = 6                # most storeys that mains pressure and stairs serve: over it a tank and a lift
@@ -28,6 +30,7 @@ SMALL = {"skylight": skylight, "hatch": hatch, "unit": unit, "pipe": pipes}     
 AREA_EACH: float = 130.0        # m2 of roof for one more of a small part, and for a second tank six times that
 MOST: int = 5
 STEPS: tuple[int, int] = (15, 31)
+Make = Callable[..., Meshes]            # makes a part, round the origin, with a `fine`
 
 
 @dataclass
@@ -37,7 +40,7 @@ class Roof:
     street: float               # y of the front wall
     depth: float                # of the roof
     z: float
-    solids: list[Solid] = field(default_factory=list)
+    drawings: list[Callable[..., list[Solid]]] = field(default_factory=list)        # what draws each of them (detail.py)
     parts: list[RoofPart] = field(default_factory=list)
     landings: list[Footprint] = field(default_factory=list)     # before the doors, where nothing stands
 
@@ -50,10 +53,12 @@ class Roof:
         x0, x1, y0, y1 = self.zone(TALL + 1.0)
         return x1 - x0, y1 - y0
 
-    def put(self, kinds: dict[str, Meshes], at: tuple[float, float], xs: tuple[float, ...] | None = None) -> bool:
-        """Stand something, the meshes of each kind of part in it, on the free spot nearest to
+    def put(self, kinds: dict[str, Make], at: tuple[float, float], xs: tuple[float, ...] | None = None) -> bool:
+        """Stand something, what makes the meshes of each kind of part in it, on the free spot nearest to
         `at`, shares of the ground from its low corner, or give up. `xs` holds it at one x."""
-        everything = centred([m for meshes in kinds.values() for m in meshes])
+        made = {kind: make() for kind, make in kinds.items()}
+        loose = [m for meshes in made.values() for m in meshes]
+        middle, everything = centre(loose), centred(loose)
         (_, _, _), (hx, hy, high) = bounds(everything)
         x0, x1, y0, y1 = self.zone(high)
         if y1 - y0 < 2 * hy or xs is None and x1 - x0 < 2 * hx:
@@ -89,13 +94,24 @@ class Roof:
         if before:
             self.landings.append((before[0] + x, before[1] + x, before[2] + y, before[3] + y))
         rest = iter(everything)
-        for kind, meshes in kinds.items():
+        for kind, meshes in made.items():
             stood = [moved(next(rest), (x, y, self.z)) for _ in meshes]
-            self.solids += [Solid(m, kind) for m in stood]
+            self.drawings.append(partial(_stood, kind, kinds[kind], middle, (x, y, self.z)))
             lo, hi = bounds(stood)
             self.parts.append(RoofPart(kind, _rounded((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, self.z),
                                        _rounded(*(b - a for a, b in zip(lo, hi)))))
         return True
+
+
+def _stood(kind: str, make: Make, middle: tuple[float, float], at: Vec3, fine: Fine = WHOLE) -> list[Solid]:
+    """A part of the kind that `make` makes, with what was the `middle` of its foot at full detail on the spot `at`.
+    Coarser, nothing has an underside on the roof."""
+    return [Solid(moved(m, at), kind) for m in centred([_without_foot(m) if fine.slack(m.roles[0]) else m for m in make(fine=fine)], middle)]
+
+
+def _without_foot(mesh: Mesh) -> Mesh:
+    on = [k for k, f in enumerate(mesh.faces) if any(mesh.verts[i][2] > 1e-9 for i in f)]
+    return replace(mesh, faces=tuple(mesh.faces[k] for k in on), roles=tuple(mesh.roles[k] for k in on), uvs=())
 
 
 def _over(a: Footprint, b: Footprint) -> bool:
@@ -125,21 +141,30 @@ def _rounded(*xs: float) -> Vec3:
     return tuple(round(x, 4) for x in xs)
 
 
-def _lift_and_tank(roof: Roof, built: Callable[[int | None], Meshes], sides: Sequence[int | None],
+def _lift_and_tank(roof: Roof, built: Make, sides: Sequence[int | None],
                    at: tuple[float, float],
-                   tanks: Sequence[tuple[dict[str, Meshes], tuple[float, float]]]) -> None:
+                   tanks: Sequence[tuple[dict[str, Make], tuple[float, float]]]) -> None:
     """A lift, its door to the first of `sides` that leaves room for the tank too. A small roof may
     have that only one way round; a lift stands without a tank, not the other way."""
     for wanted in (tanks, ()) if tanks else ((),):
         for side in sides:
-            lift = {"lift_bulkhead": built(side)}
+            lift = {"lift_bulkhead": partial(built, side)}
             for order in ((((lift, at), *wanted), (*wanted, (lift, at)), ((lift, (at[0], 1.0)), *wanted)) if wanted
                           else (((lift, at),),)):
                 if all([roof.put(*part) for part in order]):
                     return
-                roof.solids.clear()
+                roof.drawings.clear()
                 roof.parts.clear()
                 roof.landings.clear()
+
+
+def _stack(seeded: Streams, face: str, fine: Fine = WHOLE) -> Meshes:
+    return quarter(chimney(seeded, face, fine), 0 if face == "left" else 2)
+
+
+def _half_of(i: int, seeded: Streams, k: int, fine: Fine = WHOLE) -> Meshes:
+    """A cooling unit, or its duct."""
+    return unit(seeded, k, fine)[i]
 
 
 def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str, tuple[float, bool]],
@@ -155,17 +180,17 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         if width > 2.4 and depth > 2.4:
             built, at = lift_bulkhead(seeded, (width, depth)), _spot(seeded("lift bulkhead place"))
             count = (1 + (area > 6 * AREA_EACH)) * tanks
-            stands = [({"tank": tank(seeded, k)}, _spot(seeded("tank place", k))) for k in range(count)]
+            stands = [({"tank": partial(tank, seeded, k)}, _spot(seeded("tank place", k))) for k in range(count)]
             _lift_and_tank(roof, built, sides, at, stands[:1])
             for more in stands[1:]:
                 roof.put(*more)
     elif width > 1.7 and depth > 1.7:
         head, at = stair_bulkhead(seeded, (width, depth)), _spot(seeded("stair bulkhead place"))
-        any(roof.put({"stair_bulkhead": head(side)}, at) for side in sides)
+        any(roof.put({"stair_bulkhead": partial(head, side)}, at) for side in sides)
     for face, (plane, wanted) in walls.items():
         if wanted:
-            stack = quarter(chimney(seeded, face), 0 if face == "left" else 2)
-            half = (bounds(stack)[1][0] - bounds(stack)[0][0]) / 2
+            stack = partial(_stack, seeded, face)
+            half = (bounds(stack())[1][0] - bounds(stack())[0][0]) / 2
             roof.put({"chimney": stack}, _spot(seeded("chimney place", face)),
                      (plane + (half if face == "left" else -half),))
     for kind, make in SMALL.items():
@@ -177,8 +202,8 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         for k in range(min(MOST, 1 + int(area * seeded(f"many {kind}").draw((0.5, 1.3)) / AREA_EACH))):
             place = _spot(seeded(f"{kind} place", k))
             if kind == "unit":
-                made, duct = make(seeded, k)
+                made, duct = (partial(_half_of, i, seeded, k) for i in range(2))
                 if not (seeded("ducted", k).chance(0.65) and roof.put({"unit": made, "duct": duct}, place)):
                     roof.put({"unit": made}, _spot(seeded("unit place alone", k)))
             else:
-                roof.put({kind: make(seeded, k)}, place)
+                roof.put({kind: partial(make, seeded, k)}, place)

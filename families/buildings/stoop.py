@@ -4,12 +4,16 @@ A flight comes straight out from the wall (`straight`), or down along it from a 
 door (`side`). Its open sides have an iron railing on a low curb, a stone balustrade or a solid
 stone wall, between newel posts. Risers, treads and the landing are inside what was measured
 (REFERENCES.md); the rails, about 3 ft high, are judged by eye.
+
+Coarser, a step loses its nosing and is one block, a newel a post and its cap, and a baluster has four sides and then one swelling;
+iron is flat strips. The flight, its steps and its rails are there at every level.
 """
 import math
 from dataclasses import dataclass
 
 from .art import Art, Line
 from .cornice import WATER_TABLE
+from .detail import WHOLE, Fine
 from .doors import door_unit
 from .face import NO_BACK, OUT_ONLY, STEP_FACES, Quad
 from .outline import Wall
@@ -76,6 +80,13 @@ class _Flight:
 
 def _steps(art: Art, f: _Flight, u0: float, u1: float) -> None:
     rise = f.height / f.count
+    if art.fine.under("trim", NOSING, 2.0):
+        for k in range(1, f.count):
+            off, z = f.end - (k - 1) * f.tread, k * rise
+            art.block(u0, u1, z - rise, z, off, off - f.tread, "trim", ("out", "z+"))
+        if f.start > 0.01:
+            art.block(u0, u1, f.height - rise, f.height - SLAB, f.start, 0.0, "trim", OUT_ONLY)
+        return
     for k in range(1, f.count):
         off, z = f.end - (k - 1) * f.tread, k * rise
         art.block(u0, u1, z - rise, z - SLAB, off, off - f.tread, "trim", ("out", "u-", "u+"))
@@ -91,6 +102,9 @@ def _newel(art: Art, u: float, off: float, foot: float, kind: str) -> None:
 
     if kind == "iron":
         role = "metal"
+        if art.fine.under(role, 0.02, 2.0):
+            tier(0.045, 0.0, 1.11)
+            return
         tier(0.06, 0.0, 0.16)
         tier(0.04, 0.16, 0.92)
         tier(0.055, 0.92, 0.97, (*NO_BACK, "in"))
@@ -98,6 +112,10 @@ def _newel(art: Art, u: float, off: float, foot: float, kind: str) -> None:
         tier(0.045, 1.02, 1.11, (*NO_BACK, "in"))
         return
     role = "trim"
+    if art.fine.under(role, 0.02, 2.0):
+        tier(0.09, 0.0, 1.02)
+        tier(0.112, 1.02, 1.17, (*NO_BACK, "in"))
+        return
     tier(0.1, 0.0, 0.16)
     tier(0.088, 0.16, 1.02)
     tier(0.105, 1.02, 1.07, (*NO_BACK, "in"))
@@ -106,11 +124,14 @@ def _newel(art: Art, u: float, off: float, foot: float, kind: str) -> None:
 
 
 def _baluster(art: Art, u: float, off: float, foot: float, height: float) -> None:
-    rings = [[(u + r * math.cos(2 * math.pi * k / SIDES), off + r * math.sin(2 * math.pi * k / SIDES),
-               foot + z * height / 0.76) for k in range(SIDES)] for r, z in BALUSTER]
+    slack = art.fine.slack("trim")
+    line = BALUSTER if not slack else BALUSTER[1::3] if slack < 0.03 else ((0.044, 0.0), (0.036, 0.76))
+    line, sides = (line, SIDES) if not slack else (((line[0][0], 0.0), *line[1:-1], (line[-1][0], 0.76)), 4)
+    rings = [[(u + r * math.cos(2 * math.pi * k / sides), off + r * math.sin(2 * math.pi * k / sides),
+               foot + z * height / 0.76) for k in range(sides)] for r, z in line]
     for low, high in zip(rings, rings[1:]):
-        for k in range(SIDES):
-            j = (k + 1) % SIDES
+        for k in range(sides):
+            j = (k + 1) % sides
             art.quad("trim", low[j], low[k], high[k], high[j])
 
 
@@ -134,6 +155,15 @@ def _railing(art: Art, line: Line, u: float, kind: str) -> None:
     first, last = line[0][0], line[-1][0]
     if kind == "iron":
         top = RAIL - CURB
+        many = art.fine.together("metal", BAR_GAP)
+        if art.fine.under("metal", 0.035, 3.0):
+            art.ramp(u - 0.028, u + 0.028, shifted(top), shifted(top - 0.035), "metal", ("z+", "u-"))
+            art.ramp(u, u + 0.028, shifted(0.12), shifted(0.095), "metal", ("u-",))
+            for off in _stations(first, last, many * BAR_GAP):
+                a, b = max(off - many * 0.009, first), min(off + many * 0.009, last)
+                za, zb = height(a), height(b)
+                art.quad("metal", (u, a, za + 0.1), (u, b, zb + 0.1), (u, b, zb + top - 0.02), (u, a, za + top - 0.02))
+            return
         art.ramp(u - 0.028, u + 0.028, shifted(top), shifted(top - 0.035), "metal", NO_BACK)
         art.ramp(u - 0.014, u + 0.014, shifted(0.12), shifted(0.095), "metal", ("u-", "u+", "z-", "z+"))
         posts = _stations(first, last, POST_GAP)
@@ -178,12 +208,13 @@ def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
 
 
 def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str, landing: float,
-               room: float, lot: tuple[float, float], reach: float, under: bool) -> tuple[list[Quad], Stoop]:
+               room: float, lot: tuple[float, float], reach: float, under: bool, fine: Fine = WHOLE
+               ) -> tuple[list[Quad], Stoop]:
     """The steps up to a door centred on `uc` whose foot is `height` up the wall `front`, inside
     `room` either side of it and `reach` out. `landing` is how deep that of a straight flight is. A
     side flight goes down towards the further end of `lot`. What does not fit is built simpler, and the summary says what was built."""
     count = risers(height)
-    art = Art(front, "stoop")
+    art = Art(front, "stoop", fine=fine)
     half = min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
     inner = half - CHEEK
     toward = 1.0 if lot[1] - uc > uc - lot[0] else -1.0

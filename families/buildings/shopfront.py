@@ -9,6 +9,9 @@ recess has a floor and a ceiling, the hole's own or a panel under the transom.
 Sizes: stall risers 18 to 30 in, an awning's frame at least 8 ft over the pavement and its
 skirt at most 12 in (New York's landmark and building rules); a sign board about 2 ft and a
 recess about 3 ft deep (estimates).
+
+Coarser, what stands out by centimetres lies flat in the same colours: posts, bars, a sign's rim. A panel, a flute or a
+lamp's arm goes, and a lamp is its shade.
 """
 import math
 from dataclasses import dataclass, replace
@@ -16,6 +19,7 @@ from dataclasses import dataclass, replace
 from core.streams import Streams
 
 from .art import Art, Line
+from .detail import WHOLE, Fine
 from .doors import door_unit
 from .face import NO_BACK, OUT_ONLY, STEP_FACES, Bay, Opening, Quad
 from .outline import Wall
@@ -195,7 +199,7 @@ class _Front:
         stone = self.shop.riser != "panelled"
         self.strip(i, STEP, foot, 0.05, "trim" if stone else "frame", OUT_ONLY)
         panels = max(1, round(length / 0.8))
-        if not stone and length > 0.35:
+        if not stone and length > 0.35 and not self.art.fine.under("frame", 0.02, 2.0):
             w = length / panels
             for k in range(panels):
                 art.block(k * w + 0.09, (k + 1) * w - 0.09, STEP + 0.1, foot - 0.07, 0.07, 0.05, "frame")
@@ -289,13 +293,14 @@ def _sign(art: Art, shop: Shop, u0: float, u1: float, top: float) -> None:
                              (u1 - rim, u1, z0 + rim, z1 - rim, ("out", "u-", "u+"))):
         art.block(a, b, c, d, 0.1, 0.06, "trim", keep)
     if shop.sign == "lamps":
-        lamps = art.on(art.wall, "lamp")
+        lamps, plain = art.on(art.wall, "lamp"), art.fine.under("metal", 0.06, 1.5)
         count = max(2, round((u1 - u0) / 1.3))
         for k in range(count):
             u, z = u0 + (k + 0.5) * (u1 - u0) / count, z1 - 0.03
             lamps.ramp(u - 0.012, u + 0.012, ((0.1, z), (0.3, z + 0.1), (0.46, z + 0.08), (0.52, z)),
-                       ((0.1, z - 0.025), (0.3, z + 0.075), (0.46, z + 0.055), (0.52, z - 0.025)), "metal", NO_BACK)
-            for r0, r1, a, b in ((0.04, 0.05, z - 0.06, z), (0.11, 0.04, z - 0.16, z - 0.06)):
+                       ((0.1, z - 0.025), (0.3, z + 0.075), (0.46, z + 0.055), (0.52, z - 0.025)), "metal",
+                       NO_BACK if not art.fine.slack("metal") else ("u-",))
+            for r0, r1, a, b in ((0.04, 0.05, z - 0.06, z), (0.11, 0.04, z - 0.16, z - 0.06))[1 if plain else 0:]:
                 rings = [[(u + r * math.cos(math.pi * j / 4), 0.52 + r * math.sin(math.pi * j / 4), h)
                           for j in range(8)] for r, h in ((r0, a), (r1, b))]
                 for j in range(8):
@@ -333,7 +338,7 @@ def _pier(art: Art, a: float, b: float, top: float, kind: str) -> None:
     art.block(a, b, 0.0, 0.35, 0.15, 0.0, "trim", STEP_FACES)
     art.block(a + 0.02, b - 0.02, 0.35, top - 0.2, 0.09, 0.0, "trim", ("out", "u-", "u+"))
     art.mould(a, b, ((0.1, top - 0.2), (0.12, top - 0.16), (0.12, top - 0.1), (0.16, top - 0.05), (0.16, top)), "trim")
-    if b - a < 0.8 * PIER:
+    if b - a < 0.8 * PIER or art.fine.under("trim", 0.025, 1.5):
         return
     if kind == "panelled":
         for z0, z1 in ((0.45, 1.05), (1.15, top - 0.3)):
@@ -346,12 +351,12 @@ def _pier(art: Art, a: float, b: float, top: float, kind: str) -> None:
 
 def plan_shops(front: Wall, bays: list[Bay], runs: list[list[Bay]], h: float, st: Style, pier: str, style: str,
                seeded: Streams, escape: tuple[float, float] | None, lot: tuple[float, float],
-               ends: tuple[float, float]) -> tuple[list[Quad], list[Opening], list[Shop]]:
+               ends: tuple[float, float], fine: Fine = WHOLE) -> tuple[list[Quad], list[Opening], list[Shop]]:
     """The shops along a front with `h` for them and their cornice, in the `runs` of its bays that have
     room (`shop_runs`).
     `pier` is the kind on the bays' boundaries, `none` where the wall itself stands between the
     shops; `escape` the stretch a fire escape hangs over; `ends` what a hole stays between."""
-    art = Art(front, "shop")
+    art = Art(front, "shop", fine=fine)
     openings, shops = [], []
     lines = set()
     for place, bay in group(bays, runs, ends, seeded).items():

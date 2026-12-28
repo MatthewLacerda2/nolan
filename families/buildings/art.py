@@ -4,12 +4,13 @@
 (`off`), whichever way the wall runs, so a door leaf is the same code in a facade, at the back of
 a shop's recess and in the side of a stoop. A moulding is a short list of (off, z) points from its
 foot to its top; `run` carries one round every full face of a building with mitred corners.
+Coarser, a block loses the sides that are no deeper than the slack, and a moulding the points of its profile.
 """
+from .detail import LEVEL, WHOLE, Fine, Line
 from .face import NO_BACK, STEP_FACES, BoxRole, Quad, Vec3
 from .outline import HAIR, Outline, Profile, Wall, rectangle, sweep
 
 FACE_ORDER: tuple[str, ...] = ("front", "right", "back", "left")      # of `building`'s walls
-Line = tuple[tuple[float, float], ...]      # (off, z) points
 
 
 def building(lo: Vec3, hi: Vec3, full: tuple[str, ...]) -> Outline:
@@ -33,21 +34,23 @@ def _caps(wall: Wall, u: float, line: Line, back: float, role: BoxRole, tag: str
     return out
 
 
-def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str) -> list[Quad]:
+def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str, fine: Fine = WHOLE) -> list[Quad]:
     """The moulding `line` round every full wall, mitred where two meet and closed, a hair short,
     where it stops at a party wall. `back` is how deep its ends are closed: inside the wall."""
     out: list[Quad] = []
+    line = fine.line(role, line, 0.0)
     for i, w in enumerate(walls):
         if not w.full:
             continue
+        proud = max(off for off, _ in line) > fine.slack(role)
         before, after = walls[i - 1].full, walls[(i + 1) % len(walls)].full
         u0, u1 = 0.0 if before else HAIR, w.length - (0.0 if after else HAIR)
         for a, b in zip(line, line[1:]):        # by the piece: sweep closes a profile of four points
             out += sweep(walls, i, (a, b), role, tag, u0, u1, (a, b) if before else None,
                          (a, b) if after else None)
-        if not before:
+        if proud and not before:
             out += _caps(w, u0, line, back, role, tag, True)
-        if not after:
+        if proud and not after:
             out += _caps(w, u1, line, back, role, tag, False)
     return out
 
@@ -56,13 +59,13 @@ class Art:
     """Collects the quads drawn on one wall. A part of no size raises: it would be turned round
     or vanish, and hide the mistake."""
 
-    def __init__(self, wall: Wall, tag: str, quads: list[Quad] | None = None) -> None:
-        self.wall, self.tag = wall, tag
+    def __init__(self, wall: Wall, tag: str, quads: list[Quad] | None = None, fine: Fine = WHOLE) -> None:
+        self.wall, self.tag, self.fine = wall, tag, fine
         self.quads: list[Quad] = [] if quads is None else quads
 
     def on(self, wall: Wall, tag: str = "") -> "Art":
         """The same collection, drawing on another wall."""
-        return Art(wall, tag or self.tag, self.quads)
+        return Art(wall, tag or self.tag, self.quads, self.fine)
 
     def quad(self, role: BoxRole, *pts: tuple[float, float, float]) -> None:
         """A quad by its (u, off, z) corners, counter-clockwise from the side it is seen from."""
@@ -74,7 +77,7 @@ class Art:
         if u1 - u0 < 1e-4 or z1 - z0 < 1e-4 or out - back < 1e-4:
             raise ValueError(f"{self.tag} {role} of no size: {(u0, u1, z0, z1, out, back)}")
         a, b, c, d = (self.wall.at(u, off) for u, off in ((u0, out), (u1, out), (u1, back), (u0, back)))
-        for name in keep:
+        for name in self.fine.sides(role, keep, u1 - u0, z1 - z0, out - back):
             if name == "z+":
                 pts = ((*a, z1), (*b, z1), (*c, z1), (*d, z1))
             elif name == "z-":
@@ -89,11 +92,12 @@ class Art:
         """A moulding along the wall: `line` from its foot to its top, joined to `back`."""
         if u1 - u0 < 1e-4:
             raise ValueError(f"{self.tag} {role} moulding of no length: {(u0, u1)}")
+        line, least = self.fine.line(role, line, back), self.fine.slack(role)
         whole: Profile = ((back, line[0][1]), *line, (back, line[-1][1]))
-        for (o0, z0), (o1, z1) in zip(whole, whole[1:]):
-            if abs(o0 - o1) + abs(z0 - z1) > 1e-6:
+        for k, ((o0, z0), (o1, z1)) in enumerate(zip(whole, whole[1:])):
+            if abs(o0 - o1) + abs(z0 - z1) > (max(1e-6, least / LEVEL) if k in (0, len(line)) else 1e-6):
                 self.quad(role, (u0, o0, z0), (u1, o0, z0), (u1, o1, z1), (u0, o1, z1))
-        if caps:
+        if caps and max(off for off, _ in line) - back > least:
             self.quads += _caps(self.wall, u0, line, back, role, self.tag, True)
             self.quads += _caps(self.wall, u1, line, back, role, self.tag, False)
 

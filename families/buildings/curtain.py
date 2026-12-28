@@ -1,9 +1,11 @@
-"""What a glass tower's walls carry: mullions and fins on the module lines, louvres. No bpy."""
+"""What a glass tower's walls carry: mullions and fins on the module lines, louvres. No bpy.
+Coarser, each is the face it shows: a mullion or a floor line its front, a blade its slope."""
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+from .detail import WHOLE, Fine
 from .face import BoxRole, Quad
-from .outline import Outline, convex, ring
+from .outline import Outline, band, convex, ring, upright
 
 LOUVRE_PITCH: float = 0.3        # height of one blade
 LOUVRE_DEPTH: float = 0.2
@@ -44,13 +46,23 @@ def upright_lines(outline: Outline, cur: Curtain, fin_step: int
                    "fin" if fin else "mullion")
 
 
-def louvres(outline: Outline, z0: float, z1: float, tag: str) -> list[Quad]:
+def standing(outline: Outline, i: int, u: float, size: tuple[float, float], z0: float, z1: float, tag: str,
+             fine: Fine = WHOLE) -> list[Quad]:
+    """A mullion or a fin, (width, depth) in `size`, up wall `i` at `u`."""
+    width, depth = size
+    if more := fine.spread("trim", depth):
+        return upright(outline, i, u, width + more, ((depth, z0), (depth, z1)), "trim", tag)
+    foot, front, head, *ends = upright(outline, i, u, width, band(depth, z0, z1), "trim", tag)
+    return [front, *ends] if fine.under("trim", max(size)) else [foot, front, head, *ends]
+
+
+def louvres(outline: Outline, z0: float, z1: float, tag: str, fine: Fine = WHOLE) -> list[Quad]:
     """Rows of sloping blades on every full wall, each with a lip at its outer edge."""
     count = max(1, round((z1 - z0) / LOUVRE_PITCH))
     pitch = (z1 - z0) / count
     out: list[Quad] = []
     for k in range(count):
         z = z0 + k * pitch
-        blade = (0.0, z), (LOUVRE_DEPTH, z), (LOUVRE_DEPTH, z + 0.04), (0.0, z + 0.85 * pitch)
+        blade = fine.strip("trim", ((0.0, z), (LOUVRE_DEPTH, z), (LOUVRE_DEPTH, z + 0.04), (0.0, z + 0.85 * pitch)))
         out += ring(outline, lambda w: blade if w.full else None, "trim", tag)
     return out

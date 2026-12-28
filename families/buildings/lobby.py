@@ -4,6 +4,9 @@ The hall stands back from the lot's edge on every full face, behind columns on t
 lines. A hall wall is a run of bays, one between two columns: glass with a door-head and an
 upper transom, stone panels, or a service bay with steel doors under louvres. The front is
 all glass and has the entrance in its middle bay. A face that is not full is flat stone.
+
+Coarser, what is laid on the hall's wall is its front, stone panels are one where their joints are too fine to see, and a round
+column has half the sides.
 """
 import math
 from dataclasses import dataclass
@@ -12,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from core.streams import Streams
 
+from .detail import WHOLE, Fine
 from .face import Box, BoxRole, Opening, Quad
 from .outline import HAIR, Outline, Profile, Wall, band, inset, sweep
 from .spec import BuildingSpec
@@ -45,8 +49,6 @@ CANOPY_OUT: float = 1.2          # past the lot line, inside the style's allowan
 @dataclass(frozen=True)
 class Lobby:
     outline: Outline             # of the hall
-    parts: tuple[Box, ...]
-    quads: tuple[Quad, ...]
     openings: tuple[Opening, ...]
     doors: str                   # revolving | swing | none: what was built
 
@@ -95,7 +97,7 @@ def column_lines(wall: Wall) -> list[float]:
 
 
 def _column(wall: Wall, along: float, c: _Columns, top: float, shape: str,
-            depth: float) -> tuple[list[Box], list[Quad]]:
+            depth: float, fine: Fine) -> tuple[list[Box], list[Quad]]:
     """One column: a square or round shaft on a metal shoe, its outer face `edge` in."""
     def box(half: float, d0: float, d1: float, z0: float, z1: float, role: BoxRole,
             faces: tuple[str, ...]) -> Box:
@@ -109,8 +111,9 @@ def _column(wall: Wall, along: float, c: _Columns, top: float, shape: str,
         return [box(half, c.edge, c.edge + depth, 0.0, top, "base", around)], []
     shoe = box(half, c.edge, c.edge + c.size, 0.0, COLUMN_BASE, "trim", (*around, "+z"))
     cx, cy = wall.at(along, -c.edge - half)
-    ring = [(cx + 0.94 * half * math.cos(2 * math.pi * k / ROUND_SIDES),
-             cy + 0.94 * half * math.sin(2 * math.pi * k / ROUND_SIDES)) for k in range(ROUND_SIDES)]
+    sides, first = (ROUND_SIDES // 2, -0.25) if fine.halved("base", half, ROUND_SIDES) else (ROUND_SIDES, 0)      # each looks as every second one did
+    ring = [(cx + 0.94 * half * math.cos(2 * math.pi * (k + first) / sides),
+             cy + 0.94 * half * math.sin(2 * math.pi * (k + first) / sides)) for k in range(sides)]
     shaft = [Quad("base", ((*p, COLUMN_BASE), (*q, COLUMN_BASE), (*q, top), (*p, top)), "column")
              for p, q in zip(ring, ring[1:] + ring[:1])]
     return [shoe], shaft
@@ -121,15 +124,19 @@ def _column(wall: Wall, along: float, c: _Columns, top: float, shape: str,
 class WallArt:
     """Draws on one wall of the hall, in metres along it."""
 
-    def __init__(self, outline: Outline, i: int) -> None:
-        self.outline, self.i = outline, i
+    def __init__(self, outline: Outline, i: int, fine: Fine = WHOLE) -> None:
+        self.outline, self.i, self.fine = outline, i, fine
         self.quads: list[Quad] = []
 
     def strip(self, u0: float, u1: float, profile: Profile, role: BoxRole, tag: str) -> None:
-        self.quads += sweep(self.outline, self.i, profile, role, tag, u0, u1)
+        self.quads += sweep(self.outline, self.i, self.fine.strip(role, profile), role, tag, u0, u1)
 
     def post(self, u: float, z0: float, z1: float, depth: float = 0.14, width: float = FRAME,
              role: BoxRole = "frame", tag: str = "hall") -> None:
+        if more := self.fine.spread(role, depth):
+            half = (width + more) / 2
+            self.quads += sweep(self.outline, self.i, ((depth, z0), (depth, z1)), role, tag, u - half, u + half)
+            return
         self.strip(u - width / 2, u + width / 2, band(depth, z0, z1), role, tag)
 
 
@@ -157,6 +164,9 @@ def glass_bay(art: WallArt, a: float, b: float, foot: float, head: float, module
 
 def _stone_bay(art: WallArt, a: float, b: float, head: float) -> None:
     """Panels standing a little proud, with open joints between them."""
+    if art.fine.under("base", PANEL_GAP):
+        art.strip(a, b, band(0.05, 0.0, head), "base", "hall")
+        return
     rows, cols = max(1, round(head / PANEL_HEIGHT)), max(1, round((b - a) / 2.4))
     h, w, g = head / rows, (b - a) / cols, PANEL_GAP / 2
     for r in range(rows):
@@ -240,7 +250,7 @@ def _drum(art: WallArt, centre: float) -> None:
     for k in range(0, DRUM_SIDES, 2):       # the lid
         art.quads.append(Quad("door", tuple((*p, DRUM_HEIGHT) for p in (hub, *outer[k:k + 3])),
                               "door"))
-    for k in every:       # the lips of the base and the head
+    for k in every if not art.fine.under("door", 0.05, 3.0) else ():       # the lips of the base and the head
         p, q, r, s = outer[k], outer[k + 1], inner[k + 1], inner[k]
         art.quads.append(Quad("door", ((*p, 0.12), (*q, 0.12), (*r, 0.12), (*s, 0.12)), "door"))
         z = DRUM_HEIGHT - 0.35
@@ -291,7 +301,7 @@ def _entrance(art: WallArt, a: float, b: float, way: tuple[float, float], c: _Co
 # ---------- the lobby ------------------------------------------------------
 
 def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
-               seeded: Streams) -> Lobby:
+               seeded: Streams, fine: Fine = WHOLE) -> tuple[list[Box], list[Quad], Lobby]:
     """The hall under a slab with the outline `lot`, whose underside is at `top`."""
     c = _columns(spec, v)
     hall = inset(lot, lambda w: c.behind if w.full else 0.0)
@@ -314,11 +324,11 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
                 continue
             placed.append(spot)
             depth = c.size if corner or v.ground != "piers" else c.behind + 0.02
-            b, q = _column(w, u, c, top, v.column if v.ground != "piers" else "square", depth)
+            b, q = _column(w, u, c, top, v.column if v.ground != "piers" else "square", depth, fine)
             boxes += b
             quads += q
 
-        art = WallArt(hall, i)
+        art = WallArt(hall, i, fine)
         shift = c.behind if lot[i - 1].full else 0.0       # the hall's wall starts further along
         gap = c.size / 2 if v.ground == "piers" else 0.2
         length = hall[i].length
@@ -347,4 +357,4 @@ def plan_lobby(lot: Outline, spec: BuildingSpec, v: "Variants", top: float,
                 art.strip(a, b, band(0.18, 0.0, PLINTH), "base", "hall")
                 glass_bay(art, a, b, PLINTH, head, w.module)
         quads += art.quads
-    return Lobby(hall, tuple(boxes), tuple(quads), tuple(openings), doors)
+    return boxes, quads, Lobby(hall, tuple(openings), doors)

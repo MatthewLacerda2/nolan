@@ -4,8 +4,12 @@ A cornice is one moulding, a list of (off, z) points over the roof's height, car
 faces, with brackets, dentils or modillions under its soffit. It stands on the wall's top, in
 front of a low parapet, so the top storey's windows keep their room. New York's pressed-metal
 cornices are 2 to 4 ft high and stand 1 to 2 1/2 ft out (estimates, from photographs).
+
+Coarser, a moulding is a plainer profile, which reaches as far out, and what is under its soffit goes by its size: scrolls to a
+wedge, a corbel to one block, teeth to nothing where they are too close to tell apart.
 """
 from .art import Art, Line, building, run
+from .detail import WHOLE, Fine
 from .face import Box, Quad, Vec3, face_ring
 from .outline import Outline
 
@@ -35,7 +39,9 @@ PROFILES: dict[str, Line] = {
 SCROLL: Line = ((0.08, 0.12), (0.16, 0.16), (0.2, 0.24), (0.21, 0.31), (0.27, 0.38), (0.4, 0.45),
                 (0.45, 0.52), (0.45, 0.6))
 BRACKET: float = 0.13
+PANEL: float = 0.025             # a raised panel, out of the frieze
 CORBEL_STEPS: int = 3
+CORBEL_PITCH: float = 0.42
 
 
 def _up(line: Line, z: float) -> Line:
@@ -57,6 +63,8 @@ def _brackets(art: Art, top: float, length: float, paired: bool) -> None:
         for c in pair:
             art.mould(c - BRACKET / 2, c + BRACKET / 2, _up(SCROLL, top), "trim", 0.05)
         edges += [pair[0] - BRACKET / 2, pair[-1] + BRACKET / 2]
+    if art.fine.under("trim", PANEL, 1.5):
+        return
     for a, b in zip(edges[1::2], edges[2::2]):
         if b - a > 0.3:
             art.block(a + 0.08, b - 0.08, top + 0.17, top + 0.5, 0.075, 0.05, "trim")
@@ -64,29 +72,35 @@ def _brackets(art: Art, top: float, length: float, paired: bool) -> None:
 
 def _teeth(art: Art, top: float, length: float, pitch: float, width: float, z0: float, z1: float,
            out: float, back: float) -> None:
+    if art.fine.together("trim", pitch) > 1:
+        return
     for u in _spots(length, pitch, width / 2 + 0.02):
         art.block(u - width / 2, u + width / 2, top + z0, top + z1, out, back, "trim",
                   ("out", "u-", "u+", "z-"))
 
 
-def _corbels(lo: Vec3, hi: Vec3, top: float, full: tuple[str, ...]) -> list[Box]:
+def _corbels(lo: Vec3, hi: Vec3, top: float, full: tuple[str, ...], fine: Fine) -> list[Box]:
     """Brick corbels: short stacks stepping out to a band of brick. Closed boxes, as they join
     the walls' object."""
     parts = face_ring(lo, hi, top + 0.3, top + 0.5, 0.2, WALL, "facade", full)
+    if fine.together("facade", CORBEL_PITCH) > 1:
+        return parts
+    steps = 1 if fine.under("facade", 0.2 / (CORBEL_STEPS + 1), 1.5) else CORBEL_STEPS
+    high = 0.1 * (CORBEL_STEPS // steps)
     for i, w in enumerate(building(lo, hi, full)):
         if not w.full:
             continue
-        for u in _spots(w.length, 0.42, 0.12):
-            for k in range(CORBEL_STEPS):
-                out = 0.2 * (k + 1) / (CORBEL_STEPS + 1)
+        for u in _spots(w.length, CORBEL_PITCH, 0.12):
+            for k in range(steps):
+                out = 0.2 * (k + 1) / (steps + 1)
                 a, b = w.at(u - 0.1, out), w.at(u + 0.1, -0.1)
-                parts.append(Box("facade", (min(a[0], b[0]), min(a[1], b[1]), top + 0.1 * k),
-                                 (max(a[0], b[0]), max(a[1], b[1]), top + 0.1 * (k + 1))))
+                parts.append(Box("facade", (min(a[0], b[0]), min(a[1], b[1]), top + high * k),
+                                 (max(a[0], b[0]), max(a[1], b[1]), top + high * (k + 1))))
     return parts
 
 
 def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, full: tuple[str, ...],
-                 walled: tuple[str, ...]) -> tuple[list[Box], list[Quad]]:
+                 walled: tuple[str, ...], fine: Fine = WHOLE) -> tuple[list[Box], list[Quad]]:
     """The cornice on the box lo..hi. It wraps a corner where two full faces meet and stops at a
     face that is not full, so nothing pokes past a party wall. The `parapet` alone has a wall on
     every face in `walled`; `raised` lifts it over the middle of the front."""
@@ -94,21 +108,21 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     line = _up(PROFILES[style], top)
     crest = line[-1][1]
     lip: Line = (*line, (-WALL - 0.03, crest), (-WALL - 0.03, crest - 0.07))
-    quads = run(walls, lip, -0.05, "trim", "cornice") if full else []
+    quads = run(walls, lip, -0.05, "trim", "cornice", fine) if full else []
     if style == "corbelled":
         boxes = (face_ring(lo, hi, top, top + 0.3, 0.0, WALL, "facade", full)
                  + face_ring(lo, hi, top + 0.5, crest - 0.004, 0.0, WALL, "facade", full)
-                 + _corbels(lo, hi, top, full))
+                 + _corbels(lo, hi, top, full, fine))
     elif style == "parapet":
         # a wall on these faces: a hair lower on the ones without a coping, whose plane it would share
         boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", walled)
-        quads += run(walls, _up(COURSE, top + 0.08), -0.05, "trim", "cornice")
+        quads += run(walls, _up(COURSE, top + 0.08), -0.05, "trim", "cornice", fine)
     else:
         boxes = face_ring(lo, hi, top, crest - 0.004, 0.0, WALL, "facade", full)
     for w in walls:
         if not w.full:
             continue
-        art = Art(w, "teeth", quads)
+        art = Art(w, "teeth", quads, fine)
         if style == "bracketed":
             _brackets(art, top, w.length, paired)
         elif style == "dentil":
@@ -118,7 +132,7 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     boxes = [Box(b.role, b.lo, b.hi, b.faces, "parapet") for b in boxes]
     if raised:                  # a tall middle between two lower shoulders
         width, mid, y = hi[0] - lo[0], (lo[0] + hi[0]) / 2, lo[1]
-        front, low, high = Art(walls[0], "raised", quads), 0.31 * width, 0.19 * width
+        front, low, high = Art(walls[0], "raised", quads, fine), 0.31 * width, 0.19 * width
         for a, b, z in ((-low, -high, crest + 0.34), (-high, high, crest + 0.72), (high, low, crest + 0.34)):
             boxes.append(Box("facade", (mid + a, y - 0.02, crest - 0.02), (mid + b, y + 0.3, z), None, "raised"))
             u0, u1 = a + width / 2 - (b <= high) * 0.05, b + width / 2 + (a >= -high) * 0.05
@@ -126,13 +140,13 @@ def plan_cornice(lo: Vec3, hi: Vec3, style: str, paired: bool, raised: bool, ful
     return boxes, quads
 
 
-def course(walls: Outline, z: float) -> list[Quad]:
+def course(walls: Outline, z: float, fine: Fine = WHOLE) -> list[Quad]:
     """A string course at the height z."""
-    return run(walls, _up(COURSE, z), -0.05, "trim", "course")
+    return run(walls, _up(COURSE, z), -0.05, "trim", "course", fine)
 
 
-def shop_cornice(walls: Outline, z: float, low: bool) -> list[Quad]:
+def shop_cornice(walls: Outline, z: float, low: bool, fine: Fine = WHOLE) -> list[Quad]:
     """The deeper cornice over shops, whose storey ends at z. `low` puts a shallower one, whole, under
     the brackets of a fire escape at that height."""
     line = _up(SHOP_CORNICE_LOW, z - UNDER_ESCAPE) if low else _up(SHOP_CORNICE, z)
-    return run(walls, line, -0.05, "trim", "course")
+    return run(walls, line, -0.05, "trim", "course", fine)
