@@ -238,7 +238,7 @@ STYLES = {
         base_colors=("#b8ae9b", "#c4bcab", "#9d9991", "#8a8279"),
         face_levels=FREE_LEVELS, allowance=1.5, typical_lot=(24.0, 30.0, 23), max_width=40.0, max_floors=30,
         massing=("setbacks", "setbacks", "shaft", "shoulders"), setbacks_min=2,
-        triangle_suggestion=115000, coarser_suggestions=(17500, 11500), triangle_ceiling=1500000,
+        triangle_suggestion=115000, coarser_suggestions=(17500, 12500), triangle_ceiling=1500000,
         layout="deco", glazing=True, blind_share=(0.1, 0.4),
         piers=("flat", "ribbed", "fluted", "prow"),
         spandrels=("plain", "ribbed", "panel", "chevron"),

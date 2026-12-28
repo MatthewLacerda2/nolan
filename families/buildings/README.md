@@ -175,29 +175,30 @@ its sidecar, and keeps how it drew them; `detail.py` has the same functions draw
 place sees the level, and `fittings` and the rest of the sidecar are always level 0's. Each role is an object with a size of its own, and gets its own `Detail` by it.
 
 What stands out from a wall by no more than the slack (0.15% of its object's size at level 1, 0.4% at level 2) lies flat, as far out as it was, and a moulding
-loses the points that change neither its shape nor its light. The rest is said in each part's module:
+loses the points that change neither its shape nor its light. What stands before no wall, or far out from one, keeps the sides that close it (treads,
+newels, finials, a canopy, a sign, a parapet's cap), as one would look in where a side is gone; `tests/seen.py` checks that by rays. The rest is said in each part's module:
 
 | Part | Level 1, then 2 |
 |---|---|
 | window | a face of frame behind its lights, with the casing and the sashes before it as flat faces, glazing bars as strips; on a tower the face alone, then one light as large as those it had. A blind stays |
 | wall | **the same at every level, its holes too**: what fills one may be shown at another level than the wall |
 | fire escape | platforms, rails, stairs and ladder as flat strips, with half the slats, as much wider; then half the bars too |
-| stoop | whole steps without a nosing, balusters with fewer rings, then none; its rails stay |
+| stoop | steps without a nosing, each with its tread, balusters with fewer rings, then none; its rails stay |
 | cornice | a plainer profile and scrolls; then no dentils, and a corbel is one block |
-| door, shop | loses its raised fields, panels and handles; posts, sills and a sign's rim lie flat; a lamp is its shade |
-| roof | pots, pipes and columns get half their sides once that shows no more than the slack, a tank loses its grooves and some hoops, a bulkhead's door is two sheets |
+| door, shop | loses its raised fields, panels and handles; posts, sills and a sign's rim lie flat, a sign keeps its top and its underside; a lamp is its shade |
+| roof | pots, pipes and columns get half their sides once that shows no more than the slack, a tank loses its grooves and some hoops, a bulkhead's door is two sheets, a skylight's bars are strips and its ends stay closed |
 | curtain wall | mullions and floor lines are their fronts, as much broader as their sides hid of the glass; a louvre is its slope |
 | deco tower | what is cast in a spandrel and the ribs up a pier go; masonry keeps its depth |
 
-Each archetype's suggestions are in `styles.py` (`coarser_suggestions`). Medians of 24 seeds on the typical lot (6 of the deco tower):
+Each archetype's suggestions are in `styles.py` (`coarser_suggestions`). Medians of seeds 0 to 23 on the typical lot (0 to 5 of the deco tower):
 
 | Archetype | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| `brownstone` | 3992 | 2872 (0.72) | 2152 (0.54) |
-| `tenement` | 5234 | 3554 (0.68) | 2588 (0.49) |
-| `storefront` | 3854 | 2578 (0.67) | 1976 (0.51) |
-| `deco_setback` | 164254 | 17386 (0.11) | 11032 (0.07) |
-| `glass_tower` | 11232 | 6536 (0.58) | 5204 (0.46) |
+| `brownstone` | 3991 | 2839 (0.71) | 2176 (0.55) |
+| `tenement` | 5198 | 3537 (0.68) | 2564 (0.49) |
+| `storefront` | 3768 | 2615 (0.69) | 2014 (0.53) |
+| `deco_setback` | 150583 | 17259 (0.11) | 12855 (0.09) |
+| `glass_tower` | 11200 | 6564 (0.59) | 5192 (0.46) |
 
 Level 1 is no third and level 2 no tenth but on the deco tower, whose windows are most of it. On a row building the walls with their holes, the
 parapets and what stands on the roof take some 1100 triangles that nothing can be left out of, and a sill or a head keeps the depth that throws its shadow. A glass

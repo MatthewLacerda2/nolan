@@ -427,6 +427,9 @@ What the shared checks hold, and what they let pass, which is for the family's o
   that is gone, sides that shade hard but turn less than 20 degrees from one to the next, a fault on a small share of a piece
   (a handle is one piece with its cup) or on a few of many small pieces, and hard sides on a round so thin that its next side is within
   that reach. It says nothing of colours, or of a surface that level 0 has and a level lost.
+- **What is seen through a hole** is not a shared check: a family whose parts are open sheets, or closed only by each other, calls
+  `hole_problem` (`tests/seen.py`) with its parts at each level, as `closed_problem` in `tests/pure_buildings_levels.py` does. It flags a step without
+  its tread and an end that shows another colour; it says nothing of a face under the slack or of a triangle under 30 cm long.
 - **An object whose coarser levels cannot lie along level 0**, as fewer and larger leaves, is excepted from the check of light by the
   family, with the reason: `Validation(..., light={"Leaves": "why"})` (`core/rules.py`), as `open` does for a mesh that is not closed, and
   the same names as `relit` of `levels_problem`. Its light and which way its sheets face are then for the family's own tests.
