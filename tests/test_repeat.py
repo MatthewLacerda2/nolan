@@ -118,6 +118,12 @@ class RepeatTests(unittest.TestCase):
     def test_every_level_repeats_8(self):
         self.levels_repeat()
 
+    def test_every_level_repeats_9(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_10(self):
+        self.levels_repeat()
+
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),
                               (self.there, {"same": b"ab", "byte": b"ac"})):
