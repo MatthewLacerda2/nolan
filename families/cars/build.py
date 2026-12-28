@@ -74,6 +74,7 @@ WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leav
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
 SHORT: float = 1e-4             # m: a side of such a face as short as this has its ends welded
 WHEEL_ANGLE: float = math.radians(32)    # the same of a coarser wheel, whose few rows turn sharply and whose sides do not
+STORED_NORMALS: str = "custom_normal"   # Blender's name for the corner normals a mesh was given, which a cut hands on
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -369,27 +370,14 @@ def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
     return values.reshape(-1, 3)
 
 
-def _harden(me: bpy.types.Mesh, angle: float) -> None:
-    """Make every edge past `angle` sharp. `set_sharp_from_angle` leaves some of a cut mesh soft, which the dense mesh
-    of level 0 hides, and the few wide faces of a coarser one do not."""
-    bm = bmesh.new()
-    bm.from_mesh(me)
-    hard = [e.index for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > angle]
-    bm.free()
-    sharp = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
-    for i in hard:
-        sharp.data[i].value = True
-
-
-def _weigh_normals(obj: bpy.types.Object, coarse: float = 0.0) -> None:
-    """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
-    faces stay flat, and the narrow strip along a crease takes the whole turn. A coarser mesh is hard past the angle
-    `coarse` instead."""
+def _weigh_normals(obj: bpy.types.Object, angle: float = SMOOTH_ANGLE) -> None:
+    """Shade smooth with normals that follow the widest faces, hard past `angle`: flat
+    faces stay flat, and the narrow strip along a crease takes the whole turn."""
     me = obj.data
+    if stored := me.attributes.get(STORED_NORMALS):     # `set_sharp_from_angle` would go by these, not by how the faces lie
+        me.attributes.remove(stored)
     me.shade_smooth()
-    me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
-    if coarse:
-        _harden(me, coarse)
+    me.set_sharp_from_angle(angle=angle)
     mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
     mod.mode = "FACE_AREA_WITH_ANGLE"
     mod.keep_sharp = True
@@ -472,12 +460,12 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, 
         me.materials.append(_material(role))
         obj = bpy.data.objects.new(name, me)
         collection.objects.link(obj)
-        _finish(obj, [plan.colors[role]], plan, SMOOTH_ANGLE if level else 0.0)
+        _finish(obj, [plan.colors[role]], plan)
         out.append(obj)
     return out
 
 
-def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, angle: float = 0.0) -> None:
+def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, angle: float = SMOOTH_ANGLE) -> None:
     kept = obj.data.attributes.get(SHELL_NORMAL)
     normals = _corner_vectors(kept.data) if kept else None
     _weigh_normals(obj, angle)
@@ -542,7 +530,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
-        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, WHEEL_ANGLE if level else 0.0)
+        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, WHEEL_ANGLE if level else SMOOTH_ANGLE)
         col = src.data.color_attributes[COLOR_ATTR].data
         for poly, role in zip(src.data.polygons, car.wheel.roles):
             if role == "rim_recess":

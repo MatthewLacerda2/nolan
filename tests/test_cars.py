@@ -6,6 +6,7 @@ The plans, sidecar and seed sweep are in tests/pure_cars.py. Exit code 0 means e
 passed. Previews land in tests/out/.
 """
 import json
+import math
 import os
 import struct
 import sys
@@ -29,7 +30,7 @@ from core.materials import hex_to_linear  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Validation, box_of, boxes_meet  # noqa: E402
 from families.cars import build  # noqa: E402
-from families.cars.build import build_car, build_shell  # noqa: E402
+from families.cars.build import SMOOTH_ANGLE, build_car, build_shell  # noqa: E402
 from families.cars.kinds import KINDS  # noqa: E402
 from families.cars.laid import PANEL_EDGE  # noqa: E402
 from core.mesh import lerp, triangles  # noqa: E402
@@ -409,6 +410,29 @@ class PreviewTests(unittest.TestCase):
             path = os.path.join(OUT, f"car_{kind}.png")
             render_preview(path, objs, width=480, height=320, samples=16)
             self.assertTrue(os.path.exists(path), kind)
+
+
+class EdgeTests(unittest.TestCase):
+    def test_no_edge_of_a_cut_car_is_left_soft(self):
+        """A cut hands the shell's normals on to what it makes, and Blender would look for sharp edges by those: a bed's wheel box
+        shaded as a pillow. No object of a pickup with an open bed is soft past SMOOTH_ANGLE; one made so is flagged."""
+        def soft_edges(obj):
+            bm = bmesh.new()
+            bm.from_mesh(obj.data)
+            hard = [i.value for i in obj.data.attributes["sharp_edge"].data] if "sharp_edge" in obj.data.attributes else [False] * len(bm.edges)
+            found = [e.index for e in bm.edges if len(e.link_faces) == 2 and not hard[e.index]
+                     and e.calc_face_angle(0.0) > SMOOTH_ANGLE + math.radians(0.1)]     # rounding
+            bm.free()
+            return found
+        spec = CarSpec("pickup", 1)
+        self.assertIn("bed", {part.name for part in plan_car(spec).parts})
+        objs = build_car(spec)
+        for obj in objs:
+            self.assertEqual(soft_edges(obj), [], obj.name)
+        soft = objs[0].data.attributes["sharp_edge"].data
+        for i in range(len(soft)):
+            soft[i].value = False
+        self.assertGreater(len(soft_edges(objs[0])), 100)
 
 
 if __name__ == "__main__":
