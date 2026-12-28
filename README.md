@@ -13,7 +13,7 @@ so that a new kind is written down in one place:
 - [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
 - [`cars`](families/cars/README.md): traffic cars
 - [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
-- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
+- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, and climbers over a wall, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, desks and coffee tables, indoor and outdoor, and where the seats at them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
@@ -333,8 +333,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   and fills its manifest from them, and the tool stops on a sidecar without one
   (`tools.contract.check_sidecar`).
 - `validate(args) -> Validation` (`core/rules.py`) what the plan of that same asset says of it: its
-  kind, the first of the family's rules it breaks, the least and the most it may measure, and which
-  objects are open meshes on purpose, each with the reason. The rules are plain functions in the
+  kind, the first of the family's rules it breaks, the least and the most it may measure, which
+  objects are open meshes on purpose, each with the reason, and what it is placed against (its `side`: the ground unless it says so; and the planes `besides`, as the wall behind a climber). The rules are plain functions in the
   family's `rules` module that give a `Problem(part, rule, detail)` or None. `make contract` calls it
   without Blender; make the plan once for it and `generate` (`_plan` in each family).
 - `triangle_targets(args) -> (suggestion, ceiling)` the chosen kind's two triangle

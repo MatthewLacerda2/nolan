@@ -24,7 +24,7 @@ class Habit:
     """What the leaves of one plant have in common."""
     width: tuple[float, float]      # of a blade, m
     petiole: tuple[float, float]    # the length of its stalk, m
-    middle: Vec3                    # of the plant: the leaves face away from it (of one flat on a wall, far behind that)
+    middle: Vec3                    # of the plant: the leaves face away from it. A climber has its own (families/plants/climbing/leaves.py)
     size: float                     # from there to the plant's edge, m: the nearer a leaf is to that, the lighter
 
 

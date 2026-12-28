@@ -15,6 +15,7 @@ import unittest
 from dataclasses import fields, replace
 from unittest import mock
 
+from families.buildings.fittings import fittings
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
                                              _door_problem, _end_problem, _held_problem, _stoop_problem, _tags,
@@ -70,6 +71,42 @@ def _forced_fronts():
                                       "base_heights": (st.base_heights[k % len(st.base_heights)],)},
                                BuildingSpec(name, width, 14.0, floors, k, **levels))
                         k += 1
+
+
+class FittingTests(unittest.TestCase):
+    """What the sidecar says stands out of the walls."""
+
+    def test_every_part_that_stands_out_is_in_one(self):
+        """Each part of a front and a back under the roof is inside boxes of its own kind, as far out as it is."""
+        for archetype in ("brownstone", "tenement", "storefront"):
+            for seed in range(12):
+                plan = plan_building(BuildingSpec(archetype, 9.0, 12.0, 4, seed))
+                roof, found = plan.tiers[-1].hi[2], {}
+                for f in fittings(plan):
+                    found.setdefault((f.face, f.kind), []).append(f)
+                parts = [(b.tag or b.role, (b.lo, b.hi)) for b in plan.parts] + [(q.tag or q.role, q.pts) for q in plan.quads]
+                for kind, points in parts:
+                    xs, ys, zs = zip(*points)
+                    for face, out in (("front", -6.0 - min(ys)), ("back", max(ys) - 6.0)):
+                        if out < 1e-6 or min(zs) > roof - 1e-6:
+                            continue
+                        held = [f for f in found[face, kind] if f.u0 < min(xs) + 1e-3 and max(xs) < f.u1 + 1e-3 and out < f.out + 1e-3]
+                        # one on top of another
+                        self.assertLess(min(f.z0 for f in held), min(zs) + 1e-3, (archetype, seed, kind))
+                        self.assertGreater(max(f.z1 for f in held), max(zs) - 1e-3, (archetype, seed, kind))
+
+    def test_a_box_is_no_larger_than_what_is_in_it(self):
+        """A stoop's steps are not a block as deep as the stoop, nor a ladder as wide as its escape."""
+        house = fittings(plan_building(BuildingSpec("tenement", 9.0, 14.0, 5, 3)))
+        ladder, platform = [f for f in house if (f.face, f.kind) == ("front", "escape")][:2]
+        self.assertLess(ladder.u1 - ladder.u0, 0.5)
+        self.assertGreater(platform.u1 - platform.u0, 4.0)
+        steps = [f.out for f in fittings(plan_building(BuildingSpec("brownstone", 6.5, 14.0, 4, 5))) if f.kind == "stoop"]
+        self.assertGreater(max(steps), 3.0 * min(steps))
+
+    def test_only_a_row_building_has_them(self):
+        self.assertIsNone(plan_to_dict(plan_building(BuildingSpec("glass_tower", 30.0, 30.0, 20, 1)))["fittings"])
+        self.assertTrue(plan_to_dict(plan_building(BuildingSpec("brownstone")))["fittings"])
 
 
 class StreetTests(unittest.TestCase):
