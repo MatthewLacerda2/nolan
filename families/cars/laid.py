@@ -481,7 +481,7 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
     rings = [[face.plane(a, b, front) for a, b in points], [face.at(a, b, -0.003) for a, b in points],
              *([face.at(a, b, depth) for a, b in ring] for ring in floor)]
     return outward(_rings(face, rings, face.at(ca, cb, depth), ("body",) * len(rings),
-                          start=face.plane(ca, cb, front), fixed=(1, 2, 3))), []        # the light turns at its edge, not over all of it
+                          start=face.plane(ca, cb, front), fixed=(1, 2, 3), slack=0.25 * slope)), []        # the light turns at its edge, not over all of it
 
 
 LENS_OFF = 0.12         # the outline of a coarser one is this near to its own / the narrower way across it: a badge stays an oval
@@ -506,9 +506,11 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
                   fixed=[int(profile[0][1] > 0), *(k for k, (share, _) in enumerate(profile) if share in crest)])
 
 
+RIB_SEEN = 0.001        # with no more slack than this a pane keeps its ribs, m: a lamp that is made finer to catch the light
 FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light, ..
 MERGED = (2, 3)         # .. or where it is bright: then each stands for so many, at level 1 and at 2
 CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
+CLEAR_OFF, RIB_OFF = 0.2, 0.12          # .. but one with ribs to its ribs, a clear one or any other / how deep they are
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
 WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0018, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
 
@@ -534,10 +536,10 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
         valley = foot = 0.35 * crown + 0.002 if press is None else press     # the last one lies at the foot of the pane's edge
-        if face.detail.slack and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
+        if (thin := face.detail.slack > RIB_SEEN) and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
             less = max(2, round(n / MERGED[face.detail.slack > 1.5 * LOOSE]))
             n, valley = less, valley * n / less
-        elif face.detail.slack and n > FEW_RIBS:
+        elif thin and n > FEW_RIBS:
             valley = foot = 0.0
         places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley if 0 < k < 3 * n else foot) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
@@ -568,8 +570,10 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        off = min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0))
-        detail = face.detail.at_most(off if role != "chrome" or ribs is None else 0.25 * valley)
+        off = min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0), 0.5 * face.detail.slack)
+        if ribs is not None and valley:
+            off = min(CLEAR_OFF * valley if role == "chrome" else RIB_OFF * valley, 0.5 * face.detail.slack)
+        detail = face.detail.at_most(off)
         at = [[mb.verts[i] for i in row] for row in rows]
         ks = detail.kept(at)
         line = detail.kept(list(zip(*at)), (1, len(at[0]) - 2))
@@ -596,6 +600,9 @@ def cup(face: Face, points: Sequence[Point2], front: float,
     return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack)
 
 
+SLAB_OFF = 0.003        # the corners of a coarser plate are this near to their round, m: cut off further, one looks bitten
+
+
 def slab(face: Face, points: Sequence[Point2], role: str, proud: float,
          bevel: float = 0.0, front: float | None = None, back: float | None = None) -> Mesh:
     """A flat plate over the body, its face `proud` of the body's nearest point (or at the
@@ -610,7 +617,7 @@ def slab(face: Face, points: Sequence[Point2], role: str, proud: float,
     if bevel:
         rings.append([face.plane(a, b, front) for a, b in inset_ring(points, bevel)])
     return outward(_rings(face, rings, face.plane(ca, cb, front), (role,) * (len(rings) - 1),
-                          start=face.plane(ca, cb, back), fixed=(len(rings) - 1,)))
+                          start=face.plane(ca, cb, back), fixed=(len(rings) - 1,), slack=SLAB_OFF))
 
 
 def _edge_normals(points: Sequence[Point2]) -> list[Point2]:

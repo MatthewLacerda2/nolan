@@ -154,16 +154,16 @@ def plate_centre(face: Face, b: float, sunk: bool = False) -> Vec3:
 
 def plate(face: Face, b: float, sunk: bool = False) -> Made:
     """A number plate at height b in a black holder, `sunk` in a hollow or standing on the body. Where the slack is as wide as
-    what shows of the holder it is no larger than the plate, whose sides stay dark; the hollow stays, as the plate of any level lies in it."""
-    front, cutter = _holder_front(face, b, sunk), pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None
-    if face.detail.slack > PLATE_RIM:
-        hw, hh = PLATE
-        corners = [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)]
-        behind = [(a * (1 - PLATE_OUT / hw), v) for a, v in corners]
-        return cutter, [slab(face, behind, "trim", 0.0, front=front), slab(face, corners, "plate", 0.0, front=front - PLATE_OUT, back=front + PLATE_OUT)]
-    return cutter, [
-        slab(face, plate_outline(b, PLATE_RIM), "trim", 0.0, bevel=0.003, front=front),
-        slab(face, plate_outline(b), "plate", 0.0, bevel=0.001, front=front - PLATE_OUT)]
+    what shows of the holder, both are square. The hollow stays at every level, as the plate of any lies in it, and a coarser plate
+    is a sheet on its holder: its sides are never seen, whichever of the two is square first."""
+    front, square = _holder_front(face, b, sunk), face.detail.slack > PLATE_RIM
+
+    def outline(margin: float) -> Outline:
+        hw, hh = PLATE[0] + margin, PLATE[1] + margin
+        return [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)] if square else plate_outline(b, margin)
+    return pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None, [
+        slab(face, outline(PLATE_RIM), "trim", 0.0, bevel=0.003, front=front),
+        slab(face, outline(0.0), "plate", 0.0, bevel=0.001, front=front - PLATE_OUT, back=front + 0.0005 if face.detail.slack else None)]
 
 
 def recess_outline(b: float) -> Outline:
