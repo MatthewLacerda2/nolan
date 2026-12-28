@@ -12,6 +12,7 @@ make together (a pane before its frame, a window in its hole) has to hold with e
 import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
+from typing import TypeVar
 
 from core.levels import detail_at
 from core.mesh import FULL, Detail, bounds
@@ -115,6 +116,20 @@ def _away(at: tuple[float, float], p: tuple[float, float], q: tuple[float, float
 
 WHOLE = Fine()          # level 0
 Item = Box | Quad | Solid
+T = TypeVar("T")
+
+
+def once(make: Callable[..., T]) -> Callable[..., T]:
+    """`make`, which at full detail makes its part one time only, however often a plan asks for it."""
+    kept: list[T] = []
+
+    def again(fine: Fine = WHOLE) -> T:
+        if fine.details:
+            return make(fine=fine)
+        if not kept:
+            kept.append(make())
+        return kept[0]
+    return again
 
 
 class Sketch:

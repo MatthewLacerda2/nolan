@@ -12,7 +12,7 @@ from functools import partial
 from core.mesh import Mesh, Vec3, bounds, moved
 from core.streams import Stream, Streams
 
-from ..detail import WHOLE, Fine
+from ..detail import WHOLE, Fine, once
 from ..face import RoofPart, Solid
 from ..grid import Footprint
 from .bulkhead import landing, lift_bulkhead, stair_bulkhead
@@ -148,7 +148,7 @@ def _lift_and_tank(roof: Roof, built: Make, sides: Sequence[int | None],
     have that only one way round; a lift stands without a tank, not the other way."""
     for wanted in (tanks, ()) if tanks else ((),):
         for side in sides:
-            lift = {"lift_bulkhead": partial(built, side)}
+            lift = {"lift_bulkhead": once(partial(built, side))}
             for order in ((((lift, at), *wanted), (*wanted, (lift, at)), ((lift, (at[0], 1.0)), *wanted)) if wanted
                           else (((lift, at),),)):
                 if all([roof.put(*part) for part in order]):
@@ -162,9 +162,9 @@ def _stack(seeded: Streams, face: str, fine: Fine = WHOLE) -> Meshes:
     return quarter(chimney(seeded, face, fine), 0 if face == "left" else 2)
 
 
-def _half_of(i: int, seeded: Streams, k: int, fine: Fine = WHOLE) -> Meshes:
+def _half_of(i: int, both: Callable[..., tuple[Meshes, Meshes]], fine: Fine = WHOLE) -> Meshes:
     """A cooling unit, or its duct."""
-    return unit(seeded, k, fine)[i]
+    return both(fine=fine)[i]
 
 
 def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str, tuple[float, bool]],
@@ -180,16 +180,16 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         if width > 2.4 and depth > 2.4:
             built, at = lift_bulkhead(seeded, (width, depth)), _spot(seeded("lift bulkhead place"))
             count = (1 + (area > 6 * AREA_EACH)) * tanks
-            stands = [({"tank": partial(tank, seeded, k)}, _spot(seeded("tank place", k))) for k in range(count)]
+            stands = [({"tank": once(partial(tank, seeded, k))}, _spot(seeded("tank place", k))) for k in range(count)]
             _lift_and_tank(roof, built, sides, at, stands[:1])
             for more in stands[1:]:
                 roof.put(*more)
     elif width > 1.7 and depth > 1.7:
         head, at = stair_bulkhead(seeded, (width, depth)), _spot(seeded("stair bulkhead place"))
-        any(roof.put({"stair_bulkhead": partial(head, side)}, at) for side in sides)
+        any(roof.put({"stair_bulkhead": once(partial(head, side))}, at) for side in sides)
     for face, (plane, wanted) in walls.items():
         if wanted:
-            stack = partial(_stack, seeded, face)
+            stack = once(partial(_stack, seeded, face))
             half = (bounds(stack())[1][0] - bounds(stack())[0][0]) / 2
             roof.put({"chimney": stack}, _spot(seeded("chimney place", face)),
                      (plane + (half if face == "left" else -half),))
@@ -202,8 +202,9 @@ def plan_roof(roof: Roof, floors: int, small: dict[str, float], walls: dict[str,
         for k in range(min(MOST, 1 + int(area * seeded(f"many {kind}").draw((0.5, 1.3)) / AREA_EACH))):
             place = _spot(seeded(f"{kind} place", k))
             if kind == "unit":
-                made, duct = (partial(_half_of, i, seeded, k) for i in range(2))
+                both = once(partial(make, seeded, k))
+                made, duct = (partial(_half_of, i, both) for i in range(2))
                 if not (seeded("ducted", k).chance(0.65) and roof.put({"unit": made, "duct": duct}, place)):
                     roof.put({"unit": made}, _spot(seeded("unit place alone", k)))
             else:
-                roof.put({kind: partial(make, seeded, k)}, place)
+                roof.put({kind: once(partial(make, seeded, k))}, place)
