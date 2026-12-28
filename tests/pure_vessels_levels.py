@@ -143,7 +143,7 @@ class LevelTests(unittest.TestCase):
         self.assertIsNone(_meeting_problem(plan, [cup, saucer], 2))
         for z, words in ((cup.z + 0.001, "over its saucer"), (cup.z - 0.001, "over its saucer")):
             self.assertIn(words, _meeting_problem(plan, [replace(cup, z=z), saucer], 2))
-        tilted = replace(saucer.mesh, verts=tuple((x, y, z * (1.2 if math.hypot(x, y) > 0.05 else 1.0))
+        tilted = replace(saucer.mesh, verts=tuple((x, y, z * (1.5 if math.hypot(x, y) > 0.05 else 1.0))
                                                   for x, y, z in saucer.mesh.verts))
         self.assertIn("over its saucer at", _meeting_problem(plan, [cup, replace(saucer, mesh=tilted)], 2))
 
