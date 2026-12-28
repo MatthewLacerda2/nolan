@@ -17,8 +17,8 @@ from core.furniture.parts import FIRST, Bar, Rush, Slab, Weave, sunk
 from core.furniture.soft import Quilt, Soft, Wrap, bowed, folds, squared
 from core.furniture.solids import joined, part_mesh, relit, role_meshes
 from core.levels import LEVELS, detail_at
-from core.light import creased, light_problem, shaded
-from core.mesh import FULL, bounds, box, dot, face_normal, norm, triangles
+from core.light import _mixed, _nearest, creased, light_problem, shaded
+from core.mesh import FULL, bounds, box, cut, dot, face_normal, norm, triangles
 from core.streams import streams
 from tests.furniture_levels import planned, small_problem, through_problem
 from tests.levels import mesh_problem
@@ -91,6 +91,18 @@ class PartTests(unittest.TestCase):
     def test_seams_and_buttons_go_when_they_are_under_the_slack(self):
         piped = PARTS["a piped one"]
         self.assertEqual([len(part_mesh(piped, detail_at(level, size))) for level, size in ((0, 1.0), (1, 1.0), (1, 6.0), (2, 1.0), (2, 2.0))], [4, 4, 1, 4, 1])
+
+    def test_piping_lies_on_its_cushion(self):
+        """The middle of a cord is about as near the cloth as at level 0, on which it lies half sunk: were it to stand clear, a dark groove would run
+        beside it."""
+        arm = Soft("arm", "body", (0.0, 0.0, 0.4), X, UP, bowed(0.12, 0.45, 0.024), 0.7, edge=0.012, crown=(0.0, 0.010), full=0.006, puff=0.7, blind=("under",))
+        for part in (cushion(), cushion(grid=None), arm, replace(arm, grid=squared(arm.outline))):
+            for level in (0, 1, 2):
+                cloth, cord = part_mesh(replace(part, piped=("top",)), detail_at(level, SIZE))
+                faces = [tuple(cloth.verts[f[k]] for k in corners) for f in cloth.faces for corners in cut(cloth, f)]
+                middles = [tuple(sum(c) / 5 for c in zip(*cord.verts[i:i + 5])) for i in range(0, len(cord.verts), 5)]
+                off = [min(math.dist(p, _mixed(_nearest(p, *some), some)) for some in faces) for p in middles[::max(1, len(middles) // 12)]]
+                self.assertLess(sum(off) / len(off), 0.5 * part.cord, (part.name, part.grid, level))
 
     def test_a_close_weave_is_a_sheet_and_an_open_one_strands(self):
         self.assertEqual(len(part_mesh(WOVEN, detail_at(1, SIZE))), 1)

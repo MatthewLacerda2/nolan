@@ -5,6 +5,7 @@ one polygon.
 At a coarser level a cushion keeps its shape with fewer lines across it and fewer rings, its folds among what makes a difference; its piping,
 its buttons and the pleats of a tufted panel go where they stand out by no more than the slack."""
 import math
+from collections.abc import Sequence
 from dataclasses import replace
 
 from core.mesh import Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sweep
@@ -14,9 +15,11 @@ from .soft import ARC, SETTLE, Quilt, Soft, Wrap
 
 FACE = (0.985, 0.95, 0.89, 0.80, 0.68, 0.53, 0.36, 0.18)       # the rings over a soft face, as shares of its rim
 PLAIN = (0.96, 0.84, 0.62, 0.32)                                # and over one that hardly stands out
+ROUNDS = 3              # steps round the edge of a cushion
 STRAND = 0.009          # between two tufts of a fringe, m
 BUTTON = (0.012, 0.0065)        # how large a button is, and how far it stands out, m
 PROUD = 1.35            # how far piping stands out of its cushion / its radius
+SNUG = 0.5              # how far what it lies on may leave it, about / its radius
 PAIRED = 5.0            # and two are one where so many times the slack is more than that
 TUFT = 6                # steps between two buttons, and over a channel
 
@@ -71,10 +74,9 @@ def _inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
     return out
 
 
-def _cushion(part: Soft, detail: Detail) -> Mesh:
+def _wall(part: Soft, e: float) -> tuple[list[list[Vec3]], list[Vec2]]:
+    """(the rings round it, from the underside up, the rim of its faces) of a cushion whose edges are rounded over `e`, in ROUNDS steps each."""
     outline, ways = part.outline, _ways(part.outline)
-    e, n = min(part.edge, 0.45 * part.thick), 3
-    mb, uvs = MeshBuilder(), []
     inset = _inset(outline, 1.0)            # square to the sides, so further at a corner
     ins = [(u - x, v - y) for (u, v), (x, y) in zip(outline, inset)]
     rim = [(u - e * a, v - e * b) for (u, v), (a, b) in zip(outline, ins)]
@@ -88,14 +90,21 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
             swell = part.bulge(way, up if 0 < up < 1 else 0.0)
             out.append(part.place(u + swell * way[0] - drawn * corner[0], v + swell * way[1] - drawn * corner[1], w))
         return out
-    turns = [math.pi / 2 * i / n for i in range(n + 1)]
+    turns = [math.pi / 2 * i / ROUNDS for i in range(ROUNDS + 1)]
     walls = [ring(e * (1 - math.sin(a)), 0.0, -e * math.cos(a)) for a in turns]
     if part.full:
         walls += [ring(0.0, k / 4, 0.0) for k in (1, 2, 3)]
     walls += [ring(e * (1 - math.cos(a)), 1.0, e * math.sin(a)) for a in turns]
+    return walls, rim
+
+
+def _cushion(part: Soft, detail: Detail) -> Mesh:
+    e = min(part.edge, 0.45 * part.thick)
+    walls, rim = _wall(part, e)
+    mb, uvs, outline = MeshBuilder(), [], part.outline
     grid, first, shares = part.grid, ARC // 2, {top: FACE if part.crown[top] > 0.012 or part.dents else PLAIN for top in (False, True)}
     if detail.slack:
-        walls, outline, rim, grid, first, shares = _fewer(part, walls, n, rim, shares, detail)
+        walls, outline, rim, grid, first, shares = _fewer(part, walls, e, rim, shares, detail)
     count = len(outline)
     walls = [mb.ring(some) for some in walls]
     around, up = [0.0], 0.0
@@ -144,14 +153,19 @@ def _side(top: bool) -> str:
     return "top" if top else "under"
 
 
-def _fewer(part: Soft, walls: list[list[Vec3]], rounds: int, rim: list[Vec2], shares: dict[bool, tuple[float, ...]], detail: Detail) -> tuple:
+def _fewer(part: Soft, walls: list[list[Vec3]], e: float, rim: list[Vec2], shares: dict[bool, tuple[float, ...]], detail: Detail) -> tuple:
     """(the rings of its wall, its outline, its rim, the grid of its faces, where that starts, the rings over each face) of a cushion without
-    the lines that make no difference. Its wall stands between two edges that go round in so many steps: it stays upright."""
+    the lines that make no difference. Its wall stands between two edges that go round over `e`: it stays upright. Piping lies half-way round
+    an edge, so one that is cut flatter under it is cut less deep: else the piping would stand clear of it, over a dark groove."""
     seen = [top for top in (False, True) if _side(top) not in part.blind]
 
     def over(places: list[Vec2], top: bool) -> list[Vec3]:
         return [part.place(u, v, part.faces_at(u, v)[top]) for u, v in places]
     lines = [eased(line, SEAMS if part.grid else 1.0) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
+    piped = PROUD * part.cord > detail.slack and part.piped
+    if piped and SNUG * part.cord < detail.slack:           # as round at its corners as its piping, nearly
+        for line, (u, v) in zip(lines, part.outline):
+            line += eased([part.place(u, v, 0.0)], SNUG * part.cord / detail.slack)
     grid, first = part.grid, ARC // 2
     if grid:
         rows = _lattice(rim, grid, first)
@@ -174,8 +188,21 @@ def _fewer(part: Soft, walls: list[list[Vec3]], rounds: int, rim: list[Vec2], sh
         middle = {top: [part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top])] * len(rim) for top in seen}
         shares = {top: tuple(shares[top][k - 1] for k in
                              kept_along([eased(over([(u * s, v * s) for u, v in rim], top)) for s in (1.0, *shares[top])] + [eased(middle[top])], detail)[1:-1]) for top in seen}
-    walls = [walls[k] for k in kept_along(walls, detail, (rounds, len(walls) - 1 - rounds))]
+    upper = len(walls) - 1 - ROUNDS
+    left = kept_along(walls, detail, (ROUNDS, upper))
+    if piped:
+        within = _half_way([math.pi / 2 * (k - upper) / ROUNDS for k in left if k >= upper])       # its two edges are cut alike, or near enough
+        walls, rim = _wall(part, e * _half_way([math.pi / 2 * k / ROUNDS for k in range(ROUNDS + 1)]) / within)
+    walls = [walls[k] for k in left]
     return [[some[c] for c in columns] for some in walls], [part.outline[c] for c in columns], [rim[c] for c in columns], grid, first, shares
+
+
+def _half_way(turns: Sequence[float]) -> float:
+    """How far in from a sharp corner, from both its sides, an edge runs half-way round that is rounded in these turns, 0 to a quarter, as a share
+    of its radius."""
+    ends = [(1 - math.cos(a), 1 - math.sin(a)) for a in turns]
+    (x, y), (p, q) = next((one, two) for one, two in zip(ends, ends[1:]) if one[0] <= one[1] and two[0] >= two[1])
+    return x + (p - x) * (y - x) / (y - x + p - q)
 
 
 def _lattice(rim: list[Vec2], grid: tuple[int, int], first: int) -> list[list[tuple[int | None, Vec2]]]:
