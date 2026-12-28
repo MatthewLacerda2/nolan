@@ -498,7 +498,7 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
     rings = [[face.plane(a, b, front) for a, b in points], [face.at(a, b, -0.003) for a, b in points],
              *([face.at(a, b, depth) for a, b in ring] for ring in floor)]
     return outward(_rings(face, rings, face.at(ca, cb, depth), ("body",) * len(rings),
-                          start=face.plane(ca, cb, front))), []
+                          start=face.plane(ca, cb, front), fixed=(1, 2, 3))), []        # the light turns at its edge, not over all of it
 
 
 LENS_OFF = 0.12         # the outline of a coarser one is this near to its own / the narrower way across it: a badge stays an oval
@@ -541,9 +541,6 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     lies `sink` under the body, the ribs' feet `press` under their tops.
     None where the outline has no room for one."""
     axis = ribs or 0
-    if face.detail.slack and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
-        merged = MERGED[face.detail.slack > LOOSE]
-        pitch, press = merged * pitch, press and merged * press
     lo, hi = spread(points)[2 * axis:2 * axis + 2]
     soft = min(edge, 0.3 * (hi - lo))
     rim = (0.1 * soft, 0.35 * soft, 0.7 * soft) if soft > 0.0125 else (0.35 * soft,)
@@ -555,7 +552,12 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
-        valley = 0.0 if face.detail.slack and n > FEW_RIBS and role != "chrome" else 0.35 * crown + 0.002 if press is None else press
+        valley = 0.35 * crown + 0.002 if press is None else press
+        if face.detail.slack and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
+            less = max(2, round(n / MERGED[face.detail.slack > 1.5 * LOOSE]))
+            n, valley = less, valley * n / less
+        elif face.detail.slack and n > FEW_RIBS:
+            valley = 0.0
         places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
@@ -586,7 +588,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail) if role != "chrome" else 0.3 * (press or 0.35 * crown + 0.002))
+        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail) if role != "chrome" or ribs is None else 0.25 * valley)
         at = [[mb.verts[i] for i in row] for row in rows]
         # chosen on level 0's surface, so that a coarser level's are some of a finer one's
         like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
