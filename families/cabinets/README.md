@@ -140,12 +140,18 @@ The heaviest are kitchens with reeded fronts, 41,676 the most of 3,500 seeds, an
 ## Levels of detail
 
 `--lod 0 1 2` makes three, by the shared parts of `core/furniture` alone (`families/seats/README.md`, *Levels of detail*). Most of a cabinet is boards: a board is a box from level 1 on, 12
-triangles, and takes no fewer after that, so a cabinet of many gives a third to a quarter at level 2 and not a tenth. Handles and turned legs have fewer sides and rings, reeds lose their round and
+triangles, and takes no fewer after that, so a cabinet of many comes to about a third at level 2 and not to a tenth. Handles and turned legs have fewer sides and rings, reeds lose their round and
 then go, and louvres, slats and the bars of a pane stay. `tests/pure_cabinets_levels.py` sweeps them; each small sort of part, as the knobs, is held to its light by itself.
 
 | median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
 |---|---|---|---|---|
-@@cabinets@@
+| bedside | 1 568 | 1 128 | 572 | 4 144, 2 660, 1 608 |
+| bookcase | 1 220 | 488 | 368 | 5 568, 2 776, 1 632 |
+| dresser | 3 772 | 1 548 | 1 164 | 13 376, 4 148, 3 340 |
+| filing | 2 808 | 1 432 | 988 | 6 584, 2 680, 2 244 |
+| kitchen | 6 116 | 2 548 | 2 148 | 25 920, 6 232, 5 176 |
+| sideboard | 2 944 | 1 036 | 832 | 7 028, 3 172, 2 348 |
+| wardrobe | 2 856 | 1 296 | 1 028 | 8 852, 3 340, 3 340 |
 
 ## The rules
 

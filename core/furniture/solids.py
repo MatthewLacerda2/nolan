@@ -450,7 +450,7 @@ def _basket(box: Basket, detail: Detail) -> Mesh:
             u, v = (u, v) if top else (u + off * a, v + off * b)
             ids.append(mb.vert(box.place(box.spread(u, w), v, w)))
         return ids
-    rings = [ring(0.0 if plain else 0.004, 0.0, 0.0, 0)]
+    rings = [ring(0.004, 0.0, 0.0, 0)]        # drawn in, so that one that stands in another has no side in the plane of the other's
     rings += [] if plain else [ring(0.0, (j + t) / rows, swing * (0.15 if box.rim and j == rows - 1 else 1.0), j) for j in range(rows) for t in ((0.07, 0.93) if whole else (0.5,))]
     if box.blind or plain:
         rings.append(ring(0.0, 1.0, 0.0, 0))

@@ -126,6 +126,14 @@ class PartTests(unittest.TestCase):
         for one, two in zip((low, high), bounds(some)):
             self.assertLess(math.dist(one, two), 0.006)
 
+    def test_a_plain_basket_that_stands_in_another_is_not_in_the_plane_of_its_side(self):
+        """The arm of a wicker sofa, sunk by 15 mm: two flat sheets in one plane would flicker."""
+        arm = basket("arm", "body", (0.285, 0.0, 0.385), X, Y, (0.13, 0.5, 0.3), 0.03)
+        [mesh] = part_mesh(arm, detail_at(2, 3.0))
+        self.assertLess(triangles(mesh), 100)
+        for _, y, z in mesh.verts:
+            self.assertTrue(z > 0.4 or abs(y) < 0.247, (y, z))
+
     def test_a_foot_and_a_runner_stay_on_the_floor(self):
         runner = replace(PARTS["a hoop"], path=tuple((x, y, 0.01) for x, y, _ in PARTS["a hoop"].path))
         for part in (LEG, runner):

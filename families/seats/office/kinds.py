@@ -117,4 +117,4 @@ SPANS: dict[str, dict[str, Range]] = {
 EDGE, DOWN, OUT = 0.06, 600.0 / GRAVITY, 20.0       # who sits on an edge: how far in from it, kg, and the newtons they push outward with
 MARGIN = 0.02                       # how far inside its feet the weight falls, m
 TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 18_000, 90_000
-COARSER_SUGGESTIONS = (9_200, 4_700)      # at levels 1 and 2
+COARSER_SUGGESTIONS = (9_900, 4_900)      # at levels 1 and 2

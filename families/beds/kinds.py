@@ -107,10 +107,10 @@ class Kind:
 KINDS: dict[str, Kind] = {
     "single": Kind("Single bed", {"twin": 3, "twin_xl": 1}, 1, 2, 0.80,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.14), "width": (0.96, 1.82), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
-                    "weight": (25.0, 170.0)}, 26_000, (8_200, 5_400), 150_000),
+                    "weight": (25.0, 170.0)}, 26_000, (8_700, 5_900), 150_000),
     "double": Kind("Double bed", {"full": 1, "queen": 3, "king": 1.5}, 2, 3, 0.91,
                    {"sleeping height": (0.40, 0.92), "height": (0.42, 2.14), "width": (1.36, 2.85), "length": (1.90, 2.55), "mattress thickness": (0.19, 0.36),
-                    "weight": (45.0, 310.0)}, 36_000, (12_000, 6_000), 180_000),
+                    "weight": (45.0, 310.0)}, 36_000, (12_000, 6_400), 180_000),
 }
 
 PLAIN_BOARDS: frozenset[str] = frozenset({"modern", "mid_century", "industrial"})       # styles whose platform has a board behind it, without posts
