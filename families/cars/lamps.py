@@ -70,6 +70,7 @@ class Shape:
 # ---------- units ----------------------------------------------------------
 
 EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it at level 1, m
+BOWL_OFF = 0.35         # a bowl is all slopes: the share of the slack that it may stray
 EYE_OFF = 0.1           # and at a coarser one than this / its own size
 
 
@@ -86,7 +87,7 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
     out = [cup(face, points, front, ((1.0, room), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
-               ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
+               ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"), BOWL_OFF * face.detail.slack)]
     # fewer sides on a bulb a few millimetres wide
     rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
     fine = max(EYE, min(EYE * loose(face.detail), EYE_OFF * r * share))

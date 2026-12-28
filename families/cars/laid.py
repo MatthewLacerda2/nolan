@@ -528,8 +528,9 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
 FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light, ..
 MERGED = (2, 3)         # .. or where it is bright: then each stands for so many, at level 1 and at 2
 CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
+PANE_LOOSE = 1.8        # and at most so many times as much at a coarser level than 1
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
-WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0025, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
+WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0018, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
 
 
 def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
@@ -552,13 +553,13 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
-        valley = 0.35 * crown + 0.002 if press is None else press
+        valley = foot = 0.35 * crown + 0.002 if press is None else press     # the last one lies at the foot of the pane's edge
         if face.detail.slack and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
             less = max(2, round(n / MERGED[face.detail.slack > 1.5 * LOOSE]))
             n, valley = less, valley * n / less
         elif face.detail.slack and n > FEW_RIBS:
-            valley = 0.0
-        places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley) for k in range(3 * n + 1)]
+            valley = foot = 0.0
+        places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley if 0 < k < 3 * n else foot) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
     inside = max(2, math.ceil((b1 - b0 - 2 * edge) / 0.028))
@@ -588,7 +589,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail) if role != "chrome" or ribs is None else 0.25 * valley)
+        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * min(PANE_LOOSE, loose(face.detail)) if role != "chrome" or ribs is None else 0.25 * valley)
         at = [[mb.verts[i] for i in row] for row in rows]
         # chosen on level 0's surface, so that a coarser level's are some of a finer one's
         like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
@@ -652,7 +653,8 @@ def inset_ring(points: Sequence[Point2], gap: float) -> Outline:
             zip(points, _edge_normals(points))]
 
 
-RIM_OFF = 0.4           # a rim shows how its outline turns on all its sides: the share of the slack that it may stray
+RIM_OFF = 0.4           # a rim shows how its outline turns on all its sides: the share of the slack that it may stray, ..
+SMALL_RIM = 0.03        # .. but no more than this / the narrower way across it
 
 
 def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, float]],
@@ -664,7 +666,8 @@ def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, fl
     for (a, b), (na, nb) in zip(points, _edge_normals(points)):
         rings.append([face.at(a + na * out, b + nb * out, sink) for out, sink in section])
     if face.detail.slack:
-        detail = face.detail.at_most(RIM_OFF * face.detail.slack)
+        a0, a1, b0, b1 = spread(points)
+        detail = face.detail.at_most(min(RIM_OFF * face.detail.slack, SMALL_RIM * min(a1 - a0, b1 - b0)))
         return _strip(face, [rings[k] for k in around(list(zip(*rings)), detail)], section, role, True)
     return loft(rings, role, closed=True)
 
