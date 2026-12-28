@@ -12,16 +12,18 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from core.levels import detail_at
-from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, bounds, ellipse, outward, scale, sub, sweep
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, bounds, ellipse, outward, scale, sub, sweep, triangles
 
 from .coarser import HARD, Line, fewer_rings, fluted, gone, kept_along, kept_grid, kept_round, lost, section_of, shaded_edges, softened, steps_of
-from .lines import banded
+from .lines import banded, rounded
 from .parts import FIRST, Bar, Basket, Part, Rush, Shape, Slab, Tub, Weave, inset
 from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
+LONGEST = 0.05          # between two points of the side of a sheet, m
 STRAND = 0.0024         # how thick a woven strand is, m
 OPEN = 0.8              # a weave whose strands are a smaller share of their pitch is seen through
+TURNED = 6              # the least sides of one that gets thicker and thinner: of fewer, its slopes are too flat for their light
 BENT = 0.25             # how much of a bar's thickness the slack takes at most where it bends
 THIN = 0.035             # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
@@ -74,17 +76,19 @@ def role_meshes(parts: Sequence[Part], solids: Mapping[str, Sequence[Mesh]], rol
                 hard: Callable[[str], float], mesh_of: Callable[[Part, Detail, float], list[Mesh]] = part_mesh) -> dict[str, Mesh]:
     """One mesh for each role, an object each, at a level of detail: what a part leaves out goes by the size of the object it is in.
     `solids` are the parts' meshes at full detail, by name, and `mesh_of` makes them at another; `hard` is
-    the angle past which an edge of a role shades so. A role with nothing left is not among them."""
+    the angle past which an edge of a role shades so. A role with nothing left is
+    not among them, and one that a level makes no lighter is as at the level before."""
     out = {}
     for role in roles:
         own = [p for p in parts if p.role == role]
-        meshes = [m for p in own for m in solids[p.name]]
-        if level:
-            lo, hi = bounds(meshes)
-            detail = detail_at(level, max(b - a for a, b in zip(lo, hi)))
+        some = [[m for p in own for m in solids[p.name]]]
+        lo, hi = bounds(some[0])
+        for n in range(1, level + 1):
+            detail = detail_at(n, max(b - a for a, b in zip(lo, hi)))
             meshes = [m for p in own for m in mesh_of(p, detail, hard(role))]
-        if meshes:
-            out[role] = joined(meshes)
+            some.append(min(meshes, some[-1], key=lambda ms: sum(map(triangles, ms))))      # which lines stay is a choice: it may come out worse
+        if some[-1]:
+            out[role] = joined(some[-1])
     return out
 
 
@@ -109,7 +113,7 @@ def _section(bar: Bar, detail: Detail, angle: float) -> tuple[list[Vec2], bool, 
     if not bar.round:
         return square(bar.width, bar.height, bar.edge, detail), False, 1.0
     a, b = bar.width / 2, bar.height / 2
-    section, soft, reach = section_of(a, b, bar.sides, detail, angle, max(bar.scales))
+    section, soft, reach = section_of(a, b, bar.sides, detail, angle, max(bar.scales), TURNED if bar.sizes else 4)
     if detail.slack and not bar.level and abs(bar.box[0][2]) < 1e-6:     # a runner or a wheel, which has a corner on the floor
         return ellipse(a, b, 4 * max(1, round(len(section) / 4))), True, 1.0
     return section, soft, reach
@@ -348,7 +352,8 @@ def _weave(sheet: Weave, detail: Detail) -> list[Mesh]:
     cords = len(sheet.ways) == 1
     if detail.slack and not cords and (sheet.strand >= OPEN or min(pitch) - width <= 2 * detail.slack):
         middle = add(sheet.origin, scale(sheet.normal, (sheet.thick - STRAND) / 2))
-        flat = replace(sheet, origin=middle, thick=STRAND, edge=0.0)
+        outline = rounded(sheet.outline, (0.0,) * len(sheet.outline), LONGEST)      # its sides follow its curve, as the strands did
+        flat = replace(sheet, origin=middle, thick=STRAND, edge=0.0, outline=outline)
         return [_checks(flat, pitch) if sheet.checks else _slab(flat, detail, HARD)]
     behind = rise if detail.slack and not cords else 0.0
     if cords:

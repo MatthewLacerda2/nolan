@@ -298,13 +298,13 @@ class Kind:
 
 
 KINDS: dict[str, Kind] = {
-    "bedside": Kind("Bedside table", BEDSIDE, 3_000, (1_000, 500), 40_000),
-    "bookcase": Kind("Bookcase", BOOKCASE, 3_000, (1_000, 500), 50_000),
-    "dresser": Kind("Chest of drawers", DRESSER, 5_000, (1_000, 500), 60_000),
-    "filing": Kind("Filing cabinet", FILING, 3_000, (1_000, 500), 50_000, FILING_LOOKS, PAPER, True, True),
-    "kitchen": Kind("Kitchen", KITCHEN, 8_000, (1_000, 500), 250_000, KITCHEN_LOOKS),
-    "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, (1_000, 500), 60_000),
-    "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, (1_000, 500), 60_000),
+    "bedside": Kind("Bedside table", BEDSIDE, 3_000, (1_100, 570), 40_000),
+    "bookcase": Kind("Bookcase", BOOKCASE, 3_000, (490, 370), 50_000),
+    "dresser": Kind("Chest of drawers", DRESSER, 5_000, (1_500, 1_200), 60_000),
+    "filing": Kind("Filing cabinet", FILING, 3_000, (1_400, 990), 50_000, FILING_LOOKS, PAPER, True, True),
+    "kitchen": Kind("Kitchen", KITCHEN, 8_000, (2_500, 2_100), 250_000, KITCHEN_LOOKS),
+    "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, (1_000, 830), 60_000),
+    "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, (1_300, 1_000), 60_000),
 }
 
 

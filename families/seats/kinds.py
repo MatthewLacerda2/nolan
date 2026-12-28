@@ -206,7 +206,7 @@ CHAIR = Kind(
     # upright, leaning back, forward and to either side
     loads=tuple(Load(at) for at in ((0.0, 0.0), (0.0, 0.52), (0.0, -0.36), (0.4, 0.0), (-0.4, 0.0))),
     triangle_suggestion=9_000,
-    coarser_suggestions=(1_000, 500),
+    coarser_suggestions=(2_800, 1_100),
     triangle_ceiling=150_000,
 )
 
@@ -299,7 +299,7 @@ STOOL = Kind(
     # leaning on any edge of it, as EN 1022 tries a stool
     loads=(Load((0.0, 0.0)), *LEANS, *(replace(load, at=load.at[::-1]) for load in LEANS)),
     triangle_suggestion=6_000,
-    coarser_suggestions=(1_000, 500),
+    coarser_suggestions=(2_000, 950),
     triangle_ceiling=100_000,
     heights={"low": Height(3, (0.440, 0.485), None, back=False), "counter": Height(3, (0.61, 0.67), (0.262, 0.308)),
              "bar": Height(4, (0.73, 0.79), (0.262, 0.308))},
@@ -355,7 +355,7 @@ BENCH = Kind(
     # the same leans along it, and one person at either end
     loads=(Load((0.0, 0.0)), *LEANS, *(Load((x, 0.0), inset=0.15, margin=0.0) for x in (-1.0, 1.0))),
     triangle_suggestion=8_000,
-    coarser_suggestions=(1_000, 500),
+    coarser_suggestions=(800, 320),
     triangle_ceiling=100_000,
     # between arms each has 46 cm at least, so four of them sit on one of eight feet
     persons={2: Company(3, (0.92, 1.22), (1.10, 1.34)), 3: Company(4, (1.35, 1.60), (1.56, 1.76)),

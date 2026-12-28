@@ -34,12 +34,12 @@ def lost(part: Part, detail: Detail) -> bool:
     return detail.slack > 0.0 and max(b - a for a, b in zip(*part.box)) <= 2 * detail.slack
 
 
-def sides_of(radius: float, sides: int, detail: Detail) -> int:
-    """How many sides a round of this radius has that has `sides` at full detail."""
+def sides_of(radius: float, sides: int, detail: Detail, least: int = 4) -> int:
+    """How many sides a round of this radius has that has `sides` at full detail: `least` or more, or three where it is no thicker than the slack."""
     if not detail.slack:
         return detail.turn(sides)
     enough = math.pi / math.acos(1.0 - detail.slack / 2 / radius) if radius > detail.slack else 3
-    return max(4 if radius > detail.slack else 3, min(detail.turn(sides), math.ceil(enough)))
+    return max(least if radius > detail.slack else 3, min(detail.turn(sides), math.ceil(enough)))
 
 
 def steps_of(radius: float, steps: int, detail: Detail) -> int:
@@ -49,8 +49,8 @@ def steps_of(radius: float, steps: int, detail: Detail) -> int:
     return next((n for n in range(1, steps) if radius * (1.0 - math.cos(math.pi / 4 / n)) <= detail.slack / 2), steps)
 
 
-def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0) -> tuple[list[Vec2], bool, float]:
-    """(the section of a round rod of half-sizes (a, b), whether its sides shade soft, how much of it the full one's sides reach). `size` is how much larger it gets along its line. One
+def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0, least: int = 4) -> tuple[list[Vec2], bool, float]:
+    """(the section of a round rod of half-sizes (a, b), whether its sides shade soft, how much of it the full one's sides reach). `size` is how much larger it gets along its line, `least` as for `sides_of`. One
     whose few sides shade hard at full detail, as they turn by more than `angle`, is a prism of every
     other one of them, or as it was where only some do or that is too coarse."""
     if not detail.slack:
@@ -63,7 +63,7 @@ def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, siz
         left = sides // ROUNDED
         more, start = widened(left), 1.5 * math.pi / left
         return [(more * a * math.cos(start + 2 * math.pi * k / left), more * b * math.sin(start + 2 * math.pi * k / left)) for k in range(left)], False, reach / more
-    left = sides_of(max(a, b) * size, sides, detail)
+    left = sides_of(max(a, b) * size, sides, detail, least)
     more = widened(left)
     return ellipse(more * a, more * b, left), True, reach / more
 

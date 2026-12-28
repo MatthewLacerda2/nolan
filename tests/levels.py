@@ -62,6 +62,8 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
                 problem = "not in level 0"
             if not problem and level and abs(up - has[name][0][1]) > GROUND:
                 problem = "another origin than at level 0"
+            if not problem and level and triangles(mesh) > min(triangles(own) for own, _ in has[name].values()):
+                problem = f"{triangles(mesh)} triangles, more than at a level before it"
             if problem:
                 return f"{name} at level {level}: {problem}"
             has.setdefault(name, {})[level] = mesh, up

@@ -159,7 +159,7 @@ SOFA = SoftKind(
     spans={"seat height": (0.40, 0.53), "seat depth": (0.48, 0.71), "height": (0.67, 0.99), "width over all": (1.18, 3.05),
            "depth over all": (0.72, 1.08), "arm height": (0.51, 0.89), "back angle": (5.0, 20.0)},
     triangle_suggestion=22_000,
-    coarser_suggestions=(1_000, 500),
+    coarser_suggestions=(4_900, 1_500),
     triangle_ceiling=150_000,
 )
 
@@ -202,7 +202,7 @@ ARMCHAIR = SoftKind(
     spans={"seat height": (0.40, 0.51), "seat depth": (0.45, 0.63), "height": (0.67, 1.15), "width over all": (0.58, 1.02),
            "depth over all": (0.64, 1.04), "arm height": (0.51, 0.84), "back angle": (4.0, 20.0)},
     triangle_suggestion=12_000,
-    coarser_suggestions=(1_000, 500),
+    coarser_suggestions=(5_200, 2_400),
     triangle_ceiling=100_000,
 )
 

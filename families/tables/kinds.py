@@ -43,7 +43,7 @@ CAFE = Kind(
                {"metal": 1}, SOFT),
         Design("traditional", OUT, 3, {"square": 2, "turned": 1}, {"square": 1}, SLATS, {"wood": 3, "paint": 1}),
     ),
-    triangle_suggestion=5_000, coarser_suggestions=(1_000, 500), triangle_ceiling=60_000,
+    triangle_suggestion=5_000, coarser_suggestions=(1_700, 550), triangle_ceiling=60_000,
 )
 
 DINING = Kind(
@@ -88,7 +88,7 @@ DINING = Kind(
         Design("traditional", OUT, 3, {"square": 2, "turned": 2, "tapered": 1}, {"rectangular": 3, "square": 1}, PLANKS, {"wood": 3, "paint": 1}, stretchers=TIED),
         Design("traditional", OUT, 2, {"claws": 1, "cast": 1}, {"round": 1}, {("slab", "stone"): 1, ("slab", "metal"): 1, **SLATS}, {"metal": 1}, SOFT),
     ),
-    triangle_suggestion=6_000, coarser_suggestions=(1_000, 500), triangle_ceiling=80_000,
+    triangle_suggestion=6_000, coarser_suggestions=(520, 310), triangle_ceiling=80_000,
 )
 
 BAR = Kind(
@@ -121,7 +121,7 @@ BAR = Kind(
                {"wood": 6, "paint": 1}, SOFT, stretchers={"h": 2, "none": 1}),
         Design("traditional", OUT, 3, {"square": 1, "turned": 1, "tapered": 1}, {"square": 1, "rectangular": 2}, PLANKS, {"wood": 3, "paint": 1}, stretchers={"h": 1, "ends": 1}),
     ),
-    triangle_suggestion=6_000, coarser_suggestions=(1_000, 500), triangle_ceiling=60_000,
+    triangle_suggestion=6_000, coarser_suggestions=(1_100, 420), triangle_ceiling=60_000,
 )
 
 KINDS: dict[str, Kind] = {"cafe": CAFE, "dining": DINING, "bar": BAR, "desk": DESK, "coffee": COFFEE}
