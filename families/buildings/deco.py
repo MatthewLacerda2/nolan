@@ -7,6 +7,8 @@ windows.
 
 Every floor plan is symmetrical about the middle of the front, where the entrance is: the
 front has an odd number of bays, and a step takes as many from its left as from its right.
+
+What is decided here is decided once; what is drawn from it, `walls` in `plan_deco` and the crown, comes again coarser (detail.py).
 """
 import math
 from dataclasses import replace
@@ -18,8 +20,9 @@ from core.streams import Streams, streams
 from .deco_crown import plan_crown, settle
 from .deco_entrance import portal
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad, core, outline, sides
-from .face import FACES, Box, Opening, OUT_ONLY, Vec3
-from .glazing import glaze
+from .detail import WHOLE, Fine, Sketch
+from .face import FACES, Box, Opening, OUT_ONLY, Quad, Tier, Vec3
+from .glazing import glaze, plainer
 from .lobby import PAIR_MIN
 from .outline import ring
 from .roof.place import kinds_on
@@ -27,7 +30,7 @@ from .spec import BuildingSpec
 from .styles import Style
 from .tower import Tower
 from .variants import only
-from .windows import framed, window_dressing
+from .windows import FRAME, PANE_IN, framed, window_dressing
 
 if TYPE_CHECKING:
     from .plan import Variants
@@ -197,10 +200,10 @@ class _Windows:
         key = (s.face, full, round(u1 - u0, 6), round(z1 - z0, 6), blind)
         if key not in self.known:
             if full:
-                boxes = glaze(*s.corners, o, self.pattern)
+                boxes = glaze(*s.corners, o, self.pattern, self.cl.fine)
             else:
-                boxes = (framed(*s.corners, s.face, u0, u1, z0, z1, 0.6 * o.recess)
-                         + window_dressing(*s.corners, o))
+                boxes = plainer(*s.corners, o, framed(*s.corners, s.face, u0, u1, z0, z1, 0.6 * o.recess), self.cl.fine, FRAME - PANE_IN)
+                boxes += window_dressing(*s.corners, o, self.cl.fine)
             self.known[key] = at, [replace(b, tag="window") for b in boxes]
         origin, boxes = self.known[key]
         dx, dy, dz = (p - q for p, q in zip(at, origin))
@@ -213,8 +216,8 @@ class _Windows:
         self.openings.append(o)
         n = max(self.panes, round((u1 - u0) / 1.6))
         self.shop_panes.append(n)
-        self.cl.boxes += [replace(b, tag="window") for b in framed(
-            *s.corners, s.face, u0, u1, z0, z1, 0.6 * o.recess, tuple(k / n for k in range(1, n)), (0.76,))]
+        boxes = framed(*s.corners, s.face, u0, u1, z0, z1, 0.6 * o.recess, tuple(k / n for k in range(1, n)), (0.76,))
+        self.cl.boxes += [replace(b, tag="window") for b in plainer(*s.corners, o, boxes, self.cl.fine, FRAME - PANE_IN)]
 
 
 # ---------- what was built ---------------------------------------------------
@@ -248,72 +251,75 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
     top_shape = steps[-1][1]
     v = replace(v, crown=settle(v.crown, top_shape, g, n))
     look = Look(v.pier, v.spandrel)
-    cl = Cladding(g, levels, look)
-    windows = _Windows(seeded, st, v, cl)
-
-    def rows(first: int, end: int, s: Side) -> list[Row]:
-        out = []
-        for k in range(first, end):
-            z, h = floors[k], heights[k]
-            if k == 0 and s.level == "full":
-                out.append(Row(SHOP_SILL, h - SHOP_HEAD, windows.shop, whole=True))
-                continue
-            head = max(v.head, SPANDREL_HEAD) if k == base - 1 else v.head
-            out.append(Row(z + v.sill, z + h - head, partial(windows.window, k)))
-        return out
-
-    def shape_at(storey: int) -> Shape:
-        return [shape for s, shape in steps if s <= storey][-1]
-
     lot = steps[0][1]
     finial = seeded("finial").draw((0.7, 1.5))
     raised = 1.25 * finial * seeded("raised middle").pick((0.0, 0.75, 1.15))     # of the middle bay's parapet, at the roof
 
     # the entrance takes the middle bay, or three where one is too narrow for a portal
-    skip = door = None
+    skip = None
     if levels["front"] == "full":
         mid, wide = g.nx // 2, 1 if g.nx >= 5 and g.xs[1] - g.xs[0] < 3.8 else 0
         skip = g.xs[mid - wide], g.xs[mid + 1 + wide]
-    tiers = []
-    bay_rows = []
 
-    def record(shape: Shape) -> None:
+    def shape_at(storey: int) -> Shape:
+        return [shape for s, shape in steps if s <= storey][-1]
+    starts = sorted({0, *([base] if base < n else []), *(s for s, _ in steps)})
+
+    def walls(fine: Fine = WHOLE) -> tuple[list[Box], list[Quad], list[Tier], _Windows, Opening | None, str]:
+        """Everything under the roof: what is drawn, its tiers, its windows, its door and the kind of its portal."""
+        cl = Cladding(g, levels, look, fine)
+        windows = _Windows(seeded, st, v, cl)
+
+        def rows(first: int, end: int, s: Side) -> list[Row]:
+            out = []
+            for k in range(first, end):
+                z, h = floors[k], heights[k]
+                if k == 0 and s.level == "full":
+                    out.append(Row(SHOP_SILL, h - SHOP_HEAD, windows.shop, whole=True))
+                    continue
+                head = max(v.head, SPANDREL_HEAD) if k == base - 1 else v.head
+                out.append(Row(z + v.sill, z + h - head, partial(windows.window, k)))
+            return out
+
+        tiers, door, built = [], None, v.portal
+        for s, e in zip(starts, [*starts[1:], n]):
+            above = shape_at(e) if e < n else None
+            tiers.append(clad(cl, shape_at(s), floors[s], floors[e], lambda side: rows(s, e, side),
+                              "base" if s == 0 else "facade", above, finial * (1.25 if e == n else 1.0),
+                              v.pier if s else "flat", skip if s == 0 else None, raised if e == n else 0.0))
+        _plinth(cl, lot, g, levels, skip)
+        if skip:
+            front = sides(lot, g, levels, fine)[0]
+            boxes, quads, door, built = portal(front, core(lot, g, levels), skip[0] + g.pier / 2, skip[1] - g.pier / 2,
+                                               floors[base] - (BELT if base < n else 0.0), v.portal, seeded("canopy"))
+            if base < n:        # behind the belt
+                cl.boxes.append(front.box(skip[0] + g.pier / 2, skip[1] - g.pier / 2, floors[base] - BELT,
+                                          floors[base], 0.05, front.relief.core, "base", OUT_ONLY, "portal"))
+            cl.boxes += boxes
+            cl.quads += quads
+        if base < n:
+            zb = floors[base]
+            inner = min(s.relief.core for s in sides(lot, g, levels))
+            for out, z0, z1 in ((0.32, zb - BELT, zb - 0.24), (0.42, zb - 0.24, zb)):
+                cl.quads += ring(outline(lot, g, levels), lambda w: ((inner, z0), (out, z0), (out, z1), (inner, z1))
+                                 if w.full else None, "base", "belt")
+        return cl.boxes, cl.quads, tiers, windows, door, built
+
+    sketch = Sketch()
+    _, _, tiers, windows, door, built = sketch.draw(walls)
+    v = replace(v, portal=built)
+    bay_rows = []
+    for k, s in enumerate(starts):
+        shape = shape_at(s)
         for face in FACES:
             lines = g.xs[shape.i0:shape.i1 + 1] if face in ("front", "back") else g.ys[shape.j0:shape.j1 + 1]
-            bay_rows.append((len(tiers), face, tuple((round(a, 4), round(b, 4))
-                                                     for a, b in zip(lines, lines[1:]))))
+            bay_rows.append((k, face, tuple((round(a, 4), round(b, 4)) for a, b in zip(lines, lines[1:]))))
 
-    starts = sorted({0, *([base] if base < n else []), *(s for s, _ in steps)})
-    for s, e in zip(starts, [*starts[1:], n]):
-        shape = shape_at(s)
-        above = shape_at(e) if e < n else None
-        record(shape)
-        tiers.append(clad(cl, shape, floors[s], floors[e], lambda side: rows(s, e, side),
-                          "base" if s == 0 else "facade", above, finial * (1.25 if e == n else 1.0),
-                          v.pier if s else "flat", skip if s == 0 else None, raised if e == n else 0.0))
-    _plinth(cl, lot, g, levels, skip)
-    if skip:
-        front = sides(lot, g, levels)[0]
-        boxes, quads, door, built = portal(front, core(lot, g, levels), skip[0] + g.pier / 2, skip[1] - g.pier / 2,
-                                    floors[base] - (BELT if base < n else 0.0), v.portal, seeded("canopy"))
-        v = replace(v, portal=built)
-        if base < n:        # behind the belt
-            cl.boxes.append(front.box(skip[0] + g.pier / 2, skip[1] - g.pier / 2, floors[base] - BELT,
-                                      floors[base], 0.05, front.relief.core, "base", OUT_ONLY, "portal"))
-        cl.boxes += boxes
-        cl.quads += quads
-    if base < n:
-        zb, back = floors[base], sides(lot, g, levels)
-        inner = min(s.relief.core for s in back)
-        for out, z0, z1 in ((0.32, zb - BELT, zb - 0.24), (0.42, zb - 0.24, zb)):
-            cl.quads += ring(outline(lot, g, levels), lambda w: ((inner, z0), (out, z0), (out, z1), (inner, z1))
-                             if w.full else None, "base", "belt")
-
-    crown = plan_crown(v.crown, top_shape, g, floors[n], v.storey_height, n, look, dict(st.rooftop),
-                       st.tank_chance, seeded)
+    *_, crown = sketch.draw(plan_crown, v.crown, top_shape, g, floors[n], v.storey_height, n, look, dict(st.rooftop),
+                            st.tank_chance, seeded)
     roofs = {t.hi[2] for t in (*tiers, *crown.tiers)}
-    mast = [b for b in crown.boxes if b.tag == "mast"]
-    boxes, quads = [*cl.boxes, *crown.boxes], [*cl.quads, *crown.quads]
+    boxes, quads = sketch.boxes, sketch.quads
+    mast = [b for b in boxes if b.tag == "mast"]
     some = any(full)
     relief = any(p.tag == "relief" for p in (*boxes, *quads))
     panes = [o for o in windows.openings if o.kind == "window"]
@@ -345,7 +351,8 @@ def plan_deco(spec: BuildingSpec, st: Style, v: "Variants", levels: dict[str, st
         door="none" if not door else "double" if door.u1 - door.u0 >= PAIR_MIN else "single")
     return Tower((*tiers, *crown.tiers), tuple(boxes), tuple(quads),
                  (*([door] if door else []), *windows.openings), v, tuple(zip(floors, heights)),
-                 tuple(roofs), tuple(bay_rows), {}, (), crown.solids, crown.rooftop)
+                 tuple(roofs), tuple(bay_rows), {}, (), tuple(sketch.solids), crown.rooftop,
+                 tuple(sketch.drawings))
 
 
 def _plinth(cl: Cladding, lot: Shape, g: Grid, levels: dict[str, str],

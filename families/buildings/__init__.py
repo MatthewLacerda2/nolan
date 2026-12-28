@@ -30,6 +30,13 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return style.triangle_suggestion, style.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen archetype's triangle suggestion at each level of detail."""
+    from .styles import STYLES
+    style = STYLES[args.kind]
+    return style.triangle_suggestion, *style.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .spec import BuildingSpec
     return BuildingSpec(archetype=args.kind, width=args.width, depth=args.depth,
@@ -50,7 +57,7 @@ def generate(args: argparse.Namespace) -> tuple[list, dict]:
     from .plan import plan_to_dict
 
     plan = _plan(spec_from_args(args))
-    return build_building(plan.spec, plan=plan), plan_to_dict(plan)
+    return build_building(plan.spec, plan=plan, level=getattr(args, "level", 0)), plan_to_dict(plan)
 
 
 def validate(args: argparse.Namespace):

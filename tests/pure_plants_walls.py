@@ -11,7 +11,7 @@ import unittest
 from collections import Counter
 from collections.abc import Iterator
 
-from core.mesh import lerp
+from core.mesh import bounds, lerp
 from families.buildings.face import FACES, NORMAL_AXIS, U_AXIS
 from families.buildings.plan import Plan as House
 from families.buildings.plan import plan_building
@@ -48,12 +48,13 @@ def grown(wall: Wall, kind: str, seed: int, **options) -> Plan:
 
 
 def parts_on(house: House, face: str) -> dict[tuple[int, int], list]:
-    """The building's own boxes and quads that stand out of a face, and its openings, by the cells of the wall they are in: x0, z0,
+    """The building's own boxes, quads and solids that stand out of a face, and its openings, by the cells of the wall they are in: x0, z0,
     x1, z1 as seen from outside, how far out, and what it is."""
     across, along = NORMAL_AXIS[face], U_AXIS[face]
     turn, half = -1.0 if face in ("back", "left") else 1.0, (house.spec.width / 2, house.spec.depth / 2)[across]
     boxes = [(b.lo, b.hi, b.tag or b.role) for b in house.parts]
     boxes += [(tuple(map(min, *q.pts)), tuple(map(max, *q.pts)), q.tag or q.role) for q in house.quads]
+    boxes += [(*bounds([s.mesh]), s.tag) for s in house.solids]
     found = [(lo[along], lo[2], hi[along], hi[2], (-lo[across] if face in ("front", "left") else hi[across]) - half, tag) for lo, hi, tag in boxes]
     found = [part for part in found if part[4] > 1e-6]
     found += [(o.u0, o.z0, o.u1, o.z1, math.inf, o.kind) for o in house.openings if o.face == face]

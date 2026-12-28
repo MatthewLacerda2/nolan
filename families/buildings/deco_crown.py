@@ -8,13 +8,15 @@
 `parapet`   the same with what its floors and its room allow: low buildings, and roofs too small
 
 A block is walled like the tower under it (`deco_wall.clad`), on a closer grid of its own.
-Its glass and louvres are not openings: there is no floor behind them.
+Its glass and louvres are not openings: there is no floor behind them. Coarser, a louvre is its front, and so is
+a rib on a spire, which goes after that.
 """
 from dataclasses import dataclass
 
 from core.streams import Streams
 
 from .deco_wall import Cladding, Grid, Look, Row, Shape, Side, clad
+from .detail import WHOLE, Fine
 from .face import OUT_ONLY, Box, Quad, RoofPart, Solid, Tier
 from .grid import Footprint
 from .roof.place import WALK_UP, Roof, plan_roof
@@ -34,9 +36,6 @@ FULL = dict.fromkeys(("front", "back", "left", "right"), "full")
 class Crown:
     kind: str                   # what was built
     tiers: tuple[Tier, ...]
-    boxes: tuple[Box, ...]
-    quads: tuple[Quad, ...]
-    solids: tuple[Solid, ...] = ()
     rooftop: tuple[RoofPart, ...] = ()
 
 
@@ -79,8 +78,8 @@ def _shrunk(fp: Footprint, by: float) -> Footprint:
 
 
 class _Builder:
-    def __init__(self, look: Look) -> None:
-        self.look = look
+    def __init__(self, look: Look, fine: Fine) -> None:
+        self.look, self.fine = look, fine
         self.tiers: list[Tier] = []
         self.boxes: list[Box] = []
         self.quads: list[Quad] = []
@@ -95,16 +94,17 @@ class _Builder:
             return tuple(a + edge + (b - a - 2 * edge) * k / n for k in range(n + 1))
 
         g = Grid(lines(*fp[:2]), lines(*fp[2:]), 1, 0.6, 0.0, edge)
-        cl = Cladding(g, FULL, self.look)
+        cl = Cladding(g, FULL, self.look, self.fine)
 
         def slot(s: Side, u0: float, u1: float, z0: float, z1: float) -> None:
             cl.boxes.append(s.box(u0, u1, z0, z1, -0.36, -0.4, "glass", OUT_ONLY, "slot"))
             if filling == "louvre":
                 count = max(2, round((z1 - z0) / 0.4))
+                keep = OUT_ONLY if self.fine.under("trim", 0.16, 1.5) else ("out", "z-", "z+")
                 for k in range(count):
                     c = z0 + (k + 0.5) * (z1 - z0) / count
                     cl.boxes.append(s.box(u0, u1, c - 0.07, c + 0.07, -0.2, -0.36, "trim",
-                                          ("out", "z-", "z+"), "slot"))
+                                          keep, "slot"))
                 return
             mid = (u0 + u1) / 2
             cl.boxes.append(s.box(mid - 0.05, mid + 0.05, z0, z1, -0.28, -0.36, "frame",
@@ -145,7 +145,7 @@ class _Builder:
             along = ((b[0] - a[0]) / length, (b[1] - a[1]) / length)
             out = (along[1], -along[0])
             count = max(3, round(length / 1.6))
-            for k in range(1, count):
+            for k in range(1, count) if not self.fine.under("trim", 0.1, 0.5) else ():
                 t = k / count
                 foot = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, z)
                 peak = (d[0] + (c[0] - d[0]) * t, d[1] + (c[1] - d[1]) * t, top)
@@ -157,7 +157,8 @@ class _Builder:
                 def lifted(p: tuple[float, ...], h: float, up: bool) -> tuple[float, float, float]:
                     return p[0] + (o[0] if up else 0.0), p[1] + (o[1] if up else 0.0), h
 
-                for (l, m, lu, mu) in ((p0, p1, True, True), (p0, p0, False, True), (p1, p1, True, False)):
+                shown = ((p0, p1, True, True), (p0, p0, False, True), (p1, p1, True, False))
+                for (l, m, lu, mu) in shown[:1 if self.fine.under("trim", 0.14, 1.5) else 3]:
                     n, r = (q0 if l is p0 else q1), (q0 if m is p0 else q1)
                     self.quads.append(Quad("trim", (lifted(l, z, lu), lifted(m, z, mu),
                                                     lifted(r, top, mu), lifted(n, top, lu)), "spire"))
@@ -167,7 +168,8 @@ class _Builder:
 
 
 def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors: int, look: Look,
-               small: dict[str, float], tank_chance: float, seeded: Streams) -> Crown:
+               small: dict[str, float], tank_chance: float, seeded: Streams, fine: Fine = WHOLE
+               ) -> tuple[list[Box], list[Quad], list[Solid], Crown]:
     """The crown `settle` allowed, on the roof of `shape` at height z, or a tank where the seed draws
     one and it fits. `small` has the odds of the small parts on a flat roof."""
     tank = floors > WALK_UP and seeded("tank crown").chance(tank_chance)
@@ -178,8 +180,9 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors
             plan_roof(roof, floors, small, {}, seeded, tank)
         tank = any(p.kind == "tank" for p in roof.parts)
         if tank or kind == "parapet":
-            return Crown("tank" if tank else "parapet", (), (), (), tuple(roof.solids), tuple(roof.parts))
-    b = _Builder(look)
+            solids = [solid for make in roof.drawings for solid in make(fine=fine)]
+            return [], [], solids, Crown("tank" if tank else "parapet", (), tuple(roof.parts))
+    b = _Builder(look, fine)
     fp = room(shape, g)
     small = _least(fp)
     top = z + HEADROOM[0] * z + HEADROOM[1]
@@ -211,4 +214,4 @@ def plan_crown(kind: str, shape: Shape, g: Grid, z: float, storey: float, floors
         # its mast is 0.3 of it: over a broad low tower it is less steep, not taller than the tower can carry
         rise = _least(fp) * seeded("spire").draw((1.15, 1.6))
         b.spire(fp, z, min(rise, (top - z - 0.6) / 1.3))
-    return Crown(kind, tuple(b.tiers), tuple(b.boxes), tuple(b.quads))
+    return b.boxes, b.quads, [], Crown(kind, tuple(b.tiers))
