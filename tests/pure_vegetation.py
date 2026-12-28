@@ -15,7 +15,7 @@ from core.rules import Problem
 from core.streams import Streams, streams
 from core.vegetation.branches import STEM, TWIG, Branch, Root, crossing
 from core.vegetation.foliage import Habit, along_shoots, on_spurs, shoot, thinned
-from core.vegetation.frond import OUTLINES, Blade, Fan, Foliage, Ray, Rib, bent, blade_line
+from core.vegetation.frond import BLADES, OUTLINES, Blade, Fan, Foliage, Ray, Rib, bent, blade_line
 from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, turned_colors
 from core.vegetation.rules import leaf_problem, through_problem, wood_problem
@@ -296,6 +296,21 @@ class FrondTests(unittest.TestCase):
                 self.assertTrue(all(face_normal(mesh, face)[2] > 0.0 for face in mesh.faces))
                 self.assertEqual(mesh.verts[1][2] > 1.0, fold > 0)
         self.assertLess(blade_line(Blade((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), 0.5, 0.05, 1.5), 2)[-1][0][2], 0.8)
+
+    def test_blades_have_the_area_of_all_at_every_level_however_they_hang(self):
+        """A blade of two triangles spans no bow: neither a stiff one, nor a narrow strand that hangs."""
+        for length, width, sag, fold in ((0.4, 0.035, 0.0, 0.55), (0.4, 0.035, 0.3, 0.55), (0.9, 0.05, 1.5, -0.45), (0.4, 0.015, 1.5, 0.0)):
+            blades = tuple(Blade((0.05 * k, 0.0, 1.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0), length, width, sag) for k in range(60))
+            for cuts in BLADES:
+                areas = []
+                for level in (0, 1, 2):
+                    leaf = Foliage(level=level)
+                    leaf.blades(blades, cuts, fold, self.GREEN)
+                    mesh, _ = leaf.mesh()
+                    self.assertTrue(all(face_normal(mesh, face)[2] > 0.0 for face in mesh.faces))
+                    areas.append(sum(face_area(mesh, face) for face in mesh.faces))
+                for area in areas[1:]:
+                    self.assertAlmostEqual(area / areas[0], 1.0, delta=0.2, msg=(length, sag, cuts))
 
     def test_a_whole_leaf_is_one_sheet_wound_one_way(self):
         rib = self._rib(sag=0.8)

@@ -20,10 +20,9 @@ from .leaf import ROLE
 Tint = tuple[Vec3, Vec3]                # the colours of a part's foot and of its tip, linear
 # (how far along a blade, its width there), by how many cuts it has between its foot and its tip
 OUTLINES: dict[int, tuple[tuple[float, float], ...]] = {1: ((0.38, 1.0),), 2: ((0.24, 1.0), (0.66, 0.78))}
-KITE, CHIP = 0, -1          # a blade of fewer triangles than one cut makes: two that meet along its rib, or one
-# what a blade is at levels 1 and 2, by its cuts at level 0, the share of them that is left there, and of their area: fewer
-# narrow blades that stood close cover each other less
-BLADES: dict[int, tuple[tuple[int, float, float], ...]] = {2: ((1, 0.66, 1.0), (KITE, 0.35, 1.0)), 1: ((KITE, 0.66, 0.92), (CHIP, 0.4, 1.0))}
+KITE, CHIP = 0, -1          # a blade of fewer triangles than one cut makes: two, which meet along its rib or, where it bends, across it, or one
+# what a blade is at levels 1 and 2, by its cuts at level 0, and the share of them that is left there
+BLADES: dict[int, tuple[tuple[int, float], tuple[int, float]]] = {2: ((1, 0.66), (KITE, 0.35)), 1: ((KITE, 0.66), (CHIP, 0.4))}
 FINGERS = (1.0, 0.6)    # the share of a fan's fingers that is left there
 VALLEY = 0.72           # the colour of a fan's folds on their low side, of the rest's
 KEEL = 1.1              # how deep a rib is under its flat top, of its half width
@@ -198,10 +197,10 @@ class Foliage:
     def blades(self, blades: tuple[Blade, ...], cuts: int, fold: float, tint: Tint) -> None:
         """The blades of one leaf, those that this level keeps."""
         if self.level and blades:
-            form, share, area = BLADES[cuts][self.level - 1]
+            form, share = BLADES[cuts][self.level - 1]
             some = [blades[k] for k in kept(len(blades), share)]
             had, has = (sum(one.length * one.width for one in own) for own in (blades, some))
-            wider = area * _area(cuts, fold) * had / (_area(form, fold) * has)
+            wider = _area(cuts, fold) * had / (_area(form, fold) * has)
             blades, cuts = [one._replace(width=wider * one.width) for one in some], form
         for one in blades:
             self.blade(one, cuts, fold, tint)
@@ -235,17 +234,21 @@ class Foliage:
         self._faces(faces, flat, first)
 
     def _plain(self, blade: Blade, form: int, fold: float, tint: Tint) -> None:
-        """A blade of two triangles, or of one, which is widest at its foot. Its ends are where those of a finer one are."""
+        """A blade of two triangles, or of one, which is widest at its foot. Its ends are where those of a finer one are. One that
+        hangs lower than its fold is deep bends across: along its rib its two triangles would span the bow of it."""
         first, line = len(self.verts), blade_line(blade, 1)
         side = cross(blade.along, blade.face)
         at = OUTLINES[1][0][0]
         p, way = line[1] if form == KITE else (add(blade.foot, scale(blade.along, 0.02 * blade.length)), blade.along)
-        over, half = scale(cross(side, way), fold * blade.width / 2 if form == KITE else 0.0), scale(side, blade.width / 2)
+        chord = sub(line[-1][0], blade.foot)
+        bow = math.dist(p, add(blade.foot, scale(chord, dot(sub(p, blade.foot), chord) / dot(chord, chord))))
+        deep = fold * blade.width / 2 if form == KITE and bow < abs(fold) * blade.width / 2 else 0.0
+        over, half = scale(cross(side, way), deep), scale(side, blade.width / 2)
         edges = [add(add(p, scale(half, -1.0)), over), add(add(p, half), over)]
         if form == KITE:
             self.verts += [blade.foot, *edges, line[-1][0]]
             self.colors += [tint[0], *(lerp(*tint, at),) * 2, tint[1]]
-            self._faces(((0, 3, 1), (0, 2, 3)), [(0.5, 0.0), (0.0, at), (1.0, at), (0.5, 1.0)], first)
+            self._faces(((0, 3, 1), (0, 2, 3)) if deep else ((0, 2, 1), (1, 2, 3)), [(0.5, 0.0), (0.0, at), (1.0, at), (0.5, 1.0)], first)
             return
         self.verts += [*edges, line[-1][0]]
         self.colors += [lerp(*tint, at / 2)] * 2 + [tint[1]]        # so light that all of it is as a finer one's

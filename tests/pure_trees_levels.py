@@ -25,7 +25,7 @@ ALL = range(len(LEVELS))
 THICK = 3.0             # wood of so many times the slack across, half of it, shows how it is lit: six points of the picture or more
 SHARES = {1: 0.65, 2: 0.32}     # the most of level 0's triangles that the wood, or the leaves, of any one tree has: a third and a tenth are the
 #                         aim for all of it. A date palm's trunk keeps its diamonds at level 1, which are several points of the picture wide
-TINT = 0.02             # the mean colour of the leaves stays this near, of 0 to 1
+TINT = 0.01             # the mean colour of the leaves stays this near, of 0 to 1
 NARROW = 1e-6           # a face is wider than this, m
 
 
