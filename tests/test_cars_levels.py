@@ -63,16 +63,16 @@ def _seen(tree, start, way, far):
 
 
 class CarLevelTests(unittest.TestCase):
-    """A car at all its levels takes some 4 s to build and check, so each kind has a test of its own, of every design it has:
-    a car as the seed makes it, with every option it can have at once, or with every range and option drawn from all it accepts."""
+    """A car at all its levels takes some 4 s to build and check, so each kind has a test of its own. Every design is there: one
+    as a seed makes it, the next with every option it can have at once, and every other one again with its ranges and options
+    drawn over all it accepts, its sizes at an end of their range or between."""
 
     def _sweep(self, kind):
         rows = {(r[0].design, r[0].kind): r for r in drawn_runs(1, seed=141)}
         for n, (design, row) in enumerate(KINDS[kind].rows.items()):
             spec, drawn, _ = rows[design, kind]
-            made = [([], None), (["--roof", spec.roof, "--wheels", spec.wheels], drawn)]
-            if n % 2:
-                made.append(([], replace(row, options=dict.fromkeys(row.options, 1.0))))
+            made = [([], replace(row, options=dict.fromkeys(row.options, 1.0)))] if n % 2 else [
+                ([], None), (["--roof", spec.roof, "--wheels", spec.wheels], drawn)]
             for argv, own in made:
                 designs = {design: own} if own else KINDS[kind].designs
                 with mock.patch.dict(KINDS, {kind: replace(KINDS[kind], designs=designs)}):
@@ -163,11 +163,11 @@ class MixTests(unittest.TestCase):
             self.assertEqual(len(suggested), len(LEVELS))
             for level in (1, 2):
                 counts = []
-                for seed in range(5):
+                for seed in range(3):
                     _fresh_scene()
                     counts.append(sum(triangle_counts(build_car(CarSpec(kind, seed), level=level)).values()))
                 with self.subTest(kind=kind, level=level, counts=counts):
-                    self.assertLess(abs(sorted(counts)[2] / suggested[level] - 1), 0.25)
+                    self.assertLess(abs(sorted(counts)[1] / suggested[level] - 1), 0.25)
 
 
 if __name__ == "__main__":

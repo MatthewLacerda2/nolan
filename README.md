@@ -124,7 +124,7 @@ to leave out at a level has none there, and stays at its last. The sidecar gains
 m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
 each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
 
-It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels do so far. Every level is built from
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels and the cars do so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
@@ -393,7 +393,7 @@ sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/swee
 long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
 
-**Levels of detail in a family.** `families/vessels` is the model.
+**Levels of detail in a family.** `families/vessels` is the model; `families/cars`, for one whose build cuts and joins in Blender.
 
 1. The tool calls `generate(args)` once for each level, `args.level` saying which. The plan never reads it: only what makes a mesh
    does, from `detail_at(level, size)` (`core/levels.py`), `size` being the largest extent of the object the mesh goes in.
@@ -419,7 +419,7 @@ What the shared checks hold, and what they let pass, which is for the family's o
   millimetres off the ground.
 - **The light** (`light_problem`, `core/light.py`) is looked at on some 300 to 1300 points an object, spread by area. Each of its 40 largest
   connected pieces is judged by itself, on 24 points or more, and **all the others together, as one**, with every piece under 5% of the
-  object's size. A point is to be shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it (within 0.3% of the
+  object's size. What so few points find wrong is looked at on 8 times as many before it is refused. A point is to be shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it (within 0.3% of the
   object's size at level 1, 0.8% at level 2), but for 12% of the points of what is judged. It flags a flat side
   that shades as if hollow, a round leg whose sides shade hard, and an open sheet that lies on level 0's surface and faces the other way.
   It passes fewer sides that shade smooth, a groove, a bead or a broken edge

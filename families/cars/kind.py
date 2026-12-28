@@ -6,9 +6,9 @@ the seed draws from. Tuples of names are the options the seed picks from; repeat
 a name to make it more likely. `options` maps an optional part to the chance that
 the seed fits it.
 
-Every kind declares two triangle counts. `triangle_suggestion` is what a typical seed
+Every kind declares its triangle counts. `triangle_suggestion` is what a typical seed
 of the kind takes: a signal, printed beside the actual count, raised when quality work
-needs more. `triangle_ceiling` is a hard limit the tests hold for the kind's heaviest
+needs more. `coarser_suggestions` are the same for its coarser levels. `triangle_ceiling` is a hard limit the tests hold for the kind's heaviest
 spec, set several times higher: reaching it means the asset needs optimising, never
 trimming the shape to fit.
 """

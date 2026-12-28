@@ -6,8 +6,10 @@ import math
 import random
 import unittest
 from dataclasses import replace
+from unittest import mock
 
-from core.light import ALONE, LEAST, POINTS, REACH, TURNED, _mixed, _nearest, _spots, _Surface, corner_normals, light_problem, shaded
+from core import light
+from core.light import AGAIN, ALONE, LEAST, POINTS, REACH, TURNED, _mixed, _nearest, _spots, _Surface, Shaded, corner_normals, light_problem, shaded
 from core.levels import LEVELS
 from core.mesh import Mesh, box, moved, revolve
 from families.vessels.trim import joined
@@ -119,8 +121,32 @@ class LightTests(unittest.TestCase):
             self.assertIsNotNone(problem(was, crowd(300, wrong), level), level)
             self.assertIsNone(problem(was, some, level), level)
             near, far = REACH * LEVELS[level].slack, LEVELS[level].outline
-            surface, (spots,) = _Surface(shaded(was), LEVELS[-1].outline), _spots(shaded(some), 1.0)
-            self.assertTrue(any(surface.turn(p, *how, near, far) > TURNED for p, *how in spots), level)     # it lets some spots pass
+            surface, (spread,) = _Surface(shaded(was), LEVELS[-1].outline), _spots(shaded(some), 1.0)
+            self.assertTrue(any(surface.turn(p, *how, near, far) > TURNED for p, *how in spread(1)), level)     # it lets some spots pass
+
+    def test_few_points_are_not_taken_at_their_word(self):
+        """A piece of which 8% is lit wrong passes, though of its 24 points 3 may find that by chance; with 25% it is flagged."""
+        def tiled(bad: float, turn: float):
+            """A strip beside the drum, flat but for its last `bad`, which is shaded as if it leant."""
+            x = 0.1 * (1 - bad)
+            at = [(0.0, 0.0), (0.4 * x, 0.0), (x, 0.0), (x, 0.0), (0.1, 0.0)]
+            verts = tuple((2.0 + a, y, z) for a, z in at for y in (0.0, 0.1))
+            strip = shaded(Mesh(verts, ((0, 2, 3, 1), (2, 4, 5, 3), (6, 8, 9, 7)), ("a",) * 3))
+            lean = (math.sin(turn), 0.0, math.cos(turn))
+            return strip._replace(normals=[*strip.normals[:4], *[(lean,) * 3] * 2])
+
+        def both(one, two):
+            n = len(one.points)
+            return Shaded([*one.points, *two.points], [*one.triangles, *(tuple(i + n for i in t) for t in two.triangles)], [*one.normals, *two.normals])
+        big = shaded(drum(48))
+        full = both(big, tiled(0.08, 0.0))
+        found = []
+        for more in (1, AGAIN):
+            with mock.patch.object(light, "AGAIN", more):
+                found.append([k for k in range(4, 15) if light_problem([{"a": full}] * 2 + [{"a": both(big, tiled(k / 100, 0.5))}])])
+        self.assertLess(min(found[0]), 12)                  # with one look, pieces that are within what a level may
+        self.assertGreaterEqual(min(found[1]), 11)
+        self.assertTrue(light_problem([{"a": full}] * 2 + [{"a": both(big, tiled(0.25, 0.5))}]))
 
     def test_an_open_piece_that_faces_away_is_flagged(self):
         full = sheet(24)
@@ -140,6 +166,6 @@ class LightTests(unittest.TestCase):
         """However many pieces an object has, and however large a triangle is."""
         most = POINTS + (ALONE + 1) * (LEAST + 1)
         for size in (1.0, 0.5):     # the pieces are small ones beside it, and are not
-            self.assertLessEqual(sum(map(len, _spots(shaded(crowd(400, small(drum(6)))), size))), most)
+            self.assertLessEqual(sum(len(spread(1)) for spread in _spots(shaded(crowd(400, small(drum(6)))), size)), most)
         slant = shaded(Mesh(((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), ((0, 1, 2),), ("a",)))
         self.assertLess(len(_Surface(slant, 0.02).cells), 4 * 51 ** 2)

@@ -7,7 +7,7 @@ shell, so the part follows whatever shape the body has. A `Path` is a line on th
 its normals: a shut line, a bumper's edge, a moulding.
 
 At a coarser level a part is drawn as at level 0, on the shell of that level, and what makes its mesh here leaves
-out the points and the rings that make no difference (`_thin`). Where an outline is sized by the room the body
+out the points and the rings that make no difference (`around`, `_thin_rings`). Where an outline is sized by the room the body
 leaves, that is asked of `Face.full`, so that no level lays a lamp out another way.
 """
 import copy
@@ -184,19 +184,13 @@ def around(rings: Sequence[Sequence[Vec3]], detail: Detail) -> list[int]:
     return sorted((k + first) % n for k in turned)
 
 
-def _thin(rings: Sequence[Sequence[Vec3]], detail: Detail, fixed: Sequence[int] = (), closed: bool = False
-          ) -> list[list[Vec3]]:
-    """The rings and the points of each that a level keeps: those `fixed`, and what makes a difference."""
+def lofted(detail: Detail, rings: Sequence[Sequence[Vec3]], role: str, fan: bool = False) -> Mesh:
+    """`core.mesh.loft` in one role, of the rings and the points of each that a level keeps."""
     if not detail.slack:
-        return list(rings)
-    ks = around(list(zip(*rings)), detail) if closed else detail.kept(rings, fixed)
+        return loft(rings, role, fan=fan)
+    ks = detail.kept(rings)
     keep = around([rings[k] for k in ks], detail)
-    return [[rings[k][s] for s in keep] for k in ks]
-
-
-def lofted(detail: Detail, rings: Sequence[Sequence[Vec3]], role: str, closed: bool = False, fan: bool = False) -> Mesh:
-    """`core.mesh.loft` in one role, of what a level keeps of the rings."""
-    return loft(_thin(rings, detail, closed=closed), role, closed, fan and not detail.slack)
+    return loft([[rings[k][s] for s in keep] for k in ks], role)
 
 
 def boxed(section: Sequence[Point2], detail: Detail) -> Sequence[Point2]:
@@ -477,6 +471,9 @@ def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], like: Sequence[
     return [[rings[k][s] for s in keep] for k in ks], [bands[k] for k in ks]
 
 
+DEEP = 0.025            # a pocket this deep keeps its floor in the body whichever level's shell that is measured from, m
+
+
 def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor: str) -> Mesh:
     """A closed cutter that leaves a pocket `depth` deep with a floor shaped as the body is."""
     ca, cb = centre_of(points)
@@ -485,8 +482,9 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
     front = min(face.depth(*p) for ring in grid for p in ring)
     front = min(front, face.depth(ca, cb)) - CLEAR_OUT
     rings = [[face.plane(a, b, front) for a, b in points]]
-    rings += [[face.at(a, b, depth) for a, b in ring] for ring in grid]
-    return outward(_rings(face, rings, face.at(ca, cb, depth), (wall, *(floor,) * 3),
+    under = face.full if depth > DEEP else face     # a deep floor turns as level 0's does, whatever the level
+    rings += [[under.at(a, b, depth) for a, b in ring] for ring in grid]
+    return outward(_rings(face, rings, under.at(ca, cb, depth), (wall, *(floor,) * 3),
                           start=face.plane(ca, cb, front), slack=min(WALL_MOST * depth, max(WALL_OFF * depth, WALL_LEAST) * loose(face.detail))))
 
 
@@ -517,6 +515,7 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
         roles = (roles,) * len(profile)
     if face.detail.slack and profile[0][1] > SUNK:      # without its side, which its pocket hides
         profile, roles = profile[1:], roles[1:]
+
     def drawn(on: Face) -> tuple[list[list[Vec3]], Vec3]:
         return ([[on.at(ca + (a - ca) * s, cb + (b - cb) * s, sink) for a, b in points] for s, sink in profile],
                 on.at(ca, cb, profile[-1][1]))
@@ -588,9 +587,9 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         # chosen on level 0's surface, so that a coarser level's are some of a finer one's
         like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
         ks = detail.kept(like)
-        across_ = detail.kept([list(line) for line in zip(*like)], (1, len(at[0]) - 2))
+        line = detail.kept(list(zip(*like)), (1, len(at[0]) - 2))
         mb = MeshBuilder()
-        rows = [[mb.vert(at[k][s]) for s in across_[1:-1]] for k in ks]        # without its sides, which its pocket hides
+        rows = [[mb.vert(at[k][s]) for s in line[1:-1]] for k in ks]        # without its sides, which its pocket hides
     for one, two in zip(rows, rows[1:]):
         for k in range(len(one) - 1):
             mb.face(wind([one[k], two[k], two[k + 1], one[k + 1]]), role)

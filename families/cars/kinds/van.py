@@ -100,7 +100,7 @@ COMMON = Kind(
     grilles=("wide",), intakes=("slot", "wide"), roof_drop=(0.01, 0.01),
     bumpers=("black", "painted", "strip"),
     rear_plates=("bumper",),        # a line down the middle is where it would be
-    triangle_suggestion=48500, triangle_ceiling=242500, coarser_suggestions=(14000, 5500),
+    triangle_suggestion=48500, triangle_ceiling=242500, coarser_suggestions=(16500, 8000),
     paints=PAINTS, rooflines={}, recipe=recipe, measured=MEASURED,
 )
 

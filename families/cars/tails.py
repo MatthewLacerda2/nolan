@@ -133,7 +133,7 @@ def _units(face: Face, rooms: Sequence[Outline], hoop: bool, share: tuple[float,
     if hoop:
         for room in rooms:
             path = rounded(tidy(inset(room, 0.0125), 0.012), 0.022, step=0.05)
-            meshes.append(bead(face, tidy(path, 0.006), HOOP if not face.detail.slack else HOOP[1:-1] if face.detail.slack < HOOP_ROUND else PLAIN_HOOP, "taillight"))
+            meshes.append(bead(face, tidy(path, 0.006), HOOP[1:-1] if face.detail.slack else HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
     signal, units = _row(face, rooms, squeeze, share)
     if len(rooms) == 1:
@@ -228,8 +228,6 @@ def _fits(points: Outline, a: float, b: float, r: float) -> bool:
 LEAST_UNIT = 0.03       # smallest radius of the units of `_stacked`, m
 HOOP = ((-0.0115, DEPTH), (-0.0115, -0.001), (-0.008, -0.007), (0.0, -0.01), (0.008, -0.007),
         (0.0115, -0.001), (0.0115, DEPTH))
-HOOP_ROUND = 0.004      # with less slack than this a hoop keeps its round front, m
-PLAIN_HOOP = (HOOP[1], HOOP[2], HOOP[4], HOOP[5])
 
 
 def _middle(points: Outline) -> tuple[float, float]:

@@ -143,7 +143,8 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
     Each step is checked all the same: the body must stay closed, get more of what lines the cutter's
     inside, WALLS_SHARE of that lining at least (a cutter all in the body's paint, a plate's recess, must take out
-    more than VOLUME_NOISE; so may a coarser level's, whose opening is shallow and in a black bumper adds little black), and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none.
+    more than VOLUME_NOISE; at a `coarse` level that is enough for any, as a shallow opening in a black bumper adds little
+    black), and, but for VOLUME_NOISE (COARSE_NOISE), lose no more volume than the cutter's own and gain none.
     A cut that fails, on two faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and
     reported. Returns the names of the skipped cutters. Slivers are dissolved last, only the thinner ones where
     that would open the body. An open body is raised, never returned."""
