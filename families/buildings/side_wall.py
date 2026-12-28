@@ -35,23 +35,22 @@ OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 
 
 def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]],
-             lip: float = COPING_IN, fine: Fine = WHOLE) -> list[Box]:
+             lip: float = COPING_IN) -> list[Box]:
     """A wall in the plane of a face with a coping, by runs of (u0, u1, height with the coping).
-    The coping stands `lip` over its inside. Coarser, it has no underside."""
+    The coping stands `lip` over its inside."""
     out = []
-    shut = ("+x", "+y", "+z", "-x", "-y") if fine.slack("trim") else None
     for u0, u1, h in runs:
         if u1 - u0 > 0.005:
             top = hi[2] + h
             wall = face_box(lo, hi, face, u0, u1, hi[2], top - COPING, 0.0, -THICK, "facade")
             cope = face_box(lo, hi, face, u0, u1, top - COPING, top, 0.0, -THICK - lip, "trim")
-            out += [Box("facade", wall.lo, wall.hi, None, "side_parapet"), Box("trim", cope.lo, cope.hi, shut, "side_coping")]
+            out += [Box("facade", wall.lo, wall.hi, None, "side_parapet"), Box("trim", cope.lo, cope.hi, None, "side_coping")]
     return out
 
 
 def end_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], fine: Fine = WHOLE) -> list[Box]:
-    """A blank front or back: a level parapet, as chimneys stand by the side walls."""
-    return _parapet(lo, hi, face, [(*ends, LOWEST)], 0.0, fine)
+    """A blank front or back: a level parapet, as chimneys stand by the side walls. It is the same at every level."""
+    return _parapet(lo, hi, face, [(*ends, LOWEST)], 0.0)
 
 
 def _steps(seeded: Streams, face: str, a: float, b: float, crest: float) -> list[tuple[float, float, float]]:
@@ -90,7 +89,7 @@ def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: f
                     runs.append((cut0, cut1, h + CAPPED))
                 a = max(a, cut1)
         runs.append((a, b, h))
-    boxes = _parapet(lo, hi, face, runs, fine=fine)
+    boxes = _parapet(lo, hi, face, runs)
 
     z0, z1 = field_foot + FOOT, hi[2] - HEAD
     edges = [lo[1] + CORNER, *(u for a, b, _ in breasts for u in (a, b)), hi[1] - CORNER]
