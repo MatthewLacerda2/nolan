@@ -7,13 +7,17 @@ A stair bulkhead is one of
 
 Both come as a function that builds them with the door to one side, in quarter turns from the
 street: `None` is the side the seed drew. A roof keeps the `landing` before a door clear.
+
+Coarser, a door's frame is a sheet behind it, louvres are flat bars, and what is on a door or a roof's tar goes.
 """
+import math
 from collections.abc import Callable, Sequence
 
 from core.mesh import Mesh, bounds, extrude
 from core.streams import Streams
 
-from .shape import Meshes, block, quarter
+from ..detail import WHOLE, Fine
+from .shape import Meshes, block, quarter, strip
 
 STAIRS: tuple[str, ...] = ("flat", "wedge", "wedge", "stepped")
 STAIR_WIDTH: tuple[float, float] = (1.6, 2.4)
@@ -36,9 +40,15 @@ def _lid(w: float, d: float, top: float, y: float = 0.0) -> Meshes:
             block(w - 0.2, d - 0.2, top - 0.05, top + 0.012, "metal", 0.0, y)]
 
 
-def _door(face: float, u: float) -> Meshes:
+def _door(face: float, u: float, fine: Fine) -> Meshes:
     """A door in its frame and its step, on the wall at y = `face` that looks to -Y."""
     w, h = DOOR
+    if fine.under("frame", 0.065, 6.0):
+        def sheet(role: str, half: float, z0: float, z1: float, out: float) -> Mesh:
+            y = face - out
+            return strip(role, (u - half, y, z0), (u + half, y, z0), (u + half, y, z1), (u - half, y, z1))
+        return [sheet("door", w / 2, SILL, SILL + h, 0.04), sheet("frame", w / 2 + 0.08, SILL, SILL + h + 0.08, 0.02),
+                block(w + 0.2, 0.3, 0.0, SILL, "trim", u, face - 0.1)]
     out = [block(w, 0.1, SILL, SILL + h, "door", u, face + 0.01),
            block(w + 0.2, 0.3, 0.0, SILL, "trim", u, face - 0.1),
            block(w + 0.16, 0.13, SILL + h, SILL + h + 0.08, "frame", u, face)]
@@ -88,15 +98,15 @@ def stair_bulkhead(seeded: Streams, room: tuple[float, float]) -> Callable[[int 
     wide, deep, h = size.draw(STAIR_WIDTH), size.draw(STAIR_LENGTH), size.draw(STAIR_HEIGHT)
     share, u = size.share(), size.draw((-0.5, 0.5))
 
-    def facing(side: int | None) -> Meshes:
+    def facing(side: int | None, fine: Fine = WHOLE) -> Meshes:
         turn = drawn if side is None else side
         along, across = _facing(turn, room, 0.9 * STAIR_LENGTH[0])
-        return quarter(_stairs(kind, min(wide, across - 0.4), min(deep, along - 0.4), h, share, u), turn)
+        return quarter(_stairs(kind, min(wide, across - 0.4), min(deep, along - 0.4), h, share, u, fine), turn)
     return facing
 
 
-def _stairs(kind: str, w: float, d: float, h: float, share: float, u: float) -> Meshes:
-    door = _door(-d / 2, u * max(0.0, w - DOOR[0] - 0.4))
+def _stairs(kind: str, w: float, d: float, h: float, share: float, u: float, fine: Fine) -> Meshes:
+    door = _door(-d / 2, u * max(0.0, w - DOOR[0] - 0.4), fine)
     if kind == "flat":
         out = [block(w, d, 0.0, h - COPING, "brick"), *_lid(w, d, h - 0.012)]
     elif kind == "wedge":
@@ -117,23 +127,29 @@ def lift_bulkhead(seeded: Streams, room: tuple[float, float]) -> Callable[[int |
     wide, long, h = size.draw(LIFT_WIDTH), size.draw(LIFT_LENGTH), size.draw(LIFT_HEIGHT)
     head, deep = size.draw((2.44, 2.9)), size.draw((1.5, 2.6))
 
-    def facing(side: int | None) -> Meshes:
+    def facing(side: int | None, fine: Fine = WHOLE) -> Meshes:
         turn = drawn if side is None else side
         along, across = _facing(turn, room, LIFT_LENGTH[0])
         w, d = min(wide, across - 0.4), min(long, along - 0.4)
-        return quarter(_machine_room(w, d, h, head, deep, stairs and d + deep <= along - TANK_ROOM), turn)
+        return quarter(_machine_room(w, d, h, head, deep, stairs and d + deep <= along - TANK_ROOM, fine), turn)
     return facing
 
 
-def _machine_room(w: float, d: float, h: float, head: float, deep: float, joined: bool) -> Meshes:
+def _machine_room(w: float, d: float, h: float, head: float, deep: float, joined: bool, fine: Fine) -> Meshes:
     out = [block(w, d, 0.0, h - COPING, "brick"), *_lid(w, d, h - 0.012)]
     # louvres high on both sides, where the motor's heat goes out
     for x in (-w / 2, w / 2):
         out.append(block(0.06, 1.1, h - 1.35, h - 0.55, "frame", x))
+        if fine.under("metal", 0.06, 6.0):
+            face = x + math.copysign(0.06, x)
+            for i in range(5):
+                ends = ((-0.5, 0), (0.5, 0), (0.5, 1), (-0.5, 1)) if x > 0 else ((0.5, 0), (-0.5, 0), (-0.5, 1), (0.5, 1))
+                out.append(strip("metal", *((face, y, h - 1.27 + 0.16 * i + 0.06 * up) for y, up in ends)))
+            continue
         out += [block(0.12, 1.0, h - 1.27 + 0.16 * i, h - 1.21 + 0.16 * i, "metal", x) for i in range(5)]
     front = -d / 2
     if joined:
         out += [block(0.75 * w, deep, 0.0, head - COPING, "brick", -0.125 * w, front - deep / 2),
                 *_lid(0.75 * w - 0.02, deep - 0.16, head - 0.012, front - deep / 2 - 0.0)]
         front -= deep
-    return [*out, *_door(front, -0.125 * w if joined else 0.0)]
+    return [*out, *_door(front, -0.125 * w if joined else 0.0, fine)]

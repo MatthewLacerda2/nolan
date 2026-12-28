@@ -8,10 +8,14 @@ cut. Piers are one box the height of their tier, whatever its floors.
 Offsets are metres out of the wall's plane, which on the lot's edge is the lot line:
     pier 0.2  |  slim pier 0  |  parapet -0.05  |  spandrel -0.18  |  window -0.3  |  core -0.45
 A plain face has everything but its windows in the plane; a blank one is the core itself.
+
+Coarser, masonry keeps its place and loses the sides that are no deeper than the slack, and what is laid on it in its own colour (ribs up a
+pier, what is cast in a spandrel) goes.
 """
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
+from .detail import WHOLE, Fine
 from .face import (NO_BACK, NORMAL_AXIS, OUT_ONLY, U_AXIS, Box, BoxRole, Quad, Tier, Vec3,
                    face_box, face_pt)
 from .outline import Outline, Wall, inset, prism
@@ -109,6 +113,7 @@ class Side:
     lo: float
     hi: float
     lines: tuple[float, ...]
+    fine: Fine = field(default=WHOLE, compare=False)
 
     @property
     def relief(self) -> Relief:
@@ -121,6 +126,7 @@ class Side:
 
     def box(self, u0: float, u1: float, z0: float, z1: float, out: float, back: float,
             role: BoxRole, keep: tuple[str, ...], tag: str) -> Box:
+        keep = self.fine.sides(role, keep, u1 - u0, z1 - z0, out - back)
         b = face_box(*self.corners, self.face, u0, u1, z0, z1, out, back, role, keep)
         return Box(b.role, b.lo, b.hi, b.faces, tag)
 
@@ -131,7 +137,7 @@ class Side:
         return Quad(role, p if self.face in ("front", "right") else p[::-1], tag)
 
 
-def sides(shape: Shape, g: Grid, levels: dict[str, str]) -> list[Side]:
+def sides(shape: Shape, g: Grid, levels: dict[str, str], fine: Fine = WHOLE) -> list[Side]:
     """The walls of a shape, counter-clockwise from the one after corner 0."""
     pts = shape.points(g)
     out = []
@@ -143,7 +149,7 @@ def sides(shape: Shape, g: Grid, levels: dict[str, str]) -> list[Side]:
         lo, hi = sorted((p[ua], q[ua]))
         lines = tuple(u for u in (g.xs if along_x else g.ys) if lo - g.edge - 1e-6 <= u <= hi + g.edge + 1e-6)
         # a line `edge` past the end is the far side of an inward corner, one on it is ours
-        out.append(Side(face, levels[face], p[NORMAL_AXIS[face]], lo, hi, lines))
+        out.append(Side(face, levels[face], p[NORMAL_AXIS[face]], lo, hi, lines, fine))
     return out
 
 
@@ -187,8 +193,8 @@ def _ends(z0: float) -> tuple[str, ...]:
 class Cladding:
     """Collects the boxes and quads of a tier's walls."""
 
-    def __init__(self, g: Grid, levels: dict[str, str], look: Look) -> None:
-        self.g, self.levels, self.look = g, levels, look
+    def __init__(self, g: Grid, levels: dict[str, str], look: Look, fine: Fine = WHOLE) -> None:
+        self.g, self.levels, self.look, self.fine = g, levels, look, fine
         self.ribs = RIB_OUT if look.pier in ("ribbed", "fluted") else 0.0
         self.boxes: list[Box] = []
         self.quads: list[Quad] = []
@@ -203,6 +209,8 @@ class Cladding:
         elif style == "fluted":
             ribs = [(-0.32, 0.2), (0.0, 0.2), (0.32, 0.2)]
         else:
+            return
+        if self.fine.under(role, RIB_OUT):
             return
         for at, share in ribs:
             c, h = u + at * width, share * width / 2
@@ -310,7 +318,7 @@ class Cladding:
         """What is cast into a spandrel under one window."""
         style, front = self.look.spandrel, s.relief.spandrel
         w, h = u1 - u0, z1 - z0
-        if style == "plain" or w < 0.7 or h < 0.7:
+        if style == "plain" or w < 0.7 or h < 0.7 or self.fine.under("trim", 0.06):
             return
         a, b = z0 + 0.12, z1 - 0.12
         if style == "panel":
@@ -405,7 +413,7 @@ def clad(cl: Cladding, shape: Shape, z0: float, z1: float, rows: Callable[[Side]
          skip: tuple[float, float] | None = None, raise_middle: float = 0.0) -> Tier:
     """Dress every wall of a tier from z0 to z1 and return its core. `above` is the shape that
     stands on it, `skip` a stretch of the front left open for the entrance."""
-    g, walls = cl.g, sides(shape, cl.g, cl.levels)
+    g, walls = cl.g, sides(shape, cl.g, cl.levels, cl.fine)
     pts = shape.points(g)
     upper = {(s.face, round(s.plane, 5), round(a, 5))
              for s in (sides(above, g, cl.levels) if above else ()) for a in s.lines[:-1]}
