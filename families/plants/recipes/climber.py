@@ -40,7 +40,7 @@ def pick_variants(spec: PlantSpec) -> Variants:
 
 def grow(spec: PlantSpec) -> Growth:
     seeded, species, v = seeded_by(spec), spec.species, pick_variants(spec)
-    wall = Wall(*map(float, spec.wall), spec.openings or ()) if spec.wall else draw_wall(seeded, species.climbs)
+    wall = Wall(*map(float, spec.wall), spec.openings or (), spec.ledges or ()) if spec.wall else draw_wall(seeded, species.climbs)
     share = spec.cover if spec.cover is not None else seeded("cover").draw(COVERED[v.form])
     dice = seeded("age")
     stout, foot, gaps = dice.draw((0.75, 1.3)), dice.draw((0.12, 0.3)) * min(wall.height, 5.0), dice.draw(GAPS)

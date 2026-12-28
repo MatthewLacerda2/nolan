@@ -120,7 +120,7 @@ def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
         return (0.9 * 2 * a, 2 * a + 0.25), (0.8 * 2 * b, 2 * b + 0.25), (0.88 * h, h + 0.14)
     if plan.growth.climb:
         wall = plan.growth.climb.wall
-        return (0.01, wall.width + 2 * OVERHANG), (0.002, species.depth), (0.15, wall.height + OVERHANG)
+        return (0.01, wall.width + 2 * OVERHANG), (0.002, species.depth + wall.most), (0.15, wall.height + OVERHANG)
     lo, hi = spans(plan.spec)["height"]
     across = (0.55 * species.spread[0], 1.5 * species.spread[1])
     return across, across, (lo, hi + 0.1)

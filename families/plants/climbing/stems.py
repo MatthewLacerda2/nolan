@@ -8,25 +8,27 @@ crosses an opening, and stopping early leaves an uneven edge. The share of the p
 import heapq
 import math
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
-from core.mesh import Vec3
+from core.mesh import Vec3, dot, lerp, norm, sub
 from core.streams import Streams
 from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems, crossing
 from core.vegetation.paint import noise
 
 from .kinds import Climbing
-from .wall import CLEAR, Wall
+from .wall import CLEAR, LOW, Wall
 
 RISE = (0.0, 0.07, 0.15)            # the first points of a stem: straight up out of the ground, m
 ROOT = Root(0.25, 0.012, 0.03, 5, 0.2, 0.0)
-LOW = 0.18              # no place is lower, m
 REACH = 1.9             # a stem steps this far at the most, of the distance between places
+GAPS = (1.0, 1.6, 2.5)  # and where the growth can get no further, by so much more
 FEW = 12                # a growth of so few places has no stems that run ahead
 ROUGH = 0.75            # the size of the parts of a wall that are easy or hard to climb, m
 OFF = 0.0015            # from a stem's skin to the wall, m
 THIN = 0.0195           # a side stem is no thicker, m: over 2 cm core's wood would be blended into its parent, and through the wall
 THICKEN = 0.37          # how fast a stem thickens with the places it feeds
 SHARP = math.cos(math.radians(70))      # a stem that would turn more at one place ends there, and another goes on
+NOTCH = math.cos(math.radians(72))       # and one that turns more where ledges meet goes straight over the notch
 BARRED = 12             # steps through a thick stem, at the most, that a growth is made again without
 COIL = 1.7              # and one that would come back on itself, by its length for its span
 # form -> what a metre to the left, to the right and down costs, one up being 1
@@ -58,8 +60,9 @@ def _scattered(wall: Wall, top: float, apart: float, seeded: Streams) -> tuple[l
     return places, cells
 
 
-def _roots(wall: Wall, form: str, seeded: Streams) -> list[float]:
-    """Where its roots stand along the wall's foot, 0.35 m apart or more, or one."""
+def _roots(wall: Wall, form: str, mirrored: bool, seeded: Streams) -> list[float]:
+    """Where its roots stand along the wall's foot, 0.35 m apart or more, or one. A growth that leans has them near
+    the side it leans away from."""
     dice, feet = seeded("roots"), wall.feet()
     room = sum(b - a for a, b in feet)
 
@@ -74,7 +77,8 @@ def _roots(wall: Wall, form: str, seeded: Streams) -> list[float]:
         count = max(2, round(wall.width / dice.draw((0.9, 1.7))))
         wanted = [at((k + dice.draw((0.15, 0.85))) / count) for k in range(count)]
     elif form == "leaning":
-        wanted = [at(dice.draw((0.02, 0.28)) + 0.12 * k) for k in range(seeded("how many roots").pick((1, 1, 2)))]
+        shares = [dice.draw((0.02, 0.28)) + 0.12 * k for k in range(seeded("how many roots").pick((1, 1, 2)))]
+        wanted = [at(1.0 - share if mirrored else share) for share in shares]
     else:
         middle = dice.draw((0.08, 0.92))
         wanted = [at(min(1.0, max(0.0, middle + side))) for side in seeded("how many roots").pick(((0.0,), (0.0,), (-0.12, 0.12)))]
@@ -93,7 +97,7 @@ def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: floa
     left, right, down = WAYS[form]
     if mirrored:
         left, right = right, left
-    side, reach, near = species.apart / math.sqrt(2.0), REACH * species.apart, math.ceil(REACH * math.sqrt(2.0))
+    side, reach = species.apart / math.sqrt(2.0), REACH * species.apart
     hard = [0.45 + 2.0 * noise((x, 0.0, z), ROUGH, salt) ** 2 + 0.55 * noise((x, 0.0, z), 0.12, salt + 1) for x, z in places]
     cost, before = [math.inf] * len(places), [-1] * len(places)
     done, queue = [False] * len(places), []
@@ -113,14 +117,20 @@ def _reached(wall: Wall, species: Climbing, form: str, mirrored: bool, top: floa
                 if whole < cost[k] and wall.passes(a, places[k]):
                     cost[k], before[k] = whole, index
                     heapq.heappush(queue, (whole, k))
-    # a root climbs onto the places over it alone; -2 - r stands for root r
-    for r, x in enumerate(roots):
-        spread((x, RISE[-1]), 0.0, -2 - r, 3.0 * species.apart, math.ceil(3.0 * math.sqrt(2.0)))
-    while queue:
-        whole, k = heapq.heappop(queue)
-        if not done[k]:
-            done[k] = True
-            spread(places[k], whole, k, reach, near)
+    # a root climbs onto the places over it alone; -2 - r stands for root r. Where the places leave a gap, as in a strip between two
+    # windows, a stem reaches further to go on
+    for far in GAPS:
+        for r, x in enumerate(roots):
+            spread((x, RISE[-1]), 0.0, -2 - r, 3.0 * far * species.apart, math.ceil(3.0 * far * math.sqrt(2.0)))
+        for k in [k for k in range(len(places)) if done[k]]:
+            spread(places[k], cost[k], k, far * reach, math.ceil(far * REACH * math.sqrt(2.0)))
+        while queue:
+            whole, k = heapq.heappop(queue)
+            if not done[k]:
+                done[k] = True
+                spread(places[k], whole, k, far * reach, math.ceil(far * REACH * math.sqrt(2.0)))
+        if all(done):
+            break
     return places, before, cost
 
 
@@ -153,7 +163,7 @@ def grow_vines(wall: Wall, species: Climbing, form: str, mirrored: bool, runners
                seeded: Streams) -> Vines:
     """The stems over `share` of what the species can reach of a wall. Where the thick stems of two roots would touch, one of the
     roots is left out and the other has the wall; where a side stem would run through a thick one, it goes another way."""
-    roots, barred = _roots(wall, form, seeded), set()
+    roots, barred = _roots(wall, form, mirrored, seeded), set()
     while True:
         vines, through = _from_roots(roots, barred, wall, species, form, mirrored, runners, share, stout, seeded)
         stems = [branch for branch in vines.branches if branch.order == STEM]
@@ -220,18 +230,61 @@ def _from_roots(roots: list[float], barred: set[tuple[int, int]], wall: Wall, sp
         for at, n in enumerate(sides):
             if n is not None:
                 waiting += [(m, index, at) for m in after[n][1:][::-1]]
+    branches, ages, nodes = _over_ledges(wall, branches, ages)
     # a side stem that would run through one of the thick stems is left out, with what it carries
     solid, place, out, through = Stems(tuple(branches)), {-1: -1}, [], None
     for index, branch in enumerate(branches):
         if branch.order != STEM and solid.hit(branch):
-            through = through or next((before[n], n) for k, n in enumerate(reached[index]) if solid.hit(
-                replace(branch, points=branch.points[k:k + 2], radii=branch.radii[k:k + 2])))
+            pieces = (slice(a, b + 1) for a, b in pairwise(nodes[index]))
+            through = through or next((before[n], n) for n, piece in zip(reached[index], pieces) if solid.hit(
+                replace(branch, points=branch.points[piece], radii=branch.radii[piece])))
         elif branch.parent in place:
             place[index] = len(out)
             out.append(index)
     vines = Vines(tuple(replace(branches[k], parent=place[branches[k].parent]) for k in out), tuple(ages[k] for k in out),
                   tuple(spots[n] for k in out for n in reached[k]), within)
     return vines, through
+
+
+def _over_ledges(wall: Wall, branches: list[Branch], ages: list[tuple[float, ...]]
+                 ) -> tuple[list[Branch], list[tuple[float, ...]], list[list[int]]]:
+    """The stems laid over what stands out of the wall, with points more where they bend for it; and where each of their points
+    has gone. All go over a ledge as the thickest does, so that none is off the one that carries it."""
+    if not wall.ledges:
+        return branches, ages, [list(range(len(branch.points))) for branch in branches]
+    out, older, nodes, thick = [], [], [], max((branch.radii[0] for branch in branches), default=0.0)
+    for branch, old in zip(branches, ages):
+        points, radii, aged, own = [], [], [], []
+
+        def put(p: Vec3, r: float, age: float) -> None:
+            points.append((p[0], p[1] - wall.surface(p[0], p[2], thick), p[2]))
+            radii.append(r)
+            aged.append(age)
+        for k, (p, r, age) in enumerate(zip(branch.points, branch.radii, old)):
+            if k:
+                q, wide = branch.points[k - 1], branch.radii[k - 1]
+                for t in wall.bends(q, p, thick):
+                    put(lerp(q, p, t), wide + t * (r - wide), old[k - 1] + t * (age - old[k - 1]))
+            own.append(len(points))
+            put(p, r, age)
+        node = branch.node
+        if branch.parent >= 0:
+            node = nodes[branch.parent][node]
+            points[0] = out[branch.parent].points[node]
+        _bridged(points)
+        out.append(replace(branch, node=node, points=tuple(points), radii=tuple(radii)))
+        older.append(tuple(aged))
+        nodes.append(own)
+    return out, older, nodes
+
+
+def _bridged(points: list[Vec3]) -> None:
+    """A stem that would dip into the notch between two ledges goes straight over it."""
+    for _ in range(4):
+        for k in range(1, len(points) - 1):
+            a, b, c = points[k - 1:k + 2]
+            if dot(norm(sub(b, a)), norm(sub(c, b))) < NOTCH:
+                points[k] = b[0], min(b[1], lerp(a, c, math.dist(a, b) / (math.dist(a, b) + math.dist(b, c)))[1]), b[2]
 
 
 def _turns_back(points: list[Vec3], p: Vec3) -> bool:

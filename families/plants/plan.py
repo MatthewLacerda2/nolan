@@ -159,6 +159,8 @@ def measure(growth: Growth) -> Dims:
     ends += [floret.base for head in growth.heads for floret in head.florets]
     ends += [leaf.base for leaf in growth.climb.bracts] if growth.climb else []
     points = ends + [p for branch in growth.branches for p in branch.points]
+    if not points:          # a climber that found nothing to climb: its rules say so
+        return Dims(0.0, 0.0, 0.0)
     xs, ys, zs = zip(*points)
     if growth.climb:
         out = sorted(-p[1] for p in ends or points)
@@ -184,6 +186,7 @@ def plan_to_dict(plan: Plan) -> dict:
                                 "height": round(outline.top, 3),
                                 "joins": [name for name, on in zip(("left", "right"), outline.joins) if on]},
         "wall": climb and {"width": climb.wall.width, "height": climb.wall.height, "openings": [list(box) for box in climb.wall.openings],
+                           "ledges": [list(box) for box in climb.wall.ledges],
                            "cover": round(len(climb.taken) / climb.within, 3)},
         "stems": sum(branch.parent < 0 for branch in growth.branches),
         "leaf_pieces": sum(len(part.pieces) for part in growth.foliage),

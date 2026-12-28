@@ -53,6 +53,8 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--openings", type=_numbers(4, "x0,z0,x1,z1"), nargs="+", default=None, metavar="X0,Z0,X1,Z1",
                         help="and the windows and doors it leaves free: x from the wall's middle and z from its foot, as u0,z0,u1,z1 "
                              "in a building's sidecar (default: none)")
+    parser.add_argument("--ledges", type=_numbers(5, "x0,z0,x1,z1,out"), nargs="+", default=None, metavar="X0,Z0,X1,Z1,OUT",
+                        help="and what stands out of it and is grown over, as a string course or a pier, 0.3 m at the most (default: none)")
     parser.add_argument("--cover", type=float, default=None, help="and the share of it that is grown over, 0.05 to 0.95 (default: the seed's)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the colours only (default: same as --seed)")
@@ -68,7 +70,7 @@ def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
                      width=args.width, height=args.height, length=args.length, ends=args.ends, flower=args.flower, wall=args.wall and tuple(args.wall),
-                     openings=args.openings and tuple(args.openings), cover=args.cover)
+                     openings=args.openings and tuple(args.openings), ledges=args.ledges and tuple(args.ledges), cover=args.cover)
 
 
 @functools.lru_cache(maxsize=1)
@@ -89,8 +91,8 @@ def generate(args: argparse.Namespace) -> tuple[list, dict]:
 
 def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
-    from core.rules import Validation
+    from core.rules import FLOOR, WALL, Validation
 
     from .rules import plant_problem, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN)
+    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, FLOOR, (WALL,) if plan.growth.climb else ())

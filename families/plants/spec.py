@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from core.vegetation.seasons import SEASONS
 
 from .climbing.kinds import Climbing
-from .climbing.wall import COVERS, Rect, Wall
+from .climbing.wall import COVERS, Ledge, Rect, Wall
 from .kinds import ENDS, KINDS, Clipped, Species
 
 
@@ -17,7 +17,7 @@ class PlantSpec:
     `length` too, and `ends` says which of its ends are clipped and which go on into the next piece: `clipped`,
     `joined` (both go on), or the one that goes on, `left` (-X) or `right`. `flower` is one of the colours of a
     species that has them. A climber grows over a `wall`, its width and height in metres, round its `openings`, each (x0, z0, x1, z1)
-    as climbing/wall.py has them, and takes the share `cover` of it. What is None the seed draws."""
+    as climbing/wall.py has them, and over its `ledges`, each (x0, z0, x1, z1, out), and takes the share `cover` of it. What is None the seed draws."""
 
     kind: str = "boxwood"
     seed: int = 0
@@ -31,6 +31,7 @@ class PlantSpec:
     flower: str | None = None
     wall: tuple[float, float] | None = None
     openings: tuple[Rect, ...] | None = None
+    ledges: tuple[Ledge, ...] | None = None
     cover: float | None = None
 
     def __post_init__(self) -> None:
@@ -70,12 +71,12 @@ class PlantSpec:
                              f"not {self.height / self.width:.2f}")
 
     def _check_wall(self) -> None:
-        given = [name for name in ("wall", "openings", "cover") if getattr(self, name) is not None]
+        given = [name for name in ("wall", "openings", "ledges", "cover") if getattr(self, name) is not None]
         if given and not isinstance(self.species, Climbing):
             raise ValueError(f"a {self.species.label} does not climb: it takes no {given[0]}")
-        if self.openings is not None and self.wall is None:
-            raise ValueError("say which wall has these openings: its width and height")
-        problem = self.wall and Wall(*self.wall, self.openings or ()).problem()
+        if self.wall is None and set(given) & {"openings", "ledges"}:
+            raise ValueError(f"say which wall has these {given[0]}: its width and height")
+        problem = self.wall and Wall(*self.wall, self.openings or (), self.ledges or ()).problem()
         if problem:
             raise ValueError(problem)
         if self.cover is not None and not COVERS[0] <= self.cover <= COVERS[1]:

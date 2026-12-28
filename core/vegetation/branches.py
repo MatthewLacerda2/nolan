@@ -40,7 +40,7 @@ class Stems:
     """A plant's stems, to ask what else runs into them."""
 
     def __init__(self, branches: tuple[Branch, ...]) -> None:
-        self.thickest = max(branch.radii[0] for branch in branches)
+        self.thickest = max((branch.radii[0] for branch in branches), default=0.0)
         self.floors: dict[int, list] = {}           # a metre of height -> the pieces of stem in it
         for index, stem in enumerate(branches):
             if stem.order == STEM:

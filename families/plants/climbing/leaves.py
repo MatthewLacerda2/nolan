@@ -27,6 +27,7 @@ GAP = 0.9               # the size of a gap in the leaves, m
 SMALL = 60              # a growth of fewer places has no gaps
 FOOT_MOST = 0.33        # of the places of a growth, on a bare foot
 BLOOMS = 3              # pieces of bracts at each place of a shoot that flowers
+BRACT = 0.065           # and how far off the shoot they are at the most, m
 OPEN_HANG = 0.02        # of what arches off the wall, how near an opening its line may come, m
 
 
@@ -86,9 +87,10 @@ def _laid(index: int, foot: Vec3, out: float, species: Climbing, shape: Shape, w
         base = add(foot, (flat * way, -min(out, 0.8 * most), flat * dice.draw((-0.2, 0.9)) * math.sqrt(1.0 - way * way)))
         leaf = Leaf(index, foot, base, along, face, width, tone)
         box = extent(leaf, shape)
-        if box.y1 > -WALL:
-            leaf = leaf._replace(base=(base[0], base[1] - box.y1 - WALL, base[2]))
-        if (math.dist(foot, leaf.base) <= most and box.z0 >= GROUND and box.y0 - max(0.0, box.y1 + WALL) > -species.depth
+        off = WALL + wall.under((box.x0, box.z0, box.x1, box.z1))
+        if box.y1 > -off:
+            leaf = leaf._replace(base=(base[0], base[1] - box.y1 - off, base[2]))
+        if (math.dist(foot, leaf.base) <= most and box.z0 >= GROUND and box.y0 - max(0.0, box.y1 + off) > -species.depth - wall.most
                 and wall.over((box.x0, box.z0, box.x1, box.z1)) <= OVERHANG):
             return leaf
     return None
@@ -149,7 +151,8 @@ def arching(vines: Vines, species: Climbing, wall: Wall, bare: Bareness, seeded:
                 line = _arch(start, species.shoot, 0.6 + 0.4 * ages[node], seeded("arch", *place, k))
                 box = (min(p[0] for p in line), min(p[2] for p in line), max(p[0] for p in line), max(p[2] for p in line))
                 shoot = Branch(TWIG, index, node, line, tuple(r * (1.0 - 0.09 * k) for k in range(len(line))), place)
-                if (box[1] > 0.12 and wall.over(box) <= OPEN_HANG and min(p[1] for p in line) > 0.12 - species.depth
+                if (box[1] > 0.12 and wall.over(box) <= OPEN_HANG and min(p[1] for p in line) > 0.12 - species.depth - wall.most
+                        and all(wall.sunk(a, b, r, r) <= 0.0 for a, b in zip(line, line[1:]))
                         and sum(map(math.dist, line, line[1:])) < COIL * math.dist(line[0], line[-1]) and not solid.hit(shoot)):
                     break
             else:
@@ -186,7 +189,7 @@ def _dressed(own: int, shoot: Branch, species: Climbing, wall: Wall, seeded: Str
         for j in range(BLOOMS if t > flowers else 0):
             dice = seeded("bracts", *shoot.place, k, j)
             face = norm((dice.draw((-0.8, 0.8)), -1.0, dice.draw((-0.2, 0.9))))
-            bloom = Leaf(own, foot, add(foot, scale(face, dice.draw((0.015, 0.065)))), norm(cross(face, (dice.draw((-1.0, 1.0)), 0.2, 1.0))), face,
+            bloom = Leaf(own, foot, add(foot, scale(face, dice.draw((0.015, BRACT)))), norm(cross(face, (dice.draw((-1.0, 1.0)), 0.2, 1.0))), face,
                          dice.draw(species.bract), min(1.0, 0.45 + 0.3 * t + dice.draw((-0.2, 0.25))))
             if _fits(bloom, SHAPES["bracts"], species, wall):
                 bracts.append(bloom)
@@ -194,5 +197,6 @@ def _dressed(own: int, shoot: Branch, species: Climbing, wall: Wall, seeded: Str
 
 def _fits(leaf: Leaf, shape: Shape, species: Climbing, wall: Wall) -> bool:
     box = extent(leaf, shape)
-    return (box.y1 < -WALL and box.z0 > GROUND and box.y0 > -species.depth
-            and wall.over((box.x0, box.z0, box.x1, box.z1)) <= OVERHANG)
+    across = box.x0, box.z0, box.x1, box.z1
+    return (box.y1 < -WALL - wall.under(across) and box.z0 > GROUND and box.y0 > -species.depth - wall.most
+            and wall.over(across) <= OVERHANG)
