@@ -309,11 +309,9 @@ def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, wi
 def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool, slack: float) -> int:
     """Frame the glass and set it in from the body: one strip round all the side windows
     (or each, where the pillars between them are painted), of chrome where `bright`, a black
-    one round the screens. `shell_roles` are those of the shell's faces. A coarser level leaves out the strip, and the
-    step down to the glass, where its `slack` is as wide: `_set_in` sinks the glass. Returns how many faces the body has
-    before that step's."""
-    if slack > FRAME:
-        return len(body.data.polygons)
+    one round the screens. `shell_roles` are those of the shell's faces. A coarser level keeps the strip, which is what
+    parts pale glass from pale paint, and leaves out the step down to the glass: `_set_in` sinks that. Returns how many faces the
+    body has before that step's."""
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.faces.ensure_lookup_table()

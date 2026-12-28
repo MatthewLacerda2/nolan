@@ -86,7 +86,7 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
     meshes = fill(face, points, style, bar_role, GRILLE_DEPTH)
     cutter = pocket(seen, points, _open_depth(meshes, GRILLE_DEPTH), "trim", "trim")
     width, role = FRAMES[frame]
-    if width > seen.detail.slack:
+    if width > 0.6 * seen.detail.slack:
         deep = max(over, 0.03)
         meshes.append(bead(face, points, ((-0.004, deep), (-0.004, -0.0065), (width, -0.0045), (width, deep)) if seen.detail.slack
                            else frame_section(width, over), role))
@@ -144,7 +144,10 @@ def plate(face: Face, b: float, sunk: bool = False) -> Made:
     hollow go where the slack is as wide as what shows of them."""
     front, plain = _holder_front(face, b, sunk), face.detail.slack > PLATE_RIM
     if plain:
-        return None, [slab(face, plate_outline(b), "plate", PLATE_OUT, bevel=0.001)]
+        hw, hh = PLATE
+        near = min(face.depth(hw * i / 4, b + hh * j / 3) for i in range(-4, 5) for j in range(-3, 4))
+        corners = [(-hw, b - hh), (hw, b - hh), (hw, b + hh), (-hw, b + hh)]
+        return None, [slab(face, corners, "plate", 0.0, front=near - 2 * PLATE_OUT)]
     return pocket(face, recess_outline(b), 0.02, "body", "body") if sunk else None, [
         slab(face, plate_outline(b, PLATE_RIM), "trim", 0.0, bevel=0.003, front=front),
         slab(face, plate_outline(b), "plate", 0.0, bevel=0.001, front=front - PLATE_OUT)]

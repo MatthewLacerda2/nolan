@@ -157,6 +157,27 @@ class MixTests(unittest.TestCase):
                         with self.subTest(kind=kind, lamp=name, level=lamp, body=body):
                             self.assertGreater(shown, 0.8 * whole)
 
+    def test_a_number_plate_is_whole_at_every_level(self):
+        """No body, holder or bumper stands before any of it, on cars whose tails curve under theirs; one drawn a little into the body is flagged."""
+        def hidden(plan, body, plates):
+            paint, plate = _tree([body[n] for n in PAINT if n in body]), _tree([plates])
+            for name, way in (("plate_front", 1.0), ("plate_rear", -1.0)):
+                x, y, z = plan.points[name]
+                for i, j in ((i, j) for i in range(-3, 4) for j in range(-2, 3)):
+                    start = Vector((x + 0.049 * i, y - 0.3 * way, z + 0.036 * j))
+                    own, other = (_seen(tree, start, Vector((0.0, way, 0.0)), 0.5) for tree in (plate, paint))
+                    if own is None or other is not None and other < own:
+                        return name, i, j
+            return None
+        for kind, seed in (("hatchback", 1), ("hatchback", 2), ("hatchback", 11), ("sedan", 5), ("van", 0), ("pickup", 1)):
+            plan, levels = self._levels(kind, seed)
+            for level in ALL:
+                with self.subTest(kind=kind, seed=seed, level=level):
+                    self.assertIsNone(hidden(plan, levels[level], levels[level]["Plates"]))
+        for v in levels[2]["Plates"].data.vertices:
+            v.co.y *= 0.99
+        self.assertIsNotNone(hidden(plan, levels[2], levels[2]["Plates"]))
+
     def test_the_kinds_suggest_what_a_middling_car_takes(self):
         for kind, row in KINDS.items():
             suggested = (row.triangle_suggestion, *row.coarser_suggestions)

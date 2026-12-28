@@ -525,7 +525,8 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
                   fixed=[int(profile[0][1] > 0), *(k for k, (share, _) in enumerate(profile) if share in crest)])
 
 
-FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light
+FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light, ..
+MERGED = (2, 3)         # .. or where it is bright: then each stands for so many, at level 1 and at 2
 CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
 WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0025, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
@@ -540,6 +541,9 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     lies `sink` under the body, the ribs' feet `press` under their tops.
     None where the outline has no room for one."""
     axis = ribs or 0
+    if face.detail.slack and role == "chrome":      # a bright one shows by its ribs: fewer, as steep
+        merged = MERGED[face.detail.slack > LOOSE]
+        pitch, press = merged * pitch, press and merged * press
     lo, hi = spread(points)[2 * axis:2 * axis + 2]
     soft = min(edge, 0.3 * (hi - lo))
     rim = (0.1 * soft, 0.35 * soft, 0.7 * soft) if soft > 0.0125 else (0.35 * soft,)
@@ -551,7 +555,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
         places = [(lo + soft + (hi - lo - 2 * soft) * k / n, 0.0) for k in range(n + 1)]
     else:
         n = max(2, round((hi - lo - 2 * soft) / pitch))
-        valley = 0.0 if face.detail.slack and n > FEW_RIBS else 0.35 * crown + 0.002 if press is None else press
+        valley = 0.0 if face.detail.slack and n > FEW_RIBS and role != "chrome" else 0.35 * crown + 0.002 if press is None else press
         places = [(lo + soft + (hi - lo - 2 * soft) * k / (3 * n), 0.0 if k % 3 else valley) for k in range(3 * n + 1)]
     places = [*((lo + r, 0.0) for r in rim), *places, *((hi - r, 0.0) for r in rim[::-1])]
     b0, b1 = spread(points)[2 - 2 * axis:4 - 2 * axis]
@@ -582,7 +586,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail))
+        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail) if role != "chrome" else 0.3 * (press or 0.35 * crown + 0.002))
         at = [[mb.verts[i] for i in row] for row in rows]
         # chosen on level 0's surface, so that a coarser level's are some of a finer one's
         like = [[face.full.at(*q, by) for q, by in row] for row in drawn]
