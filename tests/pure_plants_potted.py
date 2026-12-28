@@ -11,13 +11,15 @@ import math
 import unittest
 from collections import Counter
 from dataclasses import replace
+from unittest import mock
 
 from core.mesh import Vec3, dot, face_area, face_normal
 from core.rules import depth_inside
 from core.vegetation.seasons import SEASONS
 from families.plants import recipes
+from families.plants.growth import Potted
 from families.plants.measured import ratios, spans
-from families.plants.plan import Plan, plan_plant, plan_to_dict
+from families.plants.plan import Plan, measure, plan_plant, plan_to_dict
 from families.plants.potted.broad import OUTLINES, Broad, Sheets, broad
 from families.plants.potted.kinds import POTTED
 from families.plants.potted.opening import KEEP, SHAPES, Opening, soil_mesh
@@ -36,6 +38,7 @@ EDGES = [{"kind": "snake_plant", "seed": seed} for seed in (63, 70, 96)]
 EDGES += [{"kind": "monstera", "form": "spreading", "opening": 0.28, "opening_shape": "long", "opening_depth": 0.16, "seed": seed} for seed in (10, 1130, 1155)]
 EDGES += [{"kind": "olive", "form": "twin", "opening": 1.2, "opening_shape": "long", "opening_depth": 0.2, "seed": seed} for seed in (2, 9)]
 FIT = 44                # pots tried for each species
+MORE = (1000, 2000)     # and seeds of other plants tried in each pot, past its own
 # planters that reach furthest past their opening (necked jars, globe bowls) or close in furthest over the soil, of 40,000 seeds
 WIDEST = (4131, 21968, 17527, 7313, 33397, 39183, 24766, 31138, 6358, 14192, 5021, 18301, 327)
 IN_WALL = 0.0006        # what is this deep in a pot's wall is through it, m: rounds are made of chords
@@ -65,7 +68,8 @@ def _problem(run: dict) -> str | None:
 
 def _forced(kind: str) -> list[dict]:
     """Every form in every shape of opening, at the least and the greatest that the species takes; long ones with two plants and with as
-    many as can be."""
+    many as can be. Of a species that takes a mouth, each of them again in the narrowest it grows in (a small round one six times), and
+    in one on the way from that to the opening's own."""
     species, vase = POTTED[kind], kind == "cut_flowers"
     lo, hi = species.takes
     runs = [{"form": form, "seed": 300 + k, "opening": size, "opening_shape": shape}
@@ -73,8 +77,16 @@ def _forced(kind: str) -> list[dict]:
     if vase:
         return runs + [{"form": form, "seed": 7, "opening": size, "depth": depth, "neck": neck * size, "neck_height": high * depth}
                        for form in species.forms for size, depth in ((0.02, 0.1), (0.15, 0.35)) for neck, high in ((0.62, 0.9), (0.3, 0.4))]
-    return runs + [{"form": form, "seed": 400 + k, "opening": wide, "opening_shape": "long", "opening_depth": deep, "opening_height": 0.12}
-                   for k, form in enumerate(species.forms) for wide, deep in ((2 * lo, lo), (1.3, lo), (1.3, hi))]
+    runs += [{"form": form, "seed": 400 + k, "opening": wide, "opening_shape": "long", "opening_depth": deep, "opening_height": 0.12}
+             for k, form in enumerate(species.forms) for wide, deep in ((2 * lo, lo), (1.3, lo), (1.3, hi))]
+
+    def closed(run: dict, share: float) -> dict:
+        """The same with a mouth: the narrowest at 0, the opening's own at 1."""
+        across = run.get("opening_depth", run["opening"])
+        least = species.narrowest(across)
+        return {**run, "opening_mouth": least + (across - least) * share}
+    small = [{"form": form, "seed": seed, "opening": lo} for form in species.forms for seed in range(500, 506)]
+    return runs + [closed(run, 0.0) for run in (*small, *runs)] + [closed(run, (k % 3 + 1) / 3) for k, run in enumerate(runs)]
 
 
 # ---------- how a pot is made ----------------------------------------------
@@ -118,9 +130,9 @@ class Wall:
 
 def _fit_problem(run: tuple) -> str | None:
     """What of a plant goes through the wall of a pot it is sized to by the sidecar alone. A pot it does not grow in is no problem.
-    `run` is the species, the pot's seed, and the plant's form if not its seed's."""
-    kind, seed, form = run
-    pot = plan_pot(VesselSpec("vase" if kind == "cut_flowers" else "planter", seed))
+    `run` is the species, the pot's seed, the plant's, and the plant's form if not its seed's."""
+    kind, stood, seed, form = run
+    pot = plan_pot(VesselSpec("vase" if kind == "cut_flowers" else "planter", stood))
     told = pot_to_dict(pot)["opening"]
     try:
         spec = spec_for(kind, seed, told, form=form)
@@ -163,18 +175,45 @@ class SweepTests(unittest.TestCase):
         self._sweep(EDGES + [{"kind": kind, "seed": s} for kind in POTTED for s in (*range(SEEDS.get(kind, 60)), *HUGE)])
 
     def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules(self):
-        self._sweep([{"kind": kind, **run} for kind in POTTED for run in _forced(kind)])
+        self._sweep(self._parted(0))
+
+    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules_in_other_mouths(self):
+        self._sweep(self._parted(1))
+
+    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules_in_more_mouths(self):
+        self._sweep(self._parted(2))
+
+    @staticmethod
+    def _parted(part: int) -> list[dict]:
+        """A third of what is forced: all of it takes over a minute."""
+        return [{"kind": kind, **run} for kind in POTTED for run in _forced(kind)][part::3]
 
 
 class FitTests(unittest.TestCase):
     def test_every_plant_fits_the_planters_and_the_vases(self):
         """By the pots' sidecars, over their seeds: nothing goes through a wall, a post, a handle or the ground."""
-        runs = [(kind, s, None) for kind in POTTED for s in range(FIT * (3 if kind == "cut_flowers" else 1))]
-        found = sweep_problems(_fit_problem, runs, chunk=2)
-        self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
+        self._fits([(kind, s, s, None) for kind in POTTED for s in range(FIT * (3 if kind == "cut_flowers" else 1))])
+
+    def test_other_plants_of_the_heavy_species_fit_the_same_pots(self):
+        self._fits([(kind, s, s + more, None) for kind in SEEDS for s in range(FIT) for more in MORE])
+
+    def test_other_plants_of_the_light_species_fit_the_same_pots(self):
+        self._fits([(kind, s, s + more, None) for kind in POTTED if kind not in SEEDS for s in range(FIT) for more in MORE])
 
     def test_every_form_fits_the_pots_with_the_widest_bellies_and_the_narrowest_mouths(self):
-        runs = [(kind, seed, form) for kind, species in POTTED.items() if kind != "cut_flowers" for form in species.forms for seed in WIDEST]
+        self._fits([(kind, pot, pot, form) for kind, form in self._forms() for pot in WIDEST])
+
+    def test_other_plants_of_every_form_of_the_heavy_species_fit_the_widest_pots(self):
+        self._fits([(kind, pot, k + more, form) for kind, form in self._forms() if kind in SEEDS for k, pot in enumerate(WIDEST) for more in MORE])
+
+    def test_other_plants_of_every_form_of_the_light_species_fit_the_widest_pots(self):
+        self._fits([(kind, pot, k + more, form) for kind, form in self._forms() if kind not in SEEDS for k, pot in enumerate(WIDEST) for more in MORE])
+
+    @staticmethod
+    def _forms() -> list[tuple[str, str]]:
+        return [(kind, form) for kind, species in POTTED.items() if kind != "cut_flowers" for form in species.forms]
+
+    def _fits(self, runs: list[tuple]) -> None:
         found = sweep_problems(_fit_problem, runs, chunk=2)
         self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
 
@@ -217,6 +256,11 @@ class FitTests(unittest.TestCase):
         spec = spec_for("cut_flowers", 1, {"shape": "round", "width": 0.08, "depth": 0.08, "height": 0.25, "floor": 0.02, "neck": 0.05, "neck_height": 0.2})
         self.assertAlmostEqual(spec.depth, 0.23)
         self.assertAlmostEqual(spec.neck_height, 0.18)
+
+    def test_a_sidecar_without_a_mouth_is_a_spec_without_one(self):
+        told = {"shape": "round", "width": 0.3, "depth": 0.3, "height": 0.3}
+        self.assertEqual(spec_for("monstera", 1, told), PlantSpec("monstera", 1, opening=0.3, opening_shape="round", opening_depth=0.3, opening_height=0.3))
+        self.assertEqual(spec_for("monstera", 1, {**told, "mouth": 0.27}).opening_mouth, 0.27)
 
     def test_leaves_end_over_the_ground_the_pot_stands_on(self):
         size = {"form": "weeping", "opening": 0.3}
@@ -291,6 +335,15 @@ class PlanTests(unittest.TestCase):
                     {**fern, "opening": 0.3, "opening_mouth": 0.1}, {**fern, "opening": 0.3, "opening_mouth": 0.31}, {**vase, "form": "lilies"}):
             with self.assertRaises(ValueError, msg=bad):
                 PlantSpec(**bad)
+
+    def test_a_mouth_a_species_does_not_grow_in_is_refused_by_name(self):
+        for kind, species in POTTED.items():
+            for across in () if kind == "cut_flowers" else species.takes:
+                least = species.narrowest(across)
+                self.assertEqual(PlantSpec(kind, opening=across, opening_mouth=least).opening_mouth, least)
+                for mouth in (least - 0.001, across + 0.001):
+                    with self.assertRaisesRegex(ValueError, species.label):
+                        PlantSpec(kind, opening=across, opening_mouth=mouth)
 
     def test_sidecar(self):
         for kind, species in POTTED.items():
@@ -384,6 +437,19 @@ class RuleTests(unittest.TestCase):
     def test_a_good_plan_passes(self):
         for kind in POTTED:
             self.assertIsNone(plant_problem(planned(kind)), kind)
+
+    def test_a_plant_without_room_is_refused(self):
+        """Whatever its recipe: no stem and no leaf clears a wall that stands everywhere, and the plan has nothing to measure."""
+        with mock.patch.object(Opening, "inset", lambda self, z: 1.0), mock.patch.object(Opening, "brim", 9.0):
+            for kind, species in POTTED.items():
+                for form in species.forms if kind != "cut_flowers" else ():
+                    problem = plant_problem(plan_plant(PlantSpec(kind, 1, form=form, opening=species.takes[0])))
+                    # a pole and its stem stand whatever the room
+                    self.assertEqual(problem.rule, "through the pot's wall" if form == "pole" else "nothing grew", (kind, form))
+        for kind in POTTED:
+            plan = planned(kind)
+            none = replace(plan.growth, branches=(), foliage=(), potted=Potted(plan.growth.potted.opening))
+            self.assertEqual(plant_problem(replace(plan, growth=none, dims=measure(none))).rule, "nothing grew", kind)
 
     def test_a_leaf_out_of_place(self):
         plan = planned("snake_plant", 1, opening=0.3)

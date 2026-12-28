@@ -1,8 +1,8 @@
-"""What the recipes of potted plants share: the opening a spec asks for or its seed draws, directions, and a leaf that is raised until
-it clears the pot. Pure Python.
+"""What the recipes of potted plants share: the opening a spec asks for or its seed draws, directions, a leaf that is raised and a stem that
+is set upright until it clears the pot. Pure Python.
 """
 import math
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
 from core.vegetation.branches import TWIG, Branch, crossing
@@ -16,7 +16,8 @@ from .opening import KEEP, Opening, edges_near
 GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 ROOTED = 0.012          # a leaf may start this far under the soil, m
 OFF_GROUND = 0.03       # leaves end this far over the ground a pot stands on, m
-TRIES = 8               # a leaf is raised so often to clear the wall, then left out
+TRIES = 8               # a leaf is raised so often to clear the wall, and a stem set upright, then left out
+CLUMP = 0.03            # stems may touch under this height, m
 
 
 def opening_of(spec: PlantSpec) -> Opening:
@@ -96,6 +97,20 @@ def raised(make: Callable[[float], Broad], opening: Opening, hang: float, free: 
         leaf = make(k / (TRIES - 1))
         if clears(leaf, opening, hang) and free(leaf):
             return leaf
+    return None
+
+
+def placed(make: Callable[[float], Branch], opening: Opening, taken: Iterable[Branch]) -> Branch | None:
+    """The stem that `make` gives with the most, 1 to 0, of its lean and of its way out from the plant's middle at which it clears
+    the pot; None where it then runs through one of those `taken`. One that clears the pot as it grows is not moved for those."""
+    taken = tuple(taken)
+    for k in range(TRIES):
+        stem = make(1.0 - k / (TRIES - 1))
+        if line_clears(stem.points, stem.radii[0], opening):
+            if all(crossing(stem, other, CLUMP) <= 0.0 for other in taken):
+                return stem
+            if k == 0:
+                return None
     return None
 
 

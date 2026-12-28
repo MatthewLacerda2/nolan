@@ -5,13 +5,13 @@ import math
 from dataclasses import dataclass
 
 from core.mesh import Vec3, add, cross, dot, norm, scale, sub
-from core.vegetation.branches import BRANCH, LIMB, STEM, Branch, Stems, crossing
+from core.vegetation.branches import BRANCH, LIMB, STEM, Branch, Stems
 from core.vegetation.frond import bent
 from core.vegetation.leaf import Leaf, lowest
 from core.vegetation.paint import noise
 
 from ..growth import Foliage, Growth, Potted, seeded_by
-from ..potted.held import GOLDEN, opening_of, over, toward
+from ..potted.held import CLUMP, GOLDEN, opening_of, over, placed, toward
 from ..shapes import SHAPES
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
@@ -49,14 +49,18 @@ def grow(spec: PlantSpec) -> Growth:
             wide = across * (0.78 if v.form == "twin" else 1.0) * own.draw((1.0, 1.0) if k == 0 else (0.7, 0.9))
             off = 0.4 * half if v.form == "twin" else 0.0
             side = way + math.pi * k
-            on = toward(side, math.pi / 2 - own.draw((0.16, 0.26) if v.form == "twin" else (0.0, 0.05)))
-            points = [(middle + off * math.cos(side), off * math.sin(side), 0.0)]
-            bend = 0.24 if v.trunk == "crooked" else 0.05
-            for j in range(10):
-                points.append(add(points[-1], scale(norm(add(on, (own.draw((-bend, bend)), own.draw((-bend, bend)), 0.0))), high * size / 10)))
+            lean, bend = own.draw((0.16, 0.26) if v.form == "twin" else (0.0, 0.05)), 0.24 if v.trunk == "crooked" else 0.05
+            bends = [(own.draw((-bend, bend)), own.draw((-bend, bend)), 0.0) for _ in range(10)]
             thick = 0.006 + 0.022 * across * size + own.draw((0.0, 0.003))
-            trunk = Branch(STEM, -1, 0, tuple(points), tuple(thick * (1.0 - 0.03 * j) for j in range(11)), (c, k))
-            if all(crossing(trunk, other, 0.03) <= 0.0 for other in branches if other.order == STEM):
+            radii = tuple(thick * (1.0 - 0.03 * j) for j in range(11))
+
+            def made(spread: float) -> Branch:
+                on, points = toward(side, math.pi / 2 - spread * lean), [(middle + spread * off * math.cos(side), spread * off * math.sin(side), 0.0)]
+                for turn in bends:
+                    points.append(add(points[-1], scale(norm(add(on, turn)), high * size / 10)))
+                return Branch(STEM, -1, 0, tuple(points), radii, (c, k))
+            trunk = placed(made, opening, (other for other in branches if other.order == STEM))
+            if trunk:
                 branches.append(trunk)
                 trunks.append((trunk, len(branches) - 1, wide / 2))
     # the heads last, as limbs and twigs keep off the trunks of the trees beside them too
@@ -65,7 +69,7 @@ def grow(spec: PlantSpec) -> Growth:
         _head(spec, v, trunk, index, radius, solid, branches, leaves, seeded)
     # a spray that would hang down to the pot is cut off
     leaves = [leaf for leaf in leaves if lowest(leaf, SHAPES[species.spray].points) > opening.top]
-    return Growth(v, STEM_ROOT, 0.03, tuple(branches), (Foliage(species.spray, tuple(leaves), "leaf"),), potted=Potted(opening))
+    return Growth(v, STEM_ROOT, CLUMP, tuple(branches), (Foliage(species.spray, tuple(leaves), "leaf"),), potted=Potted(opening))
 
 
 def _head(spec: PlantSpec, v: Variants, trunk: Branch, index: int, radius: float, solid: Stems, branches: list[Branch], leaves: list[Leaf], seeded) -> None:

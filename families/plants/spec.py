@@ -105,11 +105,12 @@ class PlantSpec:
             raise ValueError(f"a {shape} opening is as deep as wide, not {self.opening} by {across} m")
         if across > self.opening + 1e-9:
             raise ValueError(f"a long opening is wider than deep, not {self.opening} by {across} m")
-        if self.opening_mouth is not None and not 0.5 * across <= self.opening_mouth <= across + 1e-9:
-            raise ValueError(f"opening_mouth is the narrowest place over the soil, half of the opening's depth to all of it, not {self.opening_mouth} of {across} m")
         lo, hi = species.takes
         if not lo <= across <= hi or self.opening > 1.3:
             raise ValueError(f"{species.label}: it takes an opening of {lo} to {hi} m (a long one's depth, up to 1.3 m wide), not {self.opening} by {across}")
+        if self.opening_mouth is not None and not species.narrowest(across) - 1e-9 <= self.opening_mouth <= across + 1e-9:
+            raise ValueError(f"{species.label}: in an opening {across} m deep it takes an opening_mouth, the narrowest place over the soil, of "
+                             f"{species.narrowest(across):.3f} to {across} m, not {self.opening_mouth}")
         if (self.neck is None) != (self.neck_height is None):
             raise ValueError("a neck has a width and a height: give both")
         if self.depth is not None and not 0.04 <= self.depth <= 0.5:
@@ -131,5 +132,5 @@ def spec_for(kind: str, seed: int, opening: Mapping, **options) -> PlantSpec:
         if opening.get("neck") is not None:
             size |= {"neck": opening["neck"], "neck_height": opening["neck_height"] - opening["floor"]}
     else:
-        size |= {"opening_height": opening["height"], "opening_mouth": opening["mouth"]}
+        size |= {"opening_height": opening["height"], "opening_mouth": opening.get("mouth")}
     return PlantSpec(kind, seed, **size, **options)

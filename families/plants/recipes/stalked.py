@@ -14,7 +14,7 @@ from core.vegetation.frond import bent
 from ..growth import Growth, Potted, seeded_by
 from ..kinds import Species
 from ..potted.broad import OUTLINES, Broad, Stalk, broad
-from ..potted.held import GOLDEN, hang_of, into, line_clears, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.held import CLUMP, GOLDEN, hang_of, into, line_clears, opening_of, over, raised, round_spots, tilted, toward
 from ..potted.opening import Opening
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
@@ -22,7 +22,7 @@ from ._bare import STEM_ROOT
 STEM_WIDE = 0.011       # a stem's radius, m
 POLE = 0.02             # and a pole's
 BESIDE = 0.003          # a stem and a stalk keep so far off a pole, m
-TURNS = 8               # ways tried for a plant none of whose stems has room
+TURNS = 8               # ways tried for a plant none of whose stems has room, each more upright and nearer its middle
 UNCUT = 0.15            # a leaf shorter than this is whole, m
 
 
@@ -53,22 +53,23 @@ def _stems(v: Variants, c: int, middle: float, half: float, taken: list[Branch],
         off = POLE + STEM_WIDE + BESIDE
         x, y = middle + off * math.cos(turn), off * math.sin(turn)
         return [pole, _stem(tuple((x, y, 0.96 * high * k / 12) for k in range(13)), STEM_WIDE, 0.4, (c, 1))]
-    ways = (_standing(v, c, middle, half, taken, reach, turn + 2.0 * math.pi * k / TURNS, seeded, opening) for k in range(TURNS))
+    ways = (_standing(v, c, middle, half, taken, reach, turn + 2.0 * math.pi * k / TURNS, 1.0 - k / (TURNS - 1), seeded, opening) for k in range(TURNS))
     return next(filter(None, ways), [])
 
 
-def _standing(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, seeded: Streams, opening: Opening) -> list[Branch]:
-    """Those stems without a pole that have room, spread round the plant from `turn` on."""
+def _standing(v: Variants, c: int, middle: float, half: float, taken: list[Branch], reach: float, turn: float, spread: float, seeded: Streams, opening: Opening) -> list[Branch]:
+    """Those stems without a pole that have room, round the plant from `turn` on: as far apart and leaning as they grow, or `spread` as much."""
     out = []
     for k, (way, far) in enumerate(round_spots(1 if v.form == "spreading" else 2 + (half > 0.14), turn)):
         own = seeded("stem", c, k)
-        long, lean = own.share(), own.draw((0.25, 0.6))
+        long, lean = own.share(), spread * own.draw((0.25, 0.6))
         long = (0.24 + 0.18 * long) * reach if v.form == "spreading" else 0.1 + 0.06 * long
-        start = (middle + 0.42 * half * far * math.cos(way), 0.42 * half * far * math.sin(way), 0.0)
+        off = spread * 0.42 * half * far
+        start = (middle + off * math.cos(way), off * math.sin(way), 0.0)
         on = toward(way, math.pi / 2 - (lean if v.form == "spreading" else 0.5 * lean))
         points = bent(start, on, over(on), max(long, 0.1), 6, -0.35 if v.form == "spreading" else 0.0)[0]
         stem = _stem(points, STEM_WIDE * (0.8 + 0.5 * half / 0.2), 0.3, (c, k))
-        if all(crossing(stem, other, 0.03) <= 0.0 for other in (*taken, *out)) and line_clears(points, stem.radii[0], opening):
+        if all(crossing(stem, other, CLUMP) <= 0.0 for other in (*taken, *out)) and line_clears(points, stem.radii[0], opening):
             out.append(stem)
     return out
 
@@ -113,7 +114,7 @@ def grow(spec: PlantSpec) -> Growth:
         for k in range(count):
             leaves += _leaf(spec, v, species, seeded, (c, k), (k + 0.5) / count, bearing[k % len(bearing)], branches, reach, largest,
                             spun, toward_light, opening, [branches[pole] for pole in poles])
-    return Growth(v, STEM_ROOT, 0.03, tuple(branches), (), potted=Potted(opening, tuple(leaves), poles=tuple(poles)))
+    return Growth(v, STEM_ROOT, CLUMP, tuple(branches), (), potted=Potted(opening, tuple(leaves), poles=tuple(poles)))
 
 
 def _round_pole(foot: Vec3, way: float, pole: Branch, half: float) -> tuple[float, float]:

@@ -58,7 +58,7 @@ class Plan:
     dims: Dims
     colors: Colors
 
-    @property
+    @functools.cached_property
     def parts(self) -> dict[str, tuple[Mesh, list[Vec3]]]:
         """All of it but the wood, by role: (mesh, a colour for each vertex or each run of as many)."""
         growth, out = self.growth, {}
@@ -187,7 +187,9 @@ def _toward(color: str, other: str, share: float) -> str:
 
 
 def measure(growth: Growth) -> Dims:
-    """The plant's sizes, foliage and flowers included."""
+    """The plant's sizes, foliage and flowers included; none where nothing grew, which `plant_problem` refuses."""
+    if growth.empty:
+        return Dims(0.0, 0.0, 0.0)
     ends = [tuple(b + SHAPES[part.shape].reach * leaf.width * a for a, b in zip(leaf.along, leaf.base))
             for part in growth.foliage for leaf in part.pieces]
     ends += [add(head.middle, scale(head.axis, head.rise)) for head in growth.heads]

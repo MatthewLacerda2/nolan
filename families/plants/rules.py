@@ -25,6 +25,8 @@ PROUD = 1.35            # a floret is at most this far from its head's middle, o
 
 def plant_problem(plan: Plan) -> Problem | None:
     growth, species = plan.growth, plan.spec.species
+    if growth.empty:
+        return Problem("plant", "nothing grew", "no stem and no leaf has room in its opening")
     problem = growth.branches and (wood_problem(growth.branches, growth.root.top) or through_problem(growth.branches, growth.clump)) or None
     if problem is None and growth.potted:
         problem = potted_problem(growth, plan)

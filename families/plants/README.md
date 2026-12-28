@@ -43,7 +43,8 @@ Each is sized to an opening, a planter's or a vase's, and is its own asset: eith
 **Give it the pot's opening.** The options are the fields of `opening` in the sidecar of a `vessels` planter or vase: `--opening` its `width`,
 `--opening-shape` its `shape`, `--opening-depth` its `depth`, `--opening-height` its `height`, with which leaves that hang end 3 cm over the ground, and `--opening-mouth` its
 `mouth`, with which the plant keeps clear of a jar or a globe that closes in over its soil; without that, of a rim's bead.
-Without them the seed draws a round one of a usual size. A long opening gets a row of plants. A size the species does not grow in is refused.
+Without them the seed draws a round one of a usual size. A long opening gets a row of plants. A size the species does not grow in is refused, and so is a mouth
+under three quarters of the opening's depth or under the species' own least (`mouth` in `potted/kinds.py`, 5 to 14 cm).
 In Python, `spec_for(kind, seed, opening)` (`spec.py`) takes the sidecar's `opening` as it is.
 
 Cut flowers also take the vase's inside, **measured from its floor**: `--depth` is `height` less `floor`, `--neck` is `neck`, and `--neck-height` is
@@ -145,7 +146,8 @@ heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 
   the last; a dome of florets on most ends.
 - **Spreading** (`recipes/spreading.py`). Long branches to every side, the lowest the longest, shorter ones to either side of them, sprays along all.
 
-- **Potted** (`recipes/`: `swords`, `stalked`, `caned`, `fronded`, `rosettes`, `standard`). A leaf that would touch the pot is held higher, step by step, and left out where that is not enough.
+- **Potted** (`recipes/`: `swords`, `stalked`, `caned`, `fronded`, `rosettes`, `standard`). A leaf that would touch the pot is held higher, step by step, and left out where that is not enough; a stem
+  is set more upright and nearer the middle. Where nothing has room the plant is refused.
   A monstera's stalk that starts behind its pole comes round it. In a row, limbs and stalks keep off the trunks and poles of the plants beside.
 - **Bunch** (`recipes/bunch.py`). Each stem keeps its own line from the vase's middle out, so none crosses another; the flowers spread to a dome as wide as they need.
 

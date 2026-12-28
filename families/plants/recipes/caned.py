@@ -5,12 +5,12 @@ import math
 from dataclasses import dataclass, replace
 
 from core.mesh import Vec3, add, lerp, norm, scale, sub
-from core.vegetation.branches import LIMB, STEM, Branch, Stems, crossing
+from core.vegetation.branches import LIMB, STEM, Branch, Stems
 from core.vegetation.frond import bent
 
 from ..growth import Growth, Potted, seeded_by
 from ..potted.broad import Broad, Stalk, broad
-from ..potted.held import GOLDEN, hang_of, opening_of, over, raised, round_spots, tilted, toward
+from ..potted.held import CLUMP, GOLDEN, hang_of, opening_of, over, placed, raised, round_spots, tilted, toward
 from ..spec import PlantSpec
 from ._bare import STEM_ROOT
 
@@ -47,11 +47,14 @@ def grow(spec: PlantSpec) -> Growth:
             tall = high * own.draw((1.0, 1.0) if k == 0 else (0.45, 0.88))
             spot = 0.5 * half * out
             lean = own.draw((0.02, 0.09)) + (0.14 if v.lean == "leaning" else 0.0) + 0.1 * out
-            points = _line((middle + spot * math.cos(way), spot * math.sin(way), 0.0), toward(way, math.pi / 2 - lean), tall * (0.6 if tree else 1.0),
-                           own.draw((-0.3, 0.3)))
-            wide = own.draw(species.stem) * (0.45 + 0.75 * tall)
-            stem = Branch(STEM, -1, 0, points, tuple(wide * (1.0 - (0.35 if tree else 0.62) * j / 9) for j in range(10)), (c, k))
-            if all(crossing(stem, other, 0.03) <= 0.0 for other in branches if other.order == STEM):
+            bow, wide = own.draw((-0.3, 0.3)), own.draw(species.stem) * (0.45 + 0.75 * tall)
+            radii = tuple(wide * (1.0 - (0.35 if tree else 0.62) * j / 9) for j in range(10))
+
+            def made(spread: float) -> Branch:
+                start = (middle + spread * spot * math.cos(way), spread * spot * math.sin(way), 0.0)
+                return Branch(STEM, -1, 0, _line(start, toward(way, math.pi / 2 - spread * lean), tall * (0.6 if tree else 1.0), bow), radii, (c, k))
+            stem = placed(made, opening, (other for other in branches if other.order == STEM))
+            if stem:
                 branches.append(stem)
                 if tree:
                     branches += _limbs(stem, len(branches) - 1, 0.45 * high, seeded)
@@ -64,7 +67,7 @@ def grow(spec: PlantSpec) -> Growth:
         if not (tree and index in limbs):
             bare = 0.0 if branch.order == LIMB else 0.42 if v.foot == "bare" else 0.12
             leaves += _leaves(spec, index, branch, bare, seeded, opening)
-    return Growth(v, STEM_ROOT, 0.03, tuple(branches), (), potted=Potted(opening, tuple(leaves)))
+    return Growth(v, STEM_ROOT, CLUMP, tuple(branches), (), potted=Potted(opening, tuple(leaves)))
 
 
 def _limbs(stem: Branch, index: int, high: float, seeded) -> list[Branch]:

@@ -8,16 +8,23 @@ from dataclasses import dataclass
 
 from ..species import Range, Species
 
+CLOSED = 0.75           # a pot closes in over its soil to so much of its opening at least; the planters of `families/vessels`, to 0.78
+
 
 @dataclass(frozen=True, kw_only=True)
 class Potted(Species):
     """What a plant that is sized to an opening says beside what every species does."""
     opening: Range                      # what it is drawn for by itself, m
     takes: Range                        # and what it can be asked for; of a long one, its depth
+    mouth: float = 0.0                  # the narrowest place over the soil that it comes out of, m
     hang: float = 0.0                   # how far leaves may hang under the soil's height, outside the pot, of the opening's width
     heaped: float = 0.0                 # how far over the soil a leaf may start, of the longest one's length: a rosette's inner ones stand on the outer
     greens: tuple[str, ...] = ()        # of small leaves, and of a bunch; large leaves have `skins`
     skins: Mapping[str, tuple[tuple[str, ...], ...]]        # form or "", or a flower -> the ways it is coloured; what each colour is, its recipe says
+
+    def narrowest(self, depth: float) -> float:
+        """The least mouth it grows in, of an opening so deep, m."""
+        return max(self.mouth, CLOSED * depth)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -93,7 +100,7 @@ OLIVE_BARK = {"foot": "#6a6257", "old": "#7d7566", "pale": "#a9a08d", "twig": "#
 
 POTTED: dict[str, Potted] = {
     "snake_plant": Swords(
-        label="Snake plant", forms={"sword": 5, "nest": 2, "spear": 2}, opening=(0.12, 0.32), takes=(0.1, 0.6),
+        label="Snake plant", forms={"sword": 5, "nest": 2, "spear": 2}, opening=(0.12, 0.32), takes=(0.1, 0.6), mouth=0.09,
         tall={"sword": ((2.0, 4.2), (0.3, 1.1)), "nest": ((0.75, 1.25), (0.13, 0.24)), "spear": ((2.0, 4.0), (0.3, 1.0))},
         leaf_width={"sword": (0.045, 0.07), "nest": (0.055, 0.075), "spear": (0.018, 0.026)},
         leaves={"sword": (4, 7), "nest": (9, 14), "spear": (4, 8)},
@@ -102,34 +109,34 @@ POTTED: dict[str, Potted] = {
                     ("#335239", "#25402c", "#335239")), "spear": (("#5a7a58", "#3a5a40", "#5a7a58"), ("#6b8468", "#4b6a4f", "#6b8468"))},
         bark=GREEN_BARK, triangle_suggestion=9_000, triangle_ceiling=450_000),
     "monstera": Stalked(
-        label="Monstera", forms={"bushy": 4, "spreading": 2, "pole": 3}, opening=(0.2, 0.42), takes=(0.16, 0.6), hang=0.25,
+        label="Monstera", forms={"bushy": 4, "spreading": 2, "pole": 3}, opening=(0.2, 0.42), takes=(0.16, 0.6), mouth=0.12, hang=0.25,
         tall=(2.1, 3.4), reach=(0.45, 1.5), leaves=(9, 17), blade=(0.2, 0.5), broad=0.9,
         skins={"": (("#2f5a2c", "#8aa765"), ("#356332", "#93ad6a"), ("#2b5230", "#7d9d62"))},
         bark=GREEN_BARK, triangle_suggestion=6_000, triangle_ceiling=150_000),
     "rubber_plant": Caned(
-        label="Rubber plant", forms={"single": 3, "cluster": 4, "branched": 2}, opening=(0.18, 0.4), takes=(0.14, 0.6),
+        label="Rubber plant", forms={"single": 3, "cluster": 4, "branched": 2}, opening=(0.18, 0.4), takes=(0.14, 0.6), mouth=0.11,
         tall=(3.2, 5.6), height=(0.5, 2.0), outline="elliptic", leaf=(0.18, 0.32), broad=(0.46, 0.58), petiole=(0.03, 0.055),
         internode=(0.022, 0.038), stem=(0.0065, 0.0085), wave=0.0,
         skins={"": (("#27452a", "#7f8f56"), ("#2b2f26", "#7a4038"), ("#335433", "#93a068"))},
         bark=FIG_BARK, triangle_suggestion=8_000, triangle_ceiling=200_000),
     "boston_fern": Fronded(
-        label="Boston fern", forms={"mounded": 4, "weeping": 3, "upright": 2}, opening=(0.14, 0.34), takes=(0.12, 0.6), hang=0.7,
+        label="Boston fern", forms={"mounded": 4, "weeping": 3, "upright": 2}, opening=(0.14, 0.34), takes=(0.12, 0.6), mouth=0.11, hang=0.7,
         frond=(1.8, 2.7), length=(0.3, 0.95), fronds=(56, 90), pinna=(0.028, 0.045), pitch=0.0125,
         skins={"": (("#5c8638", "#86a955"), ("#4f7a34", "#7b9f4c"), ("#699040", "#9ab963"))},
         bark=GREEN_BARK, triangle_suggestion=18_000, triangle_ceiling=400_000),
     "echeveria": Rosettes(
-        label="Echeveria", forms={"single": 3, "offsets": 3, "cluster": 3}, opening=(0.09, 0.22), takes=(0.06, 0.6), heaped=0.3,
+        label="Echeveria", forms={"single": 3, "offsets": 3, "cluster": 3}, opening=(0.09, 0.22), takes=(0.06, 0.6), mouth=0.05, heaped=0.3,
         leaves=(34, 58), broad=(0.48, 0.66), largest=0.11,
         # a leaf, its tip
         skins={"": (("#8fae9c", "#b9786f"), ("#9db7a8", "#c7cfbf"), ("#7f9c78", "#a3524c"), ("#a89aa8", "#c48f9b"), ("#a5bd86", "#c98a62"))},
         bark=GREEN_BARK, triangle_suggestion=19_000, triangle_ceiling=1_000_000),
     "olive": Standard(
-        label="Olive standard", forms={"ball": 4, "loose": 3, "twin": 2}, opening=(0.22, 0.45), takes=(0.18, 0.6),
+        label="Olive standard", forms={"ball": 4, "loose": 3, "twin": 2}, opening=(0.22, 0.45), takes=(0.18, 0.6), mouth=0.14,
         trunk=(0.4, 1.0), head=(1.1, 1.6), across=(0.3, 0.8), spray="olive", spray_width=(0.062, 0.078),
         skins={}, greens=("#6c7f55", "#74855e", "#647a55"), bark=OLIVE_BARK,
         triangle_suggestion=45_000, triangle_ceiling=1_200_000),
     "fiddle_leaf_fig": Caned(
-        label="Fiddle-leaf fig", forms={"single": 3, "cluster": 3, "tree": 4}, opening=(0.22, 0.45), takes=(0.18, 0.6),
+        label="Fiddle-leaf fig", forms={"single": 3, "cluster": 3, "tree": 4}, opening=(0.22, 0.45), takes=(0.18, 0.6), mouth=0.14,
         tall=(3.2, 5.4), height=(0.6, 2.1), outline="fiddle", leaf=(0.22, 0.38), broad=(0.6, 0.74), petiole=(0.02, 0.045),
         internode=(0.032, 0.055), stem=(0.0065, 0.009), wave=0.16,
         skins={"": (("#3b6330", "#a9b878"), ("#446c33", "#b4c17f"), ("#345a30", "#9caf70"))},

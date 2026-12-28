@@ -79,6 +79,13 @@ class Growth:
     autumn: Autumn | None = None    # in that season, of one that sheds its leaves
     potted: Potted | None = None    # of one that is sized to an opening
 
+    @property
+    def empty(self) -> bool:
+        """Whether nothing grew, as where no stem and no leaf found room; a pole alone is no plant."""
+        potted = self.potted
+        return not (len(self.branches) > len(potted.poles if potted else ()) or any(part.pieces for part in self.foliage)
+                    or potted and (potted.leaves or potted.fronds or potted.stalks))
+
 
 def seeded_by(spec: PlantSpec) -> Streams:
     return streams("plants", spec.kind, spec.seed)
