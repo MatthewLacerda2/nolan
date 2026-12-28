@@ -68,10 +68,11 @@ def _lined(mesh: Mesh, view: tuple[int, int, int, int], low: tuple[float, float]
     return out
 
 
-def through_problem(levels: Sequence[Mapping[str, Mesh]]) -> str | None:
-    """Where one object shows through another, or through a gap where two met, at some mix of the levels of an asset."""
+def through_problem(levels: Sequence[Mapping[str, Mesh]], cells: int = CELLS, few: float = FEW, laid: Sequence[str] = ()) -> str | None:
+    """Where one object shows through another, or through a gap where two met, at some mix of the levels of an asset, looked at so many `cells`
+    across, but for `few` of its places. With objects `laid` one on another, the lowest first, it is only looked at what comes through from under."""
     lo, hi = bounds(list(levels[0].values()))
-    cell = max(b - a for a, b in zip(lo, hi)) / CELLS
+    cell = max(b - a for a, b in zip(lo, hi)) / cells
     near = [(i, j) for i in range(-ROUND, ROUND + 1) for j in range(-ROUND, ROUND + 1)]
     for name, view in SEEN_FROM.items():
         low = lo[view[0]], lo[view[1]]
@@ -89,11 +90,11 @@ def through_problem(levels: Sequence[Mapping[str, Mesh]]) -> str | None:
             for level, some in enumerate(own):
                 off = [(at, other) for at in alone
                        for z, other in [min(((nearest[o][at], o) for o in seen if o != role and at in nearest[o]), default=(math.inf, "nothing"))]
-                       if at not in some or z < some[at] - PROUD]
-                if len(off) > max(3, FEW * len(alone)):         # the other one may be too thin at level 0 for its faces to have told
+                       if (at not in some or z < some[at] - PROUD) and (not laid or other in laid[:laid.index(role)])]
+                if len(off) > few * len(alone) + (3 if few else 0):         # the other one may be too thin at level 0 for its faces to have told
                     lined = {o: _lined(levels[0][o], view, low, cell) for o in {o for _, o in off} if o in levels[0]}
                     off = [(at, o) for at, o in off if lined.get(o, {}).get(at, math.inf) > own[0][at]]
-                if len(off) > max(3, FEW * len(alone)):
+                if len(off) > few * len(alone) + (3 if few else 0):
                     at, other = off[0]
                     spot = ", ".join(f"{low[n] + (at[n] + 0.5) * cell:.3f}" for n in (0, 1))
                     return f"{other} shows through {role} at level {level}, seen from {name}: at {len(off)} of {len(alone)} places, as ({spot})"

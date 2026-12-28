@@ -17,7 +17,7 @@ HARD: float = math.radians(50)  # an edge that turns more than this is shaded ha
 ROUNDED: int = 2                # sides of a round that shades hard at full detail, for each one left
 EASED: float = 0.42             # how far a corner that is rounded over stands in from a sharp one / the radius
 SOFTER: float = 3.0             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
-SEAMS: float = 2.0              # and its seams and its wall, which are its outline
+SEAMS: float = 2.0              # and the seams of a cushion; one with a profile, as a rolled arm, shows that
 RUN: float = 10.0               # a flat run is this many times as long as the slack, ..
 BESIDE: float = 4.0             # .. and this many times as long as what it ends at
 

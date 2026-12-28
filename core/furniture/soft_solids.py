@@ -151,7 +151,7 @@ def _fewer(part: Soft, walls: list[list[Vec3]], rounds: int, rim: list[Vec2], sh
 
     def over(places: list[Vec2], top: bool) -> list[Vec3]:
         return [part.place(u, v, part.faces_at(u, v)[top]) for u, v in places]
-    lines = [eased(line, SEAMS) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
+    lines = [eased(line, SEAMS if part.grid else 1.0) for line in zip(*walls)]            # up the wall at each place of the outline, and on over its faces
     grid, first = part.grid, ARC // 2
     if grid:
         rows = _lattice(rim, grid, first)
