@@ -56,7 +56,7 @@ left for what is not built here, a cooker, a dishwasher, a fridge and a hood. Th
 - **An option that would show nowhere in a half is refused there**, and the halves match without it: `--worktop` is for `both` and `base`, `--tone` for `both` and
   `wall`. `--top` is for all three: the base part has it on a tall unit, and its panels beside a fridge go up to it. It is refused there only with `--tall none` and
   `--gaps` without a fridge; as it also narrows the styles that a seed picks from, name the `--style` for that half to match. Without a `--part`, a seed picks
-  among those in which all that is asked for is sure to show.
+  among those in which what is asked for shows, but for `--top`: where the wall units it picks are open shelves, theirs may not.
 - `--length` from 0.6 to 4.8 m, the units as wide as it needs; by itself a seed takes 1.5 to 4.5. A worktop that ends free goes up to 2 cm past it, a cornice 4.
 - `--gaps cooker dishwasher fridge`, any of them or none (`--gaps` alone). `--tall none|left|right`. What does not go into the length is refused.
   A sink unit is 92 cm wide at most, and what is left beside it is a unit.

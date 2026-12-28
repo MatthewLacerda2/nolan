@@ -113,7 +113,7 @@ All in `office/`, in steps of its own; what is soft is `core/furniture/soft.py`'
 
 - **The star has five arms**, on twin-wheel castors or on glides, wide enough that nobody tips it, however the castors point. Each castor points its own way.
 - **The column** is a gas spring: a tube, bare or in a plastic sleeve of two or three steps, and a rod in it that goes up and down with the seat. The rod, the tube and the foot ring are of the
-  base's paint, or steel. Over it is the mechanism, with a knob and one or two levers.
+  base's paint, or steel. Over an oak star they are painted metal on a `wooden` chair, as its mechanism is, and steel on an `executive` one. Over it is the mechanism, with a knob and one or two levers.
 - **A back** has one of five outlines (`variants.shape`), stands out at the small of one's back, and is held by one `bar`, a `yoke` or two `struts` (`variants.support`). A mesh back
   is a frame with one thin closed sheet in it, of a surface of its own (`mesh`): its holes are left to the texture.
 
