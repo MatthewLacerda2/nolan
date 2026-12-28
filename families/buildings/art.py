@@ -73,12 +73,13 @@ class Art:
         self.quads.append(Quad(role, tuple((*self.wall.at(u, off), z) for u, off, z in pts), self.tag))
 
     def block(self, u0: float, u1: float, z0: float, z1: float, out: float, back: float,
-              role: BoxRole, keep: tuple[str, ...] = NO_BACK) -> None:
-        """A box from `back` to `out` with the faces in `keep` (out, in, u-, u+, z-, z+)."""
+              role: BoxRole, keep: tuple[str, ...] = NO_BACK, whole: bool = False) -> None:
+        """A box from `back` to `out` with the faces in `keep` (out, in, u-, u+, z-, z+), and with all of them at every level if it is `whole`:
+        what stands so far out from a wall, or before none, that one would look in where a face is gone."""
         if u1 - u0 < 1e-4 or z1 - z0 < 1e-4 or out - back < 1e-4:
             raise ValueError(f"{self.tag} {role} of no size: {(u0, u1, z0, z1, out, back)}")
         a, b, c, d = (self.wall.at(u, off) for u, off in ((u0, out), (u1, out), (u1, back), (u0, back)))
-        for name in self.fine.sides(role, keep, u1 - u0, z1 - z0, out - back):
+        for name in keep if whole else self.fine.sides(role, keep, u1 - u0, z1 - z0, out - back):
             if name == "z+":
                 pts = ((*a, z1), (*b, z1), (*c, z1), (*d, z1))
             elif name == "z-":
@@ -89,16 +90,16 @@ class Art:
             self.quads.append(Quad(role, pts, self.tag))
 
     def mould(self, u0: float, u1: float, line: Line, role: BoxRole, back: float = 0.0,
-              caps: bool = True) -> None:
-        """A moulding along the wall: `line` from its foot to its top, joined to `back`."""
+              caps: bool = True, whole: bool = False) -> None:
+        """A moulding along the wall: `line` from its foot to its top, joined to `back`; one that is `whole` is so at every level."""
         if u1 - u0 < 1e-4:
             raise ValueError(f"{self.tag} {role} moulding of no length: {(u0, u1)}")
         line, least = self.fine.line(role, line, back), self.fine.slack(role)
-        whole: Profile = ((back, line[0][1]), *line, (back, line[-1][1]))
-        for k, ((o0, z0), (o1, z1)) in enumerate(zip(whole, whole[1:])):
-            if abs(o0 - o1) + abs(z0 - z1) > (max(1e-6, least / LEVEL) if k in (0, len(line)) else 1e-6):
+        closed: Profile = ((back, line[0][1]), *line, (back, line[-1][1]))
+        for k, ((o0, z0), (o1, z1)) in enumerate(zip(closed, closed[1:])):
+            if abs(o0 - o1) + abs(z0 - z1) > (max(1e-6, least / LEVEL) if k in (0, len(line)) and not whole else 1e-6):
                 self.quad(role, (u0, o0, z0), (u1, o0, z0), (u1, o1, z1), (u0, o1, z1))
-        if caps and max(off for off, _ in line) - back > least:
+        if caps and max(off for off, _ in line) - back > (0.0 if whole else least):
             self.quads += _caps(self.wall, u0, line, back, role, self.tag, True)
             self.quads += _caps(self.wall, u1, line, back, role, self.tag, False)
 

@@ -83,7 +83,7 @@ def _steps(art: Art, f: _Flight, u0: float, u1: float) -> None:
     if art.fine.under("trim", NOSING, 2.0):
         for k in range(1, f.count):
             off, z = f.end - (k - 1) * f.tread, k * rise
-            art.block(u0, u1, z - rise, z, off, off - f.tread, "trim", ("out", "z+"))
+            art.block(u0, u1, z - rise, z, off, off - f.tread, "trim", ("out", "z+"), whole=True)
         if f.start > 0.01:
             art.block(u0, u1, f.height - rise, f.height - SLAB, f.start, 0.0, "trim", OUT_ONLY)
         return
@@ -231,7 +231,7 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
     if kind == "straight":
         f = _Flight(height, landing, count, min(TREAD, (reach - foot - landing) / max(1, count - 1)))
         _steps(art, f, uc - inner, uc + inner)
-        art.block(uc - inner, uc + inner, height - SLAB, height, landing + NOSING, 0.0, "trim")
+        art.block(uc - inner, uc + inner, height - SLAB, height, landing + NOSING, 0.0, "trim", whole=True)
         for side in (-1, 1):
             _side(art, f, uc + side * (inner + CHEEK / 2), railing)
         # the way in is in the cheek's outer face, under the landing and the top steps
@@ -243,8 +243,8 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         high = min(high, height + min(z for _, z in WATER_TABLE) - CASING - 0.01)
     else:
         depth = SIDE_LANDING
-        art.block(uc - half, uc + half, 0.0, height - SLAB, depth, 0.0, "trim", ("out", "u-", "u+"))
-        art.block(uc - half, uc + half, height - SLAB, height, depth + NOSING, 0.0, "trim")
+        art.block(uc - half, uc + half, 0.0, height - SLAB, depth, 0.0, "trim", ("out", "u-", "u+"), whole=True)
+        art.block(uc - half, uc + half, height - SLAB, height, depth + NOSING, 0.0, "trim", whole=True)
         far, edge = uc - toward * half, uc + toward * half
         middle, end = depth - CHEEK / 2, far + toward * CHEEK / 2
         down = art.on(across(edge, toward))

@@ -195,8 +195,8 @@ def lobby_door(art: Art, o: Opening) -> None:
         art.quads.append(type(q)(q.role, tuple((x, y, z + lift) for x, y, z in q.pts), art.tag))
     canopy = art.on(wall, "canopy")
     z = o.z1 + 0.12
-    canopy.mould(o.u0 - 0.35, o.u1 + 0.35, ((1.1, z), (1.1, z + 0.14), (1.16, z + 0.18), (1.16, z + 0.24)), "trim")
-    canopy.block(o.u0 - 0.2, o.u1 + 0.2, z + 0.24, z + 0.3, 1.0, 0.0, "frame")
+    canopy.mould(o.u0 - 0.35, o.u1 + 0.35, ((1.1, z), (1.1, z + 0.14), (1.16, z + 0.18), (1.16, z + 0.24)), "trim", whole=True)
+    canopy.block(o.u0 - 0.2, o.u1 + 0.2, z + 0.24, z + 0.3, 1.0, 0.0, "frame", whole=True)
 
 
 LOBBY_MIN: float = DOOR_HEAD + 0.35        # lowest hole the lobby's glass and doors fit

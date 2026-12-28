@@ -283,10 +283,10 @@ def _sign(art: Art, shop: Shop, u0: float, u1: float, top: float) -> None:
     """The board over the shop, bare of any lettering."""
     z0, z1 = shop.head + 0.05, top
     if shop.sign == "box":
-        art.block(u0 + 0.05, u1 - 0.05, z0 + 0.02, z1, 0.24, 0.0, "frame")
+        art.block(u0 + 0.05, u1 - 0.05, z0 + 0.02, z1, 0.24, 0.0, "frame", whole=True)
         art.block(u0 + 0.1, u1 - 0.1, z0 + 0.07, z1 - 0.05, 0.255, 0.24, "trim")
         return
-    art.block(u0, u1, z0, z1, 0.06, 0.0, "frame")
+    art.block(u0, u1, z0, z1, 0.06, 0.0, "frame", whole=True)
     rim = 0.06
     for a, b, c, d, keep in ((u0, u1, z1 - rim, z1, NO_BACK), (u0, u1, z0, z0 + rim, NO_BACK),
                              (u0, u0 + rim, z0 + rim, z1 - rim, ("out", "u-", "u+")),

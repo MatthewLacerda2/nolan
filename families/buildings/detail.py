@@ -52,11 +52,12 @@ class Fine:
 
     def sides(self, role: str, keep: Iterable[str], wide: float, high: float, deep: float) -> tuple[str, ...]:
         """The faces of a block on a wall that are drawn: those that show how far it stands out go where that, or their other side,
-        is under the slack, or where both are within a few of it. Its front never does, and a block without one keeps a face."""
+        is under the slack, or where both are within a few of it. Its front never does, and a block without one keeps a face. The wall closes what is
+        left; a block that shows its inner side too stands before none, as a newel or a finial does, and keeps them all."""
         slack = self.slack(role) * DEEP.get(role, 1.0)
         size = {"u": (high, deep), "z": (wide, LEVEL * deep)}
         keep = tuple(keep)
-        if not slack:
+        if not slack or "in" in keep:
             return keep
         return tuple(k for k in keep if k[0] not in size or min(size[k[0]]) > slack and max(size[k[0]]) > SPOT * slack) or keep[:1]
 

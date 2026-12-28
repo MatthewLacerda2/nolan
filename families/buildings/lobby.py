@@ -128,8 +128,9 @@ class WallArt:
         self.outline, self.i, self.fine = outline, i, fine
         self.quads: list[Quad] = []
 
-    def strip(self, u0: float, u1: float, profile: Profile, role: BoxRole, tag: str) -> None:
-        self.quads += sweep(self.outline, self.i, self.fine.strip(role, profile), role, tag, u0, u1)
+    def strip(self, u0: float, u1: float, profile: Profile, role: BoxRole, tag: str, whole: bool = False) -> None:
+        """A strip along the wall, the same at every level if it is `whole`: one that reaches far out from it."""
+        self.quads += sweep(self.outline, self.i, profile if whole else self.fine.strip(role, profile), role, tag, u0, u1)
 
     def post(self, u: float, z0: float, z1: float, depth: float = 0.14, width: float = FRAME,
              role: BoxRole = "frame", tag: str = "hall") -> None:
@@ -287,10 +288,10 @@ def _entrance(art: WallArt, a: float, b: float, way: tuple[float, float], c: _Co
            for u in post_lines(a, b, art.outline[art.i].module) for s in (-1, 1)):
         over -= 4 * HAIR             # its side would lie in the plane of an upright's
     reach = c.behind + CANOPY_OUT
-    art.strip(mid - over / 2, mid + over / 2, band(reach, *CANOPY), "trim", "canopy")
+    art.strip(mid - over / 2, mid + over / 2, band(reach, *CANOPY), "trim", "canopy", whole=True)
     lip = CANOPY[1]
     art.strip(mid - over / 2 + 0.12, mid + over / 2 - 0.12, band(reach - 0.12, lip, lip + 0.08),
-              "frame", "canopy")
+              "frame", "canopy", whole=True)
     centre = art.outline[art.i].at(mid)[0]
     door = Opening("door", "front", centre - width / 2, centre + width / 2, 0.0, DOOR_HEIGHT,
                    c.behind, centre, "lobby", centre - clear / 2, centre + clear / 2)
