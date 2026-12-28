@@ -124,7 +124,7 @@ to leave out at a level has none there, and stays at its last. The sidecar gains
 m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
 each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
 
-It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels do so far. Every level is built from
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels and the buildings make them so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
@@ -393,7 +393,8 @@ sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/swee
 long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
 
-**Levels of detail in a family.** `families/vessels` is the model.
+**Levels of detail in a family.** `families/vessels` is the model; `families/buildings/detail.py` is one for a family whose plan already holds its
+geometry, drawn on walls, and where many objects make one thing together.
 
 1. The tool calls `generate(args)` once for each level, `args.level` saying which. The plan never reads it: only what makes a mesh
    does, from `detail_at(level, size)` (`core/levels.py`), `size` being the largest extent of the object the mesh goes in.

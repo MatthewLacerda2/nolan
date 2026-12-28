@@ -1,5 +1,7 @@
 """What opens in a flat roof: skylights and hatches. No bpy. Skylight sizes are judged by eye.
 Coarser, a skylight's bars are strips along its glass, and a hatch has no handle."""
+import math
+
 from core.mesh import Mesh, extrude
 from core.streams import Streams
 
@@ -8,6 +10,7 @@ from .shape import Meshes, block, quarter, strip
 
 SKYLIGHTS: tuple[str, ...] = ("ridge", "ridge", "lean", "flat")
 KERB: float = 0.32
+EDGE: float = 0.15              # the glass over the kerb is no higher than this where it is only an edge
 
 
 def skylight(seeded: Streams, k: int, fine: Fine = WHOLE) -> Meshes:
@@ -32,9 +35,9 @@ def skylight(seeded: Streams, k: int, fine: Fine = WHOLE) -> Meshes:
     out = [block(w + 0.14, d + 0.14, 0.0, KERB, "trim"), slab(0.0, d - 0.08, "glass")]
     if fine.slack("frame"):
         for i in range(count + 1):
-            y, over = (i / count - 0.5) * (d - 0.06), line(0.03, 0.012)[1:]
+            y, round_it = (i / count - 0.5) * (d - 0.06), line(0.03, 0.012)
             out += [strip("frame", *((x, y + s * 0.03, z) for (x, z), s in ((a, 1), (b, 1), (b, -1), (a, -1))))
-                    for a, b in zip(over[1:], over[2:])]
+                    for a, b in zip(round_it[1:], (*round_it[2:], round_it[0])) if math.dist(a, b) > EDGE]       # over it, and down its high side
     else:
         out += [slab((i / count - 0.5) * (d - 0.06), 0.06, "frame", 0.03, 0.012) for i in range(count + 1)]
     return quarter(out, turn)

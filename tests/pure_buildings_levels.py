@@ -303,6 +303,26 @@ class PlanTests(unittest.TestCase):
                     for level in (1, 2):
                         self.assertLess(abs(seen[level] / seen[0] - 1), 0.3, (seed, axis, seen))
 
+    def test_a_skylight_keeps_its_bars_on_every_side(self):
+        """Up its high side as over its top: the fronts of its bars, 6 cm wide, are as large at every level."""
+        found = 0
+        for seed in range(40):
+            plan = plan_building(BuildingSpec("brownstone", seed=seed))
+            if not any(p.kind == "skylight" for p in plan.rooftop):
+                continue
+            for way in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)):
+                area = [0.0, 0.0, 0.0]
+                for level in ALL:
+                    for item in drawn(plan, level)[2]:
+                        for role, mesh in faces_of(item) if item.tag == "skylight" else ():
+                            for f in mesh.faces if role == "frame" else ():
+                                sides = sorted(math.dist(mesh.verts[a], mesh.verts[b]) for a, b in zip(f, (*f[1:], f[0])))
+                                if len(f) == 4 and abs(sides[0] - 0.06) < 1e-6 and sides[-1] > 0.15:
+                                    area[level] += max(0.0, sum(a * b for a, b in zip(way, face_normal(mesh, f)))) / 2
+                found += area[0] > 0.0
+                self.assertLess(max(abs(a - area[0]) for a in area), 0.15 * area[0] + 1e-9, (seed, way, area))
+        self.assertGreater(found, 20)
+
     def test_the_kinds_suggest_what_a_middling_seed_takes(self):
         """But for the holes in the walls, which only the build cuts: some 16 triangles each, and as many at every level."""
         for name, style in STYLES.items():
