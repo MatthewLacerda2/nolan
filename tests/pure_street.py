@@ -12,9 +12,11 @@ import multiprocessing
 import sys
 import time
 import unittest
-from dataclasses import fields, replace
+from dataclasses import astuple, fields, replace
 from unittest import mock
 
+from core.mesh import box
+from families.buildings.face import Solid
 from families.buildings.fittings import fittings
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
@@ -85,6 +87,7 @@ class FittingTests(unittest.TestCase):
                 for f in fittings(plan):
                     found.setdefault((f.face, f.kind), []).append(f)
                 parts = [(b.tag or b.role, (b.lo, b.hi)) for b in plan.parts] + [(q.tag or q.role, q.pts) for q in plan.quads]
+                parts += [(s.tag, s.mesh.verts) for s in plan.solids]
                 for kind, points in parts:
                     xs, ys, zs = zip(*points)
                     for face, out in (("front", -6.0 - min(ys)), ("back", max(ys) - 6.0)):
@@ -94,6 +97,12 @@ class FittingTests(unittest.TestCase):
                         # one on top of another
                         self.assertLess(min(f.z0 for f in held), min(zs) + 1e-3, (archetype, seed, kind))
                         self.assertGreater(max(f.z1 for f in held), max(zs) - 1e-3, (archetype, seed, kind))
+
+    def test_a_solid_that_stands_out_is_in_one(self):
+        """One made with the operations of core/mesh.py, as nothing on a wall under the roof is yet."""
+        plan = plan_building(BuildingSpec("tenement", 9.0, 12.0, 4, 1))
+        plan = replace(plan, solids=(*plan.solids, Solid(box((1.0, -6.3, 5.0), (2.0, -6.0, 5.5), "trim"), "clock")))
+        self.assertEqual([astuple(f) for f in fittings(plan) if f.kind == "clock"], [("front", "clock", 1.0, 2.0, 5.0, 5.5, 0.3)])
 
     def test_a_box_is_no_larger_than_what_is_in_it(self):
         """A stoop's steps are not a block as deep as the stoop, nor a ladder as wide as its escape."""
