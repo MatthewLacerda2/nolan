@@ -191,7 +191,7 @@ class MixTests(unittest.TestCase):
 
     def test_a_number_plate_is_whole_and_flat_at_every_mix_of_levels(self):
         """On cars whose fronts and tails curve under theirs, and on the longest of each kind, where the holder goes first; one drawn a
-        little into the body is flagged, and one with a white block for a back."""
+        little into the body is flagged, and one that is a white block without a holder round it."""
         for kind, seed in (*LONGEST.items(), ("hatchback", 3)):
             plan, levels = self._levels(kind, seed)
             for body in ALL:
@@ -208,7 +208,8 @@ class MixTests(unittest.TestCase):
             v.co = co
             if front + 0.001 < co.y < 0.0:
                 v.co.y += 0.05
-        self.assertIn("sides show", self._plate_fault(plan, levels[2], levels[2]["Plates"]))
+        bare = {name: obj for name, obj in levels[2].items() if name != "Trim"}
+        self.assertIn("sides show", self._plate_fault(plan, bare, levels[2]["Plates"]))
 
     def test_the_kinds_suggest_what_a_middling_car_takes(self):
         for kind, row in KINDS.items():

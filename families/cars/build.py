@@ -65,7 +65,7 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
     "tyre": (0.85, 0.0),
     "rim": (0.3, 0.8),
 }
-SLOTS: tuple[str, ...] = (*ROLES, "opening")        # what a face may be before the split: the floor of an opening that has lost its bars ..
+SLOTS: tuple[str, ...] = (*ROLES, "opening")        # what a face of a coarser car may be before the split: the floor of an opening that has lost its bars ..
 OPENING: tuple[str, str] = ("trim", "#000000")      # .. goes in this one, in a colour that stands for the shade behind bars
 WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
 SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
@@ -160,7 +160,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
         raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
     skipped, noise = [], COARSE_NOISE if coarse else VOLUME_NOISE
     for name, m in cutters:
-        tool = _mesh_object(f"cut_{name}", m, SLOTS, collection)
+        tool = _mesh_object(f"cut_{name}", m, SLOTS if coarse else ROLES, collection)
         most = _closed_volume(tool.data) or 0.0
         inner = {role for role in m.roles if role != "body"}
         walls = _walls(body.data, inner) + WALLS_SHARE * _walls(tool.data, inner)
@@ -500,7 +500,7 @@ def _repaint(me: bpy.types.Mesh, faces: Collection[int], colour: str) -> None:
 
 def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", car.shell, SLOTS, collection, SHELL_ROLES)
+    body = _mesh_object("CarShell", car.shell, SLOTS if car.slack else ROLES, collection, SHELL_ROLES)
     bright = "window_chrome" in plan.variants.options
     _glaze(body, car.shell.roles, bright, car.slack)
     _keep_normals(body)
@@ -524,7 +524,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
         bpy.context.scene.collection.children.link(collection)
 
     body = build_shell(plan, car, collection)
-    parts = _mesh_object("CarParts", car.fittings, SLOTS, collection)
+    parts = _mesh_object("CarParts", car.fittings, SLOTS if level else ROLES, collection)
     bpy.ops.object.select_all(action="DESELECT")
     body.select_set(True)
     parts.select_set(True)
