@@ -154,7 +154,7 @@ the car has no room for reads `none`.
 
 ## Levels of detail
 
-`--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 40% and 19% of the triangles of level 0. **Each
+`--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 42% and 22% of the triangles of level 0. **Each
 object goes coarse by its own size on the screen**: the body, `Trim`, `Chrome`, `Plates` and `Underside` by the car's length, the glass and the
 lamps sooner, the wheels, which are the smallest, first. So a wheel or a lamp may be at a coarser level than the body it stands in, never at a finer
 one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py`, `tests/pure_cars_levels.py`): **every part stands on level 0's
