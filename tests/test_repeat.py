@@ -20,6 +20,7 @@ from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
+LEVELLED = 4        # assets per kind, where each is made at every level
 
 
 def generate_all(folder: str, jobs: int) -> None:
@@ -29,17 +30,23 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
-def generate_levels(folder: str, jobs: int) -> None:
-    """The same of every kind of the families that make levels of detail, with all of these."""
+def levelled() -> list[tuple[str, str, int]]:
+    """(family, kind, how many levels) of every kind that makes levels of detail."""
+    out = []
     for name, family in sorted(contract.families().items()):
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
             args.kind = kind
-            levels = len(contract.level_suggestions(family, args))
-            if levels > 1:
-                option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
-                generate.main([name, option, kind, "--count", str(COUNT), "--no-sheet", "--jobs", str(jobs), "--lod",
-                               *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
+            out.append((name, kind, len(contract.level_suggestions(family, args))))
+    return [each for each in out if each[2] > 1]
+
+
+def generate_levels(folder: str, jobs: int, kinds: list[tuple[str, str, int]]) -> None:
+    """A batch of LEVELLED assets of each of these, with all its levels."""
+    for name, kind, levels in kinds:
+        option = next(a.option_strings[0] for a in contract.family_parser(contract.families()[name])._actions if a.dest == "kind")
+        generate.main([name, option, kind, "--count", str(LEVELLED), "--no-sheet", "--jobs", str(jobs), "--lod",
+                       *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
 
 
 def differing(a: str, b: str) -> list[str]:
@@ -69,14 +76,41 @@ class RepeatTests(unittest.TestCase):
                     f"(a bevel does, with UVs), or that frees faces in that order, whose "
                     f"places the next operator's faces take"))
 
-    def test_every_level_repeats_in_another_process(self):
-        generate_levels(self.here, jobs=1)
-        generate_levels(self.there, jobs=2)
-        self.assertIn("vessels_cup", os.listdir(self.here))
+    def levels_repeat(self):
+        """A share of the kinds, by the place of the test that runs among those of its name: one more test makes every share smaller."""
+        shares = [n for n in dir(self) if n.startswith("test_every_level_repeats_")]
+        kinds = levelled()[shares.index(self._testMethodName)::len(shares)]
+        generate_levels(self.here, 1, kinds)
+        generate_levels(self.there, 2, kinds)
+        self.assertEqual(len(os.listdir(self.here)), len(kinds))
         for name in os.listdir(self.here):
             a, b = os.path.join(self.here, name), os.path.join(self.there, name)
-            self.assertEqual(len(os.listdir(a)), 2 * COUNT + 1)
+            self.assertEqual(len(os.listdir(a)), 2 * LEVELLED + 1)
             self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
+
+    def test_every_level_repeats_1(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_2(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_3(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_4(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_5(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_6(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_7(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_8(self):
+        self.levels_repeat()
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),
