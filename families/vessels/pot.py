@@ -7,11 +7,12 @@ draws from a stream of its own, and `color_seed` changes colours only.
 """
 from dataclasses import asdict, dataclass, replace
 
+from core.levels import detail_at
 from core.mesh import FULL, Detail, Mesh, moved, triangles
 
-from .footprint import ACROSS, Footprint, Waves, points_across, shell
+from .footprint import ACROSS, Footprint, Waves, coarser_shell, points_across
 from .handle import Handle, Held, plan_handle
-from .join import joined_to
+from .join import joint_rows, joined_to
 from .kinds import KINDS
 from .pot_structure import PotVariants, form_of, made_of, pick_pot
 from .pots import CLADDING, WAVES
@@ -19,7 +20,7 @@ from .profile import Line, Point, Profile
 from .section import Section, held, plan_section, wave_end
 from .spec import VesselSpec
 from .structure import Part, paint_of, seeded_by
-from .trim import CAP, Joinery, Stand, cladding, feet, joined, plan_joinery, plan_stand, plinth
+from .trim import CAP, Block, Joinery, Leg, Stand, cladding, feet, joined, plan_joinery, plan_stand, plinth
 
 POT_VERSION: int = 1
 SAUCER_GAP: tuple[float, float] = (0.03, 0.07)      # between a pot and its saucer's wall / the opening
@@ -54,6 +55,8 @@ class PotSaucer:
     radius: float
     height: float
     rest_height: float      # of its floor, where the pot stands
+    wall: float
+    room: float             # between the pot and its wall, at the least
 
 
 @dataclass(frozen=True)
@@ -80,7 +83,7 @@ class PotPlan:
     zones: tuple[str, ...]      # per step of the section's outline
     lift: float                 # the section's underside over the pot's own
     joinery: Joinery | None
-    under: tuple[Mesh, ...]     # feet, or a plinth: part of the pot
+    under: tuple[Block | Leg, ...]      # feet, or a plinth: part of the pot
     saucer: PotSaucer | None
     stand: Stand | None
     handle: Handle | None
@@ -89,22 +92,28 @@ class PotPlan:
 
     def mesh(self, detail: Detail = FULL) -> Mesh:
         """The pot, with its feet or its woodwork."""
-        body = shell(self.section.profile, self.footprint, self.zones, detail, self.waves)
-        if self.handle:
-            body = joined_to(body, self.section.profile, self.handle, detail)
-        wood = cladding(self.variants, self.section, self.joinery) if self.joinery else []
+        h = self.handle
+        body, rows = coarser_shell(self.section.profile, self.footprint, self.zones, detail, self.section.wall_thickness,
+                                   self.waves, (lambda mesh, rows: joint_rows(mesh, rows, h, detail)) if h else None)
+        if h:
+            body = joined_to(body, rows, h, detail)
+        wood = cladding(self.variants, self.section, self.joinery, detail) if self.joinery else []
         if not wood and not self.under:
             return body
-        return joined([moved(body, (0.0, 0.0, self.lift)), *(moved(m, (0.0, 0.0, self.lift)) for m in wood), *self.under])
+        return joined([moved(body, (0.0, 0.0, self.lift)), *(moved(m, (0.0, 0.0, self.lift)) for m in wood),
+                       *(piece.mesh(detail) for piece in self.under)])
 
-    def parts(self) -> list[Part]:
-        """The pot, and the saucer or the stand it is on."""
-        v = self.variants
-        out = [Part(KINDS[self.spec.kind].label, self.mesh(), v.material, self.rest_height)]
-        if self.saucer:
-            out.append(Part("Saucer", shell(self.saucer.profile, self.saucer.footprint, "outer"), v.material))
-        if self.stand:
-            out.append(Part("Stand", self.stand.mesh(), v.stand))
+    def parts(self, level: int = 0) -> list[Part]:
+        """The pot, and the saucer or the stand it is on, at a level of detail."""
+        v, d, dish, stand = self.variants, self.dims, self.saucer, self.stand
+        size = max(d.height - self.rest_height, d.max_width + 2 * self.section.longer)
+        out = [Part(KINDS[self.spec.kind].label, self.mesh(detail_at(level, size)), v.material, self.rest_height)]
+        if dish:
+            detail = detail_at(level, 2 * max(dish.footprint.reach(dish.radius))).at_most(dish.room / 3)     # it stays off the pot
+            mesh, _ = coarser_shell(dish.profile, dish.footprint, "outer", detail, dish.wall)
+            out.append(Part("Saucer", mesh, v.material))
+        if stand:
+            out.append(Part("Stand", stand.mesh(detail_at(level, max(2 * stand.reach, max(top[2] for top, _ in stand.legs)))), v.stand))
         return out
 
 
@@ -143,7 +152,7 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
         sizes.append((over + s.longer, over))
         top += _finial_top(v, joinery)
     if under:
-        sizes += [(abs(p[0]), abs(p[1])) for m in under for p in m.verts]
+        sizes += [(abs(p[0]), abs(p[1])) for m in under for p in m.mesh().verts]
     if saucer:
         sizes.append(saucer.footprint.reach(saucer.radius))
     if stand:
@@ -225,7 +234,7 @@ def _saucer(v: PotVariants, s: Section, footprint: Footprint, worn: float, dish)
                       inner=(Point(*wall(height, 0.0), round=soft), Point(inner - 0.02 * height, t, round=min(2.5 * soft, 0.15 * height)),
                              Point(0.0, t)))
     under = Footprint("round") if round_one else Footprint(footprint.shape, s.longer, footprint.corner + gap)
-    return PotSaucer(profile, under, max(p.r for p in profile.outline), height, t)
+    return PotSaucer(profile, under, max(p.r for p in profile.outline), height, t, t, gap)
 
 
 # ---------- colours --------------------------------------------------------

@@ -41,7 +41,8 @@ All green, fastest-failing first, run on the committed tree:
   Python, where there is no `bpy`.
 - `make contract`: every family defines what `tools/generate.py` uses, declares none
   of the tool's own options, lists its kinds, validates each kind by its defaults without Blender and has a seed
-  sweep, a `test_every_seed_*` test in `tests/pure_<family>.py` (`tools/contract.py`). It also fails a test that makes a temp
+  sweep, a `test_every_seed_*` test in `tests/pure_<family>.py` (`tools/contract.py`), and one that makes levels of
+  detail a `test_every_level_*` one. It also fails a test that makes a temp
   folder that stays behind (`mkdtemp`, `delete=False`): `temp_dir(self)` of `tests/temp.py` is removed,
   and a module of `core/` or `families/` that uses `random` outside `core/streams.py`.
 - `make test-pure`: every `tests/pure_*.py`, the tests that need no Blender (the plans

@@ -6,6 +6,7 @@ the family contract is in tests/pure_contract.py. Run inside Blender:
 Exit code 0 means every test passed.
 """
 import filecmp
+import functools
 import json
 import os
 import signal
@@ -26,6 +27,8 @@ import bpy  # noqa: E402
 from core.objects import stamp  # noqa: E402
 from core.rules import FLOOR, Problem, Validation  # noqa: E402
 from core.sheet import CELL_MAX  # noqa: E402
+from tests.glb import read_glb  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
@@ -197,6 +200,199 @@ class BatchTests(unittest.TestCase):
         width, height = struct.unpack(">II", head[16:24])
         self.assertEqual(width, 2 * CELL_MAX[0])    # two cars side by side
         self.assertTrue(100 < height <= CELL_MAX[1], height)
+
+
+class LevelTests(unittest.TestCase):
+    """--lod: the levels of detail of an asset in one file."""
+
+    def setUp(self):
+        self.tmp = temp_dir(self)
+        self.vessels = contract.families()["vessels"]
+
+    def made(self, name: str, *argv: str) -> tuple[dict, bytes, dict]:
+        """The GLB's document and bytes, and the sidecar, of a teacup on its saucer."""
+        path = os.path.join(self.tmp, name + ".glb")
+        generate.main([*VESSELS, "--seed", "2", "--out", path, *argv])
+        with open(path[:-4] + ".json") as f:
+            return *read_glb(path), json.load(f)
+
+    def test_the_file_holds_each_object_at_each_level_from_one_origin(self):
+        doc, _, sidecar = self.made("all", "--lod", "0", "1", "2")
+        nodes = {n["name"]: n.get("translation") for n in doc["nodes"]}
+        self.assertEqual(set(nodes), {f"{part}_LOD{n}" for part in ("Cup", "Saucer") for n in range(3)})
+        for part in ("Cup", "Saucer"):
+            self.assertEqual(len({str(nodes[f"{part}_LOD{n}"]) for n in range(3)}), 1)
+        self.assertEqual({doc["meshes"][n["mesh"]]["name"] for n in doc["nodes"]}, set(nodes))
+        self.assertEqual(len(doc["materials"]), 1)
+        plain_doc, _, plain = self.made("plain")
+        self.assertEqual({k: v for k, v in sidecar.items() if k != "lod"}, plain)
+        self.assertEqual({n["name"] for n in plain_doc["nodes"]}, {"Cup", "Saucer"})
+        lod = sidecar["lod"]
+        self.assertAlmostEqual(lod["size"], plain["saucer"]["diameter"], delta=0.02)
+        self.assertEqual([entry["level"] for entry in lod["levels"]], [0, 1, 2])
+
+        def count(names, of):
+            return sum(of["accessors"][p["indices"]]["count"] // 3 for m in of["meshes"] if m["name"] in names
+                       for p in m["primitives"])
+        for entry in lod["levels"]:
+            self.assertEqual(entry["triangles"], count({f"{p}_LOD{entry['level']}" for p in ("Cup", "Saucer")}, doc))
+        self.assertEqual(lod["levels"][0]["triangles"], count({"Cup", "Saucer"}, plain_doc))
+
+    def test_only_the_levels_asked_for_are_in_the_file(self):
+        doc, _, sidecar = self.made("one", "--lod", "2")
+        self.assertEqual({n["name"] for n in doc["nodes"]}, {"Cup_LOD2", "Saucer_LOD2"})
+        self.assertEqual([entry["level"] for entry in sidecar["lod"]["levels"]], [2])
+
+    def test_levels_that_are_not_made_are_refused(self):
+        for family, levels in ((CARS, ["0"]), (CARS, ["0", "1"]), (VESSELS, ["3"]), (VESSELS, ["1", "0"]),
+                               (VESSELS, ["0", "0"]), (VESSELS, ["-1"]), (VESSELS, [])):
+            with self.assertRaises(SystemExit, msg=(family, levels)):
+                generate.main([*family, "--out", os.path.join(self.tmp, "x.glb"), "--lod", *levels])
+        self.assertEqual(os.listdir(self.tmp), [])
+
+    def build(self, change) -> tuple[list, dict]:
+        """The asset with what `change` does to its objects and sidecar at each level."""
+        real = self.vessels.generate
+
+        def changed(args):
+            objs, doc = real(args)
+            return change(args.level, objs, dict(doc))
+        args = generate._parser(contract.families()).parse_args([*VESSELS, "--seed", "2", "--lod", "0", "1", "2"])
+        with mock.patch.object(self.vessels, "generate", changed):
+            objs, doc, _ = generate.build_asset(self.vessels, args)
+        return objs, doc
+
+    def test_an_object_with_nothing_left_stays_at_its_last_level(self):
+        objs, doc = self.build(lambda level, objs, doc: (objs[:1] if level == 2 else objs, doc))
+        self.assertEqual({o.name for o in objs}, {"Cup_LOD0", "Cup_LOD1", "Cup_LOD2", "Saucer_LOD0", "Saucer_LOD1"})
+        counts = {o.name: len(o.data.loop_triangles) for o in objs}
+        self.assertEqual(doc["lod"]["levels"][2]["triangles"], counts["Cup_LOD2"] + counts["Saucer_LOD1"])
+
+    def test_a_level_that_is_not_the_asset_is_refused(self):
+        def lost(level, objs, doc):
+            if level == 2:
+                for v in objs[1].data.vertices:         # a saucer smaller by a tenth
+                    v.co *= 0.9
+            return objs, doc
+
+        def renamed(level, objs, doc):
+            objs[1].name = "Saucer" if level < 1 else "Dish"
+            return objs, doc
+
+        def sunk(level, objs, doc):
+            for v in objs[1].data.vertices:
+                v.co.z -= 0.01 * level
+            return objs, doc
+
+        def turning_elsewhere(level, objs, doc):        # each point is where it was, but not what the object turns about
+            objs[1].location.x += 0.01 * level
+            for v in objs[1].data.vertices:
+                v.co.x -= 0.01 * level
+            return objs, doc
+
+        def tipped(level, objs, doc):
+            objs[1].rotation_euler.z = 0.1 * level
+            return objs, doc
+
+        def bent(level, objs, doc):
+            if level == 2:
+                mesh = objs[1].data
+                mesh.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(mesh.loops))
+            return objs, doc
+        for change, words in ((lost, "outline: lost at a coarser level"), (renamed, "Dish: not in level 0"),
+                              (sunk, "level 1, Saucer_LOD1: below the ground"),
+                              (turning_elsewhere, "Saucer: another origin at a coarser level"),
+                              (tipped, "Saucer: another origin at a coarser level"),
+                              (bent, "Saucer: lit another way at a coarser level"),
+                              (lambda level, objs, doc: (objs, {**doc, "parts": level}), "sidecar: changes with the level: parts")):
+            with self.assertRaisesRegex(generate.Refused, words):
+                self.build(change)
+
+    def test_an_object_that_its_family_excepts_may_be_lit_another_way(self):
+        def bent(level, objs, doc):
+            if level == 2:
+                objs[1].data.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(objs[1].data.loops))
+            return objs, doc
+        told = self.vessels.validate
+        for name, passes in (("Saucer", True), ("Cup", False)):
+            with mock.patch.object(self.vessels, "validate", lambda args: replace(told(args), light={name: "a test"})):
+                if passes:
+                    self.build(bent)
+                else:
+                    with self.assertRaisesRegex(generate.Refused, "Saucer: lit another way"):
+                        self.build(bent)
+
+    def made_at(self, *levels: int) -> tuple[list, dict]:
+        """The asset of a family that makes these levels where it is asked for 0, 1 and 2."""
+        real = self.vessels.generate
+        args = generate._parser(contract.families()).parse_args([*VESSELS, "--seed", "2", "--lod", "0", "1", "2"])
+        with mock.patch.object(self.vessels, "generate",
+                               lambda args: real(types.SimpleNamespace(**{**vars(args), "level": levels[args.level]}))):
+            objs, doc, _ = generate.build_asset(self.vessels, args)
+        return objs, doc
+
+    def test_a_family_that_ignores_the_level_is_refused(self):
+        with self.assertRaisesRegex(generate.Refused, "no coarser than level 0: .* at level 1.*args.level.*so plain"):
+            self.made_at(0, 0, 0)
+        with mock.patch.object(self.vessels, "generate", functools.partial(self._at_level_0, self.vessels.generate)):
+            self.assertIn("no coarser than level 0", built_problem_of(*VESSELS, "--seed", "2"))
+
+    @staticmethod
+    def _at_level_0(real, args):
+        return real(types.SimpleNamespace(**{**vars(args), "level": 0}))
+
+    def test_more_triangles_at_a_coarser_level_are_refused(self):
+        with self.assertRaisesRegex(generate.Refused, "Cup: more triangles at a coarser level: .* at level 2"):
+            self.made_at(0, 2, 1)
+
+    def test_a_level_with_as_many_triangles_as_the_last_is_no_copy_of_it(self):
+        objs, doc = self.made_at(0, 1, 1)
+        self.assertEqual({o.name for o in objs}, {"Cup_LOD0", "Cup_LOD1", "Saucer_LOD0", "Saucer_LOD1"})
+        counts = [entry["triangles"] for entry in doc["lod"]["levels"]]
+        self.assertTrue(counts[0] > counts[1] == counts[2], counts)
+
+    def test_an_asset_at_the_least_size_may_measure_a_little_less_at_a_coarser_level(self):
+        """By what its outline may stray, and level 0 by nothing."""
+        def narrower(share, at):
+            def change(level, objs, doc):
+                if level == at:
+                    for v in objs[1].data.vertices:
+                        v.co.x *= 1 - share
+                        v.co.y *= 1 - share
+                return objs, doc
+            return change
+        objs, _ = self.build(lambda level, objs, doc: (objs, doc))
+        dish = next(o for o in objs if o.name == "Saucer_LOD0")
+        told, tight = self.vessels.validate, tuple((c, 2 * c) for c in dish.dimensions)
+
+        def at_its_least(args):
+            return replace(told(args), size=(*tight[:2], told(args).size[2]))
+        with mock.patch.object(self.vessels, "validate", at_its_least):
+            self.build(narrower(0.015, at=2))
+            for share, at in ((0.015, 0), (0.06, 2)):
+                with self.assertRaisesRegex(generate.Refused, "size out of range"):
+                    self.build(narrower(share, at))
+
+    def test_pictures_show_each_level_by_itself(self):
+        drawn = []
+
+        def preview(path, objs, **_):
+            seen = {o.name for o in bpy.data.objects if not o.hide_render}
+            drawn.append((os.path.basename(path), {o.name for o in objs}, seen))
+            return "CPU"
+        with mock.patch.object(generate, "render_preview", preview):
+            generate.main([*VESSELS, "--seed", "2", "--lod", "0", "2", "--preview", os.path.join(self.tmp, "p.png")])
+        self.assertEqual(drawn, [(f"p_LOD{n}.png", names, names) for n in (0, 2)
+                                 for names in [{f"Cup_LOD{n}", f"Saucer_LOD{n}"}]])
+        shown = []
+
+        def sheet(path, cells, labels, **kw):
+            shown.append((labels, [len(cell) for cell in cells], kw["columns"]))
+            return "CPU"
+        with mock.patch.object(generate, "render_sheet", sheet):
+            generate.main([*VESSELS, "--seed", "1", "--count", "2", "--lod", "0", "1", "2", "--sheet-only", "--out-dir", self.tmp])
+        self.assertEqual(shown, [([f"{s}_LOD{n}" for s in (1, 2) for n in range(3)], [1, 1, 1, 2, 2, 2], 6)])
+        self.assertEqual([len(c) for _, c in generate.sheet_chunks(range(20), 3)], [16, 4])
 
 
 class RefusalTests(unittest.TestCase):

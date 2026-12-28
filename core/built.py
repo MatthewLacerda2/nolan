@@ -7,6 +7,8 @@ from collections.abc import Sequence
 import bpy
 import numpy as np
 
+from .levels import Solid
+from .light import Shaded
 from .materials import COLOR_ATTR
 from .rules import Problem, Range, Validation
 
@@ -63,6 +65,28 @@ class _Arrays:
         self.loop_vertex = read(mesh.loops, "vertex_index", 1, np.int32)
         self.loop_edge = read(mesh.loops, "edge_index", 1, np.int32)
         self.edge_ends = read(mesh.edges, "vertices", 2, np.int32)
+
+
+def solid_of_objects(objects: Sequence[bpy.types.Object]) -> Solid:
+    """The points and the triangles of several objects, each where it stands."""
+    out, seen = Solid([], []), {}
+    for obj in objects:
+        mesh = seen.setdefault(obj.data.name, None) or _Arrays(obj.data)
+        seen[obj.data.name] = mesh
+        turn, base = np.array(obj.matrix_basis), len(out.points)
+        out.points.extend(map(tuple, (mesh.points @ turn[:3, :3].T + turn[:3, 3]).tolist()))
+        out.triangles.extend(map(tuple, (mesh.corners + base).tolist()))
+    return out
+
+
+def shaded_of(obj: bpy.types.Object) -> Shaded:
+    """An object as Blender shades it, about its own origin."""
+    mesh = _Arrays(obj.data)
+    loops, normals = np.empty(3 * len(mesh.corners), dtype=np.int32), np.empty(3 * len(mesh.loop_vertex), dtype=np.float32)
+    obj.data.loop_triangles.foreach_get("loops", loops)
+    obj.data.corner_normals.foreach_get("vector", normals)
+    of = normals.reshape(-1, 3).astype(np.float64)[loops].reshape(-1, 3, 3).tolist()
+    return Shaded(list(map(tuple, mesh.points.tolist())), list(map(tuple, mesh.corners.tolist())), [tuple(map(tuple, n)) for n in of])
 
 
 def _skipped_problem(obj: bpy.types.Object) -> Problem | None:

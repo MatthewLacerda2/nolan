@@ -24,8 +24,10 @@ from families.vessels.pot_structure import pick_pot
 from families.vessels.pots import CLADDING, PLANTERS, POT_MATERIALS, SHAPES, UNDER, PotForm
 from families.vessels.profile import Line, from_segment
 from families.vessels.section import _kept_in, _Turned, board_of
+from families.vessels.recipes import recipe_of
 from families.vessels.spec import VesselSpec
 from families.vessels.vases import VASES
+from tests.levels import mesh_problem
 from tests.sweep import sweep_problems
 
 OPTION_SEEDS = 150      # per form and forced option, in the sweep
@@ -37,7 +39,7 @@ def _spec(**kwargs) -> VesselSpec:
     return VesselSpec(kind="planter", **kwargs)
 
 
-def plan_extreme(spec: VesselSpec) -> PotPlan:
+def plan_extreme(spec: VesselSpec):
     """The plan of `spec` with every size at the least or the most it can be; its choices stay."""
     share, pick, chance = Stream.share, Stream.pick, Stream.chance
 
@@ -48,7 +50,7 @@ def plan_extreme(spec: VesselSpec) -> PotPlan:
         return choose
     with (mock.patch.object(Stream, "share", lambda stream: 0.0 if share(stream) < 0.5 else 1.0 - 1e-9),
           mock.patch.object(Stream, "pick", chosen(pick)), mock.patch.object(Stream, "chance", chosen(chance))):
-        return plan_pot(spec)
+        return recipe_of(spec).plan(spec)
 
 
 def _made(run: dict) -> PotPlan:
@@ -140,24 +142,34 @@ def _slice(mesh, z: float) -> list[tuple]:
     return out
 
 
-def _clear_of_posts(plan: PotPlan) -> float:
-    """The least room between the made pot and the posts of its stand, m."""
-    stand, pot = plan.stand, plan.mesh()
+def clear_of_posts(plan: PotPlan, pot=None) -> float:
+    """The least room between the posts of a stand and the pot in it, `pot` or the mesh of level 0, m."""
+    stand, pot = plan.stand, pot or plan.parts()[0].mesh
     top = stand.legs[0][0][2] - stand.height
     return min(from_segment((x, y), *cut) - stand.thick for k in range(1, 40) for cut in _slice(pot, top * k / 40)
                for (x, y, _), _ in stand.legs)
 
 
-def _clear_of_saucer(plan: PotPlan) -> float:
-    """The least room between a turned pot and the wall of its dish, both as made, m."""
-    pot, dish = (part.mesh for part in plan.parts())
+def clear_of_saucer(plan: PotPlan, parts=None) -> float:
+    """The least room between a pot and the wall of its dish, `parts` or those of level 0, across, m; negative where one is in
+    the other."""
+    pot, dish = (part.mesh for part in parts or plan.parts())
     high, least = plan.saucer.height - plan.rest_height, 1.0
-    for k in range(1, 30):
-        z = high * k / 30
-        out = max(math.hypot(*p) for cut in _slice(pot, z) for p in cut)
-        walls = [math.hypot(*p) for cut in _slice(dish, z + plan.rest_height) for p in cut]
-        least = min(least, min(walls) - out)
+    for k in range(1, 12):
+        inner, outer = _slice(pot, high * k / 12), _slice(dish, high * k / 12 + plan.rest_height)
+        for points, walls in ((inner, outer), (outer, inner)):
+            for p in {p for cut in points for p in cut}:
+                least = min([least, *(from_segment(p, *cut) for cut in walls if _by(p, cut) < least)])
+                crossed = sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) for a, b in walls)
+                if crossed % 2:         # in the dish's wall, or in the pot
+                    return -max(1e-9, min(from_segment(p, *cut) for cut in walls))
     return least
+
+
+def _by(p, cut) -> float:
+    """At most how near a point is to a segment: how far it is off its box, along one axis."""
+    (x0, y0), (x1, y1) = cut
+    return max(min(x0, x1) - p[0], p[0] - max(x0, x1), min(y0, y1) - p[1], p[1] - max(y0, y1))
 
 
 def _options(form: PotForm) -> list[dict]:
@@ -203,6 +215,10 @@ class PlanterTests(unittest.TestCase):
         self.assertEqual({x for table in (PLANTERS, VASES) for form in table.values() for x in form.shapes}, set(SHAPES))
         self.assertEqual({v.footprint for v in seen}, {"round", "hexagon", "octagon", "square", "long"})
         self.assertEqual({v.posts for v in seen}, {None, "ball", "pyramid", "flat"})
+
+    def test_a_dip_that_ends_beside_a_groove_leaves_no_sliver(self):
+        """This jar's was 0.4 micrometres over a groove's edge, and the tool refused it."""
+        self.assertIsNone(mesh_problem(plan_pot(_spec(form="jar", seed=416)).mesh()))
 
     def test_a_band_on_a_belly_keeps_the_jar_as_wide_as_real_ones(self):
         """Seed 51521, whose hoop stood 0.04 mm out too far; and every hoop is flattened alike."""
@@ -256,11 +272,11 @@ class PlanterTests(unittest.TestCase):
             plan = plan_pot(_spec(**run))
             self.assertTrue(plan.stand and plan.stand.bar, run)
             self.assertIsNone(pot_problem(plan), run)
-            self.assertGreater(_clear_of_posts(plan), 0.0, run)
+            self.assertGreater(clear_of_posts(plan), 0.0, run)
         for footprint in ("round", "hexagon", "octagon"):
             plan = next(p for p in (plan_pot(_spec(form="cylinder", seed=s, feature="none")) for s in range(2000))
                         if p.variants.foot == "stand" and p.variants.wall == "straight" and p.variants.footprint == footprint)
-            room = _clear_of_posts(plan)
+            room = clear_of_posts(plan)
             self.assertTrue(0.0 < room < 0.004, (footprint, room))
             legs = []
             for top, bottom in plan.stand.legs:
@@ -274,7 +290,7 @@ class PlanterTests(unittest.TestCase):
         plan = plan_pot(_spec(seed=553))
         self.assertEqual((plan.variants.form, plan.variants.saucer), ("jar", True))
         self.assertIsNone(pot_problem(plan))
-        room = _clear_of_saucer(plan)
+        room = clear_of_saucer(plan)
         self.assertGreater(room, 0.002)
         dish = plan.saucer.profile
         near = replace(dish, inner=tuple(replace(p, r=max(0.0, p.r - room - 0.005)) for p in dish.inner))
@@ -283,11 +299,11 @@ class PlanterTests(unittest.TestCase):
     def test_an_urn_stands_within_its_plinth(self):
         for seed in (552, *range(100)):
             plan = plan_pot(_spec(form="urn", seed=seed))
-            tall = max(z for block in plan.under for _, _, z in block.verts)
-            half = max(x for block in plan.under for x, _, _ in block.verts)
+            tall = max(z for block in plan.under for _, _, z in block.mesh().verts)
+            half = max(x for block in plan.under for x, _, _ in block.mesh().verts)
             foot = max(x for x, _, z in plan.mesh().verts if tall < z < tall + 0.03 * plan.section.across)
             self.assertTrue(0.002 < half - foot < 0.02, (seed, half - foot))
-        small = tuple(replace(m, verts=tuple((x * (1 - 0.005 / half), y, z) for x, y, z in m.verts)) for m in plan.under)
+        small = tuple(replace(m, hi=(m.hi[0] - 0.005, *m.hi[1:])) for m in plan.under)
         self.assertIsNone(pot_problem(plan))
         self.assertIn("over its plinth", str(pot_problem(replace(plan, under=small))))
 

@@ -29,6 +29,19 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
+def generate_levels(folder: str, jobs: int) -> None:
+    """The same of every kind of the families that make levels of detail, with all of these."""
+    for name, family in sorted(contract.families().items()):
+        for kind in contract.kinds(family):
+            args = contract.family_parser(family).parse_args([])
+            args.kind = kind
+            levels = len(contract.level_suggestions(family, args))
+            if levels > 1:
+                option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
+                generate.main([name, option, kind, "--count", str(COUNT), "--no-sheet", "--jobs", str(jobs), "--lod",
+                               *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
+
+
 def differing(a: str, b: str) -> list[str]:
     """The files that two folders do not hold alike, by name; one missing counts."""
     names = sorted(set(os.listdir(a)) | set(os.listdir(b)))
@@ -55,6 +68,15 @@ class RepeatTests(unittest.TestCase):
                     f"set, a hash or a Blender operator that averages in memory order "
                     f"(a bevel does, with UVs), or that frees faces in that order, whose "
                     f"places the next operator's faces take"))
+
+    def test_every_level_repeats_in_another_process(self):
+        generate_levels(self.here, jobs=1)
+        generate_levels(self.there, jobs=2)
+        self.assertIn("vessels_cup", os.listdir(self.here))
+        for name in os.listdir(self.here):
+            a, b = os.path.join(self.here, name), os.path.join(self.there, name)
+            self.assertEqual(len(os.listdir(a)), 2 * COUNT + 1)
+            self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),

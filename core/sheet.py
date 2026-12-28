@@ -156,7 +156,8 @@ def render_sheet(path: str, assets: Sequence[Sequence[bpy.types.Object]],
     sheet[..., 3] = 1.0
 
     used = choose_renderer(engine, device)
-    homes = [(o, o.hide_render, o.users_collection) for objs in assets for o in objs]
+    # an object with no coarser level is in the cells of several
+    homes = [(o, o.hide_render, o.users_collection) for o in dict.fromkeys(o for objs in assets for o in objs)]
     stage = bpy.context.scene.collection
     render = bpy.context.scene.render
     for name in STAMPS:         # Blender's own burned-in text, showing the label alone

@@ -31,7 +31,10 @@ so that a new kind is written down in one place:
   - `uv.py` box-projected UVs in metres
   - `mesh.py` the mesh a family describes its geometry with (vertices, faces, a role per face)
     and the operations that make one, without Blender: box, extrude, loft, sweep, revolve, the
-    copies (mirrored, moved, turned), and `Detail`, how finely round things are cut
+    copies (mirrored, moved, turned), and `Detail`, how finely round things are cut and how small a thing is still made
+  - `levels.py` the levels of detail: what each leaves out, how their objects are named, and whether one still has the
+    asset's outline
+  - `light.py` how a surface is shaded, and whether a coarser level still catches the light as level 0 does
   - `objects.py` that mesh as a Blender object, and `stamp`, the custom properties every object of a
     family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
@@ -61,7 +64,7 @@ so that a new kind is written down in one place:
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
   `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
-  `temp.py` gives a test its temp folder, `sweep.py` runs a long seed sweep over processes.
+  `temp.py` gives a test its temp folder, `levels.py` holds the levels of detail of any family, `sweep.py` runs a long seed sweep over processes.
   `test_repeat.py` generates every family in one Blender process and again shared out over
   others, and compares the bytes
 
@@ -78,7 +81,7 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
 Options common to every family: `--seed` (default 0), `--out` (GLB; the sidecar
 `<out>.json` is written next to it), `--preview` (PNG), `--view` (what the preview shows,
 one or more, below), `--plain` (the preview in one grey), `--engine eevee|cycles` and
-`--preview-device auto|CPU|GPU` (what draws it, below), `--blend` (.blend, saved uncompressed). It prints
+`--preview-device auto|CPU|GPU` (what draws it, below), `--lod` (its levels of detail, below), `--blend` (.blend, saved uncompressed). It prints
 the triangle count per object, and the total beside the kind's suggestion and ceiling.
 `-- --help` lists the families and `-- buildings --help` the family's options.
 
@@ -107,6 +110,25 @@ graphics card; without one, or with the card's memory full, Cycles draws and the
 `--preview-device` says where Cycles runs (`auto` picks whichever is less busy); as EEVEE never runs on
 the CPU, `--preview-device CPU` draws with Cycles. The first picture ever made on a machine takes about
 half a minute more, as EEVEE compiles its shaders; on NVIDIA's driver they are kept in `~/.cache/nolan`.
+
+## Levels of detail
+
+```sh
+blender -b --factory-startup -P tools/generate.py -- vessels --kind cup --seed 3 --lod 0 1 2 --out out/vessels/cup_3.glb
+```
+
+`--lod` says which levels go in the file, 0 the asset itself and 2 the coarsest so far. **Without it a file holds level 0 alone,
+under the objects' own names.** With it each object is there once a level, as `Cup_LOD0`, `Cup_LOD1`, ..., all from one
+origin, and rusty's importer makes a group of them that goes coarse by its own size on the screen. An object with nothing left
+to leave out at a level has none there, and stays at its last. The sidecar gains `lod`: the asset's `size` (its largest extent,
+m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
+each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
+
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels do so far. Every level is built from
+the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
+object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
+in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
+way (*Levels of detail in a family*, below). Its size may pass the ends of its kind's range by what its outline may stray.
 
 ## Generating a batch
 
@@ -335,7 +357,7 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   (`tools.contract.check_sidecar`).
 - `validate(args) -> Validation` (`core/rules.py`) what the plan of that same asset says of it: its
   kind, the first of the family's rules it breaks, the least and the most it may measure, which
-  objects are open meshes on purpose, each with the reason, and what it is placed against (its `side`: the ground unless it says so, with
+  objects are open meshes on purpose, each with the reason, whose coarser levels may catch the `light` another way, with the reason too, and what it is placed against (its `side`: the ground unless it says so, with
   how far `past` it the asset may go; and the planes `besides`, as the wall behind a climber). The rules are plain functions in the
   family's `rules` module that give a `Problem(part, rule, detail)` or None. `make contract` calls it
   without Blender; make the plan once for it and `generate` (`_plan` in each family).
@@ -344,6 +366,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   (a signal, printed beside the actual count), the **ceiling** a hard limit set several
   times higher, over which an asset is refused; the family's tests build the heaviest spec. Reaching it means
   the asset needs optimising, never trimming the shape to fit.
+- `level_triangles(args) -> (suggestion, suggestion, ...)` (optional) for a family that makes levels of detail: the chosen
+  kind's triangle suggestion at each, the first that of `triangle_targets` (*Levels of detail in a family*, below).
 - `PREVIEW_SEE_THROUGH` (optional) material names drawn partly transparent in previews.
 - `PREVIEW_CYCLES` (optional) the views that Cycles draws unless `--engine` says otherwise, where
   EEVEE shows what is not there; with the reason in a comment.
@@ -368,6 +392,46 @@ ranges, no part where it cannot be. `make contract` fails a family without one; 
 sweep in `tests/pure_vessels.py` is the model, and `sweep_problems` (`tests/sweep.py`) shares a
 long one over processes. `tests/test_repeat.py` picks the new
 family up by itself, with its options at their defaults.
+
+**Levels of detail in a family.** `families/vessels` is the model.
+
+1. The tool calls `generate(args)` once for each level, `args.level` saying which. The plan never reads it: only what makes a mesh
+   does, from `detail_at(level, size)` (`core/levels.py`), `size` being the largest extent of the object the mesh goes in.
+2. **Each part says what it becomes**, with its `Detail`: `turn` and `steps` give fewer segments, `kept` the rings of a
+   surface that still make a difference, and what is no larger than `slack` (metres) is left out, as a broken edge
+   is in `families/vessels/trim.py` (`block`). A share that breaks a part is mended there, never by another share for its level. Levels
+   1 and 2 aim at about a third and a tenth of level 0's triangles. A round that is gone leaves an edge: shade it hard.
+   A round thing with fewer sides stays smooth, and a flat side keeps the row beside a step at its end, or an edge there.
+3. **What must not move is kept by name**: what stands on the ground, where another part meets it, where a colour ends
+   (`fixed` in `families/vessels/coarser.py`). A gap between two surfaces, as a wall's or a pot's to its saucer, bounds
+   the slack of both.
+4. An object with nothing left at a level is not returned at it, never empty; the tool keeps its last one. An object has a name of
+   its own, the same at every level, and one origin: what a coarser level moves in the mesh, it never makes up for with the object.
+5. `level_triangles` in its `__init__.py`, the counts in its kinds' data, and a test named `test_every_level_*` that
+   sweeps seeds, options and sizes at their ends: `levels_problem` (`tests/levels.py`) on the meshes, or `built_problem_of`
+   inside Blender for what `build.py` makes, and the family's own rules on how its parts meet, at every level. **Objects that touch are held at every mix of levels** (a
+   cup at level 2 on a saucer at level 0), as rusty switches each by its own size: `_problem` in `tests/pure_vessels_levels.py`. `make contract`
+   asks for both, with two levels or more of every kind of the family at once, and `tests/test_repeat.py` repeats the levels by itself.
+
+What the shared checks hold, and what they let pass, which is for the family's own tests:
+
+- **The outline** (`outline_problem`) is the asset seen from five sides. It does not see a piece missing inside it, or a wheel some
+  millimetres off the ground.
+- **The light** (`light_problem`, `core/light.py`) is looked at on some 300 to 1300 points an object, spread by area. Each of its 40 largest
+  connected pieces is judged by itself, on 24 points or more, and **all the others together, as one**, with every piece under 5% of the
+  object's size. A point is to be shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it (within 0.3% of the
+  object's size at level 1, 0.8% at level 2), but for 12% of the points of what is judged. It flags a flat side
+  that shades as if hollow, a round leg whose sides shade hard, and an open sheet that lies on level 0's surface and faces the other way.
+  It passes fewer sides that shade smooth, a groove, a bead or a broken edge
+  that is gone, sides that shade hard but turn less than 20 degrees from one to the next, a fault on a small share of a piece
+  (a handle is one piece with its cup) or on a few of many small pieces, and hard sides on a round so thin that its next side is within
+  that reach. It says nothing of colours, or of a surface that level 0 has and a level lost.
+- **An object whose coarser levels cannot lie along level 0**, as fewer and larger leaves, is excepted from the check of light by the
+  family, with the reason: `Validation(..., light={"Leaves": "why"})` (`core/rules.py`), as `open` does for a mesh that is not closed, and
+  the same names as `relit` of `levels_problem`. Its light and which way its sheets face are then for the family's own tests.
+- **A level has to be coarser than level 0**, so a plain asset with nothing to leave out at level 1 is refused (`no coarser than level 0`).
+  A kind may give two levels where others give three, but not one: `make contract` asks for two of every kind. So some part of every asset
+  has to leave something out at level 1: a broken edge, a segment of something round.
 
 **Random numbers** come from `core/streams.py` and nowhere else (`make contract`). Every part
 and every design choice opens a stream of its own, by a literal name that says what it decides

@@ -6,11 +6,12 @@ profile at a distance `r` from the middle to the front. The solid keeps the layo
 the underside's centre, a ring of points for each point of the profile, the floor's centre.
 """
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from core.mesh import FULL, Detail, Mesh, revolve
 
+from .coarser import Rows, coarser, rows_at, rows_of
 from .profile import Profile
 
 SAG: float = 0.00022        # a round's chord lies at most this far inside it, m
@@ -46,6 +47,13 @@ class Waves:
         return max(0.0, 1.0 - (bow / (1 - LAND)) ** 2)
 
 
+def _steps_across(waves: Waves, detail: Detail) -> int:
+    """From the edge of a wave to its middle: no fewer than leave its curve within half the slack, as the light on a
+    wall of deep ones turns before the outline does."""
+    round_ = math.ceil(math.sqrt(waves.depth / (2 * detail.slack))) if detail.slack else 0
+    return min(waves.across // 2, max(detail.steps(waves.across // 2), round_))
+
+
 def points_across(depth: float) -> int:
     """How many points a flute or a rib of `depth` takes for its curve to look round."""
     return min(ACROSS, 2 * math.ceil(math.sqrt(depth / FLAT) / 2))
@@ -59,6 +67,7 @@ class Station:
     out: tuple[float, float]        # the way the surface faces
     sink: float = 0.0               # of a wave's depth
     hard: bool = False              # the edge between two waves
+    first: bool = False             # of a corner's round
 
 
 @dataclass(frozen=True)
@@ -80,7 +89,7 @@ class Footprint:
             turn = math.pi / 2 + 2 * j * half
             for k in range(steps + 1):
                 a = turn + 2 * half * k / steps
-                out.append(Station(toward, past, (math.cos(a), math.sin(a))))
+                out.append(Station(toward, past, (math.cos(a), math.sin(a)), first=k == 0))
             after, further = corners[(j + 1) % sides]
             facing = out[-1].out
             side = 2 * (halves[j % 2] - self.corner) if sides == 4 else 2 * radius * math.tan(half)
@@ -97,10 +106,10 @@ class Footprint:
 
     def _round(self, radius: float, detail: Detail, waves: Waves | None) -> list[Station]:
         if waves:
-            across = 2 * detail.steps(waves.across // 2)
+            across = 2 * _steps_across(waves, detail)
             count = waves.count * across
         else:
-            across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8))
+            across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8), 4)
         out = []
         for s in range(count):
             a = math.pi / 2 + 2 * math.pi * s / count
@@ -151,7 +160,7 @@ def _along(side: float, corner: float, waves: Waves | None, count: int, detail: 
     near = min(0.2, max(0.4 * corner, 0.002) / side)
     if not waves or count < 1:
         return [(near, 0.0, False), (1 - near, 0.0, False)]
-    margin, across = max(near, 0.25 / (count + 0.5)), 2 * detail.steps(waves.across // 2)
+    margin, across = max(near, 0.25 / (count + 0.5)), 2 * _steps_across(waves, detail)
     out = [(near / 2, 0.0, False)]
     for k in range(count * across + 1):
         end = k in (0, count * across)
@@ -187,3 +196,18 @@ def shell(profile: Profile, footprint: Footprint, zones: Sequence[str] | str, de
            else tuple(verts[i][:2] for i in face)
            for (k, s), face in zip(((k, s) for k in range(len(outline) - 1) for s in range(n)), mesh.faces)]
     return replace(mesh, verts=tuple(verts), uvs=tuple(uvs), sharp=tuple(hard))
+
+
+def coarser_shell(profile: Profile, footprint: Footprint, zones: Sequence[str] | str, detail: Detail, wall: float,
+                  waves: Waves | None = None, fixed: Callable[[Mesh, Rows], list[int]] | None = None) -> tuple[Mesh, Rows]:
+    """The `shell` as `detail` leaves it, and the rows it then has. `fixed` says which of the full one's rows stay."""
+    mesh, rows = shell(profile, footprint, zones, detail, waves), rows_of(profile)
+    corners = None
+    if footprint.shape != "round":
+        stations = footprint.stations(max(p.r for p in profile.outline), detail, waves)
+        corners = [s for s, station in enumerate(stations) if station.first]
+    stay = fixed(mesh, rows) if fixed else []
+    if waves:           # they end where they did
+        low, _, _, high = ends = rows_at(rows, (waves.low, waves.low + waves.end, waves.high - waves.end, waves.high))
+        stay += {*ends, max(1, low - 1), min(rows.top, high + 1)}       # and the wall beside them is plain at once
+    return coarser(mesh, rows, detail, wall, stay, corners)

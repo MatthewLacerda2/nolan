@@ -9,27 +9,42 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, Vec3
 
+from .coarser import Rows, coarser, rows_at, rows_of
 from .handle import Handle
 from .profile import Profile, solid
 from .relief import Cut, smooth
 
+THICK: float = 0.35         # of a handle's thickness: a coarser one's surface moves by less, m
 CLEAR: float = 0.001        # the least gap between a patch's edge and the handle's end, m
 RUN_OUT: float = 0.026      # a groove or a band beside a patch comes to nothing over this much wall, m
 RUN_BY: float = 0.0006      # and one this far over or under it is whole, m
 
 
-def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, detail: Detail = FULL) -> Mesh:
-    """The body, with its handle joined to it."""
-    body = solid(profile, zones, detail, cut)
-    return body if handle is None else joined_to(body, profile, handle, detail)
+def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, wall: float, detail: Detail = FULL) -> Mesh:
+    """The body, `wall` thick where it is thinnest, with its handle joined to it."""
+    body, rows = solid(profile, zones, detail, cut), rows_of(profile)
+    fixed = joint_rows(body, rows, handle, detail) if handle else []
+    if cut:
+        fixed += rows_at(rows, (cut.hi - cut.fade, cut.hi, cut.hi + cut.arch))       # a cut ends where it did
+    body, rows = coarser(body, rows, detail, wall, fixed)
+    return body if handle is None else joined_to(body, rows, handle, detail)
 
 
-def joined_to(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> Mesh:
-    """`body`, the round solid of `profile`, with `handle` joined to it."""
-    outline = profile.outline
+def joint_rows(body: Mesh, rows: Rows, handle: Handle, detail: Detail) -> list[int]:
+    """The rows of `body` that the patches of its handle's two ends lie between, which every level keeps."""
+    rings, heights = handle.rings(detail), [p.z for p in rows.outline[:rows.top + 1]]
+    n = (len(body.verts) - 2) // (len(rows.outline) - 2)
+    return [k for ring in (rings[0], rings[-1]) for k in _patch(ring, heights, n)[:2]]
+
+
+def joined_to(body: Mesh, rows: Rows, handle: Handle, detail: Detail) -> Mesh:
+    """`body`, the round solid of `rows`, with `handle` joined to it."""
+    outline = rows.outline
     n = (len(body.verts) - 2) // (len(outline) - 2)
     rings = handle.rings(detail)
-    heights = [p.z for p in outline[:profile.top + 1]]
+    kept = detail.at_most(THICK * handle.section[0]).kept(rings)
+    rings = [rings[i] for i in kept]
+    heights = [p.z for p in outline[:rows.top + 1]]
     front = round(0.75 * n)         # the column at +X, as the seam is at +Y
 
     verts, faces, roles, uvs = list(body.verts), [], [], []
@@ -66,6 +81,7 @@ def joined_to(body: Mesh, profile: Profile, handle: Handle, detail: Detail) -> M
     for p, q in zip(handle.path, handle.path[1:]):
         walk.append(walk[-1] + math.dist(p, q))
     walk = [walk[0] - 0.001, *walk, walk[-1] + 0.001]
+    walk = [walk[i] for i in kept]
     middle = rings[len(rings) // 2]
     girth = [0.0]
     for p, q in zip(middle, (*middle[1:], middle[0])):

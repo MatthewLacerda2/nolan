@@ -142,7 +142,7 @@ def _stand_problem(plan: PotPlan) -> Problem | None:
 def _plinth_problem(plan: PotPlan) -> Problem | None:
     if not form_of(plan.spec, plan.variants.form).plinth:
         return None
-    past = max(x for block in plan.under for x, _, _ in block.verts) - foot_radius(plan.section)
+    past = max(x for block in plan.under for x, _, _ in block.mesh().verts) - foot_radius(plan.section)
     if past < PLINTH_PAST:
         return Problem("body", "stands out over its plinth", f"the plinth is {past * 1000:.2f} mm past its foot")
     return None

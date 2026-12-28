@@ -18,6 +18,11 @@ Every family also has a seed sweep: `tests/pure_<family>.py`, which runs without
 (`make test-pure`), defines a test named `test_every_seed_*` that plans thousands of seeds
 and holds the family's own rules on each (`check_sweep`).
 
+A family that makes levels of detail says so in `level_triangles(args)`: a triangle suggestion for each
+level of the chosen kind, the full one first. The tool then calls `generate(args)` once for each, `args.level`
+saying which, and refuses an asset one of whose levels is not the asset (`tools.generate._build_levels`); a
+test named `test_every_level_*` sweeps them (`check_levels`). Without it the tool refuses --lod.
+
 Every random number comes from core/streams.py: no other module of families/ or core/ uses
 `random` (`check_random`). A line that must says why, in a comment on it: `# random-ok: <why>`.
 
@@ -38,6 +43,7 @@ REQUIRED: tuple[str, ...] = ("DESCRIPTION", "add_arguments", "generate", "triang
 # `variants` (what the seed chose) into its manifest
 SIDECAR_KEYS: tuple[str, ...] = ("family", "kind", "variants")
 SWEEP_PREFIX = "test_every_seed_"
+LEVELS_PREFIX = "test_every_level_"
 STREAMS = os.path.join("core", "streams.py")       # the one module that may use `random`
 RANDOM = {"random", "secrets"}
 RANDOM_EXCUSED = re.compile(r"#\s*random-ok:\s*\S")
@@ -47,6 +53,7 @@ LEAK_OK = re.compile(r"#\s*temp-ok:\s*\S")            # an exception, with its r
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+from core.levels import LEVELS  # noqa: E402
 from core.rules import Validation  # noqa: E402
 from core.views import DEFAULT_VIEW, ENGINES, VIEWS  # noqa: E402
 
@@ -70,6 +77,10 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--preview-device", default="auto", choices=["auto", "CPU", "GPU"],
                         help="where Cycles runs (auto: whichever is less busy); eevee runs on "
                              "the GPU, so CPU draws with Cycles")
+    parser.add_argument("--lod", nargs="+", type=int, default=None, metavar="N",
+                        help="the levels of detail that go in the file, 0 the finest (default: that one alone, "
+                             "its objects under their own names), for a family that makes them")
+    parser.set_defaults(level=0)        # the one that the tool asks `generate` for
     parser.add_argument("--blend", help=".blend path, saved uncompressed")
     parser.add_argument("--count", type=int, default=None,
                         help="build this many assets, from --seed on, into --out-dir")
@@ -96,6 +107,14 @@ def kinds(family) -> list[str]:
     """Every kind of `family`: the choices of the option that stores `args.kind`."""
     return [kind for action in family_parser(family)._actions if action.dest == "kind"
             for kind in action.choices or ()]
+
+
+def level_suggestions(family, args: argparse.Namespace) -> tuple[int, ...]:
+    """The triangle suggestion of each level of detail that `family` makes of the chosen kind, the full one first:
+    a family without `level_triangles` makes that one alone."""
+    if hasattr(family, "level_triangles"):
+        return tuple(family.level_triangles(args))
+    return (family.triangle_targets(args)[0],)
 
 
 def tool_options() -> set[str]:
@@ -189,6 +208,32 @@ def check_sweep(name: str, path: str | None = None) -> list[str]:
             f"test_every_seed_plans_and_no_part_meets_another"]
 
 
+def check_levels(name: str, family, folder: str | None = None) -> list[str]:
+    """Whether a family that makes levels of detail says how many of each kind, each with fewer triangles than
+    the last, and has a test that sweeps them. One sentence for each breach."""
+    if not hasattr(family, "level_triangles"):
+        return []
+    where, problems = f"families/{name}/__init__.py", []
+    args = family_parser(family).parse_args([])
+    for kind in kinds(family) or [getattr(args, "kind", None)]:
+        args.kind = kind
+        found = level_suggestions(family, args)
+        if (not 2 <= len(found) <= len(LEVELS) or list(found) != sorted(set(found), reverse=True) or found[-1] <= 0
+                or found[0] != family.triangle_targets(args)[0]):
+            problems.append(f"{where}: level_triangles gives {found} for {kind}; give a suggestion for each of 2 to "
+                            f"{len(LEVELS)} levels (core/levels.py), falling, the first that of triangle_targets")
+    folder = folder or os.path.join(ROOT, "tests")
+    sources = []
+    for path in sorted(glob.glob(os.path.join(folder, f"*_{name}*.py"))):
+        with open(path, encoding="utf-8") as f:
+            sources.append(f.read())
+    if not any(f"def {LEVELS_PREFIX}" in source for source in sources):
+        problems.append(f"tests/pure_{name}.py has no sweep of its levels: add a test named {LEVELS_PREFIX}* that holds "
+                        f"levels_problem (tests/levels.py) on every level of many seeds of every kind; model it on "
+                        f"tests/pure_vessels_levels.py")
+    return problems
+
+
 def check_random(source: str, rel: str) -> list[str]:
     """Every line of a module's source that uses `random` (Python's, numpy's, ...) rather than
     core/streams.py, one sentence each."""
@@ -264,7 +309,7 @@ def main() -> int:
     problems = [msg for name, fam in sorted(found.items())
                 for msg in check_family(name, fam) + check_sweep(name)]
     problems += [] if problems else [m for name, fam in sorted(found.items())
-                                       for m in check_kinds(name, fam) + check_validate(name, fam)]
+                                       for m in check_kinds(name, fam) + check_validate(name, fam) + check_levels(name, fam)]
     problems += check_test_files() + check_modules()
     for msg in problems:
         print(f"contract: {msg}")
