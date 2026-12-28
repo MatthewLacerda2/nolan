@@ -196,12 +196,12 @@ million for a woven one: ask for `--lod 0 1 2`.
 
 ## Levels of detail
 
-`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), by the rules of `core/furniture/coarser.py`: what stays stands where it did.
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), by the rules of `core/furniture/coarser.py`: what stays stands where it did, but for the edge of a piped cushion.
 
 - **Bars and boards** lose their broken edges and shade hard there; what is round has fewer sides and stays smooth, but for a wire whose six sides shade hard at level 0, which
   becomes a prism of three; rings and points go where they make no difference, to the light either.
 - **Cushions** keep their plumpness, with fewer lines across them. Piping and buttons go once they stand out by less than the slack, and a tufted panel keeps only its pleats and
-  the middles between them, so it is nearly flat at level 2. A fringe's tufts are straight, then in pairs.
+  the middles between them, so it is nearly flat at level 2. An edge that is cut flat under piping is cut less deep, so that the piping stays half sunk in it. A fringe's tufts are straight, then in pairs.
 - **A close weave is a sheet**, a checked one in squares of its two colours, from level 1 on; an open one's strands run straight, then it is a sheet as well. A wicker box has rounded
   strands, then none. The check of light passes these objects over (`relit` in `core/furniture/solids.py`), as every strand tilts at level 0; `tests/pure_furniture_levels.py` holds which
   way they face.
@@ -211,10 +211,10 @@ million for a woven one: ask for `--lod 0 1 2`.
 | chair | 5 492 | 2 828 | 1 078 | 41 548, 6 564, 5 568 |
 | stool | 3 260 | 2 004 | 954 | 23 368, 15 104, 6 504 |
 | bench | 3 188 | 800 | 324 | 6 648, 2 612, 1 156 |
-| sofa | 18 580 | 6 102 | 1 678 | 45 768, 10 666, 5 582 |
-| armchair | 11 684 | 6 666 | 2 580 | 25 756, 14 972, 5 688 |
+| sofa | 18 580 | 6 102 | 1 678 | 45 768, 10 666, 5 886 |
+| armchair | 11 684 | 6 666 | 2 696 | 25 756, 14 972, 6 018 |
 | pillow | 3 068 | 2 232 | 1 596 | 8 148, 5 256, 3 236 |
-| office | 16 832 | 9 910 | 4 904 | 25 840, 12 518, 6 286 |
+| office | 16 832 | 9 910 | 4 986 | 25 840, 12 518, 6 754 |
 
 A pillow gives least, as it is small and all folds.
 
