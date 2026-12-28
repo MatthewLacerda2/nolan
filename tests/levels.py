@@ -4,7 +4,7 @@ and check any family's, inside Blender. Both give what is wrong, or None.
 
 A family's own rules on its meshes, as that a cup stands on its saucer, are its own to hold at every level.
 """
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 
 from core.levels import outline_problem, shown, solid_of
 from core.light import light_problem, shaded
@@ -43,10 +43,11 @@ def mesh_problem(mesh: Mesh) -> str | None:
     return f"inside out at {mesh.verts[wrong[0]]}" if wrong else None
 
 
-def levels_problem(levels: Sequence[Placed], smooth: bool = True) -> str | None:
+def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collection[str] = ()) -> str | None:
     """What is wrong with the levels of an asset that stands on the ground, the finest first: a mesh of one, a level with
     more triangles than the last or as many as level 0, an object that is new or whose origin moved, an outline that strays, a
-    surface that catches the light another way (core/light.py), for a family that shades `smooth` or one that shades flat.
+    surface that catches the light another way (core/light.py), for a family that shades `smooth` or one that shades flat, but for the
+    objects `relit`, those of its `Validation.light`.
     One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
     has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
@@ -67,7 +68,7 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True) -> str | None:
             return f"level {level}: {count} triangles, and {counts} at the levels before it"
         counts.append(count)
         solids.append(solid_of(now))
-    problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth) for name, (mesh, _) in own.items()} for own in levels])
+    problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth) for name, (mesh, _) in own.items()} for own in levels], relit)
     return str(problem) if problem else None
 
 

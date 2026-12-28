@@ -183,12 +183,13 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
         totals.append(sum(has[name][k][1] for name, k in shown(has, level).items()))
         if level and totals[level] >= totals[0]:
             return objs, doc, Problem("asset", "no coarser than level 0", f"{totals[level]} triangles at level {level}, {totals[0]} at level 0: "
-                                      "does `generate` pass `args.level` on to what makes the meshes?")
+                                      "either `generate` does not pass `args.level` on to what makes the meshes, or the asset is so plain that no "
+                                      "part leaves anything out: make one do so at level 1 (README, Levels of detail in a family)")
         if doc != docs[0]:
             keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
             return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
     problem = outline_problem(solids) or light_problem([{name: shaded_of(own[n][0]) for name, own in has.items() if n in own}
-                                                        for n in range(len(solids))])
+                                                        for n in range(len(solids))], told.light)
     levels = [{"level": n, "triangles": totals[n]} for n in args.lod]
     kept = {has[name][k][0].name for n in args.lod for name, k in shown(has, n).items()}
     objs = [obj for own in has.values() for obj, _ in own.values() if obj.name in kept]

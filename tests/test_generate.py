@@ -308,6 +308,20 @@ class LevelTests(unittest.TestCase):
             with self.assertRaisesRegex(generate.Refused, words):
                 self.build(change)
 
+    def test_an_object_that_its_family_excepts_may_be_lit_another_way(self):
+        def bent(level, objs, doc):
+            if level == 2:
+                objs[1].data.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(objs[1].data.loops))
+            return objs, doc
+        told = self.vessels.validate
+        for name, passes in (("Saucer", True), ("Cup", False)):
+            with mock.patch.object(self.vessels, "validate", lambda args: replace(told(args), light={name: "a test"})):
+                if passes:
+                    self.build(bent)
+                else:
+                    with self.assertRaisesRegex(generate.Refused, "Saucer: lit another way"):
+                        self.build(bent)
+
     def made_at(self, *levels: int) -> tuple[list, dict]:
         """The asset of a family that makes these levels where it is asked for 0, 1 and 2."""
         real = self.vessels.generate
@@ -318,7 +332,7 @@ class LevelTests(unittest.TestCase):
         return objs, doc
 
     def test_a_family_that_ignores_the_level_is_refused(self):
-        with self.assertRaisesRegex(generate.Refused, "no coarser than level 0: .* at level 1.*args.level"):
+        with self.assertRaisesRegex(generate.Refused, "no coarser than level 0: .* at level 1.*args.level.*so plain"):
             self.made_at(0, 0, 0)
         with mock.patch.object(self.vessels, "generate", functools.partial(self._at_level_0, self.vessels.generate)):
             self.assertIn("no coarser than level 0", built_problem_of(*VESSELS, "--seed", "2"))

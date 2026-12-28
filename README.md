@@ -357,7 +357,7 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   (`tools.contract.check_sidecar`).
 - `validate(args) -> Validation` (`core/rules.py`) what the plan of that same asset says of it: its
   kind, the first of the family's rules it breaks, the least and the most it may measure, which
-  objects are open meshes on purpose, each with the reason, and what it is placed against (its `side`: the ground unless it says so, with
+  objects are open meshes on purpose, each with the reason, whose coarser levels may catch the `light` another way, with the reason too, and what it is placed against (its `side`: the ground unless it says so, with
   how far `past` it the asset may go; and the planes `besides`, as the wall behind a climber). The rules are plain functions in the
   family's `rules` module that give a `Problem(part, rule, detail)` or None. `make contract` calls it
   without Blender; make the plan once for it and `generate` (`_plan` in each family).
@@ -417,11 +417,21 @@ What the shared checks hold, and what they let pass, which is for the family's o
 
 - **The outline** (`outline_problem`) is the asset seen from five sides. It does not see a piece missing inside it, or a wheel some
   millimetres off the ground.
-- **The light** (`light_problem`, `core/light.py`) is looked at on points spread over each closed piece of an object, 300 an object: each is to be
-  shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it, but for 12% of the piece. It flags a flat side
-  that shades as if hollow, and a round leg whose sides shade hard. It passes fewer sides that shade smooth, a groove, a bead or a broken edge
+- **The light** (`light_problem`, `core/light.py`) is looked at on some 300 to 1300 points an object, spread by area. Each of its 40 largest
+  connected pieces is judged by itself, on 24 points or more, and **all the others together, as one**, with every piece under 5% of the
+  object's size. A point is to be shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it (within 0.3% of the
+  object's size at level 1, 0.8% at level 2), but for 12% of the points of what is judged. It flags a flat side
+  that shades as if hollow, a round leg whose sides shade hard, and an open sheet that lies on level 0's surface and faces the other way.
+  It passes fewer sides that shade smooth, a groove, a bead or a broken edge
   that is gone, sides that shade hard but turn less than 20 degrees from one to the next, a fault on a small share of a piece
-  (a handle is one piece with its cup), and a very small piece. It says nothing of colours, or of a surface that level 0 has and a level lost.
+  (a handle is one piece with its cup) or on a few of many small pieces, and hard sides on a round so thin that its next side is within
+  that reach. It says nothing of colours, or of a surface that level 0 has and a level lost.
+- **An object whose coarser levels cannot lie along level 0**, as fewer and larger leaves, is excepted from the check of light by the
+  family, with the reason: `Validation(..., light={"Leaves": "why"})` (`core/rules.py`), as `open` does for a mesh that is not closed, and
+  the same names as `relit` of `levels_problem`. Its light and which way its sheets face are then for the family's own tests.
+- **A level has to be coarser than level 0**, so a plain asset with nothing to leave out at level 1 is refused (`no coarser than level 0`).
+  A kind may give two levels where others give three, but not one: `make contract` asks for two of every kind. So some part of every asset
+  has to leave something out at level 1: a broken edge, a segment of something round.
 
 **Random numbers** come from `core/streams.py` and nowhere else (`make contract`). Every part
 and every design choice opens a stream of its own, by a literal name that says what it decides

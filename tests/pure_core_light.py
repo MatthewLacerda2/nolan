@@ -7,8 +7,9 @@ import random
 import unittest
 from dataclasses import replace
 
-from core.light import TURNED, _mixed, _nearest, corner_normals, light_problem, shaded
-from core.mesh import box, moved, revolve
+from core.light import ALONE, LEAST, POINTS, REACH, TURNED, _mixed, _nearest, _spots, _Surface, corner_normals, light_problem, shaded
+from core.levels import LEVELS
+from core.mesh import Mesh, box, moved, revolve
 from families.vessels.trim import joined
 
 DRUM = ((0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0))
@@ -16,6 +17,27 @@ DRUM = ((0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0))
 
 def drum(segments: int, outline=DRUM, sharp=(1, 2)):
     return revolve(outline, segments, "a", sharp=sharp)
+
+
+def edges_of(mesh):
+    return tuple(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])))
+
+
+def crowd(count: int, right, wrong=None, at=lambda n: True):
+    """Many small pieces, each 0.04 of the 1 m cube that they stand in: `right` ones, and `wrong` ones where `at` says."""
+    return joined([moved(wrong if wrong and at(n) else right, (n % 10 / 10, n // 10 % 10 / 10, n // 100 / 10)) for n in range(count)])
+
+
+def small(mesh, hard: bool = False):
+    return replace(mesh, verts=tuple((0.04 * x, 0.04 * y, 0.04 * z) for x, y, z in mesh.verts), sharp=edges_of(mesh) if hard else mesh.sharp)
+
+
+def sheet(steps: int, back: bool = False):
+    """An open sheet, 1 m square and slightly arched, that looks up, or down."""
+    at = [k / steps for k in range(steps + 1)]
+    verts = tuple((x, y, 0.1 * math.sin(math.pi * x)) for x in at for y in (0.0, 1.0))
+    faces = tuple((2 * k, 2 * k + 2, 2 * k + 3, 2 * k + 1) for k in range(steps))
+    return Mesh(verts, tuple(f[::-1] for f in faces) if back else faces, ("a",) * steps)
 
 
 def problem(full, coarse, level: int = 2, smooth: bool = True):
@@ -83,6 +105,41 @@ class LightTests(unittest.TestCase):
             foot = replace(drum(sides), **hard)
             return [moved(replace(foot, verts=tuple((0.1 * x, 0.1 * y, 0.1 * z) for x, y, z in foot.verts)), (x, 0.0, 1.0)) for x in (-0.3, 0.3)]
         full, prism = drum(48), drum(6)
-        edges = tuple(e for f in prism.faces for e in zip(f, (*f[1:], f[0])))
+        edges = edges_of(prism)
         self.assertIsNone(problem(joined([full, *feet(16)]), joined([drum(20), *feet(6)])))
         self.assertIsNotNone(problem(joined([full, *feet(16)]), joined([drum(20), *feet(6, sharp=edges)])))
+
+    def test_many_small_pieces_are_judged_together(self):
+        """However many: each by itself would have no point, or one, which by itself is over what a piece may have."""
+        cube = box((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), "a")
+        for level, full, right, wrong in ((1, small(drum(16)), small(drum(6)), small(drum(6), hard=True)),      # prisms for rounds
+                                          (2, small(cube, hard=True), small(cube, hard=True), small(cube))):    # boxes shaded round
+            self.assertIsNotNone(problem(crowd(1000, full), crowd(1000, wrong), level), level)
+            was, some = crowd(300, full), crowd(300, right, wrong, at=lambda n: n % 20 == 7)
+            self.assertIsNotNone(problem(was, crowd(300, wrong), level), level)
+            self.assertIsNone(problem(was, some, level), level)
+            near, far = REACH * LEVELS[level].slack, LEVELS[level].outline
+            surface, (spots,) = _Surface(shaded(was), LEVELS[-1].outline), _spots(shaded(some), 1.0)
+            self.assertTrue(any(surface.turn(p, *how, near, far) > TURNED for p, *how in spots), level)     # it lets some spots pass
+
+    def test_an_open_piece_that_faces_away_is_flagged(self):
+        full = sheet(24)
+        self.assertIsNone(problem(full, sheet(10)))
+        found = problem(full, sheet(10, back=True))
+        self.assertEqual((found.part, found.rule), ("a", "faces away from level 0's surface"))
+        both = joined([full, moved(sheet(24, back=True), (0.0, 0.0, -0.002))])     # a sheet with a back of its own may lose either
+        self.assertIsNone(problem(both, sheet(10, back=True)))
+        self.assertIsNone(problem(full, moved(sheet(10, back=True), (0.0, 0.0, -0.05))))    # it lies on no surface of level 0
+
+    def test_an_object_may_be_excepted(self):
+        full, prism = ({"a": shaded(drum(48)), "b": shaded(drum(48))}, {"a": shaded(drum(8), False), "b": shaded(drum(20))})
+        self.assertIsNone(light_problem([full, full, prism], {"a": "a reason"}))
+        self.assertEqual(light_problem([full, full, prism], {"b": "a reason"}).part, "a")
+
+    def test_the_work_is_bounded(self):
+        """However many pieces an object has, and however large a triangle is."""
+        most = POINTS + (ALONE + 1) * (LEAST + 1)
+        for size in (1.0, 0.5):     # the pieces are small ones beside it, and are not
+            self.assertLessEqual(sum(map(len, _spots(shaded(crowd(400, small(drum(6)))), size))), most)
+        slant = shaded(Mesh(((0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)), ((0, 1, 2),), ("a",)))
+        self.assertLess(len(_Surface(slant, 0.02).cells), 4 * 51 ** 2)
