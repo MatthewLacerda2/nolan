@@ -3,13 +3,13 @@ Python. UVs are in metres, V along the cloth. Triangles go to the rim of a face,
 one polygon.
 
 At a coarser level a cushion keeps its shape with fewer lines across it and fewer rings, its folds among what makes a difference; its piping,
-its buttons and the pleats of a tufted panel go where they stand out by no more than the slack, and a fringe becomes a hem."""
+its buttons and the pleats of a tufted panel go where they stand out by no more than the slack."""
 import math
 from dataclasses import replace
 
 from core.mesh import Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sweep
 
-from .coarser import cornered, eased, kept_along, kept_grid, kept_round, sides_of
+from .coarser import cornered, eased, fewer_rings, kept_along, kept_grid, kept_round, sides_of
 from .soft import ARC, SETTLE, Quilt, Soft, Wrap
 
 FACE = (0.985, 0.95, 0.89, 0.80, 0.68, 0.53, 0.36, 0.18)       # the rings over a soft face, as shares of its rim
@@ -17,6 +17,7 @@ PLAIN = (0.96, 0.84, 0.62, 0.32)                                # and over one t
 STRAND = 0.009          # between two tufts of a fringe, m
 BUTTON = (0.012, 0.0065)        # how large a button is, and how far it stands out, m
 PROUD = 1.35            # how far piping stands out of its cushion / its radius
+PAIRED = 5.0            # and two are one where so many times the slack is more than that
 TUFT = 6                # steps between two buttons, and over a channel
 
 
@@ -28,9 +29,9 @@ def soft_mesh(part: Soft, detail: Detail) -> list[Mesh]:
     for u, v in (part.studs if isinstance(part, Quilt) else part.buttons) if BUTTON[1] > slack else ():
         out.append(_button(part, u, v, BUTTON[0], detail))
     if part.flange:
-        out.append(_flange(part, part.flange, part.role, detail))
+        out.append(_flange(part, detail))
     if part.fringe:
-        out += [_flange(part, 0.9 * part.fringe, f"{part.role} 2", detail, 0.0)] if slack else _strands(part)
+        out += _strands(part, detail)
     return _settled(out, part.floor) if part.floor is not None else out
 
 
@@ -229,10 +230,15 @@ def _cord(part: Soft, seam: str, detail: Detail) -> Mesh:
         out = (0.35 * part.cord if seam == "middle" else -0.3 * e)
         path.append(part.place(u + out * a, v + out * b, w))
         ups.append(part.normal)
-    keep, sides = kept_round([[p] for p in path], detail), sides_of(part.cord, 5, detail)
-    cord = sweep([path[k] for k in keep], ellipse(part.cord, part.cord, sides), [ups[k] for k in keep], f"{part.role} 2", closed=True)
-    n = len(keep)
-    return replace(cord, soft=tuple((r * sides + k, (r + 1) % n * sides + k) for r in range(n) for k in range(sides))) if detail.slack else cord
+    sides = detail.turn(5) if not detail.slack else 5
+    section = ellipse(part.cord, part.cord, sides)
+    cord = sweep(path, section, ups, f"{part.role} 2", closed=True)
+    if not detail.slack:
+        return cord
+    rings = [cord.verts[i:i + sides] for i in range(0, len(cord.verts), sides)]
+    beside = {(k + d) % len(path) for k in cornered(path) for d in (-1, 0, 1)}      # it is pinched where it turns a corner, and no further
+    keep = kept_round(rings, detail.at_most(0.25 * part.cord), beside)
+    return fewer_rings(cord, section, path, keep, True)
 
 
 def _seam(part: Soft) -> list[tuple[Vec2, Vec2, float]]:
@@ -240,34 +246,37 @@ def _seam(part: Soft) -> list[tuple[Vec2, Vec2, float]]:
     return [((u, v), way, sum(part.faces_at(u, v)) / 2) for (u, v), way in zip(part.outline, _ways(part.outline))]
 
 
-def _flange(part: Soft, long: float, role: str, detail: Detail, wavy: float = 0.10) -> Mesh:
-    """A flat hem round the seam, `wavy` at its edge: a ring of cloth with two faces."""
+def _flange(part: Soft, detail: Detail) -> Mesh:
+    """A flat hem round the seam, wavy at its edge: a ring of cloth with two faces."""
     mb, uvs, t, rings = MeshBuilder(), [], 0.0022, []
     seam = _seam(part)
     n = len(seam)
     for share, up in ((-0.15, -t), (0.5, -t), (1.0, -t), (1.0, t), (0.5, t), (-0.15, t)):
         ring = []
         for k, ((u, v), (a, b), w) in enumerate(seam):
-            wave = wavy * long * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
-            ring.append(part.place(u + share * long * a, v + share * long * b, w + up + wave))
+            wave = 0.10 * part.flange * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
+            ring.append(part.place(u + share * part.flange * a, v + share * part.flange * b, w + up + wave))
         rings.append(ring)
     keep = kept_round(list(zip(*rings)), detail)
     rings, n = [mb.ring([ring[k] for k in keep]) for ring in rings], len(keep)
     for one, two in zip(rings, [*rings[1:], rings[0]]):
         for k in range(n):
             face = (one[k], one[(k + 1) % n], two[(k + 1) % n], two[k])
-            mb.face(face, role)
+            mb.face(face, part.role)
             uvs.append(tuple(_flat(part, mb.verts[i]) for i in face))
     return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
 
-def _strands(part: Soft) -> list[Mesh]:
-    """A fringe: tufts of yarn side by side out of the seam, no two quite as long, their ends hanging a little."""
+def _strands(part: Soft, detail: Detail) -> list[Mesh]:
+    """A fringe: tufts of yarn side by side out of the seam, no two quite as long, their ends hanging a little. At a coarser level they are
+    straight, and in time two and two are one, but at the corners, where they stand apart."""
     out, seam, walk = [], _seam(part), 0.0
     k = 0
     for ((u, v), (a, b), w), ((u1, v1), (a1, b1), w1) in zip(seam, [*seam[1:], seam[0]]):
         length = math.dist((u, v), (u1, v1))
+        straight = PAIRED * detail.slack > STRAND and a * a1 + b * b1 > 0.98
         while k * STRAND < walk + length:
+            paired = straight and (k + 1) * STRAND < walk + length
             t = (k * STRAND - walk) / length
             p, way = (u + (u1 - u) * t, v + (v1 - v) * t), (a + (a1 - a) * t, b + (b1 - b) * t)
             size = math.hypot(*way)
@@ -275,18 +284,18 @@ def _strands(part: Soft) -> list[Mesh]:
             long = part.fringe * (0.88 + 0.12 * math.sin(2.4 * k))
             skew, hang = 0.10 * math.sin(1.7 * k), 0.12 * math.sin(3.1 * k)
             path = [part.place(p[0] + way[0] * long * s - way[1] * long * s * skew, p[1] + way[1] * long * s + way[0] * long * s * skew,
-                               mid + long * hang * s * s) for s in (-0.1, 0.5, 1.0)]
-            half = 0.44 * STRAND
+                               mid + long * hang * s * s) for s in ((-0.1, 1.0) if detail.slack else (-0.1, 0.5, 1.0))]
+            half = (0.94 if paired else 0.44) * STRAND
             section = [(-half, -0.0016), (half, -0.0016), (half, 0.0016), (-half, 0.0016)]
-            out.append(sweep(path, section, [part.normal] * 3, f"{part.role} 2", grow=(0.8, 1.0, 0.75)))
-            k += 1
+            out.append(sweep(path, section, [part.normal] * len(path), f"{part.role} 2", grow=(0.8, 0.75) if detail.slack else (0.8, 1.0, 0.75)))
+            k += 2 if paired else 1
         walk += length
     return out
 
 
 def _button(part: Soft, u: float, v: float, radius: float, detail: Detail) -> Mesh:
     """A flat dome on the top."""
-    n, w = sides_of(radius, 8, detail), part.faces_at(u, v)[1]
+    n, w = max(6, sides_of(radius, 8, detail)), part.faces_at(u, v)[1]
     mb = MeshBuilder()
     rings = [mb.ring([part.place(u + r * math.cos(2 * math.pi * k / n), v + r * math.sin(2 * math.pi * k / n), w + h) for k in range(n)])
              for r, h in ((0.7 * radius, -0.004), (radius, 0.002), (0.72 * radius, BUTTON[1]))]

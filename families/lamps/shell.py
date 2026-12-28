@@ -17,7 +17,6 @@ from core.rules import Box, box_of, depth_inside
 
 Line = Sequence[tuple[float, float]]        # (how far along the axis, radius)
 ROUND = 48                                  # sides of a round one
-APART = 0.3                                 # how much of its wall the slack takes at most
 
 
 def outline_of(shape: str, sides: int = ROUND) -> tuple[Vec2, ...]:
@@ -181,8 +180,7 @@ def _fewer(shell: Shell, detail: Detail, angle: float) -> Mesh:
     if 0 < shell.pleat <= detail.slack:         # as wide as its pleats are in the middle
         half = shell.pleat / 2
         shell = replace(shell, line=tuple((h, r - half if r > half else r) for h, r in shell.line), pleat=0.0)
-    thin = detail.at_most(APART * shell.wall)   # along its wall, whose two faces keep the same rows
-    rows = kept_along([[(h, r, 0.0), (g, s, 0.0)] for (h, r), (g, s) in zip(shell.line, shell.inner)], thin)
+    rows = kept_along([[(h, r, 0.0), (g, s, 0.0)] for (h, r), (g, s) in zip(shell.line, shell.inner)], detail.at_most(detail.slack / 2))     # the same of its two faces, and near enough to keep their light
     line, inner = [shell.line[k] for k in rows], [shell.inner[k] for k in rows]
     if not shell.pleat:
         widest = max(r for _, r in line)

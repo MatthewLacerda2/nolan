@@ -24,6 +24,7 @@ SMALL: float = 0.05                 # .. smaller than this / the object's size, 
 ALONE: int = 40                     # .. largest, so that no object has over POINTS + (ALONE + 1) * LEAST points, and some for rounding
 AWAY: float = math.pi               # the turn of a point of an open piece that lies on level 0's surface and faces the other way
 AGAINST: float = -0.5               # two faces look opposite ways where their normals' product is under this
+AGAIN: int = 8                      # what fails on few points is looked at once more on so many times as many, before it is refused
 JITTER: float = 0.6180339887498949  # moves each point along its share of the area, so that no pattern of like pieces falls in step
 SPREAD: tuple[float, float] = (0.7548776662466927, 0.5698402909980532)      # steps that fill a square evenly, without chance
 
@@ -105,8 +106,11 @@ def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[s
             size = max(b - a for a, b in zip(*box_of(levels[0][name].points)))
             near, far = REACH * LEVELS[level].slack * size, LEVELS[level].outline * size
             surface = surfaces.get(name) or surfaces.setdefault(name, _Surface(levels[0][name], LEVELS[-1].outline * size))
-            for spots in _spots(one, size):
-                off = [(turn, p) for p, *how in spots if (turn := surface.turn(p, *how, near, far)) > TURNED]
+            for n, spots in enumerate(_spots(one, size)):
+                off = _off(surface, spots, near, far)
+                if len(off) > SHARE * len(spots) and len(spots) < POINTS:
+                    spots = _spots(one, size, AGAIN)[n]
+                    off = _off(surface, spots, near, far)
                 if len(off) > SHARE * len(spots):
                     turn, p = max(off)
                     share = f"{100 * len(off) // len(spots)}% of a piece, or of its small ones together, at level {level}"
@@ -118,9 +122,14 @@ def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[s
     return None
 
 
-def _spots(one: Shaded, size: float) -> list[list[tuple[Vec3, Vec3, Vec3, bool]]]:
-    """Points spread by area over each of an object's largest pieces, and over the rest of them together, each with the way it
-    is shaded, the way its face looks and whether its piece is open."""
+def _off(surface: "_Surface", spots: Sequence[tuple], near: float, far: float) -> list[tuple[float, Vec3]]:
+    """(how far it is turned, where it is) of the points that are lit another way than the surface."""
+    return [(turn, p) for p, *how in spots if (turn := surface.turn(p, *how, near, far)) > TURNED]
+
+
+def _spots(one: Shaded, size: float, times: int = 1) -> list[list[tuple[Vec3, Vec3, Vec3, bool]]]:
+    """Points spread by area over each of an object's largest pieces, and over the rest of them together, so many `times` as many as is
+    usual, each with the way it is shaded, the way its face looks and whether its piece is open."""
     corners = [tuple(one.points[i] for i in t) for t in one.triangles]
     ways = [cross(sub(b, a), sub(c, a)) for a, b, c in corners]
     areas = [math.sqrt(dot(n, n)) for n in ways]
@@ -132,7 +141,7 @@ def _spots(one: Shaded, size: float) -> list[list[tuple[Vec3, Vec3, Vec3, bool]]
     rest = [k for n, piece in enumerate(pieces) if n not in alone for k in piece]
     for piece in [*(pieces[n] for n in sorted(alone)), *([rest] if rest else [])]:
         own = sum(areas[k] for k in piece)
-        count = max(LEAST, round(POINTS * own / whole))
+        count = times * max(LEAST, round(POINTS * own / whole))
         spots, passed, at = [], areas[piece[0]], 0
         for i in range(count):
             while passed < (i + (i + 1) * JITTER % 1.0) / count * own and at < len(piece) - 1:

@@ -14,7 +14,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import pairwise
 
-from core.furniture.coarser import kept_along
+from core.furniture.coarser import SOFTER, eased, kept_along
 from core.furniture.parts import Part
 from core.furniture.soft import smooth
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, norm, outward, scale, sub
@@ -409,9 +409,11 @@ class Cloth(Part):
         """It with those of its lines alone that make a difference, their points where they are on it: by less than would let what it lies on
         come through."""
         (ps, qs), (low, high, ways) = self.lines, self._faces
-        detail = detail.at_most(THROUGH * self.thick)
-        rows = kept_along(high, detail, [len(qs) - 1 - k for k in (1, 2, 3)] if self.band else ())
-        columns = kept_along(list(zip(*high)), detail)
+        detail = detail.at_most(THROUGH * self.thick / SOFTER)
+        seen = [eased(row) for row in high]
+        last, most = len(qs) - 1, len(ps) - 1           # two at least within its hem each way, for an underside
+        rows = kept_along(seen, detail, [last // 3, last - last // 3, *(last - k for k in (1, 2, 3) if self.band)])
+        columns = kept_along(list(zip(*seen)), detail, (most // 3, most - most // 3))
         out = replace(self)
         out.__dict__.update(lines=(tuple(ps[i] for i in columns), tuple(qs[j] for j in rows)),      # in the place of what it would work out
                             _faces=tuple([[face[j][i] for i in columns] for j in rows] for face in (low, high, ways)))

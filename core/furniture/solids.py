@@ -12,16 +12,16 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import replace
 
 from core.levels import detail_at
-from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, bounds, ellipse, loft, outward, scale, sub, sweep
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, bounds, ellipse, outward, scale, sub, sweep
 
-from .coarser import HARD, Line, gone, kept_along, kept_grid, kept_round, lost, section_of, softened, steps_of
+from .coarser import HARD, Line, fewer_rings, gone, kept_along, kept_grid, kept_round, lost, section_of, shaded_edges, softened, steps_of
 from .lines import banded
 from .parts import FIRST, Bar, Basket, Part, Rush, Shape, Slab, Tub, Weave, inset
 from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
 STRAND = 0.0024         # how thick a woven strand is, m
-THIN = 0.05              # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
+THIN = 0.035             # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
 APART = 0.3             # how much of a tub's wall the slack takes at most
 WAVE = 0.16             # how far a basket's strand swings to either side of its ribs, over its breadth
@@ -96,19 +96,19 @@ def square(width: float, height: float, edge: float, detail: Detail) -> list[Vec
     return out
 
 
-def _section(bar: Bar, detail: Detail, angle: float) -> tuple[list[Vec2], bool]:
-    """A bar's section, and whether its sides shade soft though they turn far."""
+def _section(bar: Bar, detail: Detail, angle: float) -> tuple[list[Vec2], bool, float]:
+    """`section_of` a bar."""
     if not bar.round:
-        return square(bar.width, bar.height, bar.edge, detail), False
+        return square(bar.width, bar.height, bar.edge, detail), False, 1.0
     a, b = bar.width / 2, bar.height / 2
-    section, soft = section_of(a, b, bar.sides, detail, angle, max(bar.scales))
+    section, soft, reach = section_of(a, b, bar.sides, detail, angle, max(bar.scales))
     if detail.slack and not bar.level and abs(bar.box[0][2]) < 1e-6:     # a runner or a wheel, which has a corner on the floor
-        return ellipse(a, b, 4 * max(1, round(len(section) / 4))), True
-    return section, soft
+        return ellipse(a, b, 4 * max(1, round(len(section) / 4))), True, 1.0
+    return section, soft, reach
 
 
 def _bar(bar: Bar, detail: Detail, angle: float) -> Mesh:
-    section, soft = _section(bar, detail, angle)
+    section, *shades = _section(bar, detail, angle)
     path, ups, sizes = list(bar.path), [f[1] for f in bar.frames], list(bar.scales)
     ease = min(0.35 * min(bar.width, bar.height), 0.006)
     turns = [math.pi / 2 * i / detail.steps(3) for i in range(detail.steps(3) + 1)]
@@ -125,7 +125,7 @@ def _bar(bar: Bar, detail: Detail, angle: float) -> Mesh:
         path[end], sizes[end], ups[end] = [p for p, _ in tip], [z for _, z in tip], [up] * len(tip)
     mesh = sweep(path, section, ups, bar.role, closed=bar.closed, grow=sizes)
     if detail.slack:
-        mesh = _fewer(mesh, section, path, bar, detail, soft)
+        mesh = _fewer(mesh, section, path, bar, detail, angle, *shades)
     if not bar.level:
         return mesh
     verts, n = list(mesh.verts), len(section)
@@ -138,36 +138,16 @@ def _bar(bar: Bar, detail: Detail, angle: float) -> Mesh:
     return replace(mesh, verts=tuple(verts))
 
 
-def _fewer(mesh: Mesh, section: list[Vec2], path: list[Vec3], bar: Bar, detail: Detail, soft: bool) -> Mesh:
-    """The sweep of a section along a path, without the sections that make no difference, to a thin one too."""
-    n, detail = len(section), detail.at_most(THIN * max(bar.width, bar.height) * max(bar.scales))
+def _fewer(mesh: Mesh, section: list[Vec2], path: list[Vec3], bar: Bar, detail: Detail, angle: float, smooth: bool, reach: float) -> Mesh:
+    """The sweep of a section along a path, without the sections that make no difference, to its light too."""
+    n, detail = len(section), detail.at_most(min(detail.slack / 2, THIN * max(bar.width, bar.height) * max(bar.scales)))
     rings = [mesh.verts[i:i + n] for i in range(0, len(mesh.verts), n)]
     keep = kept_round(rings, detail) if bar.closed else kept_along(rings, detail)
-    left, last = loft([rings[r] for r in keep], bar.role, closed=bar.closed), len(keep) - 1
-    walk, around = _lengths([*path, path[0]]), _lengths([*section, section[0]])
-    uvs = []
-    for f in left.faces:
-        spots = [divmod(i, n) for i in f]
-        if len({r for r, _ in spots}) == 1:         # an end
-            uvs.append(tuple(section[k] for _, k in spots))
-            continue
-        back = {r for r, _ in spots} == {0, last} and last > 1      # from the last section to the first again
-        seam = {k for _, k in spots} == {0, n - 1}
-        uvs.append(tuple((around[n if seam and k == 0 else k], walk[-1 if back and r == 0 else keep[r]]) for r, k in spots))
-    return replace(left, uvs=tuple(uvs), soft=_along(len(keep), n, bar.closed) if soft else ())
-
-
-def _along(rings: int, sides: int, closed: bool = False) -> tuple[tuple[int, int], ...]:
-    """The edges that run along a sweep."""
-    return tuple((r * sides + k, (r + 1) % rings * sides + k) for r in range(rings - (not closed)) for k in range(sides))
-
-
-def _lengths(points: list) -> list[float]:
-    """Of a line, up to each of its points."""
-    out = [0.0]
-    for p, q in zip(points, points[1:]):
-        out.append(out[-1] + math.dist(p, q))
-    return out
+    left = fewer_rings(mesh, section, path, keep, bar.closed)
+    if not bar.round:
+        return left
+    sharp, soft = shaded_edges(rings, keep, bar.closed, angle, smooth, reach)
+    return replace(left, sharp=sharp, soft=soft)
 
 
 # ---------- slabs -------------------------------------------------------------
@@ -361,9 +341,7 @@ def _weave(sheet: Weave, detail: Detail) -> list[Mesh]:
         middle = add(sheet.origin, scale(sheet.normal, (sheet.thick - STRAND) / 2))
         flat = replace(sheet, origin=middle, thick=STRAND, edge=0.0)
         return [_checks(flat, pitch) if sheet.checks else _slab(flat, detail, HARD)]
-    behind = 0.0
-    if detail.slack:
-        section, behind = [(-width / 2, 0.0), (0.0, -STRAND / 2), (width / 2, 0.0), (0.0, STRAND / 2)], 0.0 if cords else rise
+    behind = rise if detail.slack and not cords else 0.0
     if cords:
         section = [(u, v * 0.87 * width / STRAND) for u, v in section]
     out = []
@@ -499,7 +477,7 @@ def _rush(seat: Rush, detail: Detail, angle: float) -> list[Mesh]:
         wa, wb = (1 + a) / 2, (1 + b) / 2
         return tuple((c[0][k] * (1 - wa) + c[1][k] * wa) * (1 - wb) + (c[3][k] * (1 - wa) + c[2][k] * wa) * wb
                      for k in (0, 1))
-    section, soft = section_of(seat.cord / 2, seat.cord / 2, 6, detail, angle)
+    section, soft, reach = section_of(seat.cord / 2, seat.cord / 2, 6, detail, angle)
     for side in range(4):
         length = math.dist(c[side], c[(side + 1) % 4])
         count = round(2 * (1 - seat.notch) * length / 2 / (0.97 * seat.cord))
@@ -522,8 +500,13 @@ def _rush(seat: Rush, detail: Detail, angle: float) -> list[Mesh]:
                 u, v = edge[0] + way[0] * d, edge[1] + way[1] * d
                 path.append(seat.place(u, v, seat.faces_at(u, v)[1] - (r if d < reach else 1.6 * r)
                                        if w is None else w))
-            path = [path[k] for k in kept_along([[p] for p in path], detail)]
             up = scale(add(scale(seat.x, -way[1]), scale(seat.y, way[0])), 1.0)
             cord = sweep(path, section, [up] * len(path), seat.role)
-            out.append(replace(cord, soft=_along(len(path), len(section))) if soft else cord)
+            if detail.slack:
+                n = len(section)
+                rings = [cord.verts[i:i + n] for i in range(0, len(cord.verts), n)]
+                keep = kept_along(rings, detail.at_most(detail.slack / 2))
+                sharp, smooth = shaded_edges(rings, keep, False, angle, soft, reach)
+                cord = replace(fewer_rings(cord, section, path, keep), sharp=sharp, soft=smooth)
+            out.append(cord)
     return out

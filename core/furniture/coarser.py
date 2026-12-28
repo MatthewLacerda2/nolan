@@ -6,15 +6,17 @@ is left are places of the full one. With no slack nothing here leaves anything o
 """
 import math
 from collections.abc import Iterable, Sequence
+from dataclasses import replace
+from itertools import accumulate
 
-from core.mesh import Detail, Vec2, Vec3, dot, ellipse, norm, sub
+from core.mesh import Detail, Mesh, Vec2, Vec3, dot, ellipse, lerp, loft, norm, scale, sub
 
 from .parts import Part
 
 HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard, where a family says no other
 ROUNDED: int = 2                # sides of a round that shades hard at full detail, for each one left
 EASED: float = 0.42             # how far a corner that is rounded over stands in from a sharp one / the radius
-SOFTER: float = 2.5             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
+SOFTER: float = 4.0             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
 RUN: float = 10.0               # a flat run is this many times as long as the slack, ..
 BESIDE: float = 4.0             # .. and this many times as long as what it ends at
 
@@ -46,22 +48,23 @@ def steps_of(radius: float, steps: int, detail: Detail) -> int:
     return next((n for n in range(1, steps) if radius * (1.0 - math.cos(math.pi / 4 / n)) <= detail.slack / 2), steps)
 
 
-def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0) -> tuple[list[Vec2], bool]:
-    """(the section of a round rod of half-sizes (a, b), whether its sides shade soft). `size` is how much larger it gets along its line. One
+def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0) -> tuple[list[Vec2], bool, float]:
+    """(the section of a round rod of half-sizes (a, b), whether its sides shade soft, how much of it the full one's sides reach). `size` is how much larger it gets along its line. One
     whose few sides shade hard at full detail, as they turn by more than `angle`, is a prism of every
     other one of them, or as it was where only some do."""
     if not detail.slack:
-        return ellipse(a, b, sides, detail), False
-    full = [(*p, 0.0) for p in ellipse(a, b, sides)]
+        return ellipse(a, b, sides, detail), False, 1.0
+    reach, full = math.cos(math.pi / sides), [(*p, 0.0) for p in ellipse(a, b, sides)]
     turns = [_turn(full, k) > angle for k in range(sides)]
     if any(turns) and (not all(turns) or sides % ROUNDED):
-        return ellipse(a, b, sides), False
+        return ellipse(a, b, sides), False, reach
     if any(turns):
         left = sides // ROUNDED
         more, start = widened(left), 1.5 * math.pi / left
-        return [(more * a * math.cos(start + 2 * math.pi * k / left), more * b * math.sin(start + 2 * math.pi * k / left)) for k in range(left)], False
+        return [(more * a * math.cos(start + 2 * math.pi * k / left), more * b * math.sin(start + 2 * math.pi * k / left)) for k in range(left)], False, reach / more
     left = sides_of(max(a, b) * size, sides, detail)
-    return ellipse(widened(left) * a, widened(left) * b, left), True
+    more = widened(left)
+    return ellipse(more * a, more * b, left), True, reach / more
 
 
 def widened(sides: int) -> float:
@@ -84,8 +87,8 @@ def kept_along(lines: Sequence[Line], detail: Detail, fixed: Iterable[int] = ())
     return detail.kept(lines, fixed | _run_ends(lines, detail, fixed, False))
 
 
-def kept_round(lines: Sequence[Line], detail: Detail) -> list[int]:
-    """The same of a surface that closes on itself: four or more, those that reach the furthest each way among them."""
+def kept_round(lines: Sequence[Line], detail: Detail, held: Iterable[int] = ()) -> list[int]:
+    """The same of a surface that closes on itself: four or more, those that reach the furthest each way and those `held` among them."""
     n = len(lines)
     if not detail.slack or n < 5:
         return list(range(n))
@@ -97,7 +100,7 @@ def kept_round(lines: Sequence[Line], detail: Detail) -> list[int]:
     start = min(ends)
     order = [*range(start, n), *range(start + 1)]
     looped = [lines[k] for k in order]
-    fixed = {order.index(k) for k in ends}
+    fixed = {order.index(k) for k in {*ends, *held}}
     if len(fixed) < 4:
         fixed |= {n // 4, n // 2, 3 * n // 4}
     ks = detail.kept(looped, fixed | _run_ends(looped, detail, fixed, True))
@@ -139,5 +142,56 @@ def cornered(line: Sequence[Vec3]) -> list[int]:
 
 
 def _turn(line: Sequence[Vec3], k: int) -> float:
-    a, b, c = line[k - 1], line[k], line[(k + 1) % len(line)]
+    return turn_at(line[k - 1], line[k], line[(k + 1) % len(line)])
+
+
+def turn_at(a: Vec3, b: Vec3, c: Vec3) -> float:
+    """How far a line turns at its middle point."""
     return math.acos(max(-1.0, min(1.0, dot(norm(sub(b, a)), norm(sub(c, b))))))
+
+
+# ---------- a sweep of fewer rings ----------------------------------------------
+
+def fewer_rings(mesh: Mesh, section: Sequence[Vec2], path: Sequence[Vec3], keep: Sequence[int], closed: bool = False) -> Mesh:
+    """The mesh that `sweep` gave of a section along a path, of the rings to `keep` alone: they stay where they are, and so do its UVs."""
+    n, last = len(section), len(keep) - 1
+    left = loft([mesh.verts[r * n:(r + 1) * n] for r in keep], mesh.roles[0], closed=closed)
+    walk, around = ([0.0, *accumulate(map(math.dist, line, (*line[1:], line[0])))] for line in (path, section))
+    uvs = []
+    for f in left.faces:
+        spots = [divmod(i, n) for i in f]
+        if len({r for r, _ in spots}) == 1:         # an end
+            uvs.append(tuple(section[k] for _, k in spots))
+            continue
+        back = {r for r, _ in spots} == {0, last} and last > 1      # from the last ring to the first again
+        seam = {k for _, k in spots} == {0, n - 1}
+        uvs.append(tuple((around[n if seam and k == 0 else k], walk[-1 if back and r == 0 else keep[r]]) for r, k in spots))
+    return replace(left, uvs=tuple(uvs))
+
+
+def along(rings: int, sides: int, closed: bool = False) -> tuple[tuple[int, int], ...]:
+    """The edges that run along a sweep, whose points go ring by ring."""
+    return tuple((r * sides + k, (r + 1) % rings * sides + k) for r in range(rings - (not closed)) for k in range(sides))
+
+
+def shaded_edges(rings: Sequence[Line], keep: Sequence[int], closed: bool, angle: float, smooth: bool, reach: float = 1.0) -> tuple[tuple, tuple]:
+    """(the edges that shade hard, those that shade soft) of a round sweep that keeps some of its rings. One of few sides turns less from ring
+    to ring than the round one, and one of fewer rings less than the full one: where that shades hard this does. Its sides are `smooth`, and those of
+    the full one were at `reach` of it."""
+    middles = [scale(tuple(map(sum, zip(*ring))), 1.0 / len(ring)) for ring in rings]
+    rings = [[lerp(middle, p, reach) for p in ring] for middle, ring in zip(middles, rings)]
+    n, full = len(rings[0]), _turns(rings, closed)
+    out = {True: [], False: list(along(len(keep), n, closed)) if smooth else []}
+    for r, own in enumerate(_turns([rings[k] for k in keep], closed)):
+        turns = [max(both) for both in zip(own, full[keep[r]])]
+        for k in range(n):
+            j = (k + 1) % n
+            out[max(turns[k], turns[j]) > angle].append((r * n + k, r * n + j))
+    return tuple(out[True]), tuple(out[False])
+
+
+def _turns(rings: Sequence[Line], closed: bool) -> list[list[float]]:
+    """How far each line along a sweep turns at each of its rings; at an end, into the middle of that."""
+    ends = [[scale(tuple(map(sum, zip(*ring))), 1.0 / len(ring))] * len(ring) for ring in (rings[0], rings[-1])]
+    before, after = (rings[-1], rings[0]) if closed else ends
+    return [[turn_at(*line) for line in zip(*three)] for three in zip((before, *rings), rings, (*rings[1:], after))]
