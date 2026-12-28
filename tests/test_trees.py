@@ -28,6 +28,7 @@ from families.trees.plan import plan_tree  # noqa: E402
 from families.trees.rules import size_ranges  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
@@ -63,6 +64,14 @@ class BuildTests(unittest.TestCase):
                 _fresh_scene()
                 told = Validation(kind, None, recipe.size_ranges(plan), OPEN)
                 self.assertIsNone(built_problem(build_tree(plan.spec, plan), told, palm.triangle_ceiling), plan.spec)
+
+    def test_the_tool_takes_every_level_of_every_kind(self):
+        """Its rules on what is built, at all levels: the thinnest trunk of a species in leaf, a bare one, and a palm."""
+        runs = [(kind, "--trunk-diameter", str(species.dbh[0]), "--season", season) for season, kinds in
+                (("summer", KINDS), ("winter", ("ginkgo", "london_plane"))) for kind, species in KINDS.items() if kind in kinds]
+        for kind, *options in (*runs, *((palm,) for palm in PALMS)):
+            _fresh_scene()
+            self.assertIsNone(built_problem_of("trees", "--kind", kind, "--seed", "6", *options), (kind, options))
 
     def test_a_palm_has_the_objects_and_materials_of_a_tree(self):
         for kind in PALMS:

@@ -112,8 +112,16 @@ def _light_problem(plan) -> str | None:
 
 
 class LevelTests(unittest.TestCase):
-    def test_every_level_of_a_tree_is_whole_and_as_full(self):
-        self._sweep([run for run in _runs() if run["kind"] in KINDS and run["kind"] != "american_elm"])
+    def test_every_level_of_a_tree_in_leaf_is_whole_and_as_full(self):
+        self._sweep([run for run in self._trees() if run["season"] != "winter"])
+
+    def test_every_level_of_a_bare_tree_is_whole_and_as_full(self):
+        self._sweep([run for run in self._trees() if run["season"] == "winter"])
+
+    @staticmethod
+    def _trees() -> list[dict]:
+        """But for the elms, which take as long as all the others."""
+        return [run for run in _runs() if run["kind"] in KINDS and run["kind"] != "american_elm"]
 
     def test_every_level_of_an_elm_is_whole_and_as_full(self):
         self._sweep([run for run in _runs() if run["kind"] == "american_elm"])

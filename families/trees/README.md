@@ -110,7 +110,7 @@ fronds), `dead_leaves` and the `fruit`'s `bunches` and `nuts`; `autumn` is null.
 | `fan_palm` | 26,000 | 36,000 | 44,000 | 1.6 MB (2.1) | 35,000 | 250,000 |
 
 The tallest with fruit or a skirt takes up to about 93,000, 131,000 and 59,000. A beach of forty coconut palms is under 3 million triangles, a fifth
-of as many street trees. Under `Detail(0.5)` a coconut's leaflets take 4 triangles for 8; fewer leaflets for the far levels are not made yet.
+of as many street trees. The coarser levels are under *Levels of detail*.
 
 ## Headless generation
 
@@ -175,8 +175,23 @@ crown: an elm has about 145,000. A tree of the thickest trunk takes more than th
 has no more than its summer one, and a winter tree only the wood.
 
 **A street of thirty at this level is 7 to 17 million triangles**: too much to draw them all so. A street wants a handful of
-different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The
-plan is ready for those levels: the skeleton and the leaves are data, and `Detail` cuts the wood coarser.
+different trees, placed many times and turned, and coarser levels for all but the nearest two or three.
+
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), each from the same plan. LEVELTABLE
+A level leaves out what is about a pixel wide where rusty switches to it, half and a quarter of a picture 1080 lines high:
+
+- **Leaves**: fewer, larger and plainer ones over the same area (`core/vegetation/coarser.py`; `COARSER` in `leaf.py` has each shape's).
+  Which stay hangs on their place in the plan, level 2's are among level 1's, and each grows about its own middle, so nothing moves;
+  their colours keep their mix.
+- **Wood**: fewer sides, and only the points of a line that show. A tube is made thicker by what fewer sides take from its width, so a
+  bare crown stays as dense. A spur among leaves is left out, and so is a fillet too small to see.
+- **Fronds** all stay: their leaflets are fewer and wider, a fan loses its pleats and in the end some fingers. Dates become a wider strand.
+- **A palm's trunk** has its scars or diamonds at level 1; at level 2 it is plain, in the mean of its bark's colours.
+
+`tests/pure_trees_levels.py` holds that a crown covers as much of the picture as at level 0, to 6%, and spreads it the same way
+(`core/vegetation/cover.py`). A tree so far off that it is a flat picture is rusty's.
 
 ## How it grows
 
