@@ -68,6 +68,7 @@ SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width
 UNDER: float = 0.008        # how far a coarser pane reaches under what is round it, m: a step it has no more
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by up to this, as bent faces are split anew
+COARSE_NOISE: float = 6e-4    # the same of a coarser body, whose faces are wider and more bent: so much is let pass
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
 WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leaves in the body at least
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
@@ -149,7 +150,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
     volume = _closed_volume(body.data)
     if volume is None:
         raise ValueError(f"cars: the shell of {collection.name} is open before any cut")
-    skipped = []
+    skipped, noise = [], COARSE_NOISE if coarse else VOLUME_NOISE
     for name, m in cutters:
         tool = _mesh_object(f"cut_{name}", m, ROLES, collection)
         most = _closed_volume(tool.data) or 0.0
@@ -159,7 +160,7 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
             tool.location.z = dz
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
-            if (new_volume is not None and -VOLUME_NOISE < volume - new_volume <= most + VOLUME_NOISE
+            if (new_volume is not None and -noise < volume - new_volume <= most + noise
                     and (inner and _walls(result, inner) > walls
                          or (coarse or not inner) and volume - new_volume > VOLUME_NOISE)):
                 old, body.data, volume = body.data, result, new_volume

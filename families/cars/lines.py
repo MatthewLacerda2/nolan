@@ -16,9 +16,8 @@ from .laid import Face, Made, Path, Point2, Skin, groove, ribbon, rounded, thinn
 WIDTH = 0.011           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
 DEPTH = 0.014
-LINE_OFF = 0.0008       # a coarser line is this near to its own path, m: its walls show how it turns a corner
-V_SLOT = ((0.0, -0.045), (0.0072, 0.014), (-0.0072, 0.014))   # as wide in the paint as the slot of level 0, and so deep
-#                                                           that its walls take the light as that one's do
+LINE_OFF = 0.0015       # a coarser line is this near to its own path, m: its walls show how it turns a corner
+PLAIN_SLOT = ((-WIDTH / 2, -DEPTH), (WIDTH / 2, -DEPTH), (WIDTH / 2, 0.012), (-WIDTH / 2, 0.012))       # without its bevels
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m
 J_PANEL = J_EDGE + 1    # the bonnet's and the boot's sides run between this row and the next
 
@@ -42,13 +41,12 @@ class Line:
 
 
 def shut_line(on: Surface, path: Path, closed: bool) -> Made:
-    """The slot along a line. A coarser one is two walls that meet, with the light it has as a dark line, and goes
-    where the slack is wider."""
+    """The slot along a line. A coarser one has no bevels, and it goes where the slack is wider."""
     if on.detail.slack > WIDTH:
         return None, []
     if not on.detail.slack:
         return groove(path, WIDTH, DEPTH, closed), []
-    return ribbon(thinned_path(on.skin, [*path, path[0]] if closed else path, LINE_OFF)[:-1 if closed else None], V_SLOT, "trim", closed), []
+    return ribbon(thinned_path(on.skin, [*path, path[0]] if closed else path, LINE_OFF)[:-1 if closed else None], PLAIN_SLOT, "trim", closed), []
 
 
 def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]],

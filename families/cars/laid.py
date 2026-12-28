@@ -165,6 +165,14 @@ def _corners(columns: Sequence[Sequence[Vec3]]) -> list[int]:
     return sorted({first, second, third})
 
 
+LOOSE = 0.0025          # the slack of a lamp at level 1, m
+
+
+def loose(detail: Detail) -> float:
+    """How much more than at level 1 a small part, held nearer to its own shape than its slack asks, may stray at a level."""
+    return max(1.0, detail.slack / LOOSE)
+
+
 def around(rings: Sequence[Sequence[Vec3]], detail: Detail) -> list[int]:
     """Which points of closed rings, the same of each, a level keeps."""
     n = len(rings[0])
@@ -479,7 +487,7 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
     rings = [[face.plane(a, b, front) for a, b in points]]
     rings += [[face.at(a, b, depth) for a, b in ring] for ring in grid]
     return outward(_rings(face, rings, face.at(ca, cb, depth), (wall, *(floor,) * 3),
-                          start=face.plane(ca, cb, front), slack=max(WALL_OFF * depth, WALL_LEAST)))
+                          start=face.plane(ca, cb, front), slack=min(WALL_MOST * depth, max(WALL_OFF * depth, WALL_LEAST) * loose(face.detail))))
 
 
 def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 0.018) -> Made:
@@ -521,7 +529,7 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
 FEW_RIBS = 3            # a coarser pane has no ribs, but where it is so narrow that these are all it has to catch the light
 CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
-WALL_OFF, WALL_LEAST = 0.07, 0.0025         # and a pocket's outline / how deep it is, or m: its floor stays in the body
+WALL_OFF, WALL_LEAST, WALL_MOST = 0.04, 0.0025, 0.25         # and a pocket's outline / how deep it is, or m: its floor stays in the body
 
 
 def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
@@ -575,7 +583,7 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)))
+        detail = face.detail.at_most(min(CROWN_OFF * crown + SLACK_OFF * face.detail.slack, NARROW_OFF * min(hi - lo, b1 - b0)) * loose(face.detail))
         at = [[mb.verts[i] for i in row] for row in rows]
         # chosen on level 0's surface, so that a coarser level's are some of a finer one's
         like = [[face.full.at(*q, by) for q, by in row] for row in drawn]

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from core.mesh import Mesh, ellipse
 
-from .laid import (Face, Made, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens,
+from .laid import (Face, Made, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens, loose,
                    pocket, relief, rounded, shifted, spread)
 
 DEPTH = 0.055           # of a head lamp's pocket, m
@@ -69,7 +69,8 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
-EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it, m
+EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it at level 1, m
+EYE_OFF = 0.1           # and at a coarser one than this / its own size
 
 
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
@@ -88,14 +89,15 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
     # fewer sides on a bulb a few millimetres wide
     rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
+    fine = max(EYE, min(EYE * loose(face.detail), EYE_OFF * r * share))
     if eye == "projector":
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
                        ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
-                        "headlight"), EYE))
+                        "headlight"), fine))
     else:
         out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
-                       ("chrome", "headlight", "headlight", "headlight"), EYE))
+                       ("chrome", "headlight", "headlight", "headlight"), fine))
     return out
 
 
