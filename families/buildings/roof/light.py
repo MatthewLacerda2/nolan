@@ -1,5 +1,5 @@
 """What opens in a flat roof: skylights and hatches. No bpy. Skylight sizes are judged by eye.
-Coarser, a skylight's bars are strips along its glass, and a hatch has no handle."""
+Coarser, a skylight's bars are strips along its glass and its ends are faces of frame, and a hatch has no handle."""
 import math
 
 from core.mesh import Mesh, extrude
@@ -38,6 +38,9 @@ def skylight(seeded: Streams, k: int, fine: Fine = WHOLE) -> Meshes:
             y, round_it = (i / count - 0.5) * (d - 0.06), line(0.03, 0.012)
             out += [strip("frame", *((x, y + s * 0.03, z) for (x, z), s in ((a, 1), (b, 1), (b, -1), (a, -1))))
                     for a, b in zip(round_it[1:], (*round_it[2:], round_it[0])) if math.dist(a, b) > EDGE]       # over it, and down its high side
+            if i in (0, count):         # which closes the end
+                end = [(x, y + math.copysign(0.03, y), z) for x, z in round_it]
+                out.append(strip("frame", *(end if y < 0 else reversed(end))))
     else:
         out += [slab((i / count - 0.5) * (d - 0.06), 0.06, "frame", 0.03, 0.012) for i in range(count + 1)]
     return quarter(out, turn)
