@@ -29,6 +29,7 @@ LEAST, WIDEST = 0.32, 0.92                  # a unit, m
 SINK_LEAST, SINK_UNIT = 0.60, (0.76, 0.92)          # units of 24 inches, and of 30 to 36
 TALL_UNIT: Range = (0.457, 0.762)
 SHELF_FREE = 0.70                           # no open unit is wider
+HAIR = 1e-6                                 # what a length may lack of what goes into it, m: a sum of sizes is not exact
 ENDS = 0.045                                # what panels at the ends may take of the length, m
 
 
@@ -86,6 +87,11 @@ def least(gaps: Sequence[str], tall: bool, sink: bool = False, roomy: bool = Fal
     return out
 
 
+def goes_in(length: float, gaps: Sequence[str], tall: bool, sink: bool = False, roomy: bool = False) -> bool:
+    """Whether a run this long has room for them: the one comparison with `least`."""
+    return least(gaps, tall, sink, roomy) <= length + HAIR
+
+
 def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None, tall: str | None, fit: str, top_of: str, doors: bool) -> Run:
     """`doors`: its front is one that only doors have, so that its base units are not all drawers."""
     drawn = seeded("length").draw(DRAWN)
@@ -94,8 +100,8 @@ def plan_run(seeded: Streams, length: float | None, gaps: tuple[str, ...] | None
     has, side = list(gaps or ()), tall or "none"
 
     def fits(more: Sequence[str], up: str, wet: bool) -> bool:
-        return least([*has, *more], up != "none", wet, True) <= length
-    wet = seeded("sink there").chance(0.92) and length >= least(has, side != "none", True)
+        return goes_in(length, [*has, *more], up != "none", wet, True)
+    wet = seeded("sink there").chance(0.92) and goes_in(length, has, side != "none", True)
     for name, odds in (("cooker", 0.85), ("dishwasher", 0.6), ("fridge", 0.5)):
         if seeded("gap", name).chance(odds) and gaps is None and fits([name], side, wet) and (name != "dishwasher" or wet):
             has.append(name)
@@ -161,7 +167,7 @@ def _floor(seeded: Streams, length: float, gaps: Sequence[str], tall: str, wet: 
     fire = [("cooker" if cooker == "range" else "cooker under", GAPS["cooker"], "cooker")] if "cooker" in gaps else []
     first = seeded("sink first").chance(0.5)
     spots = ["between", "by the cooker", "by the sink"] if group and fire else ["by the cooker", "by the sink"]
-    count = min(len(spots), int((flex - unit) / LEAST + 1e-9))
+    count = min(len(spots), int((flex - unit + 2 * HAIR) / LEAST))
     weigh = {spot: seeded("spot", spot).draw((1.0, 2.0)) for spot in spots}
     taken = {spot: LEAST + (flex - unit - count * LEAST) * weigh[spot] / sum(weigh[k] for k in spots[:count]) for spot in spots[:count]}
     taste = seeded("base units").pick(("doors", "drawers", "any"))

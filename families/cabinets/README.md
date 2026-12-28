@@ -54,8 +54,9 @@ left for what is not built here, a cooker, a dishwasher, a fridge and a hood. Th
 - **Its origin is on the floor against the wall**: y = 0 is the wall, x = 0 the middle of the run. **`--part base` and `--part wall` of one seed and the same
   options are the two halves of `--part both`**, part for part: put them at one place. `--part` is another name of `--form`.
 - **An option that would show nowhere in a half is refused there**, and the halves match without it: `--worktop` is for `both` and `base`, `--tone` for `both` and
-  `wall`, and `--top` goes with `base` only beside `--tall left` or `right`. As a `--top` also narrows the styles that a seed picks from, name the `--style` where
-  one half takes it and the other does not. Without a `--part`, a seed picks among those in which all that is asked for shows.
+  `wall`. `--top` is for all three: the base part has it on a tall unit, and its panels beside a fridge go up to it. It is refused there only with `--tall none` and
+  `--gaps` without a fridge; as it also narrows the styles that a seed picks from, name the `--style` for that half to match. Without a `--part`, a seed picks
+  among those in which all that is asked for is sure to show.
 - `--length` from 0.6 to 4.8 m, the units as wide as it needs; by itself a seed takes 1.5 to 4.5. A worktop that ends free goes up to 2 cm past it, a cornice 4.
 - `--gaps cooker dishwasher fridge`, any of them or none (`--gaps` alone). `--tall none|left|right`. What does not go into the length is refused.
   A sink unit is 92 cm wide at most, and what is left beside it is a unit.

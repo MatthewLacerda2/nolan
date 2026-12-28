@@ -8,6 +8,7 @@ from tests.hits import hits_of
 NEAR = 0.0025           # what is told is rounded, and edges have bevels, m
 EDGE = 0.016            # a surface is looked at so far inside its rectangle: the roundest edge of a top is 13 mm
 PITCH = 0.05            # between two lines down through a piece, m
+GROOVE = 0.0045         # and so far under it lies the groove between two boards that meet, at most, m
 ROOM = 0.10             # with so much air over it, and so far to each side, a surface can carry something, m
 SHUT = 0.03             # how far past a closed cell the boards round it go, m
 BEHIND = 0.012          # what a hand meets in a gap or a hole lies so far behind the face of the front, m
@@ -56,8 +57,8 @@ def _surface_problem(plan: Plan, told: dict) -> str | None:
             if not all(any(abs(z - q) < NEAR for q in levels.get(key, ())) for key in around):
                 continue                    # an edge, or too narrow to carry anything
             named = [name for name, h in surfaces if abs(h["z"] - z) <= NEAR and on(h, grid[i, j], 0.0)]
-            # the strip over a post, between two bays of a shelf, is in neither
-            if len(named) > 1 or not named and not any(abs(h["z"] - z) <= NEAR and on(h, grid[key], 0.0) for _, h in surfaces for key in around):
+            # the strip over a post, between two bays of a shelf, is in neither, nor is the groove where two boards meet
+            if len(named) > 1 or not named and not any(-NEAR <= h["z"] - z <= GROOVE and on(h, grid[key], 0.0) for _, h in surfaces for key in around):
                 return f"the surface at {grid[i, j]}, z = {z:.3f}, is told {len(named)} times: {named}"
     return None
 

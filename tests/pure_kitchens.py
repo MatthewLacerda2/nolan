@@ -5,6 +5,7 @@ Run with plain Python:
 """
 import itertools
 import json
+import math
 import unittest
 from dataclasses import replace
 
@@ -13,13 +14,18 @@ from core.furniture.rules import held_problem, side_problem
 from core.rules import FLOOR, WALL
 from families.cabinets.plan import Plan, plan_to_dict
 from families.cabinets.rules import cabinet_problem
-from families.cabinets.runs import GAPS, LENGTH, SINK_UNIT, TALL, WORKTOP, least
+from families.cabinets.runs import GAPS, LENGTH, SINK_UNIT, TALL, WORKTOP, least, plan_run
 from families.cabinets.spec import TONES, CabinetSpec
+from families.cabinets.structure import seeded_by
 from tests.cabinets_told import told_problem
 from tests.pure_cabinets import ENDS, OPTIONS, SWEPT, as_they_come, at_their_ends, planned, sweep, with_options
 
 KIND, PARTS, BODIES = ("kitchen",), ("both", "base", "wall"), ("wood", "paint", "metal")
 SUBSETS = [some for n in range(len(GAPS) + 1) for some in itertools.combinations(GAPS, n)]
+
+
+BOARDED = ((0, "shelves | drawers 3", "shelves | doors"), (5, "drawers 3 | shelves", "doors | shelves"), (226, "drawers 4 | drawers 3", "doors | drawers 3"))     # seed, its base without the rule, and with it
+EACH = {**OPTIONS, "form": PARTS, "length": (LENGTH[0], 1.2, 2.4, LENGTH[1]), "gaps": SUBSETS, "tall": TALL, "tone": TONES, "worktop": WORKTOP}
 
 
 class SweepTests(unittest.TestCase):
@@ -52,9 +58,33 @@ class SweepTests(unittest.TestCase):
                 runs.append(({"kind": "kitchen", "seed": seed, "gaps": gaps, "tall": tall, "form": form, "body": body, "length": _shortest(gaps, tall) + more, **tone}, None))
         sweep(self, runs)
 
+    def test_every_seed_of_a_kitchen_keeps_them_with_any_two_options(self):
+        sweep(self, _with_two_options(self)[::2])
+
+    def test_every_seed_of_a_kitchen_keeps_them_with_the_other_two_options(self):
+        sweep(self, _with_two_options(self)[1::2])
+
+
+def _with_two_options(test: unittest.TestCase) -> list:
+    """Every option with every other, but for those that are refused, by a message that names one of the two."""
+    runs, seed = [], 40000
+    for (one, some), (other, more) in itertools.combinations(EACH.items(), 2):
+        for a, b in itertools.product(some, more):
+            seed += 1
+            asked = {"kind": "kitchen", "seed": seed, one: a, other: b}
+            try:
+                CabinetSpec(**asked)
+            except ValueError as refusal:
+                test.assertRegex(str(refusal), rf"\b({one}|{other})\b", asked)
+            else:
+                runs.append((asked, None))
+    test.assertGreater(len(runs), 1000)
+    return runs
+
 
 def _shortest(gaps: tuple[str, ...], tall: str) -> float:
-    return max(LENGTH[0], round(least(gaps, tall != "none") + 0.0005, 3))
+    """To the millimetre, as a refusal names it."""
+    return max(LENGTH[0], math.ceil(1000 * least(gaps, tall != "none") - 1e-6) / 1000)
 
 
 class RunTests(unittest.TestCase):
@@ -94,6 +124,22 @@ class RunTests(unittest.TestCase):
             for part in (base, wall):
                 self.assertLessEqual(part.finishes.items(), both.finishes.items())
 
+    def test_the_two_parts_are_the_whole_with_a_top(self):
+        """Each takes the `--top` that the whole does, whether or not the seed gives the base part a tall unit or a fridge to show it by."""
+        shown = set()
+        for seed, style, top in itertools.product(range(300, 308), (None, "farmhouse"), ("flush", "cornice")):
+            for more in ({}, {"tall": "left"}, {"tall": "none"}, {"tall": "none", "gaps": ("fridge",)}):
+                both, base, wall = (planned(seed, kind="kitchen", form=part, style=style, top=top, **more) for part in PARTS)
+                self.assertEqual({**base.solids, **wall.solids}, both.solids, (seed, style, top, more))
+                for part in (base, wall):
+                    self.assertLessEqual(part.finishes.items(), both.finishes.items())
+                shown.add((both.variants.run.tall != "none", "fridge" in both.variants.run.gaps))
+            if style:                       # where it is refused for the base part, that is the same without it
+                both = planned(seed, kind="kitchen", form="both", style=style, top=top, tall="none", gaps=("cooker",))
+                base = planned(seed, kind="kitchen", form="base", style=style, tall="none", gaps=("cooker",))
+                self.assertEqual(base.solids, {name: both.solids[name] for name in base.solids})
+        self.assertEqual(len(shown), 4)
+
     def test_a_sink_unit_is_no_wider_than_a_real_one(self):
         """What is left over beside it goes to a unit, however short the run."""
         for seed, length in itertools.product(range(20), (0.6, 0.9, 1.0, 1.2, 1.24, 1.3)):
@@ -101,10 +147,24 @@ class RunTests(unittest.TestCase):
             self.assertLessEqual(max((s.width for s in floor if s.what == "sink"), default=0.0), SINK_UNIT[1] + 1e-9)
             self.assertGreater(min(s.width for s in floor if s.what not in ("panel", "waterfall")), 0.30)
 
-    def test_a_refused_length_is_told_from_the_least(self):
-        with self.assertRaisesRegex(ValueError, r"takes 1\.133 m, not 1\.13$"):
-            CabinetSpec(kind="kitchen", gaps=("cooker",), length=1.13)
-        CabinetSpec(kind="kitchen", gaps=("cooker",), length=1.133)
+    def test_a_refused_length_names_one_that_is_taken(self):
+        for gaps, tall in itertools.product(SUBSETS, TALL):
+            low = _shortest(gaps, tall)
+            if low > LENGTH[0]:
+                with self.assertRaisesRegex(ValueError, rf"length .* at least {low:.3f} m, not "):
+                    CabinetSpec(kind="kitchen", gaps=gaps, tall=tall, length=round(low - 0.001, 3))
+            for seed in range(3):
+                run = planned(seed, kind="kitchen", gaps=gaps, tall=tall, length=low).variants.run
+                self.assertEqual((run.length, set(run.gaps), run.tall), (low, set(gaps), tall))
+
+    def test_boarded_fronts_are_never_on_drawers_alone(self):
+        """Such drawers are flat, so the first stack of a base that is all drawers is a drawer over doors, and nothing else of it changes."""
+        for seed, drawers, doors in BOARDED:
+            plan = planned(seed, kind="kitchen", form="base", front="boarded", length=1.2, gaps=(), tall="none")
+            self.assertEqual(plan.variants.layout, doors)
+            self.assertIn("boarded", {f.look for f in plan.made.fronts})
+            v = plan.variants
+            self.assertEqual(plan_run(seeded_by(plan.spec), 1.2, (), "none", v.fit, v.top_of, False).text("base"), drawers)
 
     def test_kitchens_differ(self):
         """Of 48 no two have one row of units, gaps and wall units, and every way to make each part of one is met."""
@@ -115,8 +175,8 @@ class RunTests(unittest.TestCase):
 
     def test_what_does_not_go_together_is_refused(self):
         for bad in ({"length": 0.5}, {"length": 5.0}, {"length": 1.0, "gaps": ("cooker",)}, {"gaps": ("oven",)}, {"gaps": ("cooker", "cooker")}, {"tall": "middle"},
-                    {"worktop": "gold"}, {"tone": "three"}, {"tone": "two", "form": "base"}, {"tone": "one", "form": "base"}, {"worktop": "stone", "form": "wall"}, {"top": "cornice", "form": "base"},
-                    {"top": "flush", "form": "base", "tall": "none"}, {"length": 0.7, "tall": "left"}, {"kind": "dresser", "length": 1.0},
+                    {"worktop": "gold"}, {"tone": "three"}, {"tone": "two", "form": "base"}, {"tone": "one", "form": "base"}, {"worktop": "stone", "form": "wall"}, {"base": "wall", "worktop": "stone"},
+                    {"base": "wall", "form": "base"}, {"top": "flush", "form": "base", "tall": "none", "gaps": ("cooker",)}, {"length": 0.7, "tall": "left"}, {"kind": "dresser", "length": 1.0},
                     {"kind": "dresser", "gaps": ()}):
             with self.assertRaises(ValueError, msg=bad):
                 CabinetSpec(**{"kind": "kitchen", **bad})
