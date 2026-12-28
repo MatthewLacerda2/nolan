@@ -24,7 +24,9 @@ class Shape:
         self.corners = first + len(points)
         corners = [scale(p, 1.0) for p in points]
         blade = Mesh(tuple(corners), faces, (ROLE,) * len(faces))
-        self.area = sum(face_area(blade, face) for face in faces)      # of its width squared
+        areas = [face_area(blade, face) for face in faces]
+        self.area = sum(areas)      # of its width squared
+        self.middle = tuple(sum(own * sum(points[i][k] for i in face) for own, face in zip(areas, faces)) / (3 * self.area) for k in range(3))
 
 
 def _pinnate(pairs: int) -> Shape:
@@ -58,6 +60,22 @@ SHAPES: dict[str, Shape] = {
                   stalk=False),
     # a honey locust's: a rib with leaflets, each of which stands for about two
     "pinnate": _pinnate(5),
+}
+
+
+# A leaf at a distance, where its outline is a few points of the picture: two triangles or one.
+_KITE = Shape(((0.0, 0.0, 0.0), (0.5, 0.42, 0.0), (0.0, 1.0, -0.06), (-0.5, 0.42, 0.0)), ((0, 1, 2), (0, 2, 3)), stalk=False)
+_LONG = Shape(((0.0, 0.0, 0.0), (0.5, 0.85, 0.05), (0.0, 1.9, -0.08), (-0.5, 0.85, 0.05)), ((0, 1, 2), (0, 2, 3)), stalk=False)
+_CHIP = Shape(((-0.5, 0.2, 0.0), (0.5, 0.2, 0.0), (0.0, 1.1, 0.0)), ((0, 1, 2),), stalk=False)
+_LONG_CHIP = Shape(((-0.5, 0.2, 0.0), (0.5, 0.2, 0.0), (0.0, 1.8, 0.0)), ((0, 1, 2),), stalk=False)
+
+# what a leaf of each shape is at levels 1 and 2, and the share of the leaves that is left there (coarser.py)
+COARSER: dict[str, tuple[tuple[Shape, float], tuple[Shape, float]]] = {
+    "palmate": ((_KITE, 0.75), (_CHIP, 0.45)),
+    "lobed": ((_KITE, 0.8), (_CHIP, 0.5)),
+    "fan": ((_KITE, 0.8), (_CHIP, 0.45)),
+    "oval": ((_LONG_CHIP, 0.6), (_LONG_CHIP, 0.2)),
+    "pinnate": ((_pinnate(2), 0.75), (_LONG_CHIP, 0.8)),
 }
 
 
