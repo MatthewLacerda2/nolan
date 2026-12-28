@@ -18,7 +18,7 @@ from dataclasses import dataclass, replace
 
 from core.streams import Streams
 
-from .art import Art, Line
+from .art import Art
 from .detail import WHOLE, Fine
 from .doors import door_unit
 from .face import NO_BACK, OUT_ONLY, STEP_FACES, Bay, Opening, Quad

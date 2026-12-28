@@ -21,8 +21,7 @@ from .curtain import Curtain, louvres, standing, upright_lines
 from .detail import WHOLE, Fine
 from .face import Box, Quad, Tier, Vec3
 from .grid import Footprint
-from .outline import (HAIR, Outline, Wall, band, points, prism, rectangle, ring, sweep,
-                      upright)
+from .outline import (HAIR, Outline, Wall, band, points, prism, rectangle, ring, sweep)
 
 if TYPE_CHECKING:
     from .plan import Variants

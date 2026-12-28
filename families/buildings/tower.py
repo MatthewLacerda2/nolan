@@ -23,7 +23,7 @@ from .face import FACES, Box, Opening, Quad, RoofPart, Solid, Tier
 from .grid import (Footprint, bays_between, bounds, footprint_at, module_layout,
                    setback_footprints)
 from .outline import (HAIR, Outline, Wall, band, cut_corners, inset, prism, rectangle, ring, sweep,
-                      uncovered, upright)
+                      uncovered)
 from .spec import BuildingSpec
 from .styles import Style
 
