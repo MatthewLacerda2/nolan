@@ -1,8 +1,8 @@
 """The mesh of a palm's trunk and of the old leaf bases on it, with their colours. Pure Python.
 
 A trunk is ringed with the scars of its leaves, each ring a small step and its line in the colours; or covered in the diamonds
-that cut leaf bases leave, each a low point of its own. Both are deep enough to show in its outline. At level 1 a ringed trunk has
-every other scar; at level 2, where they would run together, a trunk is plain and as light as all of its bark was.
+that cut leaf bases leave, each a low point of its own. Both are deep enough to show in its outline. At level 1 a scar is
+drawn with two rings for three; at level 2, where they would run together, a trunk is plain and as light as all of its bark was.
 """
 import math
 from dataclasses import dataclass
@@ -124,16 +124,25 @@ def trunk_mesh(stem: Stem, species: Palm, bark: Bark, level: int = 0, detail: De
 
 
 def _ringed(made: _Trunk, level: int) -> None:
-    n, relief, tone = (12 if level else SIDES), made.trunk.relief, made.tone
+    n, relief, tone = (10 if level else SIDES), made.trunk.relief, made.tone
+    old, scar, pale = tone["old"], tone["scar"], tone["pale"]
+    drawn = ((0.0, relief, old), (0.3, -0.3 * relief, scar), (0.5, 0.0, pale))      # how far to the next scar, m out, colour
+    if level:       # as light in the mean
+        drawn = ((0.0, relief / 2, lerp(old, pale, 0.5)), (0.4, -relief / 4, _mixed(tone, 0.3, 0.5, 0.2)))
     turns = [2 * math.pi * s / n for s in range(n)]
-    scars = made.bark.scars[::2 if level else 1]
+    scars = made.bark.scars
     rings = [[made.place(0.0, t, 0.0, tone["foot"]) for t in turns]]
     for k, (gone, after) in enumerate(zip(scars, (*scars[1:], made.stem.length))):
         step = after - gone
         tilt = [0.12 * step * math.cos(t - k * GOLDEN) for t in turns]          # a leaf's scar is a little lower on one side
-        for at, out, color in ((0.0, relief, tone["old"]), (0.3, -0.3 * relief, tone["scar"]), (0.5, 0.0, tone["pale"])):
+        for at, out, color in drawn:
             rings.append([made.place(min(made.stem.length, gone + at * step + d), t, out, color) for t, d in zip(turns, tilt)])
     _skin(made, rings)
+
+
+def _mixed(tone: dict[str, Vec3], old: float, scar: float, pale: float) -> Vec3:
+    """A colour of so much of each of a ringed bark's."""
+    return tuple(old * a + scar * b + pale * c for a, b, c in zip(tone["old"], tone["scar"], tone["pale"]))
 
 
 def _skin(made: _Trunk, rings: list[list[int]]) -> None:
@@ -154,7 +163,7 @@ def _plain(made: _Trunk, detail: Detail) -> None:
     if made.trunk.surface == "diamonds":
         out, color = made.trunk.relief / 3, lerp(tone["scar"], tone["old"], 1 / 3)
     else:
-        out, color = 0.0, tuple(0.4 * a + 0.25 * b + 0.35 * c for a, b, c in zip(tone["old"], tone["scar"], tone["pale"]))
+        out, color = 0.0, _mixed(tone, 0.4, 0.25, 0.35)
     gone, patched = 0.0, []
     for k, at in enumerate(stem.walk):
         if at - gone >= STEP * detail.slack:

@@ -11,7 +11,7 @@ from collections.abc import Collection, Sequence
 from core.mesh import Vec3, add, cross, scale
 
 from .branches import Branch
-from .leaf import COARSER, SHAPES, Leaf, Shape
+from .leaf import Coarser, Leaf, Shape
 
 TURN = (math.sqrt(5) - 1) / 2       # each place in the order is this much further round a circle: any share of it is spread evenly
 STUB = 4.0                          # a twig among leaves that is no longer than so many times the slack does not show
@@ -23,12 +23,12 @@ def kept(count: int, share: float) -> list[int]:
     return [k for k in range(count) if k * TURN % 1.0 < share]
 
 
-def coarser(leaves: Sequence[Leaf], shape: str, level: int) -> tuple[tuple[Leaf, ...], Shape]:
-    """The leaves of a level, and the plainer shape that each has there, for the name of a leaf's shape at level 0."""
-    full = SHAPES[shape]
+def coarser(leaves: Sequence[Leaf], full: Shape, levels: Coarser, level: int) -> tuple[tuple[Leaf, ...], Shape]:
+    """The leaves of a level and the plainer shape that each has there. `full` is their shape at level 0, and `levels` what it is
+    at the others, as `leaf.COARSER` has it for a tree's."""
     if not level or not leaves:
         return tuple(leaves), full
-    plain, share = COARSER[shape][level - 1]
+    plain, share = levels[level - 1]
     some = [leaves[k] for k in kept(len(leaves), share)]
     had, has = (sum(leaf.width ** 2 for leaf in own) for own in (leaves, some))
     larger = math.sqrt(full.area * had / (plain.area * has))

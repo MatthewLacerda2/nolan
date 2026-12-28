@@ -14,8 +14,11 @@ OPEN = {"Bark": "each branch is a tube that starts under the bark of the one tha
         "Leaves": "a leaf is a single sheet, and a frond's rib is open where it leaves the trunk"}
 
 
-# what the shared check of light (core/light.py) does not look at; core/vegetation/cover.py judges a crown as a whole
-LIGHT = {"Leaves": "a coarser level has fewer and larger leaves, none of which lies along one of level 0"}
+# what the shared check of light (core/light.py) does not look at, by recipe; core/vegetation/cover.py judges a crown as a whole, and
+# tests/pure_trees_levels.py holds the light of the wood that is thick enough to show it
+_LEAVES = "a coarser level has fewer and larger leaves, none of which lies along one of level 0"
+LIGHT = {"palm": {"Leaves": _LEAVES},
+         "branching": {"Leaves": _LEAVES, "Bark": "a branch a few points of the picture wide runs straighter than at level 0, and beside it"}}
 
 
 def add_arguments(parser: argparse.ArgumentParser) -> None:
@@ -83,7 +86,8 @@ def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
     from core.rules import Validation
 
+    from .kinds import RECIPES
     from .recipes import recipe_of
     plan = _plan(spec_from_args(args))
     recipe = recipe_of(plan.spec.kind)
-    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN, light=LIGHT)
+    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN, light=LIGHT[RECIPES[plan.spec.kind]])

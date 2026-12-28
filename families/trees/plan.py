@@ -15,7 +15,7 @@ from core.mesh import Mesh, Vec3, add, scale
 from core.vegetation.branches import TWIG, Branch
 from core.vegetation.coarser import coarser, hidden
 from core.vegetation.foliage import thinned
-from core.vegetation.leaf import SHAPES, Leaf, leaf_mesh
+from core.vegetation.leaf import COARSER, SHAPES, Leaf, leaf_mesh
 from core.vegetation.paint import leaf_colors, turned_colors
 from core.vegetation.seasons import Autumn, pick_autumn
 from core.vegetation.wood import wood_mesh
@@ -68,7 +68,8 @@ class Plan:
 
     def foliage(self, level: int = 0) -> tuple[Mesh, list[Vec3]]:
         """The leaves' mesh at a level of detail and the colour of each leaf."""
-        c, (leaves, shape) = self.colors, coarser(self.leaves, self.spec.species.leaf, level)
+        c, leaf = self.colors, self.spec.species.leaf
+        leaves, shape = coarser(self.leaves, SHAPES[leaf], COARSER[leaf], level)
         colors = (turned_colors(leaves, c.green, c.autumn, self.autumn.turned, c.salt, TURNS)
                   if self.autumn else leaf_colors(leaves, c.green))
         return leaf_mesh(leaves, shape), colors

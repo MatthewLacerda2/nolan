@@ -70,7 +70,8 @@ _CHIP = Shape(((-0.5, 0.2, 0.0), (0.5, 0.2, 0.0), (0.0, 1.1, 0.0)), ((0, 1, 2),)
 _LONG_CHIP = Shape(((-0.5, 0.2, 0.0), (0.5, 0.2, 0.0), (0.0, 1.8, 0.0)), ((0, 1, 2),), stalk=False)
 
 # what a leaf of each shape is at levels 1 and 2, and the share of the leaves that is left there (coarser.py)
-COARSER: dict[str, tuple[tuple[Shape, float], tuple[Shape, float]]] = {
+Coarser = tuple[tuple[Shape, float], tuple[Shape, float]]
+COARSER: dict[str, Coarser] = {
     "palmate": ((_KITE, 0.75), (_CHIP, 0.45)),
     "lobed": ((_KITE, 0.8), (_CHIP, 0.5)),
     "fan": ((_KITE, 0.8), (_CHIP, 0.45)),

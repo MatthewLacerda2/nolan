@@ -12,7 +12,7 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Detail, add, dot, face_area, triangles
+from core.mesh import add, dot, face_area, triangles
 from families.trees.kinds import KINDS, RECIPES
 from families.trees.palms.crown import skirt_of
 from families.trees.palms.kinds import PALMS, Feather
@@ -63,9 +63,9 @@ def _problem(kwargs: dict) -> str | None:
 
 def _broken_mesh(run: tuple) -> str | None:
     """What is wrong with a palm's two meshes at one level of detail."""
-    kind, options, share = run
+    kind, options, level = run
     plan = plan_palm(PalmSpec(kind, 3, **options))
-    for name, (mesh, colors) in (("wood", plan.wood(Detail(share))[:2]), ("foliage", plan.foliage(Detail(share)))):
+    for name, (mesh, colors) in (("wood", plan.wood(level)[:2]), ("foliage", plan.foliage(level))):
         edges = Counter(pair for f in mesh.faces for pair in zip(f, (*f[1:], f[0])))
         whole = {
             "a colour per vertex": len(colors) == len(mesh.verts),
@@ -260,14 +260,14 @@ class RuleTests(unittest.TestCase):
 
 class MeshTests(unittest.TestCase):
     def test_the_meshes_are_whole_at_every_level(self):
-        runs = [(kind, {"dead": dead}, share) for kind, palm in PALMS.items() for dead in palm.dead for share in (1.0, 0.5, 0.2)]
+        runs = [(kind, {"dead": dead}, level) for kind, palm in PALMS.items() for dead in palm.dead for level in (0, 1, 2)]
         self.assertEqual(sweep_problems(_broken_mesh, runs, chunk=1), [])
 
     def test_a_coarser_mesh_is_the_same_palm(self):
         for kind in PALMS:
             plan = planned(kind)
-            for one, other in ((plan.wood()[0], plan.wood(Detail(0.5))[0]), (plan.foliage()[0], plan.foliage(Detail(0.5))[0])):
-                self.assertLess(triangles(other), 0.93 * triangles(one), kind)
+            for one, other in ((plan.wood()[0], plan.wood(2)[0]), (plan.foliage()[0], plan.foliage(2)[0])):
+                self.assertLess(triangles(other), 0.2 * triangles(one), kind)
                 for k in range(3):
                     for end in (min, max):
                         self.assertAlmostEqual(end(v[k] for v in one.verts), end(v[k] for v in other.verts), delta=0.2)
