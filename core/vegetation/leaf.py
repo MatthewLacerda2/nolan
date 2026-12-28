@@ -76,7 +76,7 @@ COARSER: dict[str, Coarser] = {
     "lobed": ((_KITE, 0.8), (_CHIP, 0.5)),
     "fan": ((_KITE, 0.8), (_CHIP, 0.45)),
     "oval": ((_LONG_CHIP, 0.6), (_LONG_CHIP, 0.2)),
-    "pinnate": ((_pinnate(2), 0.75), (_LONG_CHIP, 0.8)),
+    "pinnate": ((_pinnate(2), 0.75), (_LONG_CHIP, 0.6)),
 }
 
 
