@@ -354,9 +354,9 @@ class PlanTests(unittest.TestCase):
             self.assertGreater(min(treads), 0.9 * treads[0], (floors, treads))
         for floors in (12, 60):
             plan = plan_building(BuildingSpec("glass_tower", 20.0, 20.0, floors, 1))
-            full, *coarser = ([i for i in items(plan, level) if i.tag == "parapet"] for level in ALL)
-            self.assertTrue(full)
-            self.assertEqual([full, full], coarser, floors)
+            sides = [sum(face_area(m, m.faces[0]) for i in items(plan, level) if i.tag == "parapet" for role, m in faces_of(i)
+                         if role == "trim" and abs(face_normal(m, m.faces[0])[2]) < 1e-9) for level in ALL]
+            self.assertGreater(min(sides), 0.95 * sides[0], (floors, sides))        # the outer and the inner side of each cap
 
     def test_a_skylight_keeps_its_bars_on_every_side(self):
         """Up its high side as over its top: the fronts of its bars, 6 cm wide, are as large at every level."""

@@ -47,13 +47,15 @@ def upright_lines(outline: Outline, cur: Curtain, fin_step: int
 
 
 def standing(outline: Outline, i: int, u: float, size: tuple[float, float], z0: float, z1: float, tag: str,
-             fine: Fine = WHOLE) -> list[Quad]:
-    """A mullion or a fin, (width, depth) in `size`, up wall `i` at `u`."""
+             fine: Fine = WHOLE, on_another: bool = False) -> list[Quad]:
+    """A mullion or a fin, (width, depth) in `size`, up wall `i` at `u`. Coarser, one that stands `on_another` has no foot."""
     width, depth = size
     if more := fine.spread("trim", depth):
         return upright(outline, i, u, width + more, ((depth, z0), (depth, z1)), "trim", tag)
     foot, front, head, *ends = upright(outline, i, u, width, band(depth, z0, z1), "trim", tag)
-    return [front, *ends] if fine.under("trim", max(size)) else [foot, front, head, *ends]
+    if fine.under("trim", max(size)):
+        return [front, *ends]
+    return [front, head, *ends] if on_another and fine.slack("trim") else [foot, front, head, *ends]
 
 
 def louvres(outline: Outline, z0: float, z1: float, tag: str, fine: Fine = WHOLE) -> list[Quad]:

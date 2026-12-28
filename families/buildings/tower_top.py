@@ -9,7 +9,7 @@
 
 Cooling units, and a mast on some tall towers, stand on the highest flat roof.
 
-Coarser, a rib is what shows of it from afar, and the dark bands round a cooling unit are one as high.
+Coarser, a cap has no underside over the roof, a rib is what shows of it from afar, and the dark bands round a cooling unit are one as high.
 """
 import math
 from dataclasses import replace
@@ -50,9 +50,9 @@ def wall_height(v: "Variants") -> float:
     return 0.0 if v.crown in ("wedge", "frame") else PARAPET
 
 
-def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str) -> list[Quad]:
-    """A wall standing on the roof's edge, with a metal cap a little wider than it. The two are closed only together, so they are the
-    same at every level."""
+def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str, fine: Fine) -> list[Quad]:
+    """A wall standing on the roof's edge, with a metal cap a little wider than it. Coarser, the cap has no
+    underside over the roof, where only one who stands on it could look up; its two sides close it at any level of the wall."""
     def outer(w: Wall):
         o = out if w.full else 0.0
         return (o, z0), (o, z1)
@@ -63,6 +63,8 @@ def _wall_ring(outline: Outline, z0: float, z1: float, out: float, role: str) ->
     def cap(w: Wall):
         o = out if w.full else 0.0
         lip = o + (0.06 if w.full else 0.0)
+        if fine.slack("trim"):
+            return (o, z1), (lip, z1), (lip, z1 + 0.12), (-PARAPET_THICK - 0.06, z1 + 0.12), (-PARAPET_THICK - 0.06, z1)
         return ((o, z1), (lip, z1), (lip, z1 + 0.12), (-PARAPET_THICK - 0.06, z1 + 0.12),
                 (-PARAPET_THICK - 0.06, z1), (-PARAPET_THICK, z1))
 
@@ -131,7 +133,7 @@ def _wedge(outline: Outline, fp: Footprint, v: "Variants", top: float, cur: Curt
     for i, u, (width, d), tag in upright_lines(outline, cur, v.fin_step):
         w = outline[i]                       # the uprights run on up the wedge's sides
         z = min(height(w.at(max(0.0, u - width))), height(w.at(min(w.length, u + width))))
-        quads += standing(outline, i, u, (width, d), top, z - 0.02, tag, fine)
+        quads += standing(outline, i, u, (width, d), top, z - 0.02, tag, fine, on_another=True)
     # standing ribs up the slope, on the module lines across it
     across = ((y0, y1), (x0, x1))[axis]
     count = max(2, round((across[1] - across[0]) / 3.0))
@@ -284,14 +286,14 @@ def plan_top(outline: Outline, fp: Footprint, slot: Slot | None, v: "Variants", 
 
     storey = v.storey_height
     if v.crown == "screen":
-        quads = _wall_ring(outline, top, top + wall_height(v), 0.0, "curtain")
+        quads = _wall_ring(outline, top, top + wall_height(v), 0.0, "curtain", fine)
         for z in (top, top + storey):       # the floor lines go on up it
             low, high = max(z - cur.line[0], top + HAIR), z + cur.line[1]
             quads += ring(outline, lambda w: fine.strip(cur.line_role, band(cur.line[2], low, high)) if w.full else None,
                           cur.line_role, "line")
     else:
         out = max(0.05, cur.line[2] if cur.line_role == "facade" else 0.0)
-        quads = _wall_ring(outline, top, top + PARAPET, out, "facade")
+        quads = _wall_ring(outline, top, top + PARAPET, out, "facade", fine)
         if v.crown == "frame":
             quads += _frame(outline, top, top + SCREEN * storey)
 
@@ -306,7 +308,7 @@ def plan_top(outline: Outline, fp: Footprint, slot: Slot | None, v: "Variants", 
         tiers.append((prism(walls, z, z + h, "facade"), block))
         if v.crown != "screen":
             quads += louvres(walls, z + 0.4, z + h - 0.4, "louvre", fine)
-        quads += _wall_ring(walls, z + h, z + h + 0.25, 0.0, "facade")
+        quads += _wall_ring(walls, z + h, z + h + 0.25, 0.0, "facade", fine)
         z += h
     if blocks:
         boxes, more = _plant(blocks[-1], z, seeded, v.mast * top, fine)
