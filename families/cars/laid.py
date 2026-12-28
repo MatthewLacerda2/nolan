@@ -193,7 +193,7 @@ def lofted(detail: Detail, rings: Sequence[Sequence[Vec3]], role: str, closed: b
 
 def boxed(section: Sequence[Point2], detail: Detail) -> Sequence[Point2]:
     """The section of a bar or a rim, at a coarser level the box round it: its flat faces keep the light."""
-    if not detail.slack:
+    if not detail.slack or len(section) == 4:
         return section
     a0, a1, b0, b1 = spread(section)
     box = [(a0, b0), (a1, b0), (a1, b1), (a0, b1)]
@@ -505,7 +505,7 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
     return _rings(face, rings, face.at(ca, cb, profile[-1][1]), roles, fixed=(1,))
 
 
-CROWN_OFF = 0.35        # a coarser pane is this near to its own surface / how far it bulges
+CROWN_OFF, SLACK_OFF = 0.25, 0.15       # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
 WALL_OFF = 0.3          # and a pocket's outline / how deep it is: its floor stays in the body
 
 
@@ -561,17 +561,18 @@ def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: 
     if len(rows) < 2:
         return None
     if face.detail.slack:       # the same surface, of fewer of its points
-        detail = face.detail.at_most(CROWN_OFF * crown)
+        detail = face.detail.at_most(CROWN_OFF * crown + SLACK_OFF * face.detail.slack)
         at = [[mb.verts[i] for i in row] for row in rows]
         ks = detail.kept(at)
         across_ = detail.kept([[at[k][s] for k in ks] for s in range(len(at[0]))], (1, len(at[0]) - 2))
         mb = MeshBuilder()
-        rows = [[mb.vert(at[k][s]) for s in across_] for k in ks]
+        rows = [[mb.vert(at[k][s]) for s in across_[1:-1]] for k in ks]        # without its sides, which its pocket hides
     for one, two in zip(rows, rows[1:]):
         for k in range(len(one) - 1):
             mb.face(wind([one[k], two[k], two[k + 1], one[k + 1]]), role)
-    mb.face(wind(rows[0]), role)
-    mb.face(wind(rows[-1][::-1]), role)
+    if not face.detail.slack:
+        mb.face(wind(rows[0]), role)
+        mb.face(wind(rows[-1][::-1]), role)
     return mb.mesh()
 
 
@@ -580,6 +581,8 @@ def cup(face: Face, points: Sequence[Point2], front: float,
     """A rigid unit square to the view, a lamp's reflector: rings at (share of the outline,
     depth behind `front`), of which a level leaves out what makes a difference of less than `slack`."""
     ca, cb = centre_of(points)
+    if face.detail.slack:       # without its side, which its pocket hides
+        profile, roles = profile[1:], roles[1:]
     rings = [[face.plane(ca + (a - ca) * s, cb + (b - cb) * s, front + t) for a, b in points]
              for s, t in profile]
     return _rings(face, rings, face.plane(ca, cb, front + profile[-1][1]), roles, slack=slack)
@@ -619,6 +622,9 @@ def inset_ring(points: Sequence[Point2], gap: float) -> Outline:
             zip(points, _edge_normals(points))]
 
 
+RIM_OFF = 0.4           # a rim shows how its outline turns on all its sides: the share of the slack that it may stray
+
+
 def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, float]],
          role: str) -> Mesh:
     """A closed rim round an outline: `section` is a loop of (out from the outline, sink)."""
@@ -626,7 +632,8 @@ def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, fl
     for (a, b), (na, nb) in zip(points, _edge_normals(points)):
         rings.append([face.at(a + na * out, b + nb * out, sink) for out, sink in section])
     if face.detail.slack:
-        return _strip(face, [rings[k] for k in around(list(zip(*rings)), face.detail)], section, role, True)
+        detail = face.detail.at_most(RIM_OFF * face.detail.slack)
+        return _strip(face, [rings[k] for k in around(list(zip(*rings)), detail)], section, role, True)
     return loft(rings, role, closed=True)
 
 

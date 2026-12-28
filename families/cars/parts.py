@@ -99,7 +99,7 @@ def wheel_mesh(style: str, radius: float, width: float, rim_ratio: float,
     cap = [(hub_r, back), (hub_r, hub - 0.01), (hub_r - 0.01, hub), (rr * 0.17, hub),
            (rr * 0.16, hub - 0.006), (rr * 0.15, hub + 0.006), (rr * 0.12, hub + 0.011), (0.0, hub + 0.012)]
     spin(cap if whole else [*cap[:3], *([(rr * 0.15, hub), (rr * 0.15, hub + 0.011)] if detail.slack < HUB_PLAIN else []),
-                            (0.0, hub + 0.011 * (detail.slack < HUB_PLAIN))], sides(detail, hub_r, RIM_SEGMENTS // 2, 10), "rim")
+                            (0.0, hub + 0.011 * (detail.slack < HUB_PLAIN))], sides(detail, hub_r, RIM_SEGMENTS // 2, 12), "rim")
     count, w_hub, w_rim, apart, across = SPOKES[style]
     for k in range(count):
         for off in ((-1, 1) if apart else (0,)):
@@ -153,10 +153,11 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
            detail: Detail) -> None:
     """A tapered spoke from the hub (angle ang0) to the rim (ang1), its front face bevelled
     and curving out from fronts[0] to fronts[1]. Its ends are hidden in the hub and the
-    rim, so they are left open. `step` moves its middle rings along it. A coarser one loses its bevels and the back
-    that no one sees, its face between where the bevels began and ended, and at last its sides."""
+    rim, so they are left open. `step` moves its middle rings along it. A coarser one loses the back
+    that no one sees, and at last its bevels and its sides."""
     if detail.slack:
-        section = ((1, True), (1, False), (-1, False), (-1, True)) if 5 * detail.slack < SPOKE_DEEP / 4 else ((1, False), (-1, False))
+        section = ((1, -SPOKE_DEEP), (1, -0.009), (0.7, 0.0), (-0.7, 0.0), (-1, -0.009), (-1, -SPOKE_DEEP)) if 5 * detail.slack < SPOKE_DEEP / 4 else (
+            (0.85, 0.0), (-0.85, 0.0))
     else:
         section = ()
     rings = []
@@ -169,7 +170,7 @@ def _spoke(mb: MeshBuilder, ang0: float, ang1: float, reach: tuple[float, float]
         z0 = max(back, z1 - SPOKE_DEEP)
         base = (r * c, r * s, 0.0)
         if section:
-            rings.append([add(base, (-s * sw * w / 2, c * sw * w / 2, z0 if low else z1 - 0.0045)) for sw, low in section])
+            rings.append([add(base, (-s * sw * w / 2, c * sw * w / 2, max(z0, z1 + low))) for sw, low in section])
             continue
         rings.append(mb.ring([add(base, (-s * sw * w / 2, c * sw * w / 2, z)) for sw, z in (
             (-1, z0), (1, z0), (1, z1 - 0.009), (0.7, z1), (-0.7, z1), (-1, z1 - 0.009))]))
@@ -262,7 +263,7 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low:
         turns = [(t, radius * arch_reach(form, t)) for t in (a0 + (math.pi - 2 * a0) * i / 30 for i in range(31))]
     else:
         turns = [(math.atan2(c, b), math.hypot(b, c)) for b, c in _over(arch_outline(radius, form, on.detail), z_low - z)]
-        section = tuple(section[k] for k in (0, 1, 2, 4, 5))
+        section = ((-0.004, -0.045, 0), *section[1:4], (0.03, -0.004, 1))
     rings = []
     for t, edge in turns:
         c, s = math.cos(t), math.sin(t)
@@ -273,7 +274,14 @@ def arch_lip(on: Surface, y: float, z: float, radius: float, form: float, z_low:
         xs = [hit[0][0] for hit in hits]
         rings.append([(xs[0] + (xs[1] - xs[0]) * k + out, y + (edge + dr) * c,
                        z + (edge + dr) * s) for dr, out, k in section])
-    return None, [loft(rings, "body", fan=on.detail == FULL)]
+    if on.detail == FULL:
+        return None, [loft(rings, "body", fan=True)]
+    mb = MeshBuilder()          # without what lies in the body
+    ids = [mb.ring(ring) for ring in rings]
+    for one, two in zip(ids, ids[1:]):
+        for k in range(len(section) - 1):
+            mb.face((one[k], one[k + 1], two[k + 1], two[k]), "body")
+    return None, [mb.mesh()]
 
 
 def arch_flare(on: Surface, y: float, z: float, radius: float, form: float, z_low: float) -> Made:

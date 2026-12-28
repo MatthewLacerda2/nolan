@@ -69,7 +69,8 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
-EYE = 0.35              # an eye keeps its dome, which catches the light: this share of the slack is what may be left out of it
+EYE, EYE_LEAST = 0.25, 0.0012       # an eye keeps its dome, which catches the light: this share of the slack is what may be left
+#                                     out of it, or this much, m
 
 
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
@@ -92,10 +93,10 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
                        ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
-                        "headlight"), EYE * face.detail.slack))
+                        "headlight"), max(EYE_LEAST, EYE * face.detail.slack)))
     else:
         out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
-                       ("chrome", "headlight", "headlight", "headlight"), EYE * face.detail.slack))
+                       ("chrome", "headlight", "headlight", "headlight"), max(EYE_LEAST, EYE * face.detail.slack)))
     return out
 
 

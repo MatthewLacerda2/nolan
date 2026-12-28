@@ -72,6 +72,7 @@ SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the
 WALLS_SHARE: float = 0.1     # of the area of a cutter's lining, what a cut leaves in the body at least
 NEEDLE: float = 1e-5            # m: a face as narrow as this that is left after it is closed (core/built.py's is less)
 SHORT: float = 1e-4             # m: a side of such a face as short as this has its ends welded
+WHEEL_ANGLE: float = math.radians(32)    # the same of a coarser wheel, whose few rows turn sharply and whose sides do not
 SHELL_NORMAL: str = "shell_normal"      # corner attribute: the shell's normals before the cuts
 
 
@@ -136,12 +137,12 @@ def _walls(mesh: bpy.types.Mesh, roles: Collection[str]) -> float:
 
 
 def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
-         collection: bpy.types.Collection) -> list[str]:
+         collection: bpy.types.Collection, coarse: bool) -> list[str]:
     """Subtract the cutters from the body one by one; cut faces keep the cutter's material.
     The MANIFOLD solver holds for the thin grooves, where EXACT left one cut in ten open.
     Each step is checked all the same: the body must stay closed, get more of what lines the cutter's
     inside, WALLS_SHARE of that lining at least (a cutter all in the body's paint, a plate's recess, must take out
-    more than VOLUME_NOISE), and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none.
+    more than VOLUME_NOISE; so may a coarser level's, whose opening is shallow and in a black bumper adds little black), and, but for VOLUME_NOISE, lose no more volume than the cutter's own and gain none.
     A cut that fails, on two faces all but touching, is tried again CUT_NUDGES higher or lower, then skipped and
     reported. Returns the names of the skipped cutters. Slivers are dissolved last, only the thinner ones where
     that would open the body. An open body is raised, never returned."""
@@ -159,7 +160,8 @@ def _cut(body: bpy.types.Object, cutters: Sequence[tuple[str, Mesh]],
             result = _subtract(body, tool)
             new_volume = _closed_volume(result)
             if (new_volume is not None and -VOLUME_NOISE < volume - new_volume <= most + VOLUME_NOISE
-                    and (_walls(result, inner) > walls if inner else volume - new_volume > VOLUME_NOISE)):
+                    and (inner and _walls(result, inner) > walls
+                         or (coarse or not inner) and volume - new_volume > VOLUME_NOISE)):
                 old, body.data, volume = body.data, result, new_volume
                 bpy.data.meshes.remove(old)
                 break
@@ -364,26 +366,27 @@ def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
     return values.reshape(-1, 3)
 
 
-def _harden(me: bpy.types.Mesh) -> None:
-    """Make every edge past SMOOTH_ANGLE sharp. `set_sharp_from_angle` leaves some of a cut mesh soft, which the dense mesh
+def _harden(me: bpy.types.Mesh, angle: float) -> None:
+    """Make every edge past `angle` sharp. `set_sharp_from_angle` leaves some of a cut mesh soft, which the dense mesh
     of level 0 hides, and the few wide faces of a coarser one do not."""
     bm = bmesh.new()
     bm.from_mesh(me)
-    hard = [e.index for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > SMOOTH_ANGLE]
+    hard = [e.index for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0.0) > angle]
     bm.free()
     sharp = me.attributes.get("sharp_edge") or me.attributes.new("sharp_edge", "BOOLEAN", "EDGE")
     for i in hard:
         sharp.data[i].value = True
 
 
-def _weigh_normals(obj: bpy.types.Object, coarse: bool = False) -> None:
+def _weigh_normals(obj: bpy.types.Object, coarse: float = 0.0) -> None:
     """Shade smooth with normals that follow the widest faces, hard past SMOOTH_ANGLE: flat
-    faces stay flat, and the narrow strip along a crease takes the whole turn."""
+    faces stay flat, and the narrow strip along a crease takes the whole turn. A coarser mesh is hard past the angle
+    `coarse` instead."""
     me = obj.data
     me.shade_smooth()
     me.set_sharp_from_angle(angle=SMOOTH_ANGLE)
     if coarse:
-        _harden(me)
+        _harden(me, coarse)
     mod = obj.modifiers.new("normals", "WEIGHTED_NORMAL")
     mod.mode = "FACE_AREA_WITH_ANGLE"
     mod.keep_sharp = True
@@ -467,15 +470,15 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, 
         me.materials.append(_material(role))
         obj = bpy.data.objects.new(name, me)
         collection.objects.link(obj)
-        _finish(obj, [plan.colors[role]], plan, level)
+        _finish(obj, [plan.colors[role]], plan, SMOOTH_ANGLE if level else 0.0)
         out.append(obj)
     return out
 
 
-def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, level: int) -> None:
+def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan, angle: float = 0.0) -> None:
     kept = obj.data.attributes.get(SHELL_NORMAL)
     normals = _corner_vectors(kept.data) if kept else None
-    _weigh_normals(obj, level > 0)
+    _weigh_normals(obj, angle)
     me = obj.data
     if normals is not None:     # a face no shell normal reached (a cut, a part) has zeros there
         bare = ~normals.any(axis=1)
@@ -495,7 +498,7 @@ def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.t
     _keep_normals(body)
     if car.slack:
         _lit_as(body, plan.surface.shell, bright, collection)
-    body[SKIPPED] = " ".join(_cut(body, car.cutters, collection))
+    body[SKIPPED] = " ".join(_cut(body, car.cutters, collection, car.slack > 0))
     return body
 
 
@@ -537,7 +540,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     dark = (*hex_to_linear(plan.colors["rim_recess"]), 1.0)
     for side, src in (("left", left), ("right", right)):
         meshes[side].name = f"Wheel{side.title()}"
-        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, level)
+        _finish(src, [plan.colors["tyre"], plan.colors["rim"]], plan, WHEEL_ANGLE if level else 0.0)
         col = src.data.color_attributes[COLOR_ATTR].data
         for poly, role in zip(src.data.polygons, car.wheel.roles):
             if role == "rim_recess":

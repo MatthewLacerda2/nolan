@@ -87,7 +87,9 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
     cutter = pocket(seen, points, _open_depth(meshes, GRILLE_DEPTH), "trim", "trim")
     width, role = FRAMES[frame]
     if width > seen.detail.slack:
-        meshes.append(bead(face, points, frame_section(width, over), role))
+        deep = max(over, 0.03)
+        meshes.append(bead(face, points, ((-0.004, deep), (-0.004, -0.0065), (width, -0.0045), (width, deep)) if seen.detail.slack
+                           else frame_section(width, over), role))
     if shape == "split":
         a0, a1, b0, b1 = spread(points)
         ends = across(points, 1, (b0 + b1) / 2)
@@ -175,7 +177,7 @@ def moulding(on: Surface, path: Path, height: float, out: float, role: str) -> M
         return None, []         # the paint goes on over it
     section = ((-h, -0.012), (h, -0.012), (h, out), (-h, out)) if slack else (
         (-h, -0.012), (h, -0.012), (h, 0.4 * out), (0.7 * h, out), (-0.7 * h, out), (-h, 0.4 * out))
-    return None, [ribbon(thinned_path(on.skin, path, 0.3 * out), section, role)]
+    return None, [ribbon(thinned_path(on.skin, path, 0.3 * max(out, slack)), section, role)]
 
 
 def door_rail(on: Surface, path: Path) -> Made:
@@ -259,7 +261,7 @@ def mirror(on: Surface, y: float, z: float, reach: float, height: float, role: s
     rings = [[(x0 + hw + a * k, ry + dy, zc + b * k) for a, b in face[::-1]] for dy, k in profile]
     shell = MeshBuilder()       # open at the back, where the glass stands
     if on.detail.slack:
-        detail = on.detail.at_most(0.035 * height)
+        detail = on.detail.at_most(0.035 * height if on.detail.slack < 0.01 else 0.045 * height)
         ks = detail.kept(rings, (len(rings) - 2,))
         keep = around([rings[k] for k in ks], detail)
         rings = [[rings[k][s] for s in keep] for k in ks]
