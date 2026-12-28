@@ -122,6 +122,22 @@ class PlanTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             BuildingSpec(front="open")
 
+    def test_a_size_not_given_is_the_archetypes_typical_one(self):
+        """Each of the three by itself, from the command line too; the towers' is a tower's."""
+        parser = argparse.ArgumentParser()
+        buildings.add_arguments(parser)
+        parser.add_argument("--seed", type=int, default=0)
+        for name, style in STYLES.items():
+            width, depth, floors = style.typical_lot
+            for argv, size in (([], (width, depth, floors)), (["--floors", "9"], (width, depth, 9)),
+                               (["--width", "8"], (8.0, depth, floors)), (["--depth", "17"], (width, 17.0, floors))):
+                spec = buildings.spec_from_args(parser.parse_args(["--archetype", name, *argv]))
+                self.assertEqual((spec.width, spec.depth, spec.floors), size, (name, argv))
+            self.assertEqual(BuildingSpec(name), BuildingSpec(name, width, depth, floors))
+            if style.layout != "row":
+                self.assertGreaterEqual(floors, 20, name)
+                self.assertGreaterEqual(min(width, depth), 20.0, name)
+
     def test_door_on_ground_front(self):
         for name in STYLES:
             plan = plan_building(BuildingSpec(archetype=name, floors=3))
