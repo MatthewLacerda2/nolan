@@ -94,6 +94,15 @@ class OutlineTests(unittest.TestCase):
                         if problem:
                             self.assertIn(rule, problem.rule)
 
+    def test_a_crown_may_lose_a_leafs_tip_and_not_a_branch(self):
+        """A stray too far for any other asset passes under a loose outline where it is a thin bit of the picture, and no wider one does."""
+        for width, passes in ((0.004, True), (0.1, False)):
+            tip = box((0.5, -width / 2, 0.5), (0.56, width / 2, 0.5 + width), "a")
+            for levels in ((beside(drum(48), tip), beside(drum(40))), (beside(drum(48)), beside(drum(40), tip))):
+                solids = [solid_of(own.values()) for own in levels]
+                self.assertIsNotNone(outline_problem(solids), width)
+                self.assertEqual(outline_problem(solids, loose=True) is None, passes, width)
+
     def test_a_picture_holds_every_cell_a_triangle_touches_and_few_more(self):
         dice = random.Random(1)
         for _ in range(500):
