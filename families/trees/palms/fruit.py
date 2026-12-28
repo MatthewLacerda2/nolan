@@ -19,6 +19,8 @@ PLUMP = 0.8                 # a nut's width for its length
 STRAND = 0.006              # a strand's width, m
 DATE = (0.024, 0.017)       # a date's length and width, m
 APART = 0.042               # between two dates on a strand, m
+# a nut's rings, as shares of its half length, and its sides, by level
+NUT = (((-0.72, -0.2, 0.36, 0.8), 8), ((-0.4, 0.5), 5), ((0.0,), 4))
 
 
 class Nut(NamedTuple):
@@ -82,44 +84,49 @@ def _nuts(stalk: Rib, count: int, size: float, stem: Stem, out: Vec3, dice: Stre
     return tuple(nut._replace(middle=add(nut.middle, scale(out, 1.1 * short))) for nut in nuts)
 
 
-def nut_mesh(nut: Nut, sides: int = 8) -> Mesh:
+def nut_mesh(nut: Nut, level: int = 0) -> Mesh:
     """A nut in its husk: an egg a little three-sided, its lower end the narrower."""
     one = norm(cross(nut.way, (0.3, 1.0, 0.2)))
     two, half = cross(nut.way, one), nut.length / 2
     verts, faces = [add(nut.middle, scale(nut.way, -half))], []
-    levels = (-0.72, -0.2, 0.36, 0.8)
-    for level in levels:
-        wide = PLUMP * half * math.sqrt(1.0 - level * level) * (1.0 - 0.1 * level)
+    rings, sides = NUT[level]
+    for at in rings:
+        wide = PLUMP * half * math.sqrt(1.0 - at * at) * (1.0 - 0.1 * at)
         for s in range(sides):
             turn = 2 * math.pi * s / sides
             r = wide * (1.0 + 0.05 * math.cos(3 * turn))
-            verts.append(add(add(nut.middle, scale(nut.way, level * half)), add(scale(one, r * math.cos(turn)), scale(two, r * math.sin(turn)))))
+            verts.append(add(add(nut.middle, scale(nut.way, at * half)), add(scale(one, r * math.cos(turn)), scale(two, r * math.sin(turn)))))
     verts.append(add(nut.middle, scale(nut.way, half)))
     last = len(verts) - 1
     for s in range(sides):
         t = (s + 1) % sides
         faces.append((0, 1 + t, 1 + s))
-        for r in range(len(levels) - 1):
+        for r in range(len(rings) - 1):
             a, b = 1 + r * sides, 1 + (r + 1) * sides
             faces.append((a + s, a + t, b + t, b + s))
-        a = 1 + (len(levels) - 1) * sides
+        a = 1 + (len(rings) - 1) * sides
         faces.append((a + s, a + t, last))
     return Mesh(tuple(verts), tuple(faces), ("leaves",) * len(faces))
 
 
-def dates_of(strand: Blade, every: int = 1) -> list[Mesh]:
+def clad(strand: Blade) -> Blade:
+    """A strand as wide as it and its dates are together, for a level that draws no date."""
+    return strand._replace(width=strand.width + DATE[0] * DATE[1] / APART)
+
+
+def dates_of(strand: Blade) -> list[Mesh]:
     """The dates along a strand, to either side by turns, each of eight triangles."""
     line = [p for p, _ in blade_line(strand, 2)]
     lengths = [math.dist(a, b) for a, b in zip(line, line[1:])]
     out = []
-    for k in range(2, int(sum(lengths) / APART), every):
+    for k in range(2, int(sum(lengths) / APART)):
         left, j = k * APART, 0
         while j < len(lengths) - 1 and left > lengths[j]:
             left -= lengths[j]
             j += 1
         way = norm(tuple(b - a for a, b in zip(line[j], line[j + 1])))
         side = norm(cross(way, strand.face))
-        side = side if k // every % 2 else scale(side, -1.0)
+        side = side if k % 2 else scale(side, -1.0)
         middle = add(lerp(line[j], line[j + 1], left / lengths[j]), scale(side, 0.6 * DATE[1]))
         other = cross(way, side)
         long_, wide = scale(way, DATE[0] / 2), DATE[1] / 2

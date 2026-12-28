@@ -14,6 +14,10 @@ OPEN = {"Bark": "each branch is a tube that starts under the bark of the one tha
         "Leaves": "a leaf is a single sheet, and a frond's rib is open where it leaves the trunk"}
 
 
+# what the shared check of light (core/light.py) does not look at; core/vegetation/cover.py judges a crown as a whole
+LIGHT = {"Leaves": "a coarser level has fewer and larger leaves, none of which lies along one of level 0"}
+
+
 def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the trees options to the family's subparser."""
     from core.vegetation.seasons import SEASONS
@@ -46,6 +50,12 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return species.triangle_suggestion, species.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    species = spec_from_args(args).species
+    return species.triangle_suggestion, *species.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .recipes import spec_of
     return spec_of(args.kind, args.seed, color_seed=args.color_seed, form=args.form, dbh=args.trunk_diameter,
@@ -61,12 +71,12 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one tree from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one tree from the parsed args. Returns (objects, sidecar dict). `args.level` is seen by the geometry alone."""
     from .build import build_tree
     from .recipes import recipe_of
 
     plan = _plan(spec_from_args(args))
-    return build_tree(plan.spec, plan=plan), recipe_of(plan.spec.kind).sidecar(plan)
+    return build_tree(plan.spec, plan=plan, level=args.level), recipe_of(plan.spec.kind).sidecar(plan)
 
 
 def validate(args: argparse.Namespace):
@@ -76,4 +86,4 @@ def validate(args: argparse.Namespace):
     from .recipes import recipe_of
     plan = _plan(spec_from_args(args))
     recipe = recipe_of(plan.spec.kind)
-    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN)
+    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN, light=LIGHT)

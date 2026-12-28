@@ -55,7 +55,7 @@ class Tube:
         line, radii = branch.points if start is None else (start, *branch.points[1:]), branch.radii
         for k in range(len(line) - 1):
             a, b, c, d = line[max(k - 1, 0)], line[k], line[k + 1], line[min(k + 2, len(line) - 1)]
-            cuts = math.ceil(math.dist(b, c) / _of(CUTS, radii[k]))
+            cuts = detail.steps(math.ceil(math.dist(b, c) / _of(CUTS, radii[k])))
             self.nodes.append(len(self.points))
             for j in range(cuts):
                 t = j / cuts
