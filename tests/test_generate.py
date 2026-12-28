@@ -294,15 +294,16 @@ class LevelTests(unittest.TestCase):
             objs[1].rotation_euler.z = 0.1 * level
             return objs, doc
 
-        def faceted(level, objs, doc):
+        def bent(level, objs, doc):
             if level == 2:
-                objs[1].data.shade_flat()
+                mesh = objs[1].data
+                mesh.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(mesh.loops))
             return objs, doc
         for change, words in ((lost, "outline: lost at a coarser level"), (renamed, "Dish: not in level 0"),
                               (sunk, "level 1, Saucer_LOD1: below the ground"),
                               (turning_elsewhere, "Saucer: another origin at a coarser level"),
                               (tipped, "Saucer: another origin at a coarser level"),
-                              (faceted, "Saucer: lit another way at a coarser level"),
+                              (bent, "Saucer: lit another way at a coarser level"),
                               (lambda level, objs, doc: (objs, {**doc, "parts": level}), "sidecar: changes with the level: parts")):
             with self.assertRaisesRegex(generate.Refused, words):
                 self.build(change)
