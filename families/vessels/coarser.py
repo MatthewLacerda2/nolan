@@ -48,7 +48,7 @@ def coarser(mesh: Mesh, rows: Rows, detail: Detail, wall: float, fixed: Iterable
     ground = [k for k in range(1, last) if outline[k].z < 1e-6]
     rings = [mesh.verts[1 + (k - 1) * n:1 + k * n] for k in range(1, last)]
     turned, gone = _turned(rows, detail.slack)
-    stay = {rows.top, last - 1, *ground[:1], *ground[-1:], *turned, *_run_ends(outline, detail), *fixed,
+    stay = {rows.top, last - 1, *ground[:1], *ground[-1:], *turned, *_run_ends(rings, detail), *fixed,
             *(k for k in range(1, last) if zones[k] != zones[k - 1])}
     left = [k for k in range(1, last) if k in stay or k not in gone]
     slack = detail.slack
@@ -71,13 +71,12 @@ def rows_at(rows: Rows, heights: Iterable[float]) -> list[int]:
     return [min(range(1, rows.top + 1), key=lambda k: abs(rows.outline[k].z - z)) for z in heights]
 
 
-def _run_ends(outline: Sequence[OutlinePoint], detail: Detail) -> set[int]:
-    """The rows where a flat run ends and a round begins. Without them the run would lean into the round: by less than
-    the slack, but all of it would catch the light another way."""
-    line = [[(p.r, 0.0, p.z)] for p in outline]
-    ks = detail.at_most(detail.slack / RUN).kept(line)
-    long = [math.dist(line[a][0], line[b][0]) for a, b in zip(ks, ks[1:])]
-    return {k for one, k, two in zip(long, ks[1:], long[1:])
+def _run_ends(rings: Sequence[Sequence[Vec3]], detail: Detail) -> set[int]:
+    """The rows where a flat run ends and a round begins, a cut's lip among them, so it is the made `rings`, from row 1 on, that are looked at.
+    Without them the run would lean into the round: by less than the slack, but all of it would catch the light another way."""
+    ks = detail.at_most(detail.slack / RUN).kept(rings)
+    long = [max(map(math.dist, rings[a], rings[b])) for a, b in zip(ks, ks[1:])]
+    return {1 + k for one, k, two in zip(long, ks[1:], long[1:])
             if max(one, two) > max(RUN * detail.slack, BESIDE[1] * min(one, two))}
 
 
@@ -129,7 +128,11 @@ def _rebuilt(mesh: Mesh, outline: Sequence[OutlinePoint], n: int, ks: list[int],
                 uvs.append((one[0], two[1], over[2], past[3]))
             else:       # the two ends are seen from above
                 uvs.append(tuple(verts[v][:2] for v in face))
-    hard = [(place(1 + i, c), place(1 + i, c + 1)) for i in _hard_rows(outline, whole) for c in range(m)]
+    hard = []
+    for i, k in enumerate(ks):
+        lines = [verts[place(i + d, 0):][:m] if whole[i + d] not in (0, last) else [verts[place(i + d, 0)]] * m for d in range(3)]
+        edge = [outline[k].sharp or _is_edge(*line) for line in zip(*lines)]
+        hard += [(place(1 + i, c), place(1 + i, c + 1)) for c in range(m) if edge[c] or edge[(c + 1) % m]]
     was = set(mesh.sharp)
     upright = [_hard_columns([mesh.verts[1 + (k - 1) * n + s] for s in columns], n) for k in ks]
     for i, (low, high) in enumerate(zip(ks, ks[1:])):
@@ -137,17 +140,6 @@ def _rebuilt(mesh: Mesh, outline: Sequence[OutlinePoint], n: int, ks: list[int],
             if (c in upright[i] and c in upright[i + 1]) or any((1 + (k - 1) * n + s, 1 + k * n + s) in was for k in range(low, high)):
                 hard.append((place(1 + i, c), place(2 + i, c)))
     return Mesh(tuple(verts), tuple(faces), tuple(roles), tuple(uvs), tuple(hard))
-
-
-def _hard_rows(outline: Sequence[OutlinePoint], whole: list[int]) -> list[int]:
-    """Which of the rows between the two ends shade hard, counted from the first: those that did, and those that
-    are an edge now (`_is_edge`)."""
-    out = []
-    for i, (a, b, c) in enumerate(zip(whole, whole[1:], whole[2:])):
-        p, q, r = ((outline[k].r, 0.0, outline[k].z) for k in (a, b, c))
-        if outline[b].sharp or _is_edge(p, q, r):
-            out.append(i)
-    return out
 
 
 def _hard_columns(ring: Sequence[Vec3], n: int) -> set[int]:

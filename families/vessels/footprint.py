@@ -47,6 +47,13 @@ class Waves:
         return max(0.0, 1.0 - (bow / (1 - LAND)) ** 2)
 
 
+def _steps_across(waves: Waves, detail: Detail) -> int:
+    """From the edge of a wave to its middle: no fewer than leave its curve within half the slack, as the light on a
+    wall of deep ones turns before the outline does."""
+    round_ = math.ceil(math.sqrt(waves.depth / (2 * detail.slack))) if detail.slack else 0
+    return min(waves.across // 2, max(detail.steps(waves.across // 2), round_))
+
+
 def points_across(depth: float) -> int:
     """How many points a flute or a rib of `depth` takes for its curve to look round."""
     return min(ACROSS, 2 * math.ceil(math.sqrt(depth / FLAT) / 2))
@@ -99,7 +106,7 @@ class Footprint:
 
     def _round(self, radius: float, detail: Detail, waves: Waves | None) -> list[Station]:
         if waves:
-            across = 2 * detail.steps(waves.across // 2)
+            across = 2 * _steps_across(waves, detail)
             count = waves.count * across
         else:
             across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8), 4)
@@ -153,7 +160,7 @@ def _along(side: float, corner: float, waves: Waves | None, count: int, detail: 
     near = min(0.2, max(0.4 * corner, 0.002) / side)
     if not waves or count < 1:
         return [(near, 0.0, False), (1 - near, 0.0, False)]
-    margin, across = max(near, 0.25 / (count + 0.5)), 2 * detail.steps(waves.across // 2)
+    margin, across = max(near, 0.25 / (count + 0.5)), 2 * _steps_across(waves, detail)
     out = [(near / 2, 0.0, False)]
     for k in range(count * across + 1):
         end = k in (0, count * across)

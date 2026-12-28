@@ -142,28 +142,34 @@ def _slice(mesh, z: float) -> list[tuple]:
     return out
 
 
-def clear_of_posts(plan: PotPlan, level: int = 0) -> float:
-    """The least room between the made pot and the posts of its stand, m."""
-    stand, pot = plan.stand, plan.parts(level)[0].mesh
+def clear_of_posts(plan: PotPlan, pot=None) -> float:
+    """The least room between the posts of a stand and the pot in it, `pot` or the mesh of level 0, m."""
+    stand, pot = plan.stand, pot or plan.parts()[0].mesh
     top = stand.legs[0][0][2] - stand.height
     return min(from_segment((x, y), *cut) - stand.thick for k in range(1, 40) for cut in _slice(pot, top * k / 40)
                for (x, y, _), _ in stand.legs)
 
 
-def clear_of_saucer(plan: PotPlan, level: int = 0) -> float:
-    """The least room between a pot and the wall of its dish, both as made, m."""
-    pot, dish = (part.mesh for part in plan.parts(level))
-    square = plan.footprint.shape in ("square", "long")
-
-    def off(p) -> float:        # from the middle, as far as a side of the pot's footprint is
-        return max(abs(p[0]) - plan.section.longer, abs(p[1])) if square else math.hypot(*p)
+def clear_of_saucer(plan: PotPlan, parts=None) -> float:
+    """The least room between a pot and the wall of its dish, `parts` or those of level 0, across, m; negative where one is in
+    the other."""
+    pot, dish = (part.mesh for part in parts or plan.parts())
     high, least = plan.saucer.height - plan.rest_height, 1.0
-    for k in range(1, 30):
-        z = high * k / 30
-        out = max(off(p) for cut in _slice(pot, z) for p in cut)
-        walls = [off(p) for cut in _slice(dish, z + plan.rest_height) for p in cut]
-        least = min(least, min(walls) - out)
+    for k in range(1, 12):
+        inner, outer = _slice(pot, high * k / 12), _slice(dish, high * k / 12 + plan.rest_height)
+        for points, walls in ((inner, outer), (outer, inner)):
+            for p in {p for cut in points for p in cut}:
+                least = min([least, *(from_segment(p, *cut) for cut in walls if _by(p, cut) < least)])
+                crossed = sum((a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]) for a, b in walls)
+                if crossed % 2:         # in the dish's wall, or in the pot
+                    return -max(1e-9, min(from_segment(p, *cut) for cut in walls))
     return least
+
+
+def _by(p, cut) -> float:
+    """At most how near a point is to a segment: how far it is off its box, along one axis."""
+    (x0, y0), (x1, y1) = cut
+    return max(min(x0, x1) - p[0], p[0] - max(x0, x1), min(y0, y1) - p[1], p[1] - max(y0, y1))
 
 
 def _options(form: PotForm) -> list[dict]:

@@ -7,6 +7,7 @@ A family's own rules on its meshes, as that a cup stands on its saucer, are its 
 from collections.abc import Mapping, Sequence
 
 from core.levels import outline_problem, shown, solid_of
+from core.light import light_problem, shaded
 from core.mesh import Mesh, dot, face_normal, triangles
 from core.rules import box_of
 
@@ -42,9 +43,10 @@ def mesh_problem(mesh: Mesh) -> str | None:
     return f"inside out at {mesh.verts[wrong[0]]}" if wrong else None
 
 
-def levels_problem(levels: Sequence[Placed]) -> str | None:
+def levels_problem(levels: Sequence[Placed], smooth: bool = True) -> str | None:
     """What is wrong with the levels of an asset that stands on the ground, the finest first: a mesh of one, a level with
-    more triangles than the last or as many as level 0, an object that is new, an outline that strays.
+    more triangles than the last or as many as level 0, an object that is new or whose origin moved, an outline that strays, a
+    surface that catches the light another way (core/light.py), for a family that shades `smooth` or one that shades flat.
     One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
     has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
@@ -54,6 +56,8 @@ def levels_problem(levels: Sequence[Placed]) -> str | None:
                 problem = "below the ground"
             if not problem and level and name not in has:
                 problem = "not in level 0"
+            if not problem and level and abs(up - has[name][0][1]) > GROUND:
+                problem = "another origin than at level 0"
             if problem:
                 return f"{name} at level {level}: {problem}"
             has.setdefault(name, {})[level] = mesh, up
@@ -63,13 +67,13 @@ def levels_problem(levels: Sequence[Placed]) -> str | None:
             return f"level {level}: {count} triangles, and {counts} at the levels before it"
         counts.append(count)
         solids.append(solid_of(now))
-    problem = outline_problem(solids)
+    problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth) for name, (mesh, _) in own.items()} for own in levels])
     return str(problem) if problem else None
 
 
 def built_problem_of(*argv: str) -> str | None:
     """Why the tool refuses the asset of these arguments (a family and its options) at all of its levels:
-    a rule broken, a sidecar that changes with the level, or what `levels_problem` finds."""
+    a rule broken, a sidecar that changes with the level, a level that is no coarser, or what `levels_problem` finds."""
     from tools import contract, generate        # which needs Blender
     found = contract.families()
     args = generate._parser(found).parse_args(list(argv))

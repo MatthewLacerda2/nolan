@@ -6,6 +6,7 @@ the family contract is in tests/pure_contract.py. Run inside Blender:
 Exit code 0 means every test passed.
 """
 import filecmp
+import functools
 import json
 import os
 import signal
@@ -27,6 +28,7 @@ from core.objects import stamp  # noqa: E402
 from core.rules import FLOOR, Problem, Validation  # noqa: E402
 from core.sheet import CELL_MAX  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
@@ -278,13 +280,83 @@ class LevelTests(unittest.TestCase):
             return objs, doc
 
         def sunk(level, objs, doc):
-            objs[1].location.z -= 0.01 * level
+            for v in objs[1].data.vertices:
+                v.co.z -= 0.01 * level
+            return objs, doc
+
+        def turning_elsewhere(level, objs, doc):        # each point is where it was, but not what the object turns about
+            objs[1].location.x += 0.01 * level
+            for v in objs[1].data.vertices:
+                v.co.x -= 0.01 * level
+            return objs, doc
+
+        def tipped(level, objs, doc):
+            objs[1].rotation_euler.z = 0.1 * level
+            return objs, doc
+
+        def faceted(level, objs, doc):
+            if level == 2:
+                objs[1].data.shade_flat()
             return objs, doc
         for change, words in ((lost, "outline: lost at a coarser level"), (renamed, "Dish: not in level 0"),
                               (sunk, "level 1, Saucer_LOD1: below the ground"),
+                              (turning_elsewhere, "Saucer: another origin at a coarser level"),
+                              (tipped, "Saucer: another origin at a coarser level"),
+                              (faceted, "Saucer: lit another way at a coarser level"),
                               (lambda level, objs, doc: (objs, {**doc, "parts": level}), "sidecar: changes with the level: parts")):
             with self.assertRaisesRegex(generate.Refused, words):
                 self.build(change)
+
+    def made_at(self, *levels: int) -> tuple[list, dict]:
+        """The asset of a family that makes these levels where it is asked for 0, 1 and 2."""
+        real = self.vessels.generate
+        args = generate._parser(contract.families()).parse_args([*VESSELS, "--seed", "2", "--lod", "0", "1", "2"])
+        with mock.patch.object(self.vessels, "generate",
+                               lambda args: real(types.SimpleNamespace(**{**vars(args), "level": levels[args.level]}))):
+            objs, doc, _ = generate.build_asset(self.vessels, args)
+        return objs, doc
+
+    def test_a_family_that_ignores_the_level_is_refused(self):
+        with self.assertRaisesRegex(generate.Refused, "no coarser than level 0: .* at level 1.*args.level"):
+            self.made_at(0, 0, 0)
+        with mock.patch.object(self.vessels, "generate", functools.partial(self._at_level_0, self.vessels.generate)):
+            self.assertIn("no coarser than level 0", built_problem_of(*VESSELS, "--seed", "2"))
+
+    @staticmethod
+    def _at_level_0(real, args):
+        return real(types.SimpleNamespace(**{**vars(args), "level": 0}))
+
+    def test_more_triangles_at_a_coarser_level_are_refused(self):
+        with self.assertRaisesRegex(generate.Refused, "Cup: more triangles at a coarser level: .* at level 2"):
+            self.made_at(0, 2, 1)
+
+    def test_a_level_with_as_many_triangles_as_the_last_is_no_copy_of_it(self):
+        objs, doc = self.made_at(0, 1, 1)
+        self.assertEqual({o.name for o in objs}, {"Cup_LOD0", "Cup_LOD1", "Saucer_LOD0", "Saucer_LOD1"})
+        counts = [entry["triangles"] for entry in doc["lod"]["levels"]]
+        self.assertTrue(counts[0] > counts[1] == counts[2], counts)
+
+    def test_an_asset_at_the_least_size_may_measure_a_little_less_at_a_coarser_level(self):
+        """By what its outline may stray, and level 0 by nothing."""
+        def narrower(share, at):
+            def change(level, objs, doc):
+                if level == at:
+                    for v in objs[1].data.vertices:
+                        v.co.x *= 1 - share
+                        v.co.y *= 1 - share
+                return objs, doc
+            return change
+        objs, _ = self.build(lambda level, objs, doc: (objs, doc))
+        dish = next(o for o in objs if o.name == "Saucer_LOD0")
+        told, tight = self.vessels.validate, tuple((c, 2 * c) for c in dish.dimensions)
+
+        def at_its_least(args):
+            return replace(told(args), size=(*tight[:2], told(args).size[2]))
+        with mock.patch.object(self.vessels, "validate", at_its_least):
+            self.build(narrower(0.015, at=2))
+            for share, at in ((0.015, 0), (0.06, 2)):
+                with self.assertRaisesRegex(generate.Refused, "size out of range"):
+                    self.build(narrower(share, at))
 
     def test_pictures_show_each_level_by_itself(self):
         drawn = []

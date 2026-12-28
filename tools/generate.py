@@ -64,8 +64,9 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
-from core.built import built_problem, solid_of_objects  # noqa: E402
-from core.levels import by_level, level_name, outline_problem, shown, size_of  # noqa: E402
+from core.built import built_problem, shaded_of, solid_of_objects  # noqa: E402
+from core.levels import by_level, level_name, outline_problem, ranges_at, shown, size_of  # noqa: E402
+from core.light import light_problem  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Problem, Side, Validation  # noqa: E402
 from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
@@ -78,6 +79,7 @@ JOBS = 3                         # processes that build a batch, unless --jobs s
 SEEDS_PER_JOB = 4                # by default, fewer than this do not repay starting a process
 NOT_IN_MANIFEST = ("--out-dir", "--jobs")    # how a run was made, not what it made
 SHARE = "--share"                # how a process is told to build a share of a batch
+SAME_PLACE = 1e-6                # what rounding may move an object's origin by, m
 ASSET_END = "[nolan] ----"       # the line after all that a share printed about one asset
 
 
@@ -152,7 +154,7 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
     """The objects of the levels `args.lod` asks for, named by them, the sidecar with what each level is, and
     the first rule that one of them breaks. Every level from 0 on is made, as each is held to the finest and
     an object with nothing left at a level, or no fewer triangles than before, stays at the last it has."""
-    has, docs, solids = {}, [], []      # an object's name -> level -> the object and its triangles
+    has, docs, solids, totals = {}, [], [], []      # an object's name -> level -> the object and its triangles
     for level in range(max(args.lod) + 1):
         objs, doc = family.generate(argparse.Namespace(**{**vars(args), "level": level}))
         docs.append(doc)
@@ -166,20 +168,27 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
             before = min((count for _, count in has.get(name, {}).values()), default=None)
             if before is not None and own > before:
                 return objs, doc, Problem(name, "more triangles at a coarser level", f"{own} at level {level}, {before} before it")
+            if level and (far := _origin_moved(has[name][0][0], obj)):
+                return objs, doc, Problem(name, "another origin at a coarser level", f"{far} at level {level}: all levels of an object turn about one point")
             obj.name = level_name(name, level)
             if before is None or own < before:
                 has.setdefault(name, {})[level] = obj, own
         seen = {name: has[name][k][0] for name, k in shown(has, level).items()}
         opened = {seen[name].name: why for name, why in told.open.items() if name in seen}
-        problem = built_problem(list(seen.values()), replace(told, open=opened), family.triangle_targets(args)[1])
+        size = ranges_at(level, told.size, size_of(solids[0])) if level else told.size
+        problem = built_problem(list(seen.values()), replace(told, open=opened, size=size), family.triangle_targets(args)[1])
         if problem:
             return objs, doc, problem._replace(part=f"level {level}, {problem.part}")
         solids.append(solid_of_objects(list(seen.values())))
+        totals.append(sum(has[name][k][1] for name, k in shown(has, level).items()))
+        if level and totals[level] >= totals[0]:
+            return objs, doc, Problem("asset", "no coarser than level 0", f"{totals[level]} triangles at level {level}, {totals[0]} at level 0: "
+                                      "does `generate` pass `args.level` on to what makes the meshes?")
         if doc != docs[0]:
             keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
             return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
-    problem = outline_problem(solids)
-    totals = [sum(has[name][k][1] for name, k in shown(has, n).items()) for n in range(len(solids))]
+    problem = outline_problem(solids) or light_problem([{name: shaded_of(own[n][0]) for name, own in has.items() if n in own}
+                                                        for n in range(len(solids))])
     levels = [{"level": n, "triangles": totals[n]} for n in args.lod]
     kept = {has[name][k][0].name for n in args.lod for name, k in shown(has, n).items()}
     objs = [obj for own in has.values() for obj, _ in own.values() if obj.name in kept]
@@ -187,6 +196,13 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
         if obj.name not in kept:
             bpy.data.objects.remove(obj)
     return objs, {**docs[0], "lod": {"size": round(size_of(solids[0]), 5), "levels": levels}}, problem
+
+
+def _origin_moved(full: bpy.types.Object, obj: bpy.types.Object) -> str:
+    """What of where an object stands, how it is turned and its scale is not as at level 0, or nothing."""
+    off = max(abs(a - b) for one, two in zip(full.matrix_basis, obj.matrix_basis) for a, b in zip(one, two))
+    same = off <= SAME_PLACE and full.parent == obj.parent
+    return "" if same else f"{tuple(round(c, 5) for c in obj.location)}, not {tuple(round(c, 5) for c in full.location)}"
 
 
 def _parser(found: dict) -> argparse.ArgumentParser:

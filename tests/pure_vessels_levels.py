@@ -3,17 +3,20 @@ and the family's own rules on how its parts meet, at every level.
 
     make test-pure T=tests/pure_vessels_levels.py
 """
+import itertools
 import math
 import unittest
 from dataclasses import replace
 
 from core.levels import LEVELS, detail_at
+from core.light import light_problem, shaded
 from core.mesh import triangles
 from families.vessels.kinds import KINDS
 from families.vessels.profile import Line
 from families.vessels.recipes import recipe_of
 from families.vessels.spec import VesselSpec
 from families.vessels.structure import Part
+from families.vessels.trim import Leg
 from tests.levels import levels_problem
 from tests.pure_vessels_planter import clear_of_posts, clear_of_saucer, plan_extreme
 from tests.sweep import sweep_problems
@@ -62,11 +65,12 @@ def _problem(run: dict) -> str | None:
         return "its last level is not the same twice"
     painted = _painted(levels[0])
     for level, parts in enumerate(levels):
-        problem = _meeting_problem(plan, parts, level)
-        if not problem and _painted(parts) != painted:
-            problem = "a colour ends at another height"
+        if _painted(parts) != painted:
+            return f"level {level}: a colour ends at another height"
+    for mix in itertools.product(ALL, repeat=len(levels[0])):       # each object goes coarse by its own size in the picture
+        problem = _meeting_problem(plan, [levels[level][k] for k, level in enumerate(mix)])
         if problem:
-            return f"level {level}: {problem}"
+            return f"levels {mix}: {problem}"
     return None
 
 
@@ -82,8 +86,8 @@ def _painted(parts: list[Part]) -> dict:
     return out
 
 
-def _meeting_problem(plan, parts: list[Part], level: int) -> str | None:
-    """Whether the parts of a vessel still meet as they are planned to."""
+def _meeting_problem(plan, parts: list[Part]) -> str | None:
+    """Whether the parts of a vessel, each at a level of its own, still meet as they are planned to."""
     body, *under = parts
     low = min(z for _, _, z in body.mesh.verts)
     if abs(low) > MEETS:
@@ -97,11 +101,11 @@ def _meeting_problem(plan, parts: list[Part], level: int) -> str | None:
             return f"it rests {(body.z - floor[2]) * 1000:.3f} mm over its saucer"
         if plan.spec.kind == "cup":
             return _cup_problem(plan, body, other)
-        gap = clear_of_saucer(plan, level)
+        gap = clear_of_saucer(plan, parts)
         return f"it goes {-gap * 1000:.2f} mm into its saucer's wall" if gap <= 0 else None
     if max(z for _, _, z in other.mesh.verts) < body.z:
         return "its stand does not reach it"
-    if plan.stand.bar and clear_of_posts(plan, level) < 0:
+    if plan.stand.bar and clear_of_posts(plan, body.mesh) < 0:
         return "it goes into the posts of its stand"
     return None
 
@@ -140,12 +144,53 @@ class LevelTests(unittest.TestCase):
     def test_parts_that_no_longer_meet_are_flagged(self):
         plan = _plan({"form": "teacup", "seed": 3, "handle": "ear", "saucer": True})
         cup, saucer = plan.parts(2)
-        self.assertIsNone(_meeting_problem(plan, [cup, saucer], 2))
+        self.assertIsNone(_meeting_problem(plan, [cup, saucer]))
         for z, words in ((cup.z + 0.001, "over its saucer"), (cup.z - 0.001, "over its saucer")):
-            self.assertIn(words, _meeting_problem(plan, [replace(cup, z=z), saucer], 2))
+            self.assertIn(words, _meeting_problem(plan, [replace(cup, z=z), saucer]))
         tilted = replace(saucer.mesh, verts=tuple((x, y, z * (1.5 if math.hypot(x, y) > 0.05 else 1.0))
                                                   for x, y, z in saucer.mesh.verts))
-        self.assertIn("over its saucer at", _meeting_problem(plan, [cup, replace(saucer, mesh=tilted)], 2))
+        self.assertIn("over its saucer at", _meeting_problem(plan, [cup, replace(saucer, mesh=tilted)]))
+        plan = _plan({"kind": "planter", "form": "trough", "seed": 6, "extreme": True})
+        pot, dish = plan.parts(0)[0], plan.parts(2)[1]
+        self.assertIsNone(_meeting_problem(plan, [pot, dish]))
+        wide = replace(pot.mesh, verts=tuple((x + math.copysign(1.5 * plan.saucer.room, x), y, z) for x, y, z in pot.mesh.verts))
+        self.assertIn("into its saucer's wall", _meeting_problem(plan, [replace(pot, mesh=wide), dish]))
+
+    def test_a_cut_side_stays_flat_to_the_light(self):
+        """Seed 11, a tumbler of ten flat sides: each keeps its light where the row under the cut's lip is gone, and a lip that does
+        not shade hard there, which bends the light down the whole side, is flagged."""
+        plan = _plan({"seed": 11})
+        self.assertEqual(plan.cut.shape, "facets")
+        full, *coarser = ([shaded(p.mesh) for p in plan.parts(level)][0] for level in ALL)
+        for level, one in enumerate(coarser, 1):
+            before = [{"Cup": full}] * level
+            self.assertIsNone(light_problem([*before, {"Cup": one}]), level)
+            mesh = plan.parts(level)[0].mesh
+            n = sum(1 for f in mesh.faces if 0 in f)
+            bent = replace(mesh, sharp=tuple((a, b) for a, b in mesh.sharp if (a - 1) // n != (b - 1) // n))
+            self.assertIn("lit another way", str(light_problem([*before, {"Cup": shaded(bent)}])), level)
+
+    def test_a_round_leg_stays_round_to_the_light(self):
+        """Its sides shade smooth at every level, however few; as a prism, each edge hard, it is flagged."""
+        for seed in (23, 35):
+            plan = _plan({"kind": "planter", "seed": seed})
+            for level in (1, 2):
+                legs = [Leg(top, bottom, plan.stand.thick, plan.stand.thin, "stand").mesh(detail_at(level, 2 * plan.stand.reach))
+                        for top, bottom in plan.stand.legs]
+                for leg in legs:
+                    around = [f for f in leg.faces if len(f) == 4]
+                    upright = {tuple(sorted(e)) for f in around for e in zip(f, (*f[1:], f[0])) if leg.verts[e[0]][2] != leg.verts[e[1]][2]}
+                    self.assertFalse(upright & {tuple(sorted(e)) for e in leg.sharp}, (seed, level))
+                full, made = ({"Stand": shaded(plan.parts(n)[1].mesh)} for n in (0, level))
+                self.assertIsNone(light_problem([full] * level + [made]))
+                prisms = {"Stand": shaded(plan.parts(level)[1].mesh, smooth=False)}
+                self.assertIn("lit another way", str(light_problem([full] * level + [prisms])))
+
+    def test_a_deep_rib_stays_round(self):
+        """One that stands out by more than the slack has points between its edge and its middle at level 2."""
+        plan = _plan({"kind": "planter", "seed": 4})
+        self.assertGreater(plan.waves.depth, 2 * detail_at(2, plan.dims.height).slack)
+        self.assertIsNone(light_problem([{"Planter": shaded(plan.parts(level)[0].mesh)} for level in ALL]))
 
     def test_a_coarser_level_is_made_of_points_of_the_full_one(self):
         """At the same columns: what is left out moves nothing that stays."""

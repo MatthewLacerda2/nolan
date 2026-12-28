@@ -15,12 +15,15 @@ sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
 
-from core.built import SKIPPED, built_problem  # noqa: E402
+from core.built import SKIPPED, built_problem, shaded_of  # noqa: E402
+from core.light import shaded  # noqa: E402
 from core.materials import COLOR_ATTR, paint, role_material  # noqa: E402
 from core.mesh import Mesh, box  # noqa: E402
 from core.objects import mesh_object  # noqa: E402
 from core.rules import CEILING, FLOOR, WALL, Validation  # noqa: E402
 from core.uv import box_uvs  # noqa: E402
+from families.vessels.recipes import recipe_of  # noqa: E402
+from families.vessels.spec import VesselSpec  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 TOLD = Validation("cube", None, ((0.9, 1.1),) * 3)
@@ -117,6 +120,24 @@ class RuleTests(unittest.TestCase):
 
 
 class FamilyTests(unittest.TestCase):
+    def test_a_mesh_is_shaded_as_blender_shades_it(self):
+        """`corner_normals` (core/light.py) is what lets the light be tested without Blender: on a cup of flat sides, its
+        coarsest level, one with a handle, and a pot on a stand; and flat."""
+        made = [(kind, seed, level) for kind, seed in (("cup", 11), ("cup", 3), ("planter", 23)) for level in (0, 2)]
+        for kind, seed, level in made:
+            spec = VesselSpec(kind=kind, seed=seed)
+            for part in recipe_of(spec).plan(spec).parts(level):
+                for smooth in (True, False):
+                    real = shaded_of(mesh_object(part.name, part.mesh, smooth=smooth))
+                    ours = shaded(part.mesh, smooth)
+                    # each as (point, normal), as the two may cut a face of four corners in two another way
+                    theirs, own = ({i: [n for t, ns in zip(s.triangles, s.normals) for j, n in zip(t, ns) if j == i][:9]
+                                    for i in range(0, len(s.points), 37)} for s in (real, ours))
+                    for i, found in own.items():
+                        for n in found:
+                            least = min(sum((a - b) ** 2 for a, b in zip(n, m)) ** 0.5 for m in theirs[i])
+                            self.assertLess(least, 2e-3, (kind, seed, level, part.name, smooth, i))
+
     def test_every_family_keeps_them(self):
         """A few seeds of every kind; the families' own tests build the rest."""
         parser = generate._parser(contract.families())

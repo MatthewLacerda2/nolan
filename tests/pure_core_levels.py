@@ -8,7 +8,7 @@ import random
 import unittest
 from dataclasses import replace
 
-from core.levels import LEVELS, _picture, by_level, detail_at, level_name, outline_problem, shown, size_of, solid_of
+from core.levels import LEVELS, _picture, by_level, detail_at, level_name, outline_problem, ranges_at, shown, size_of, solid_of
 from core.mesh import FULL, Detail, box, moved, revolve, signed_volume
 from tests.levels import levels_problem, mesh_problem
 
@@ -16,7 +16,7 @@ DRUM = ((0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0))
 
 
 def drum(segments: int):
-    return revolve(DRUM, segments, "a")
+    return revolve(DRUM, segments, "a", sharp=(1, 2))
 
 
 def beside(mesh, *more):
@@ -63,6 +63,14 @@ class NameTests(unittest.TestCase):
 
 
 class OutlineTests(unittest.TestCase):
+    def test_an_asset_may_measure_less_where_its_outline_may_stray(self):
+        """A round top of 11 sides is narrower than one of 48 by more than a rounding, and within the outline's tolerance."""
+        across = [max(x for x, _, _ in drum(n).verts) - min(x for x, _, _ in drum(n).verts) for n in (48, 11)]
+        self.assertLess(across[1], across[0] - 0.005)
+        (least, most), = ranges_at(2, ((across[0], across[0]),), 1.0)
+        self.assertTrue(least <= across[1] <= most)
+        self.assertGreater(least, 0.95)
+
     def test_fewer_segments_keep_the_outline(self):
         levels = [solid_of([(drum(n), 0.0)]) for n in (48, 32, 20)]
         self.assertAlmostEqual(size_of(levels[0]), 1.0)
@@ -123,6 +131,8 @@ class SharedCheckTests(unittest.TestCase):
                 (beside(replace(half, faces=tuple(f[::-1] for f in half.faces))), "inside out"),
                 (beside(moved(half, (0.0, 0.0, -0.001))), "below the ground"),
                 (beside(half, half), "part 1 at level 1: not in level 0"),
+                ({"part 0": (moved(half, (0.0, 0.0, -0.1)), 0.1)}, "part 0 at level 1: another origin"),
+                (beside(replace(half, sharp=())), "part 0: lit another way"),
                 (beside(full), "192 triangles, and [192] at the levels before it"),
                 (beside(drum(5)), "outline: lost")):
             self.assertIn(words, levels_problem([beside(full), coarse]) or "nothing", words)

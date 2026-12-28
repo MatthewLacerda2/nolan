@@ -11,7 +11,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
 from .mesh import Detail, Mesh, Vec3
-from .rules import Problem, box_of
+from .rules import Problem, Range, box_of
 
 
 class Level(NamedTuple):
@@ -56,6 +56,12 @@ def by_level(names: Iterable[str], levels: Iterable[int]) -> dict[int, list[str]
         has.setdefault(base, {})[int(level)] = name
     return {level: [has[base][k] for base, k in shown(has, level).items()]
             for level in levels}
+
+
+def ranges_at(level: int, ranges: Sequence[Range], size: float) -> tuple[Range, ...]:
+    """The least and the most an asset of `size` metres may measure along each axis at a level: its outline may stray at both ends."""
+    by = 2 * LEVELS[level].outline * size
+    return tuple((least - by, most + by) for least, most in ranges)
 
 
 # ---------- the outline ------------------------------------------------------

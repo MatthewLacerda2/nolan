@@ -88,7 +88,8 @@ class Leg:
             x, y, z = (b + (t - b) * f for b, t in zip(self.bottom, self.top))
             rings.append([(x + r * math.cos(a), y + r * math.sin(a), z)
                           for a in (2 * math.pi * k / sides for k in range(sides))])
-        return _hard(loft(rings, self.role), only=35)
+        made = _hard(loft(rings, self.role), only=35)
+        return replace(made, sharp=tuple(e for e in made.sharp if e[0] // sides == e[1] // sides))      # round however few its sides
 
 
 def block(lo: Sequence[float], hi: Sequence[float], edge: float, role: str = "outer", detail: Detail = FULL) -> Mesh:
