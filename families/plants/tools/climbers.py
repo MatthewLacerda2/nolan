@@ -2,12 +2,13 @@
 
     blender -b --factory-startup -P families/plants/tools/climbers.py -- --kind ivy --count 16 --plain --out ivy.png
     blender -b --factory-startup -P families/plants/tools/climbers.py -- --kind ivy --seed 3 --metre along --out metre.png
-    blender -b --factory-startup -P families/plants/tools/climbers.py -- --kind boston_ivy --season autumn --brownstone --out front.png
+    blender -b --factory-startup -P families/plants/tools/climbers.py -- --kind boston_ivy --season autumn --building brownstone --out front.png
 
 The first is a sheet, of seeds from `--seed` on, each on the wall it drew; `--metre` one square metre of a growth, `front` or `along`
-the wall; `--brownstone` a growth on the front of a brownstone, made for that building's own openings.
+the wall; `--building` a growth on one face of a row building, `--house` its seed, made for that building's own wall.
 """
 import argparse
+import math
 import os
 import sys
 
@@ -16,7 +17,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.a
 sys.path.insert(0, ROOT)
 
 import bpy  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 from core.materials import role_material  # noqa: E402
 from core.mesh import box  # noqa: E402
@@ -33,14 +34,17 @@ from families.plants.climbing.wall import Wall, wall_of  # noqa: E402
 from families.plants.plan import plan_plant  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
 
-HOUSE = BuildingSpec("brownstone", 6.5, 12.0, 3, 5)
+HOUSES = {"brownstone": (6.5, 3), "tenement": (9.0, 5), "storefront": (9.0, 4)}       # width, m, and floors
+DEPTH = 12.0
+TURNS = {"front": 0.0, "right": 0.5 * math.pi, "back": math.pi, "left": -0.5 * math.pi}      # of the plant, with the face
 
 
 def drawn(wall: Wall) -> list:
-    """The wall as a slab behind y = 0, its openings as dark panes that stand 2 mm proud of it."""
+    """The wall as a slab behind y = 0, its openings as dark panes that stand 2 mm proud of it, and its ledges."""
     half, out = wall.width / 2, []
     for name, color, boxes in (("Wall", (0.42, 0.3, 0.24), [((-half, 0.0, 0.0), (half, 0.2, wall.height))]),
-                               ("Panes", (0.05, 0.06, 0.07), [((x0, -0.002, z0), (x1, 0.1, z1)) for x0, z0, x1, z1 in wall.openings])):
+                               ("Panes", (0.05, 0.06, 0.07), [((x0, -0.002, z0), (x1, 0.1, z1)) for x0, z0, x1, z1 in wall.openings]),
+                               ("Ledges", (0.5, 0.45, 0.4), [((x0, -out, z0), (x1, 0.1, z1)) for x0, z0, x1, z1, out in wall.ledges])):
         for lo, hi in boxes:
             obj = mesh_object(name, box(lo, hi, "wall"), bpy.context.scene.collection)
             material = role_material(f"Picture_{name}", 0.9, 0.0)
@@ -64,24 +68,30 @@ def main():
     p.add_argument("--cover", type=float, default=None)
     p.add_argument("--plain", action="store_true", help="in one grey")
     p.add_argument("--metre", default=None, choices=("front", "along"))
-    p.add_argument("--brownstone", action="store_true")
+    p.add_argument("--building", default=None, choices=sorted(HOUSES))
+    p.add_argument("--house", type=int, default=5, help="the building's seed")
+    p.add_argument("--face", default="front", choices=sorted(TURNS))
     p.add_argument("--out", default="climbers.png")
     args = p.parse_args(argv)
 
     bpy.ops.wm.read_factory_settings(use_empty=True)
     options = {"season": args.season, "form": args.form, "cover": args.cover}
-    if args.brownstone:
-        house = plan_building(HOUSE)
-        wall = wall_of(plan_to_dict(house), height=house.tiers[-1].hi[2] - 0.6)
-        objects, front = build_building(HOUSE), -HOUSE.depth / 2
-        plan = plan_plant(PlantSpec(args.kind, args.seed, wall=(wall.width, wall.height), openings=wall.openings, **options))
+    if args.building:
+        width, floors = HOUSES[args.building]
+        house = plan_building(BuildingSpec(args.building, width, DEPTH, floors, args.house))
+        wall = wall_of(plan_to_dict(house), args.face)
+        objects = build_building(house.spec, plan=house)
+        plan = plan_plant(PlantSpec(args.kind, args.seed, wall=(wall.width, wall.height), openings=wall.openings, ledges=wall.ledges, **options))
+        turn = Matrix.Rotation(TURNS[args.face], 4, "Z")
+        off = DEPTH / 2 if args.face in ("front", "back") else width / 2
         for obj in build_plant(plan.spec, plan):
-            obj.location = (0.0, front, 0.0)
+            obj.matrix_world = turn @ Matrix.Translation((0.0, -off, 0.0))
             objects.append(obj)
         bpy.context.view_layer.update()
-        seen = Frame([Vector((x, y, z)) for x in (-3.4, 3.4) for y in (front - 0.5, front) for z in (0.0, 11.5)], 0.0)
-        render_preview(args.out, objects, width=720, height=1000, samples=24, lens=50.0, view=(0.35, -1.0, 0.0), eye_z=1.9, frame=seen,
-                       plain=args.plain)
+        half, top = wall.width / 2, house.tiers[-1].hi[2] + 1.0
+        seen = Frame([turn @ Vector((x, y, z)) for x in (-half, half) for y in (-off - 0.5, -off) for z in (0.0, top)], 0.0)
+        render_preview(args.out, objects, width=720, height=1000, samples=24, lens=50.0, view=tuple(turn @ Vector((0.35, -1.0, 0.0))), eye_z=1.9,
+                       frame=seen, plain=args.plain)
     elif args.metre:
         plan = plan_plant(PlantSpec(args.kind, args.seed, **options))
         objects = [*build_plant(plan.spec, plan), *drawn(plan.growth.climb.wall)]
