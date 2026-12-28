@@ -83,17 +83,27 @@ def shaded(mesh: Mesh, smooth: bool = True) -> Shaded:
 # ---------- a level beside level 0 ---------------------------------------------
 
 def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[str] = ()) -> Problem | None:
-    """The first object, by the names each level has them under, with a piece, or small pieces together, that a coarser level
-    lights another way than level 0, the first of them, or turns away. What lies farther from level 0 than the outline's
-    tolerance is another surface, and passes; so do the objects `excepted` (`Validation.light`, core/rules.py)."""
-    surfaces = {}
-    for level, objects in enumerate(levels[1:], 1):
+    """The first problem that `Lit.problem` finds with one of the coarser levels, each object by the name every level has it under."""
+    lit = Lit(levels[0], excepted)
+    return next((found for level, objects in enumerate(levels[1:], 1) if (found := lit.problem(level, objects))), None)
+
+
+class Lit:
+    """How the objects of an asset are lit at level 0, kept for all that is held to it."""
+
+    def __init__(self, objects: Mapping[str, Shaded], excepted: Collection[str] = ()) -> None:
+        self.objects, self.excepted, self.surfaces = objects, excepted, {}
+
+    def problem(self, level: int, objects: Mapping[str, Shaded]) -> Problem | None:
+        """The first of some objects at a coarser `level` with a piece, or small pieces together, that is lit another way than at
+        level 0, or turned away. What lies farther from level 0 than the outline's
+        tolerance is another surface, and passes; so do the objects `excepted` (`Validation.light`, core/rules.py)."""
         for name, one in objects.items():
-            if name in excepted:
+            if name in self.excepted:
                 continue
-            size = max(b - a for a, b in zip(*box_of(levels[0][name].points)))
+            size = max(b - a for a, b in zip(*box_of(self.objects[name].points)))
             near, far = REACH * LEVELS[level].slack * size, LEVELS[level].outline * size
-            surface = surfaces.get(name) or surfaces.setdefault(name, _Surface(levels[0][name], LEVELS[-1].outline * size))
+            surface = self.surfaces.get(name) or self.surfaces.setdefault(name, _Surface(self.objects[name], LEVELS[-1].outline * size))
             for spread_over in _spots(one, size):
                 for more in (1, AGAIN):     # by chance 24 points can find 3 in a surface of which a twentieth is off
                     spots = spread_over(more)
@@ -108,7 +118,7 @@ def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[s
                         return Problem(name, "faces away from level 0's surface", f"{share}, as at ({at}): wind the open mesh as at level 0")
                     return Problem(name, "lit another way at a coarser level", f"{share}, most by {math.degrees(turn):.0f} degrees at ({at}): "
                                    "shade an edge hard, or keep the row beside it")
-    return None
+        return None
 
 
 def _spots(one: Shaded, size: float) -> list[Callable[[int], list[tuple[Vec3, Vec3, Vec3, bool]]]]:

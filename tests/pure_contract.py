@@ -143,6 +143,10 @@ class ContractTests(unittest.TestCase):
             problems = contract.check_levels("fake", fake(levels), tmp)
             self.assertEqual(len(problems), 1, levels)
             self.assertIn("for oak", problems[0])
+        for eases, wrong in (((0.5, 0.25), 0), ((), 0), ((0.25, 0.5), 1), ((1.0,), 1), ((0.5, 0.0), 1)):
+            family = fake((900, 300, 90))
+            family.LEVEL_EASES = eases
+            self.assertEqual(len(contract.check_levels("fake", family, tmp)), wrong, eases)
         os.remove(path)
         problems = contract.check_levels("fake", fake((900, 300, 90)), tmp)
         self.assertEqual(len(problems), 1, problems)

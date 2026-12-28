@@ -5,8 +5,10 @@ the family contract is in tests/pure_contract.py. Run inside Blender:
 
 Exit code 0 means every test passed.
 """
+import contextlib
 import filecmp
 import functools
+import io
 import json
 import os
 import signal
@@ -312,6 +314,42 @@ class LevelTests(unittest.TestCase):
                               (lambda level, objs, doc: (objs, {**doc, "parts": level}), "sidecar: changes with the level: parts")):
             with self.assertRaisesRegex(generate.Refused, words):
                 self.build(change)
+
+    def test_an_object_that_fails_is_eased_and_at_last_stays_where_its_family_asks(self):
+        """A saucer whose light is wrong until it has no more than so much of its slack: made again with that, or left at the level before;
+        a cup beside it is as it was, the same twice. What no finer mesh mends is refused all the same."""
+        def asked(least):
+            def bent(level, objs, doc, eased):
+                if level == 2 and eased.get("Saucer", 1.0) > least:
+                    objs[1].data.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(objs[1].data.loops))
+                return objs, doc
+            real, seen = self.vessels.generate, []
+
+            def changed(args):
+                seen.append((args.level, dict(args.eased)))
+                return bent(args.level, *real(args), args.eased)
+            args = generate._parser(contract.families()).parse_args([*VESSELS, "--seed", "2", "--lod", "0", "1", "2"])
+            told = io.StringIO()
+            with (mock.patch.object(self.vessels, "generate", changed), mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True),
+                  contextlib.redirect_stdout(told)):
+                objs, _, _ = generate.build_asset(self.vessels, args)
+            return {o.name for o in objs}, seen, [line for line in told.getvalue().splitlines() if ", level " in line]
+        every = {f"{name}_LOD{n}" for name in ("Cup", "Saucer") for n in range(3)}
+        plain = [(0, {}), (1, {}), (2, {})]
+        self.assertEqual(asked(1.0), (every, plain, []))
+        names, seen, told = asked(0.25)
+        self.assertEqual((names, seen), (every, [*plain, (2, {"Saucer": 0.5}), (2, {"Saucer": 0.25})]))
+        self.assertEqual(len(told), 1)
+        self.assertIn("seed 2, level 2: Saucer is made with 0.25 of its slack (Saucer: lit another way", told[0])
+        names, _, told = asked(0.0)
+        self.assertEqual(names, every - {"Saucer_LOD2"})
+        self.assertIn("Saucer stays as it is at level 1", told[0])
+        self.assertEqual(asked(0.0), asked(0.0))
+        with mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True), self.assertRaisesRegex(generate.Refused, "another origin"):
+            def aside(level, objs, doc):
+                objs[1].location.x += 0.01 * level
+                return objs, doc
+            self.build(aside)
 
     def test_an_object_that_its_family_excepts_may_be_lit_another_way(self):
         def bent(level, objs, doc):
