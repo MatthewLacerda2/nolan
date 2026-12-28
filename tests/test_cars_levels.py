@@ -108,8 +108,15 @@ class MixTests(unittest.TestCase):
         _fresh_scene()
 
     def _levels(self, kind, seed):
+        """A car's plan, and its objects by name at each level, as the tool puts them in a file: one with no fewer triangles than at
+        the level before stays as it was there."""
         plan = plan_car(CarSpec(kind, seed))
-        return plan, [{o.name.split(".")[0]: o for o in build_car(plan.spec, plan=plan, level=level)} for level in ALL]
+        levels = [{o.name.split(".")[0]: o for o in build_car(plan.spec, plan=plan, level=level)} for level in ALL]
+        for before, now in zip(levels, levels[1:]):
+            for name, one in before.items():
+                if name not in now or triangle_counts([now[name]])[now[name].name] >= triangle_counts([one])[one.name]:
+                    now[name] = one
+        return plan, levels
 
     def _open_glass(self, plan, body, glass):
         """The first place at the edge of a pane, or in it, where a car with these objects can be looked into, or None."""
