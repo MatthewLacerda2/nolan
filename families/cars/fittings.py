@@ -78,6 +78,9 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
 FRAME_OFF = 0.25        # of a frame's width, what it may stray at a coarser level: it is what marks the front of a dark car
 
 
+UNDER_FRAME = 0.0015    # the edge of a coarser opening is this near to its own, m: its frame laps over it by 4 mm, and may stray too
+
+
 def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, bar_role: str,
            frame: str) -> Made:
     """The grille's pocket, what fills it and its frame. A `split` one has a body-coloured bar
@@ -88,7 +91,7 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
         _, _, b0, b1 = spread(points)
         face, over = Bridge(face, b0 - 0.004, b1 + 0.004), 0.05
     meshes = fill(face, points, style, bar_role, GRILLE_DEPTH)
-    cutter = _opening(seen, points, meshes, GRILLE_DEPTH)
+    cutter = _opening(seen, points, meshes, GRILLE_DEPTH, GRILLE_DEPTH if shape == "tall" else DARK_DEPTH, UNDER_FRAME)      # past the bumper's edge
     width, role = FRAMES[frame]
     section = frame_section(width, over)
     if seen.detail.slack:       # both its sides go as deep, so that what joins them is its back, which goes
@@ -105,10 +108,10 @@ def grille(face: Face, shape: str, hw: float, b0: float, b1: float, style: str, 
     return cutter, meshes
 
 
-def _opening(face: Face, points: Outline, bars: Sequence[Mesh], depth: float) -> Mesh:
-    """The pocket that `bars` stand in, or a shallow one that has lost them: its floor is as dark as they were with what is
+def _opening(face: Face, points: Outline, bars: Sequence[Mesh], depth: float, bare: float = DARK_DEPTH, slack: float = math.inf) -> Mesh:
+    """The pocket that `bars` stand in, or one that has lost them, only `bare` deep: its floor is as dark as they were with what is
     behind them, darker than one of their own plastic in the light."""
-    return pocket(face, points, depth, "trim", "trim") if bars else pocket(face, points, DARK_DEPTH, "trim", "opening")
+    return pocket(face, points, depth, "trim", "trim", slack) if bars else pocket(face, points, bare, "trim", "opening", slack)
 
 
 def frame_section(width: float, over: float = 0.01) -> tuple[tuple[float, float], ...]:

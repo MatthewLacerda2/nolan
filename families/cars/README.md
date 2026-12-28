@@ -170,7 +170,7 @@ An object that fails at a level all the same, for its light, the outline or a pa
 | side glass, screens | set in under their frame, without the step down to them | the same |
 | wheel arches | fewer sides, the lip or the flare round them on the same ones | without the lip |
 | lamps | the same cells, bowls and eyes, without what their pocket hides; ribs go, but on a clear pane, where fewer, wider ones stand for them | the same, fewer points |
-| grille, intakes | the frame as it is; bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a shallow black face | the same |
+| grille, intakes | the frame as it is; bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a black face | the same |
 | wipers, bright edges of handles, a hinge's barrel | thinner, or gone | gone |
 | plates | on their holder, both square where the car is over some 5.3 m | both square |
 | badges, mouldings, handles, mirrors, exhaust, what the options add | fewer points | fewer still |

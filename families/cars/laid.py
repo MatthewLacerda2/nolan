@@ -457,8 +457,9 @@ def _thin_rings(detail: Detail, rings: Sequence[Sequence[Vec3]], middle: Vec3, r
     return [[rings[k][s] for s in keep] for k in ks], [bands[k] for k in ks]
 
 
-def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor: str) -> Mesh:
-    """A closed cutter that leaves a pocket `depth` deep with a floor shaped as the body is."""
+def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor: str, slack: float = math.inf) -> Mesh:
+    """A closed cutter that leaves a pocket `depth` deep with a floor shaped as the body is. A coarser one strays by no more
+    than `slack`, where a rim lies round it."""
     ca, cb = centre_of(points)
     shares = (1.0, 0.66, 0.33)
     grid = [[(ca + (a - ca) * s, cb + (b - cb) * s) for a, b in points] for s in shares]
@@ -467,7 +468,7 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
     rings = [[face.plane(a, b, front) for a, b in points]]
     rings += [[face.at(a, b, depth) for a, b in ring] for ring in grid]
     return outward(_rings(face, rings, face.at(ca, cb, depth), (wall, *(floor,) * 3),
-                          start=face.plane(ca, cb, front), slack=min(WALL_MOST * depth, max(WALL_OFF * depth, WALL_LEAST) * loose(face.detail))))
+                          start=face.plane(ca, cb, front), slack=min(slack, WALL_MOST * depth, max(WALL_OFF * depth, WALL_LEAST) * loose(face.detail))))
 
 
 def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 0.018) -> Made:

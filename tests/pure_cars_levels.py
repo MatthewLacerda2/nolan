@@ -158,6 +158,22 @@ def mix_problem(plan, cars):
     return None
 
 
+def paint_problem(cars):
+    """A grille or an intake whose floor the body itself comes through, as a bumper's ledge does through a shallow one."""
+    for level, car in enumerate(cars):
+        skin = Surface(car.shell)
+        for name, mesh in car.cutters:
+            if name not in ("grille", "intake"):
+                continue
+            floor, (lo, hi) = RayMesh(mesh), bounds([mesh])
+            for i, j in itertools.product(range(1, 20), range(1, 40)):
+                x, z = lo[0] + (hi[0] - lo[0]) * i / 20, lo[2] + (hi[2] - lo[2]) * j / 40
+                hit = floor.near((1.0, 0.0, 0.0), (0.0, 0.0, 1.0), (x, x, z, z)).cast((x, 0.0, z), (0.0, -1.0, 0.0))
+                if hit and hit[0][1] < skin.nose(x, z) + 0.002:
+                    return f"the paint comes through the {name} at level {level}, at {(x, z)}"
+    return None
+
+
 def opening_problem(cars):
     """A bar, or a frame, of a grille or an intake that the floor of its opening comes through, at any mix of their levels; or a
     grille that has lost its frame or its brightness: its bright bars cover as much of it at every level."""
@@ -273,6 +289,10 @@ def _meeting(run):
     return mix_problem(plan, cars) or opening_problem(cars) or plate_problem(plan, cars)
 
 
+def _painted(run):
+    return paint_problem(_planned(run)[1])
+
+
 def _winding(run):
     plan, cars = _planned(run)
     return next((f"level {level}: {p}" for level in ALL[1:] if (p := winding_problem(plan, cars[level]))), None)
@@ -309,6 +329,10 @@ class CarLevelTests(unittest.TestCase):
     def test_what_lies_on_a_car_does_at_every_mix_of_levels(self):
         """What stands on another part, the bars and the frame of a grille over its floor, and the plates over the body."""
         self._sweep(_meeting, _runs())
+
+    def test_no_paint_comes_through_an_opening(self):
+        """And with it cars whose grilles go down over the bumper's edge."""
+        self._sweep(_painted, _laden() + _longest() + [(CarSpec(*car), None, None) for car in (("suv", 4), ("suv", 10), ("suv", 29), ("sedan", 34))])
 
     def test_every_piece_of_a_coarser_part_looks_out(self):
         """Piece by piece, at the levels as the tool makes them."""
@@ -348,6 +372,8 @@ class CarLevelTests(unittest.TestCase):
         for lost, words in ((lambda m: _is_frame(m), "0 frames"), (lambda m: not _is_frame(m), "cover")):
             less = replace(cars[2], parts=tuple(p for p in cars[2].parts if p.name != "grille" or not lost(p.mesh)))
             self.assertIn(words, opening_problem([*cars[:2], less]))
+        out = replace(cars[2], cutters=tuple((name, shifted(m, (0.0, -0.06, 0.0)) if name == "grille" else m) for name, m in cars[2].cutters))
+        self.assertIn("paint comes through", paint_problem([out]))
         self.assertIsNone(plate_problem(plan, cars))
         both = [cars[0], *(moved(car, "plate_front", (0.0, 0.012, 0.0)) for car in cars[1:])]
         self.assertIn("in the body", plate_problem(plan, both))
