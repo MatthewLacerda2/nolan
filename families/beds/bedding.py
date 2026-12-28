@@ -183,7 +183,8 @@ def covers(v: Variants, s: Sizes, seeded: Streams, bed: Bed, rest: Sequence[Soft
         out = [Cloth("cover", "cover", bed, (off - across, off + across, down, head), s.thick, round=ROUND, folds=hang,
                      creases=creases(seeded("cover creases"), hx, -hy, head, 1.0), quilting=v.quilting, pitch=2 * across / round(2 * across / 0.29) if v.quilting == "boxes" else 0.24,
                      band=band if turned else 0.0, band_thick=0.85 * s.thick if turned else 0.0, filled=16.0)]
-    return out + _extra(v, s, seeded, bed, out[0], drop)
+    more = _extra(v, s, seeded, bed, out[0], drop)
+    return [replace(out[0], carries=min((p.thick for p in more), default=0.0)), *out[1:], *more]
 
 
 def _corners(s: Sizes, bed: Bed, side: float) -> list[Shape]:

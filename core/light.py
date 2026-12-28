@@ -12,7 +12,7 @@ from dataclasses import replace
 from typing import NamedTuple
 
 from .levels import LEVELS
-from .mesh import Mesh, Vec3, cross, dot, face_area, face_normal, norm, sub
+from .mesh import Mesh, Vec3, cross, cut, dot, face_area, face_normal, norm, sub
 from .rules import Problem, box_of
 
 TURNED: float = math.radians(10)    # a point shaded farther than this off what level 0 has near it is lit wrong, and ..
@@ -86,9 +86,9 @@ class Shaded(NamedTuple):
 def shaded(mesh: Mesh, smooth: bool = True, by_area: bool = False) -> Shaded:
     out = Shaded(mesh.verts, [], [])
     for f, own in zip(mesh.faces, corner_normals(mesh, smooth, by_area)):
-        for k in range(1, len(f) - 1):
-            out.triangles.append((f[0], f[k], f[k + 1]))
-            out.normals.append((own[0], own[k], own[k + 1]))
+        for corners in cut(mesh, f):
+            out.triangles.append(tuple(f[k] for k in corners))
+            out.normals.append(tuple(own[k] for k in corners))
     return out
 
 

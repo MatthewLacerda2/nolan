@@ -14,7 +14,7 @@ from dataclasses import replace
 from core.levels import detail_at
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, bounds, ellipse, outward, scale, sub, sweep
 
-from .coarser import HARD, Line, fewer_rings, gone, kept_along, kept_grid, kept_round, lost, section_of, shaded_edges, softened, steps_of
+from .coarser import HARD, Line, fewer_rings, fluted, gone, kept_along, kept_grid, kept_round, lost, section_of, shaded_edges, softened, steps_of
 from .lines import banded
 from .parts import FIRST, Bar, Basket, Part, Rush, Shape, Slab, Tub, Weave, inset
 from .soft import Soft, Wrap
@@ -66,8 +66,8 @@ def joined(meshes: list[Mesh]) -> Mesh:
 
 def relit(parts: Iterable[Part]) -> dict[str, str]:
     """The objects a coarser level of which may catch the light another way, with why: `Validation.light`."""
-    return {p.role.capitalize(): "the strands of its open weave run straight, where at level 0 each tilts over one and under the next"
-            for p in parts if isinstance(p, Weave) and p.strand < OPEN and len(p.ways) == 2}
+    return {p.role.capitalize(): "its weave is a sheet, or strands laid straight, where at level 0 each strand tilts over one and under the next"
+            for p in parts if isinstance(p, Weave) and len(p.ways) == 2}
 
 
 def role_meshes(parts: Sequence[Part], solids: Mapping[str, Sequence[Mesh]], roles: Iterable[str], level: int,
@@ -179,7 +179,7 @@ def _outline(slab: Slab, detail: Detail, angle: float) -> tuple[list[Vec2], list
     if slab.strips:
         keep, strips = kept_grid(lines(slab.outline), slab.strips, detail)
     else:
-        keep, strips = kept_round(lines(slab.outline), detail), 0
+        keep, strips = kept_round(lines(slab.outline), detail.at_most(detail.slack / 2) if fluted(flat) else detail), 0
     return [slab.outline[k] for k in keep], hole, strips, softened(flat, keep, angle)
 
 
@@ -338,7 +338,7 @@ def _spans(outline: tuple[Vec2, ...], axis: int, at: float) -> tuple[float, floa
 
 def _weave(sheet: Weave, detail: Detail) -> list[Mesh]:
     """Two sets of flat strands, each over and under those of the other, in the middle of the slab, their ends cut
-    along its outline. With strands one way only, straight cords. A weave whose holes are too small to be made is a sheet, in
+    along its outline. With strands one way only, straight cords. A close weave, or one whose holes are too small to be made, is a sheet, in
     squares of its two colours where it has them; an open one's strands run straight, those of one way behind the other's."""
     counts = [max(3, round(2 * h / sheet.pitch)) for h in sheet.half]
     pitch = [2 * h / n for h, n in zip(sheet.half, counts)]
@@ -346,7 +346,7 @@ def _weave(sheet: Weave, detail: Detail) -> list[Mesh]:
     section = [(-width / 2, 0.0), (-width / 4, -STRAND / 2), (width / 4, -STRAND / 2),
                (width / 2, 0.0), (width / 4, STRAND / 2), (-width / 4, STRAND / 2)]
     cords = len(sheet.ways) == 1
-    if detail.slack and not cords and min(pitch) - width <= 2 * detail.slack:
+    if detail.slack and not cords and (sheet.strand >= OPEN or min(pitch) - width <= 2 * detail.slack):
         middle = add(sheet.origin, scale(sheet.normal, (sheet.thick - STRAND) / 2))
         flat = replace(sheet, origin=middle, thick=STRAND, edge=0.0)
         return [_checks(flat, pitch) if sheet.checks else _slab(flat, detail, HARD)]

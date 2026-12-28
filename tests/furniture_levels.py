@@ -15,7 +15,7 @@ from unittest import mock
 from core.furniture.solids import joined, part_mesh
 from core.levels import LEVELS, detail_at, ranges_at
 from core.light import SMALL, creased, light_problem, shaded
-from core.mesh import Mesh, MeshBuilder, bounds, triangles
+from core.mesh import Mesh, MeshBuilder, bounds, cut, triangles
 from core.streams import Stream
 from tests.levels import levels_problem
 from tests.sweep import pooled, sweep_problems
@@ -37,8 +37,7 @@ def _depths(mesh: Mesh, view: tuple[int, int, int, int], low: tuple[float, float
     a, b, c, way = view
     out: Depths = {}
     for f in mesh.faces:
-        corners = [mesh.verts[i] for i in f]
-        for p, q, r in ((corners[0], q, r) for q, r in zip(corners[1:], corners[2:])):
+        for p, q, r in ((mesh.verts[f[i]] for i in corners) for corners in cut(mesh, f)):
             x0, y0, x1, y1, x2, y2 = ((v[k] - low[n]) / cell - 0.5 for v in (p, q, r) for n, k in enumerate((a, b)))
             area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0)
             if abs(area) < 1e-9:
@@ -80,7 +79,6 @@ def through_problem(levels: Sequence[Mapping[str, Mesh]]) -> str | None:
         first: dict[tuple[int, int], str] = {}
         for at in {at for own in seen.values() for at in own[0]}:
             first[at] = min((own[0][at], role) for role, own in seen.items() if at in own[0])[1]
-        lined = {role: _lined(mesh, view, low, cell) for role, mesh in levels[0].items()}
         nearest = {role: {} for role in seen}
         for role, own in seen.items():          # at any of its levels
             for some in own:
@@ -91,7 +89,10 @@ def through_problem(levels: Sequence[Mapping[str, Mesh]]) -> str | None:
             for level, some in enumerate(own):
                 off = [(at, other) for at in alone
                        for z, other in [min(((nearest[o][at], o) for o in seen if o != role and at in nearest[o]), default=(math.inf, "nothing"))]
-                       if (at not in some or z < some[at] - PROUD) and lined.get(other, {}).get(at, math.inf) > own[0][at]]
+                       if at not in some or z < some[at] - PROUD]
+                if len(off) > max(3, FEW * len(alone)):         # the other one may be too thin at level 0 for its faces to have told
+                    lined = {o: _lined(levels[0][o], view, low, cell) for o in {o for _, o in off} if o in levels[0]}
+                    off = [(at, o) for at, o in off if lined.get(o, {}).get(at, math.inf) > own[0][at]]
                 if len(off) > max(3, FEW * len(alone)):
                     at, other = off[0]
                     spot = ", ".join(f"{low[n] + (at[n] + 0.5) * cell:.3f}" for n in (0, 1))
@@ -104,6 +105,7 @@ def through_problem(levels: Sequence[Mapping[str, Mesh]]) -> str | None:
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 SIZED = 1e-3            # m
+FAINT = 4               # a small part is looked at where it is this many times the slack, some pixels: its light tells no more in fewer
 Run = tuple[str, dict, str | None]      # a family, its options, and the end its sizes are at
 
 
@@ -150,6 +152,8 @@ def small_problem(plan, relit: Collection[str] = ()) -> str | None:
             some = some[:4]                 # they are alike
             shade = [shaded(creased(joined([*(m for p in some for m in plan.solids[p.name]), _speck(lo), _speck(hi)]), plan.hard(role)), by_area=True)]
             for level in ALL[1:]:
+                if max(b - a for p in some for a, b in zip(*p.box)) < FAINT * LEVELS[level].slack * size:
+                    break
                 meshes = [m for p in some for m in make(p, detail_at(level, size), plan.hard(role))]
                 if meshes:
                     problem = light_problem([{name: shade[0]}] * level + [{name: shaded(creased(joined(meshes), plan.hard(role)), by_area=True)}])

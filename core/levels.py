@@ -10,7 +10,7 @@ import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import NamedTuple
 
-from .mesh import Detail, Mesh, Vec3
+from .mesh import Detail, Mesh, Vec3, cut
 from .rules import Problem, Range, box_of
 
 
@@ -78,7 +78,7 @@ def solid_of(meshes: Iterable[tuple[Mesh, float]]) -> Solid:
     for mesh, up in meshes:
         base = len(out.points)
         out.points.extend((x, y, z + up) for x, y, z in mesh.verts)
-        out.triangles.extend((f[0] + base, a + base, b + base) for f in mesh.faces for a, b in zip(f[1:], f[2:]))
+        out.triangles.extend((f[a] + base, f[b] + base, f[c] + base) for f in mesh.faces for a, b, c in cut(mesh, f))
     return out
 
 

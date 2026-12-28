@@ -9,14 +9,14 @@ from collections.abc import Iterable, Sequence
 from dataclasses import replace
 from itertools import accumulate
 
-from core.mesh import Detail, Mesh, Vec2, Vec3, dot, ellipse, lerp, loft, norm, scale, sub
+from core.mesh import Detail, Mesh, Vec2, Vec3, cross, dot, ellipse, lerp, loft, norm, scale, sub
 
 from .parts import Part
 
 HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard, where a family says no other
 ROUNDED: int = 2                # sides of a round that shades hard at full detail, for each one left
 EASED: float = 0.42             # how far a corner that is rounded over stands in from a sharp one / the radius
-SOFTER: float = 4.0             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
+SOFTER: float = 3.0             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
 SEAMS: float = 2.0              # and its seams and its wall, which are its outline
 RUN: float = 10.0               # a flat run is this many times as long as the slack, ..
 BESIDE: float = 4.0             # .. and this many times as long as what it ends at
@@ -52,12 +52,12 @@ def steps_of(radius: float, steps: int, detail: Detail) -> int:
 def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0) -> tuple[list[Vec2], bool, float]:
     """(the section of a round rod of half-sizes (a, b), whether its sides shade soft, how much of it the full one's sides reach). `size` is how much larger it gets along its line. One
     whose few sides shade hard at full detail, as they turn by more than `angle`, is a prism of every
-    other one of them, or as it was where only some do."""
+    other one of them, or as it was where only some do or that is too coarse."""
     if not detail.slack:
         return ellipse(a, b, sides, detail), False, 1.0
     reach, full = math.cos(math.pi / sides), [(*p, 0.0) for p in ellipse(a, b, sides)]
     turns = [_turn(full, k) > angle for k in range(sides)]
-    if any(turns) and (not all(turns) or sides % ROUNDED):
+    if any(turns) and (not all(turns) or sides % ROUNDED or max(a, b) * size * (1.0 - math.cos(math.pi * ROUNDED / sides)) > 2 * detail.slack):
         return ellipse(a, b, sides), False, reach
     if any(turns):
         left = sides // ROUNDED
@@ -137,6 +137,12 @@ def softened(line: Sequence[Vec3], keep: Sequence[int], angle: float) -> list[in
     return [i for i, k in enumerate(keep) if _turn(line, k) <= angle < _turn(left, i)]
 
 
+def fluted(line: Sequence[Vec3]) -> bool:
+    """Whether a closed line in a plane square to Z goes in and out: its hollows are seen by their light, which few points bend."""
+    ways = [cross(sub(b, a), sub(c, b))[2] for a, b, c in zip(line, (*line[1:], line[0]), (*line[2:], *line[:2]))]
+    return min(ways) < -1e-9 < 1e-9 < max(ways) and sum((a < 0) != (b < 0) for a, b in zip(ways, ways[1:])) > 8
+
+
 def cornered(line: Sequence[Vec3]) -> list[int]:
     """The corners of a closed line that turn far, by their places."""
     return [k for k in range(len(line)) if _turn(line, k) > HARD]
@@ -183,6 +189,12 @@ def shaded_edges(rings: Sequence[Line], keep: Sequence[int], closed: bool, angle
     rings = [[lerp(middle, p, reach) for p in ring] for middle, ring in zip(middles, rings)]
     n, full = len(rings[0]), _turns(rings, closed)
     out = {True: [], False: list(along(len(keep), n, closed)) if smooth else []}
+    if not smooth:                  # each side as the full one's is, which may be near the angle
+        for r, i in enumerate(keep if closed else keep[:-1]):
+            one, two = rings[i], rings[(i + 1) % len(rings)]
+            flat = [norm(cross(sub(two[(k + 1) % n], one[k]), sub(two[k], one[(k + 1) % n]))) for k in range(n)]
+            for k in range(n):
+                out[dot(flat[k - 1], flat[k]) < math.cos(angle)].append((r * n + k, (r + 1) % len(keep) * n + k))
     for r, own in enumerate(_turns([rings[k] for k in keep], closed)):
         turns = [max(both) for both in zip(own, full[keep[r]])]
         for k in range(n):
