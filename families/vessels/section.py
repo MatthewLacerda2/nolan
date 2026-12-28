@@ -32,8 +32,8 @@ WAVED: tuple[float, float] = (0.002, 0.003)     # up to where flutes or ribs end
 THROAT: tuple[float, float] = (2e-4, 3.5e-4)        # and over them, where the throat turns, they are at most these, m
 WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
 GROOVES: int = 60           # without soil, a wall has this many grooves at most: a slender one's would be hairlines
-SAME: float = 1e-5          # a colour that would end this near a row ends at it: a face between them has no width, m
 SOIL_GROOVES: int = 45      # and with it: a planter is wider, so each of its rows has more points
+SAME: float = 1e-5          # a colour that would end this near a row ends at it: a face between them has no width, m
 CLOSE: float = 0.0007       # and rows are at least this far apart
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
