@@ -110,7 +110,7 @@ fronds), `dead_leaves` and the `fruit`'s `bunches` and `nuts`; `autumn` is null.
 | `fan_palm` | 26,000 | 36,000 | 44,000 | 1.6 MB (2.1) | 35,000 | 250,000 |
 
 The tallest with fruit or a skirt takes up to about 93,000, 131,000 and 59,000. A beach of forty coconut palms is under 3 million triangles, a fifth
-of as many street trees. Under `Detail(0.5)` a coconut's leaflets take 4 triangles for 8; fewer leaflets for the far levels are not made yet.
+of as many street trees. The coarser levels are under *Levels of detail*.
 
 ## Headless generation
 
@@ -175,8 +175,38 @@ crown: an elm has about 145,000. A tree of the thickest trunk takes more than th
 has no more than its summer one, and a winter tree only the wood.
 
 **A street of thirty at this level is 7 to 17 million triangles**: too much to draw them all so. A street wants a handful of
-different trees, placed many times and turned, and coarser levels for all but the nearest two or three. The
-plan is ready for those levels: the skeleton and the leaves are data, and `Detail` cuts the wood coarser.
+different trees, placed many times and turned, and coarser levels for all but the nearest two or three.
+
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), each from the same plan. Medians at levels 0, 1 and 2, over seeds 0 to 7
+(winter 0 to 5, palms 40 to 55), and what levels 1 and 2 have of level 0's in summer:
+
+| kind | Summer | In a park | Winter | Share |
+|---|---|---|---|---|
+| `london_plane` | 241,000, 76,000, 28,000 | 268,000, 87,000, 33,000 | 108,000, 40,000, 18,000 | 33%, 12% |
+| `honey_locust` | 445,000, 170,000, 29,000 | 467,000, 178,000, 30,000 | 46,000, 20,000, 8,700 | 38%, 6% |
+| `pin_oak` | 210,000, 61,000, 23,000 | 301,000, 89,000, 34,000 | 48,000, 18,000, 9,800 | 28%, 11% |
+| `ginkgo` | 218,000, 48,000, 15,000 | 366,000, 87,000, 27,000 | 86,000, 25,000, 4,400 | 23%, 7% |
+| `american_elm` | 488,000, 157,000, 59,000 | 567,000, 185,000, 71,000 | 256,000, 82,000, 34,000 | 32%, 12% |
+| `coconut_palm` | 69,000, 25,000, 5,700 |  |  | 37%, 8% |
+| `date_palm` | 90,000, 35,000, 9,900 |  |  | 39%, 11% |
+| `fan_palm` | 36,000, 15,000, 3,600 |  |  | 42%, 10% |
+
+A level leaves out what is about a pixel wide where rusty switches to it, half and a quarter of a picture 1080 lines high. A palm's trunk and
+its crown are each cut by their own size, as rusty switches them; a branching tree's two objects are so near in size that the tree's stands for both:
+
+- **Leaves**: fewer, larger and plainer ones over the same area (`core/vegetation/coarser.py`; `COARSER` in `leaf.py` has each shape's).
+  Which stay hangs on their place in the plan, level 2's are among level 1's, and each grows about its own middle, so nothing moves;
+  their colours keep their mix.
+- **Wood**: fewer sides, and only the points of a line that show. A tube is made thicker by what fewer sides take from its width, so a
+  bare crown stays as dense. A spur among leaves is left out, and so is a fillet too small to see.
+- **Fronds** all stay: their leaflets are fewer and wider, a fan loses its pleats and in the end some fingers. Dates become a wider strand.
+- **A palm's trunk** has its scars or diamonds at level 1; at level 2 it is plain, in the mean of its bark's colours.
+
+`tests/pure_trees_levels.py` holds that a crown covers as much of the picture as at level 0, to 6%, and spreads it the same way
+(`core/vegetation/cover.py`). `tests/pure_trees_meeting.py` holds that a crown at any level meets the wood at any other: a frond's foot is inside the
+trunk, and a leaf starts by its twig, within what the two levels may leave out. A tree so far off that it is a flat picture is rusty's.
 
 ## How it grows
 

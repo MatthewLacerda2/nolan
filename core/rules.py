@@ -59,7 +59,8 @@ class Validation:
     besides: tuple[Side, ...] = ()      # and the other planes it keeps to: the wall behind what stands on the ground
     light: Mapping[str, str] = field(default_factory=dict)
     #                                     object -> why a coarser level of it may catch the light another way than level 0
-    #                                     (core/light.py), as fewer, larger leaves do; any other may not
+    #                                     (core/light.py), as fewer, larger leaves do; any other may not.
+    #                                     An asset with one has a crown, whose outline is loose (core/levels.py, `LOOSE`)
 
 
 # ---------- shared tests ------------------------------------------------------

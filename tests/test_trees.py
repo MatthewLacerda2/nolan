@@ -28,7 +28,10 @@ from families.trees.plan import plan_tree  # noqa: E402
 from families.trees.rules import size_ranges  # noqa: E402
 from families.trees.spec import TreeSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
+from tests.test_repeat import differing  # noqa: E402
+from tools import generate  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
 
@@ -63,6 +66,23 @@ class BuildTests(unittest.TestCase):
                 _fresh_scene()
                 told = Validation(kind, None, recipe.size_ranges(plan), OPEN)
                 self.assertIsNone(built_problem(build_tree(plan.spec, plan), told, palm.triangle_ceiling), plan.spec)
+
+    def test_the_tool_takes_every_level_of_every_kind(self):
+        """Its rules on what is built, at all levels: the thinnest trunk of a species in leaf, a bare one, and a palm."""
+        runs = [(kind, "--trunk-diameter", str(species.dbh[0]), "--season", season) for season, kinds in
+                (("summer", KINDS), ("winter", ("ginkgo", "london_plane"))) for kind, species in KINDS.items() if kind in kinds]
+        for kind, *options in (*runs, *((palm,) for palm in PALMS)):
+            _fresh_scene()
+            self.assertIsNone(built_problem_of("trees", "--kind", kind, "--seed", "6", *options), (kind, options))
+
+    def test_the_levels_of_a_branching_tree_repeat_in_another_process(self):
+        """tests/test_repeat.py leaves these to us, as most take long: a thin one stands for all, which share a recipe."""
+        folders = [os.path.join(temp_dir(self), name) for name in ("here", "there")]
+        for folder, jobs in zip(folders, "12"):
+            generate.main(["trees", "--kind", "ginkgo", "--trunk-diameter", "0.25", "--count", "2", "--no-sheet", "--jobs", jobs,
+                           "--lod", "0", "1", "2", "--out-dir", folder])
+        self.assertEqual(len(os.listdir(folders[0])), 5)
+        self.assertEqual(differing(*folders), [])
 
     def test_a_palm_has_the_objects_and_materials_of_a_tree(self):
         for kind in PALMS:

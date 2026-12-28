@@ -20,6 +20,9 @@ from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
+LIGHT = 20_000      # triangles: of a kind that is suggested more, a batch of its levels has FEW assets, and of one over ..
+HEAVY = 80_000      # .. this, none here: it takes a minute by itself, and its family repeats a small one (tests/test_trees.py)
+FEW = 2
 
 
 def generate_all(folder: str, jobs: int) -> None:
@@ -30,15 +33,16 @@ def generate_all(folder: str, jobs: int) -> None:
 
 
 def generate_levels(folder: str, jobs: int) -> None:
-    """The same of every kind of the families that make levels of detail, with all of these."""
+    """The same of every kind but the HEAVY of the families that make levels of detail, with all of these."""
     for name, family in sorted(contract.families().items()):
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
             args.kind = kind
-            levels = len(contract.level_suggestions(family, args))
-            if levels > 1:
+            suggestions = contract.level_suggestions(family, args)
+            levels, count = len(suggestions), COUNT if suggestions[0] <= LIGHT else FEW
+            if levels > 1 and suggestions[0] <= HEAVY:
                 option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
-                generate.main([name, option, kind, "--count", str(COUNT), "--no-sheet", "--jobs", str(jobs), "--lod",
+                generate.main([name, option, kind, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--lod",
                                *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
 
 
@@ -72,10 +76,10 @@ class RepeatTests(unittest.TestCase):
     def test_every_level_repeats_in_another_process(self):
         generate_levels(self.here, jobs=1)
         generate_levels(self.there, jobs=2)
-        self.assertIn("vessels_cup", os.listdir(self.here))
+        self.assertLessEqual({"vessels_cup", "trees_fan_palm"}, set(os.listdir(self.here)))
         for name in os.listdir(self.here):
             a, b = os.path.join(self.here, name), os.path.join(self.there, name)
-            self.assertEqual(len(os.listdir(a)), 2 * COUNT + 1)
+            self.assertIn(len(os.listdir(a)), (2 * COUNT + 1, 2 * FEW + 1))
             self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):

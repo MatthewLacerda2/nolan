@@ -21,15 +21,15 @@ TAG: str = "tree_gen"           # custom property set on every generated object
 
 
 def build_tree(spec: TreeSpec | PalmSpec, plan: Plan | PalmPlan | None = None,
-               collection: bpy.types.Collection | None = None) -> list[bpy.types.Object]:
-    """Build the tree into `collection` (the scene's by default). Returns its objects."""
+               collection: bpy.types.Collection | None = None, level: int = 0) -> list[bpy.types.Object]:
+    """Build the tree at a level of detail into `collection` (the scene's by default). Returns its objects."""
     plan = plan or recipe_of(spec.kind).plan(spec)
     collection = collection or bpy.context.scene.collection
-    mesh, colors, blended = plan.wood()
+    mesh, colors, blended = plan.wood(level)
     objects = [painted("Bark", mesh, colors, role_material(f"{PREFIX}bark", 0.85, 0.0), collection, blended)]
     if plan.leaves:
         leaves = role_material(f"{PREFIX}leaves", 0.55, 0.0, double_sided=True)
-        objects.append(painted("Leaves", *plan.foliage(), leaves, collection))
+        objects.append(painted("Leaves", *plan.foliage(level), leaves, collection))
     for obj in objects:
         stamp(obj, TAG, kind=spec.kind, seed=spec.seed)
     return objects

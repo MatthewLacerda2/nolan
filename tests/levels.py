@@ -47,7 +47,7 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
     """What is wrong with the levels of an asset that stands on the ground, the finest first: a mesh of one, a level with
     more triangles than the last or as many as level 0, an object that is new or whose origin moved, an outline that strays, a
     surface that catches the light another way (core/light.py), for a family that shades `smooth` or one that shades flat, but for the
-    objects `relit`, those of its `Validation.light`.
+    objects `relit`, those of its `Validation.light`: an asset with any has a loose outline, too.
     One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
     has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
@@ -68,7 +68,7 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
             return f"level {level}: {count} triangles, and {counts} at the levels before it"
         counts.append(count)
         solids.append(solid_of(now))
-    problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth) for name, (mesh, _) in own.items()} for own in levels], relit)
+    problem = outline_problem(solids, bool(relit)) or light_problem([{name: shaded(mesh, smooth) for name, (mesh, _) in own.items()} for own in levels], relit)
     return str(problem) if problem else None
 
 
