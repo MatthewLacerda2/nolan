@@ -56,6 +56,7 @@ class Validation:
     open: Mapping[str, str] = field(default_factory=dict)
     #                                     object -> why its mesh is not a closed one; any other is
     side: Side = FLOOR                  # what it is placed against
+    besides: tuple[Side, ...] = ()      # and the other planes it keeps to: the wall behind what stands on the ground
 
 
 # ---------- shared tests ------------------------------------------------------

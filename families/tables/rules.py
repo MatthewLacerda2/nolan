@@ -1,10 +1,9 @@
 """The rules a table's plan keeps: `table_problem` gives the first one it breaks. Pure Python; what any piece of furniture
 keeps is in core/furniture/rules.py.
 """
-from core.furniture.parts import Bar
+from core.furniture.parts import Bar, inset
 from core.furniture.rules import crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem, twist_problem
 from core.furniture.weight import weight
-from core.furniture.solids import inset
 from core.rules import Problem, Range, depth_inside
 
 from .bases import BASES, WITHIN

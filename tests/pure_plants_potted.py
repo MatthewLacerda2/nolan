@@ -445,11 +445,11 @@ class RuleTests(unittest.TestCase):
                 for form in species.forms if kind != "cut_flowers" else ():
                     problem = plant_problem(plan_plant(PlantSpec(kind, 1, form=form, opening=species.takes[0])))
                     # a pole and its stem stand whatever the room
-                    self.assertEqual(problem.rule, "through the pot's wall" if form == "pole" else "nothing grew", (kind, form))
+                    self.assertEqual(problem.rule, "through the pot's wall" if form == "pole" else "nothing grows", (kind, form))
         for kind in POTTED:
             plan = planned(kind)
             none = replace(plan.growth, branches=(), foliage=(), potted=Potted(plan.growth.potted.opening))
-            self.assertEqual(plant_problem(replace(plan, growth=none, dims=measure(none))).rule, "nothing grew", kind)
+            self.assertEqual(plant_problem(replace(plan, growth=none, dims=measure(none))).rule, "nothing grows", kind)
 
     def test_a_leaf_out_of_place(self):
         plan = planned("snake_plant", 1, opening=0.3)

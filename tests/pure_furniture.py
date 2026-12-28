@@ -12,7 +12,7 @@ from dataclasses import replace
 
 from core.furniture.lines import at_height, oval
 from core.furniture.members import SHAPES, basket, board, leg, rail, slats_across, stretchers
-from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, Weave, beside, deepest, rests, sunk
+from core.furniture.parts import FIRST, LAST, Bar, Shape, Slab, Tub, Weave, beside, deepest, rests, sunk
 from core.furniture.rules import (crossing_problem, feet, fold_problem, ground_problem, joint_problem, tip_problem,
                                   twist_problem)
 from core.furniture.soft import Dent, Quilt, Soft, Wrap, bowed, folds, placed, scroll, squared
@@ -298,6 +298,28 @@ class SoftTests(unittest.TestCase):
             cords = Weave("back", "back", (0.0, 0.0, 0.5), x, y, bowed(0.9, 0.4, 0.02), 0.008, pitch=0.026, strand=0.31, ways=ways)
             self.assertEqual(len(part_mesh(cords)), round((0.9, 0.4)[ways[0]] / 0.026))
             self.closed(cords)
+
+    def test_a_board_with_a_hole_and_a_tub_in_it_are_closed_meshes_where_the_parts_are(self):
+        """The hole takes its share of the board, a tub that hangs in it by its lip rests on it, and one let down floats."""
+        hole = oval(0.44, 0.34, 4.0)
+        top = replace(board(OUTLINE, HIGH, THICK, (), 0.004, role="top", name="top"), hole=hole)
+        tub = Tub("tub", "bowl", (0.0, 0.0, HIGH - 0.2), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0), oval(0.436, 0.336, 4.0), 0.2025, (rests("top"),), 0.001, fillet=0.02, lip=0.012)
+        whole, cut = (signed_volume(part_mesh(p)[0]) for p in (replace(top, hole=()), top))
+        area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(hole, (*hole[1:], hole[0])))) / 2
+        self.assertAlmostEqual(whole - cut, area * THICK, delta=0.02 * area * THICK)
+        for part in (top, tub):
+            for detail in (Detail(1.0), Detail(0.5)):
+                mesh, = part_mesh(part, detail)
+                self.assertGreater(signed_volume(mesh), 0.0)
+                self.assertGreater(min(face_area(mesh, f) for f in mesh.faces), 0.0)
+                edges = Counter(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])))
+                self.assertTrue(set(edges.values()) == {1} and all((b, a) in edges for a, b in edges), part.name)
+        self.assertLess(top.depth((0.0, 0.0, HIGH - THICK / 2)), 0.0)
+        self.assertLess(tub.depth((0.0, 0.0, HIGH - 0.1)), 0.0)              # the room in it is not of it
+        self.assertGreater(tub.depth((0.0, 0.0, HIGH - 0.1985)), 0.0)
+        self.assertIsNone(fold_problem([top, tub], lambda p: part_mesh(p)[0]))
+        self.assertEqual(joint_problem([top, replace(tub, origin=(0.0, 0.0, HIGH - 0.21))], "piece").rule, "goes too far into what holds it")
+        self.assertEqual(joint_problem([top, replace(tub, origin=(0.0, 0.0, HIGH - 0.199))], "piece").rule, "floats")
 
     def test_a_part_clear_of_what_holds_it_is_named_without_a_made_up_distance(self):
         under = replace(cushion("under"), name="under")

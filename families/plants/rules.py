@@ -8,6 +8,8 @@ from core.rules import FLOOR, Problem, Range, Side
 from core.vegetation.leaf import lowest
 from core.vegetation.rules import leaf_problem, through_problem, wood_problem
 
+from .climbing.rules import climber_problem
+from .climbing.wall import OVERHANG
 from .kinds import Clipped
 from .measured import ratios, spans
 from .plan import Plan
@@ -26,7 +28,7 @@ PROUD = 1.35            # a floret is at most this far from its head's middle, o
 def plant_problem(plan: Plan) -> Problem | None:
     growth, species = plan.growth, plan.spec.species
     if growth.empty:
-        return Problem("plant", "nothing grew", "no stem and no leaf has room in its opening")
+        return Problem("plant", "nothing grows", "no stem and no leaf finds room")
     problem = growth.branches and (wood_problem(growth.branches, growth.root.top) or through_problem(growth.branches, growth.clump)) or None
     if problem is None and growth.potted:
         problem = potted_problem(growth, plan)
@@ -37,6 +39,8 @@ def plant_problem(plan: Plan) -> Problem | None:
             shape = SHAPES[part.shape]
             problem = problem or leaf_problem(part.pieces, growth.branches, getattr(species, "petiole", (0.0, 0.0))[1], shape.reach,
                                               shape.points)
+    if problem is None and growth.climb:
+        problem = climber_problem(growth, species, plan.spec.season)
     return problem or _head_problem(plan) or _size_problem(plan)
 
 
@@ -120,6 +124,9 @@ def size_ranges(plan: Plan) -> tuple[Range, Range, Range]:
     if isinstance(species, Clipped):
         (a, b), h = outline.half, outline.top
         return (0.9 * 2 * a, 2 * a + 0.25), (0.8 * 2 * b, 2 * b + 0.25), (0.88 * h, h + 0.14)
+    if plan.growth.climb:
+        wall = plan.growth.climb.wall
+        return (0.01, wall.width + 2 * OVERHANG), (0.002, species.depth + wall.most), (0.15, wall.height + OVERHANG)
     lo, hi = spans(plan.spec)["height"]
     if plan.growth.potted:
         opening, most = plan.growth.potted.opening, spans(plan.spec)["spread"][1]

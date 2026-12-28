@@ -11,7 +11,7 @@ from itertools import combinations
 from core.mesh import Mesh, Vec2, dot, extrude, face_normal, sub
 from core.rules import FLOOR, Problem, Side, depth_inside
 
-from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Weave, meet, named, surface_problem
+from .parts import BESIDE, REST, TOUCH, Bar, Basket, Joint, Shape, Slab, Tub, Weave, meet, named, surface_problem
 from .soft import Soft
 from .solids import rim_inset
 
@@ -39,7 +39,7 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
     """A board or a pad whose rounded rim is drawn in by more than its corners are round, or whose faces are laid
     over each other: some of its top looks down, or of its underside up. `mesh_of` gives a board's mesh."""
     for part in parts:
-        if not isinstance(part, Slab) or isinstance(part, (Weave, Basket)):
+        if not isinstance(part, Slab) or isinstance(part, (Weave, Basket, Tub)):
             continue
         soft = isinstance(part, Soft)       # its wall swells and its cloth creases, so it is only to be nowhere turned over
         try:
@@ -63,10 +63,14 @@ def fold_problem(parts: Sequence[Shape], mesh_of: Callable[[Slab], Mesh]) -> Pro
 def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Problem | None:
     """A part off what holds it, or further into it than its joint; or one that nothing holds. `side` is what the piece is placed
     against: the floor, or the ceiling or the wall that holds it."""
+    return loose_problem(parts, piece) or held_problem(parts, side)
+
+
+def loose_problem(parts: Sequence[Shape], piece: str) -> Problem | None:
+    """A part off what holds it, or further into it than its joint."""
     by_name = named(parts)
     if len(by_name) < len(parts):
         return Problem(piece, "two parts of one name", str(sorted(by_name)))
-    links = {name: set() for name in by_name}
     for part in parts:
         for joint in part.joins:
             if joint.to not in by_name:
@@ -74,7 +78,17 @@ def joint_problem(parts: Sequence[Shape], piece: str, side: Side = FLOOR) -> Pro
             problem = _loose(part, by_name[joint.to], joint)
             if problem:
                 return problem
-            if joint.how != BESIDE:
+    return None
+
+
+def held_problem(parts: Sequence[Shape], side: Side = FLOOR) -> Problem | None:
+    """A part that nothing holds: no chain of joints leads from it to one at `side`. Given some of a piece's parts, those are to
+    hold together without the rest: a joint to another counts for nothing."""
+    by_name = named(parts)
+    links = {name: set() for name in by_name}
+    for part in parts:
+        for joint in part.joins:
+            if joint.how != BESIDE and joint.to in by_name:
                 links[part.name].add(joint.to)
                 links[joint.to].add(part.name)
     held, new = set(), [name for name, part in by_name.items() if side.way * part.box[0 if side.way > 0 else 1][side.axis] < LEVEL]

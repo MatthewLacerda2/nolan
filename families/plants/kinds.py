@@ -1,9 +1,11 @@
 """The kinds of plant, each a species, as data: its measured sizes, its foliage, its colours. Pure Python. Where each number
-comes from is in REFERENCES.md. The bushes are here, what grows in a pot is in potted/kinds.py. A species grows by one of the recipes (recipes/), whose numbers its class holds.
+comes from is in REFERENCES.md. The bushes are here, the climbers in climbing/kinds.py, what grows in a pot in potted/kinds.py. A species grows by one of the
+recipes (recipes/), whose numbers its class holds.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from .climbing.kinds import CLIMBERS
 from .potted.kinds import POTTED
 from .species import Range, Species
 
@@ -107,5 +109,6 @@ KINDS: dict[str, Species] = {
         greens=("#5f7f78", "#688a7c", "#6b8451", "#768648", "#567a66"), winter="#6f6a62",
         bark={"foot": "#4f3d31", "old": "#6e5442", "pale": "#94755c", "twig": "#7a6a45"},
         triangle_suggestion=95_000, triangle_ceiling=1_200_000),
+    **CLIMBERS,
     **POTTED,
 }

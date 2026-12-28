@@ -4,7 +4,9 @@ from dataclasses import dataclass
 
 from core.vegetation.seasons import SEASONS
 
-from .kinds import ENDS, KINDS, Clipped, Loose, Species
+from .climbing.kinds import Climbing
+from .climbing.wall import COVERS, Ledge, Rect, Wall
+from .kinds import ENDS, KINDS, Clipped, Species
 from .potted.kinds import Bunch, Potted
 from .potted.opening import SHAPES
 
@@ -17,7 +19,8 @@ class PlantSpec:
     the species'. A clipped plant is cut to `width` and `height`, in metres; a hedge, whose width is its thickness, to
     `length` too, and `ends` says which of its ends are clipped and which go on into the next piece: `clipped`,
     `joined` (both go on), or the one that goes on, `left` (-X) or `right`. `flower` is one of the colours of a
-    species that has them.
+    species that has them. A climber grows over a `wall`, its width and height in metres, round its `openings`, each (x0, z0, x1, z1)
+    as climbing/wall.py has them, and over its `ledges`, each (x0, z0, x1, z1, out), and takes the share `cover` of it.
 
     A potted plant is sized to its pot's `opening` (its width, along X), of an `opening_shape`, and `opening_depth` along Y where
     that is not round: `width`, `shape` and `depth` of the `opening` in a planter's or a vase's sidecar. With `opening_height`,
@@ -35,6 +38,10 @@ class PlantSpec:
     length: float | None = None
     ends: str | None = None
     flower: str | None = None
+    wall: tuple[float, float] | None = None
+    openings: tuple[Rect, ...] | None = None
+    ledges: tuple[Ledge, ...] | None = None
+    cover: float | None = None
     opening: float | None = None
     opening_shape: str | None = None
     opening_depth: float | None = None
@@ -59,10 +66,11 @@ class PlantSpec:
         given = {name: value for name, value in given.items() if value is not None}
         if self.form is not None and self.form not in species.forms:
             raise ValueError(f"a {species.label} is one of {sorted(species.forms)}, not {self.form!r}")
-        if self.flower is not None and self.flower not in getattr(species, "flowers", ()):
+        if self.flower is not None and self.flower not in (getattr(species, "flowers", None) or ()):
             raise ValueError(f"a {species.label}'s flowers are {sorted(species.flowers)}, not {self.flower!r}"
-                             if isinstance(species, Loose) else "the colours of cut flowers are the colour seed's" if isinstance(species, Bunch)
+                             if getattr(species, "flowers", None) else "the colours of cut flowers are the colour seed's" if isinstance(species, Bunch)
                              else f"a {species.label} has no flowers to colour")
+        self._check_wall()
         self._check_opening()
         if not given:
             return
@@ -80,6 +88,18 @@ class PlantSpec:
         if self.width and self.height and not size.slender[0] <= self.height / self.width <= size.slender[1]:
             raise ValueError(f"a {species.label} {self.form} is {size.slender[0]} to {size.slender[1]} times as high as wide, "
                              f"not {self.height / self.width:.2f}")
+
+    def _check_wall(self) -> None:
+        given = [name for name in ("wall", "openings", "ledges", "cover") if getattr(self, name) is not None]
+        if given and not isinstance(self.species, Climbing):
+            raise ValueError(f"a {self.species.label} does not climb: it takes no {given[0]}")
+        if self.wall is None and set(given) & {"openings", "ledges"}:
+            raise ValueError(f"say which wall has these {given[0]}: its width and height")
+        problem = self.wall and Wall(*self.wall, self.openings or (), self.ledges or ()).problem()
+        if problem:
+            raise ValueError(problem)
+        if self.cover is not None and not COVERS[0] <= self.cover <= COVERS[1]:
+            raise ValueError(f"cover is the share of the wall that is grown over, {COVERS[0]} to {COVERS[1]}, not {self.cover}")
 
     def _check_opening(self) -> None:
         species = self.species

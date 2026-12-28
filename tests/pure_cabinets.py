@@ -9,7 +9,7 @@ import json
 import math
 import unittest
 from collections import Counter
-from dataclasses import replace
+from dataclasses import asdict, replace
 from unittest import mock
 
 from core.furniture import styles
@@ -20,9 +20,10 @@ from core.streams import Stream
 from families.cabinets import standing
 from families.cabinets.kinds import BASES, BODIES, FITS, FRONTS, HANDLES, KINDS, LEGS, LOOKS, TOPS
 from families.cabinets.layout import cells_in, parse, solve
-from families.cabinets.measured import SPANS, ratios
+from families.cabinets.measured import ratios, spans_of
 from families.cabinets.plan import Plan, plan_cabinet, plan_to_dict
 from families.cabinets.rules import cabinet_problem, size_ranges
+from families.cabinets.runs import SINK_UNIT
 from families.cabinets.spec import CabinetSpec
 from families.cabinets.structure import pick_variants
 from families.seats.plan import plan_seat
@@ -38,6 +39,7 @@ HUGE = (10 ** 6, 10 ** 9 + 7, 2 ** 31, 2 ** 63)
 ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1],
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 OPTIONS = {"style": styles.STYLES, "base": BASES, "top": TOPS, "front": FRONTS, "fit": FITS, "handle": HANDLES, "body": BODIES}
+HOUSE = tuple(k for k in KINDS if k not in ("filing", "kitchen"))        # these two have files of their own, tests/pure_filing.py and tests/pure_kitchens.py
 NARROW = 3e-5           # m
 REACHED = 1500          # seeds that between them pick every layout of a kind
 
@@ -58,7 +60,9 @@ def _variant_problem(plan: Plan) -> str | None:
     """A variant that names what the cabinet does not have, or not what it has."""
     v, of, fronts = plan.variants, plan.finishes, plan.made.fronts
     names, looks = [p.name for p in plan.parts], {f.look for f in fronts}
-    handled = any(p.role == "handle" for p in plan.parts)
+    handled = any(n.startswith("handle ") for n in names)
+    if v.run:
+        return _kitchen_problem(plan, looks, handled)
     channel = any(c.z1 - f.rect[3] > 0.01 for f in fronts for c in plan.made.cells if c.name == f.cell and v.fit in ("inset", "framed"))
     has = {
         "front": not fronts if v.front == "none" else v.front in looks,
@@ -70,11 +74,30 @@ def _variant_problem(plan: Plan) -> str | None:
         "body": of["body"].surface == v.body, "top_of": of["top"].surface == v.top_of,
         "base_of": "frame" not in of or of["frame"].surface == v.base_of,
         "top": ("moulding" in names, "gallery rear" in names, any(n.startswith("cornice") for n in names)) == tuple(v.top == t for t in ("moulded", "gallery", "cornice")),
-        "base": {"floor": "kick" in names or v.form == "stairs", "posts": "post front 0" in names, "sled": "sled left" in names, "hairpin": "plate front left" in names}
+        "base": {"floor": "kick" in names or v.form == "stairs", "posts": "post front 0" in names, "sled": "sled left" in names, "hairpin": "plate front left" in names, "castors": "axle front left" in names}
         .get(v.base, "leg front left" in names if v.base in (*LEGS, "metal") else "base front" in names),
         "turning": (v.turning == "none") == (v.base != "turned"), "slats": (v.slats == "none") == ("slatted" not in looks),
         "panes": v.panes == "none" or any(" bar " in n for n in names),
         "brace": (any(n.startswith("brace") for n in names), any(n.startswith("back rail") for n in names)) == (v.brace == "cross", v.brace == "rails")}
+    wrong = [name for name, right in has.items() if not right]
+    return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
+
+
+def _kitchen_problem(plan: Plan, looks: set[str], handled: bool) -> str | None:
+    v, r, of, names = plan.variants, plan.variants.run, plan.finishes, [p.name for p in plan.parts]
+    low, high = v.form != "wall", v.form != "base"
+    def any_(start: str) -> bool:
+        return any(n.startswith(start) for n in names)
+    has = {
+        "front": v.front in looks or not looks - {"glass"}, "handle": not handled or v.handle in ("knob", "bar", "cup", "bail"),
+        "body": "body" not in of or of["body"].surface == v.body, "upper_of": ("upper" in of) == (v.upper_of != "same" and high),
+        "tones": not {"upper", "front"} <= set(of) or of["upper"] != of["front"], "sink unit": all(s.width <= SINK_UNIT[1] + 1e-9 for s in r.floor if s.what == "sink"),
+        "top_of": ("top" in of) == low and (not low or of["top"].surface == v.top_of), "top": v.top == "cornice" or not any("cornice" in n for n in names),
+        "tall": any_("tall ") == (r.tall != "none" and low), "sink": ("sink" in names) == (r.sink != "none" and low), "tap": ("tap" in names) == (r.tap != "none" and low),
+        "bowls": ("sink divider" in names) == (r.bowls == 2 and low), "bridge": ("tap bridge" in names) == (r.tap == "bridge" and low),
+        "upstand": any_("upstand") == (r.upstand != "none" and low), "ends": any_("waterfall") == (r.ends == "waterfall" and low),
+        "gaps": {g.what for g in plan.made.run.gaps} == set(r.gaps) - (set() if low else {"cooker", "dishwasher"}) | ({"hood"} if high and "cooker" in r.gaps else set()),
+        "base": any("kick" in n for n in names) == low == (v.base == "kick")}
     wrong = [name for name, right in has.items() if not right]
     return f"its variants say otherwise of its {wrong}: {v}" if wrong else None
 
@@ -111,15 +134,41 @@ def _problem(run: tuple[dict, str | None]) -> str | None:
     if problem:
         return str(problem)
     for name, value in options.items():
-        if name not in ("seed", "kind") and getattr(plan.variants, name) != value:
-            return f"{name} is {getattr(plan.variants, name)}, not the {value} asked for"
+        there = {**asdict(plan.variants), **(vars(plan.variants.run) if plan.variants.run else {}), "worktop": plan.variants.top_of, "tone": "one" if plan.variants.upper_of == "same" else "two"}
+        if name not in ("seed", "kind") and there[name] != value:
+            return f"{name} is {there[name]}, not the {value} asked for"
     for axis, value, (lo, hi) in zip("XYZ", plan.size, size_ranges(plan)):
         if not lo - 1e-3 <= value <= hi + 1e-3:
             return f"{value:.3f} m along {axis}, outside {lo} to {hi}"
     count = sum(triangles(m) for some in plan.solids.values() for m in some)
     if count > plan.kind.triangle_ceiling / 2:
         return f"{count} triangles, over half the ceiling"
-    return span_problem(SPANS[plan.spec.kind], ratios(plan))
+    return span_problem(spans_of(plan), ratios(plan))
+
+
+# what a sweep plans: (options, the end its sizes are at)
+
+def as_they_come(kinds, count: int = SWEPT) -> list:
+    return [({"kind": kind, "seed": s}, None) for kind in kinds for s in (*range(count), *HUGE)]
+
+
+def at_their_ends(kinds, count: int = EDGED) -> list:
+    return [({"kind": kind, "seed": s}, end) for kind in kinds for end in ENDS for s in range(count)]
+
+
+def with_options(kinds, options, count: int = FORCED) -> list:
+    ends = (None, *ENDS)
+    return [({"kind": kind, "seed": s, name: value}, ends[s % 4]) for kind in kinds for name, values in options.items()
+            for value in values if made(kind, **{name: value}) for s in range(5000, 5000 + count)]
+
+
+def in_each_layout(kinds) -> list:
+    return [({"kind": kind, "seed": s}, end) for kind in kinds for s in _seeds_of_layouts(kind) for end in ("low", "high")]
+
+
+def in_each_form(kinds) -> list:
+    return [({"kind": kind, "seed": 7000, "form": form, name: value}, "either") for kind in kinds for form in KINDS[kind].forms
+            for name, values in (("base", BASES), ("front", FRONTS)) for value in values if made(kind, form=form, **{name: value})]
 
 
 def _seeds_of_layouts(kind: str) -> list[int]:
@@ -134,30 +183,28 @@ def _seeds_of_layouts(kind: str) -> list[int]:
     return list(seen.values())
 
 
+def sweep(test: unittest.TestCase, runs: list) -> None:
+    found = sweep_problems(_problem, runs)
+    test.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
+
+
 class SweepTests(unittest.TestCase):
     """The sweep, in parts that CI can share out."""
 
-    def _sweep(self, runs: list) -> None:
-        found = sweep_problems(_problem, runs)
-        self.assertFalse(found, f"{len(found)} of {len(runs)}: {found[:5]}")
-
     def test_every_seed_keeps_the_rules_and_the_measured_sizes(self):
-        self._sweep([({"kind": kind, "seed": s}, None) for kind in KINDS for s in (*range(SWEPT), *HUGE)])
+        sweep(self, as_they_come(HOUSE))
 
     def test_every_seed_keeps_them_with_its_sizes_at_their_ends(self):
-        self._sweep([({"kind": kind, "seed": s}, end) for kind in KINDS for end in ENDS for s in range(EDGED)])
+        sweep(self, at_their_ends(HOUSE))
 
     def test_every_seed_keeps_them_with_each_option_forced(self):
-        ends = (None, *ENDS)
-        self._sweep([({"kind": kind, "seed": s, name: value}, ends[s % 4]) for kind in KINDS for name, values in OPTIONS.items()
-                     for value in values if made(kind, **{name: value}) for s in range(5000, 5000 + FORCED)])
+        sweep(self, with_options(HOUSE, OPTIONS))
 
     def test_every_seed_keeps_them_in_each_layout_at_both_ends_of_its_sizes(self):
-        self._sweep([({"kind": kind, "seed": s}, end) for kind in KINDS for s in _seeds_of_layouts(kind) for end in ("low", "high")])
+        sweep(self, in_each_layout(HOUSE))
 
     def test_every_seed_keeps_them_in_each_form_on_each_base_and_with_each_front(self):
-        self._sweep([({"kind": kind, "seed": 7000, "form": form, name: value}, "either") for kind, row in KINDS.items() for form in row.forms
-                     for name, values in (("base", BASES), ("front", FRONTS)) for value in values if made(kind, form=form, **{name: value})])
+        sweep(self, in_each_form(HOUSE))
 
 
 class LayoutTests(unittest.TestCase):
@@ -197,7 +244,7 @@ class PlanTests(unittest.TestCase):
             for kind in KINDS:
                 for seed in range(3):
                     for role, f in planned(seed, kind=kind, style=style, color_seed=7).finishes.items():
-                        if role != "inside":
+                        if role not in ("inside", "upper"):          # the wall units of a two-toned kitchen
                             shared += f.surface in room
                             self.assertEqual(room.get(f.surface, f.colour), f.colour, (style, kind, role))
         self.assertGreater(shared, 80)
@@ -234,7 +281,7 @@ class PlanTests(unittest.TestCase):
                 CabinetSpec(**bad)
 
     def test_sidecar(self):
-        for kind in KINDS:
+        for kind in (*HOUSE, "filing"):
             for seed in range(16):
                 plan = planned(seed, kind=kind)
                 doc = json.loads(json.dumps(plan_to_dict(plan)))
@@ -327,6 +374,9 @@ class RuleTests(unittest.TestCase):
         x, y, z = back.origin
         self.assertEqual(self._rule(self.plan, "back", origin=(x, y - 0.1, z)), "no back behind a cell")
         self.assertEqual(self._rule(replace(self.plan, parts=tuple(p for p in self.plan.parts if p is not back))), "no back behind a cell")
+        stairs = planned(1, kind="bookcase", form="stairs")
+        self.assertIsNone(cabinet_problem(stairs))
+        self.assertEqual(self._rule(replace(stairs, parts=tuple(p for p in stairs.parts if p.name != "back 1"))), "no back behind a cell")
 
     def test_what_is_let_in_comes_out_under_a_moulding(self):
         for kind in ("bedside", "dresser", "sideboard"):
@@ -373,10 +423,10 @@ class StandingTests(unittest.TestCase):
         self.assertGreater(len(own), 2)
         turn = kg * (y - toe) - sum(4.0 * 0.28 - 9.0 * (d.y0 + 0.21 - 0.28 - toe) for d in own)
         self.assertEqual(standing.tips(kg, y, toe, 0.70, own, []) is None, turn >= 0)
-        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, clothes=60.0) for d in own], []))
+        self.assertIn("drawer", standing.tips(kg, y, toe, 0.70, [replace(d, load=60.0) for d in own], []))
 
     def test_only_a_tall_piece_that_would_tip_is_fixed(self):
-        found = {kind: [planned(s, kind=kind) for s in range(40)] for kind in KINDS}
+        found = {kind: [planned(s, kind=kind) for s in range(40)] for kind in HOUSE}
         for plans in found.values():
             for plan in plans:
                 self.assertEqual(plan.fixed, plan_to_dict(plan)["fixed_to_wall"])
@@ -393,7 +443,7 @@ class MeshTests(unittest.TestCase):
                 yield planned(1, kind=kind, form=form)
         for name, values in (("front", FRONTS), ("base", BASES), ("handle", HANDLES), ("top", TOPS)):
             for value in values:
-                kind = next(k for k in ("sideboard", "wardrobe", "bookcase") if made(k, **{name: value}))
+                kind = next(k for k in ("sideboard", "wardrobe", "bookcase", "filing", "kitchen") if made(k, **{name: value}))
                 yield planned(2, kind=kind, **{name: value})
 
     def test_every_part_is_a_closed_mesh_with_uvs(self):
