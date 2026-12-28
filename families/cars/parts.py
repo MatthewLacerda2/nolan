@@ -198,13 +198,16 @@ def _formed(mesh: Mesh, form: float) -> Mesh:
                                      for k in (arch_reach(form, math.atan2(z, y)),)))
 
 
+ARCH_OFF = 0.009            # a coarser arch is this near to its own round, m: with less than a dozen sides, a wheel shows its corners
+
+
 def arch_outline(radius: float, form: float, detail: Detail) -> list[tuple[float, float]]:
     """The (y, z) points of a coarser arch about its middle, of those it has at level 0. What is cut, what fills the well and
     the lip round it are all made of these, so they meet however few there are."""
     n = max(8, detail.turn(ARCH_SEGMENTS))
     points = [(k * math.cos(a), k * math.sin(a)) for a in (DOWN + 2 * math.pi * i / n for i in range(n))
               for k in (radius * arch_reach(form, a),)]
-    return [points[k] for k in around([[(0.0, *p) for p in points]], detail)]
+    return [points[k] for k in around([[(0.0, *p) for p in points]], detail.at_most(ARCH_OFF))]
 
 
 def _over(outline: Sequence[tuple[float, float]], low: float) -> list[tuple[float, float]]:

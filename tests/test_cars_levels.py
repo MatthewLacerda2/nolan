@@ -1,0 +1,176 @@
+"""The levels of detail of the cars, built: what the tool holds every level to (the outline, the light, the closed body), and
+that the objects of one car still fit where each is at a level of its own. Run inside Blender:
+
+    blender -b --factory-startup -P tests/test_cars_levels.py
+
+What needs no built mesh is in tests/pure_cars_levels.py.
+"""
+import os
+import sys
+import unittest
+from dataclasses import replace
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+from mathutils.bvhtree import BVHTree  # noqa: E402
+
+from core.export import triangle_counts  # noqa: E402
+from core.levels import LEVELS  # noqa: E402
+from core.mesh import add, face_normal, lerp, norm, scale  # noqa: E402
+from families import cars  # noqa: E402
+from families.cars.build import build_car  # noqa: E402
+from families.cars.kinds import KINDS  # noqa: E402
+from families.cars.laid import Place  # noqa: E402
+from families.cars.plan import plan_car  # noqa: E402
+from families.cars.spec import CarSpec  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
+from tests.pure_cars import drawn_runs  # noqa: E402
+
+ALL = range(len(LEVELS))
+OUT_OF = 0.1            # a ray starts this far out of the body, m ..
+WITHIN = 0.06           # .. and is to meet a face that looks at it no deeper than this in it
+PAINT = ("Body", "Trim", "Chrome")
+
+
+def _fresh_scene():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+
+
+def _tree(objects):
+    points, faces = [], []
+    for o in objects:
+        base = len(points)
+        points += [o.matrix_basis @ v.co for v in o.data.vertices]
+        faces += [tuple(i + base for i in p.vertices) for p in o.data.polygons]
+    return BVHTree.FromPolygons(points, faces)
+
+
+def _seen(tree, start, way, far):
+    """How far along a ray the first face that looks at it is, as an engine draws no back of one, or None."""
+    gone = 0.0
+    while gone < far:
+        at, normal, _, off = tree.ray_cast(start + way * gone, way, far - gone)
+        if at is None:
+            return None
+        gone += off + 1e-5
+        if normal.dot(way) < 0:
+            return gone
+    return None
+
+
+class CarLevelTests(unittest.TestCase):
+    """A car at all its levels takes some 4 s to build and check, so each kind has a test of its own, of every design it has:
+    a car as the seed makes it, with every option it can have at once, or with every range and option drawn from all it accepts."""
+
+    def _sweep(self, kind):
+        rows = {(r[0].design, r[0].kind): r for r in drawn_runs(1, seed=141)}
+        for n, (design, row) in enumerate(KINDS[kind].rows.items()):
+            spec, drawn, _ = rows[design, kind]
+            made = [([], None), (["--roof", spec.roof, "--wheels", spec.wheels], drawn)]
+            if n % 2:
+                made.append(([], replace(row, options=dict.fromkeys(row.options, 1.0))))
+            for argv, own in made:
+                designs = {design: own} if own else KINDS[kind].designs
+                with mock.patch.dict(KINDS, {kind: replace(KINDS[kind], designs=designs)}):
+                    cars._plan.cache_clear()
+                    problem = built_problem_of("cars", "--kind", kind, "--design", design, "--seed", str(spec.seed), *argv)
+                cars._plan.cache_clear()
+                with self.subTest(kind=kind, design=design, seed=spec.seed, argv=argv, options=own and own.options):
+                    self.assertIsNone(problem)
+
+    def test_every_level_of_a_sedan(self):
+        self._sweep("sedan")
+
+    def test_every_level_of_a_hatchback(self):
+        self._sweep("hatchback")
+
+    def test_every_level_of_a_coupe(self):
+        self._sweep("coupe")
+
+    def test_every_level_of_an_suv(self):
+        self._sweep("suv")
+
+    def test_every_level_of_a_pickup(self):
+        self._sweep("pickup")
+
+    def test_every_level_of_a_van(self):
+        self._sweep("van")
+
+
+class MixTests(unittest.TestCase):
+    """rusty switches each object by its own size, so a smaller one is at the level of the body or at a coarser one."""
+
+    def setUp(self):
+        _fresh_scene()
+
+    def _levels(self, kind, seed):
+        plan = plan_car(CarSpec(kind, seed))
+        return plan, [{o.name.split(".")[0]: o for o in build_car(plan.spec, plan=plan, level=level)} for level in ALL]
+
+    def _open_glass(self, plan, body, glass):
+        """The first place at the edge of a pane, or in it, where a car with these objects can be looked into, or None."""
+        shell, tree = plan.full.shell, _tree([*(body[n] for n in PAINT if n in body), glass])
+        for f, role in zip(shell.faces, shell.roles):
+            if role not in ("glass", "window"):
+                continue
+            n = norm(face_normal(shell, f))
+            corners = [shell.verts[i] for i in f]
+            places = [lerp(p, q, t) for p, q in zip(corners, (*corners[1:], corners[0])) for t in (0.0, 0.5)]
+            for p in places:
+                for aside in ((0.0, 0.0, 0.0), (0.0, 0.0, 0.6), (0.6, 0.0, 0.0), (0.0, 0.6, 0.0)):
+                    out = norm(add(n, aside))
+                    if _seen(tree, Vector(add(p, scale(out, OUT_OF))), -Vector(out), OUT_OF + WITHIN) is None:
+                        return tuple(round(c, 3) for c in p)
+        return None
+
+    def test_glass_is_closed_at_every_mix_of_levels(self):
+        for kind in KINDS:
+            plan, levels = self._levels(kind, 3)
+            for body in ALL:
+                for glass in range(body, len(LEVELS)):
+                    with self.subTest(kind=kind, body=body, glass=glass):
+                        self.assertIsNone(self._open_glass(plan, levels[body], levels[glass]["Glass"]))
+        glass = levels[1]["Glass"]          # a pane that is no larger than what is seen of it, and one lost
+        for v in glass.data.vertices:
+            v.co = v.co * 0.97
+        self.assertIsNotNone(self._open_glass(plan, levels[0], glass))
+
+    def test_a_lamp_shows_at_every_mix_of_levels(self):
+        """From straight ahead of each main lamp, some of its lens is nearer than the body, whatever level that is at."""
+        for kind in KINDS:
+            plan, levels = self._levels(kind, 4)
+            paint = [_tree([one[n] for n in PAINT if n in one]) for one in levels]
+            for part, name in (("headlight", "HeadLights"), ("taillight", "TailLights")):
+                at: Place = next(p.at for p in plan.parts if p.name == part)
+                way = Vector(norm(at.toward))
+                for lamp in ALL:
+                    mesh = levels[lamp][name].data
+                    front = [p for p in mesh.polygons if p.normal.dot(way) < -0.5 and p.center.x > 0]
+                    whole = sum(p.area for p in front)
+                    for body in range(lamp + 1):
+                        shown = sum(p.area for p in front
+                                    if _seen(paint[body], p.center - way * OUT_OF, way, OUT_OF - 0.0005) is None)
+                        with self.subTest(kind=kind, lamp=name, level=lamp, body=body):
+                            self.assertGreater(shown, 0.8 * whole)
+
+    def test_the_kinds_suggest_what_a_middling_car_takes(self):
+        for kind, row in KINDS.items():
+            suggested = (row.triangle_suggestion, *row.coarser_suggestions)
+            self.assertEqual(len(suggested), len(LEVELS))
+            for level in (1, 2):
+                counts = []
+                for seed in range(5):
+                    _fresh_scene()
+                    counts.append(sum(triangle_counts(build_car(CarSpec(kind, seed), level=level)).values()))
+                with self.subTest(kind=kind, level=level, counts=counts):
+                    self.assertLess(abs(sorted(counts)[2] / suggested[level] - 1), 0.25)
+
+
+if __name__ == "__main__":
+    suite = unittest.defaultTestLoader.loadTestsFromModule(sys.modules[__name__])
+    result = unittest.TextTestRunner(verbosity=2).run(suite)
+    sys.exit(0 if result.wasSuccessful() else 1)

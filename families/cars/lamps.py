@@ -69,7 +69,7 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
-EYE = 0.0012            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it, m
+EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it, m
 
 
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
