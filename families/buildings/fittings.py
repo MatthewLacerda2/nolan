@@ -8,6 +8,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from itertools import pairwise
 
+from core.mesh import bounds
+
 from .face import FACES, NORMAL_AXIS, U_AXIS
 
 EPS: float = 1e-6
@@ -35,6 +37,7 @@ def fittings(plan) -> tuple[Fitting, ...]:
     half, roof = (plan.spec.width / 2, plan.spec.depth / 2), plan.tiers[-1].hi[2]
     parts = [(b.tag or b.role, b.lo, b.hi) for b in plan.parts]
     parts += [(q.tag or q.role, tuple(map(min, *q.pts)), tuple(map(max, *q.pts))) for q in plan.quads]
+    parts += [(s.tag, *bounds([s.mesh])) for s in plan.solids]
     found: dict[tuple[str, str], list[Part]] = {}
     for kind, lo, hi in parts:
         if lo[2] > roof - EPS:

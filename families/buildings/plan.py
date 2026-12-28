@@ -17,11 +17,15 @@ Order of work in plan_building for a row style:
   clad base storeys, the rest) -> openings and their parts per face level -> courses ->
   entrance and stoop -> cornice, raised parapet -> the roof, the blank side walls -> what was built (`Variants`).
 
+Nothing here knows of levels of detail: what draws a part is kept in `Plan.drawings` with what it was given, and
+detail.py has it drawn again, coarser.
+
 Every part and every choice draws from a stream of its own (`core.streams`); one that
 repeats (a window's blind, a shop) has its place in the stream's name.
 """
 import math
-from dataclasses import asdict, dataclass, replace
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, field, replace
 from typing import Literal
 
 from core.streams import Stream, Streams, streams
@@ -29,11 +33,12 @@ from core.streams import Stream, Streams, streams
 from .art import Art, building, facade, run
 from .cornice import COURSE_OUT, PROFILES, UNDER_ESCAPE, WALL, WATER_TABLE, course, plan_cornice, shop_cornice
 from .deco import plan_deco
+from .detail import WHOLE, Fine, Sketch
 from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
 from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, RoofPart, Solid, Tier, Vec3, face_box
 from .fire_escape import IRON, Escape, escape_run, fire_escape
 from .fittings import fittings
-from .glazing import air_conditioner_fits, glaze
+from .glazing import air_conditioner_fits, glaze, plainer
 from .grid import bays_between
 from .outline import Wall
 from .roof.place import Roof, kinds_on, plan_roof
@@ -44,7 +49,7 @@ from .stoop import Stoop, plan_stoop
 from .styles import STYLES, Style
 from .tower import plan_tower
 from .variants import Variants, only
-from .windows import DRESS_OUT, DRESS_REACH, framed, window_dressing
+from .windows import DRESS_OUT, DRESS_REACH, FRAME, PANE_IN, framed, window_dressing
 
 PLAN_VERSION: int = 2
 
@@ -112,6 +117,7 @@ class Plan:
     stoop: Stoop | None = None        # the steps up to the door
     solids: tuple[Solid, ...] = ()    # closed meshes: what stands on the roof, and traces on a side wall
     rooftop: tuple[RoofPart, ...] = ()
+    drawings: tuple[Callable, ...] = field(default=(), compare=False, repr=False)     # what drew the parts, quads and solids (detail.py)
 
 
 # ---------- seeded choices -------------------------------------------------
@@ -226,13 +232,13 @@ def _pick_colors(st: Style, spec: BuildingSpec) -> dict[str, str]:
 
 # ---------- windows ---------------------------------------------------------
 
-def _window_parts(lo: Vec3, hi: Vec3, o: Opening, v: Variants, glazing: bool) -> list[Box]:
+def _window_parts(lo: Vec3, hi: Vec3, o: Opening, pattern: str, glazing: bool, fine: Fine = WHOLE) -> list[Box]:
     """`glazing` models the window's pattern (glazing.py); otherwise it is a frame and one pane."""
     if glazing:
-        parts = glaze(lo, hi, o, v.window)
+        parts = glaze(lo, hi, o, pattern, fine)
     else:
-        parts = framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess)
-    return parts + window_dressing(lo, hi, o)
+        parts = plainer(lo, hi, o, framed(lo, hi, o.face, o.u0, o.u1, o.z0, o.z1, 0.6 * o.recess), fine, FRAME - PANE_IN)
+    return parts + window_dressing(lo, hi, o, fine)
 
 
 # ---------- layout ---------------------------------------------------------
@@ -330,7 +336,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
                     "lobby" if any(o.kind == "door" for o in t.openings) else "",
                     tuple(sorted({round(z, 6) for z in t.roof_levels})), levels, st.allowance,
                     t.bays, (), {f: round(m, 4) for f, m in t.modules.items()}, t.mechanical,
-                    solids=t.solids, rooftop=t.rooftop)
+                    solids=t.solids, rooftop=t.rooftop, drawings=t.drawings)
     seeded = streams("buildings", spec.archetype, spec.seed)
     full = tuple(f for f in FACES if levels[f] == "full")
     n = spec.floors
@@ -392,8 +398,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
     starts = [0, bs] if 0 < bs < n else [0]
 
     tiers: list[Tier] = []
-    parts: list[Box] = []
-    quads: list[Quad] = []
+    sketch = Sketch()
     openings: list[Opening] = []
     roof_levels: list[float] = []
     bay_rows: list[BayRow] = []
@@ -423,19 +428,16 @@ def plan_building(spec: BuildingSpec) -> Plan:
         uc = (bay.u0 + bay.u1) / 2
         door = Opening("door", "front", uc - door_w / 2, uc + door_w / 2, base + foot, base + head,
                        0.5 if entrance == "lobby" else DOOR_RECESS, uc, entrance, bay.u0, bay.u1)
-        drawn, v = _entrance(street, door, v, storey_z[0] + heights[0] - drop, base + lift)
-        quads += drawn
+        _, v = sketch.draw(_entrance, street, door, v, storey_z[0] + heights[0] - drop, base + lift)
         ground.append(door)
         if base + lift > 0:
-            drawn, steps = plan_stoop(street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
-                                      (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
-            quads += drawn
+            _, steps = sketch.draw(plan_stoop, street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
+                                   (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
     if shopfront:
         under = runs.get("front")
-        drawn, found_openings, shops = plan_shops(
-            street, grid_x, shop_bays, heights[0] - drop, st, v.pier if st.shopfront else "none", v.door_style,
+        _, found_openings, shops = sketch.draw(
+            plan_shops, street, grid_x, shop_bays, heights[0] - drop, st, v.pier if st.shopfront else "none", v.door_style,
             seeded, (under[0].u0, under[-1].u1) if under else None, (-w2, w2), ends)
-        quads += drawn
         ground += found_openings
 
     blind_share = seeded("blind share").draw(st.blind_share)
@@ -456,7 +458,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
 
     def add_opening(lo: Vec3, hi: Vec3, o: Opening, cutters: list[Box]) -> None:
         if o.kind == "window":
-            parts.extend(_window_parts(lo, hi, o, v, st.glazing and levels[o.face] == "full"))
+            sketch.draw(_window_parts, lo, hi, o, v.window, st.glazing and levels[o.face] == "full")
         openings.append(o)
         # a hole down to its tier's foot is cut through it: its floor is the tier below
         z0 = o.z0 - 0.2 if o.z0 < lo[2] + 1e-6 else o.z0
@@ -538,38 +540,31 @@ def plan_building(spec: BuildingSpec) -> Plan:
     tlo, thi = tiers[-1].lo, tiers[-1].hi
     walls = building(tlo, thi, full)
     if base + lift > 0:
-        quads += run(walls, tuple((off, h + base + lift) for off, h in WATER_TABLE), -0.05, "trim", "water_table")
+        sketch.draw(run, walls, tuple((off, h + base + lift) for off, h in WATER_TABLE), -0.05, "trim", "water_table")
     courses = [k for k in range(n - 1) if v.courses == "every" or v.courses == "alternate" and k % 2 == 0
                or k == 0 and (v.courses == "ground" or shopfront)] if full else []
     for k in courses:
         z = storey_z[k] + heights[k]
-        quads += shop_cornice(walls, z, low) if k == 0 and shopfront else course(walls, z)
+        sketch.draw(*((shop_cornice, walls, z, low) if k == 0 and shopfront else (course, walls, z)))
     plain_courses = any(k > 0 or not shopfront for k in courses)
     raised = v.raised_parapet and levels["front"] == "full"
-    boxes, drawn = plan_cornice(tlo, thi, v.cornice, v.paired, raised, full,
-                                tuple(f for f in FACES if levels[f] != "blank"))
-    parts += boxes
-    quads += drawn
+    sketch.draw(plan_cornice, tlo, thi, v.cornice, v.paired, raised, full, tuple(f for f in FACES if levels[f] != "blank"))
 
-    roof, sides, relief = _top(st, v, n, tlo, thi, levels, raised, storey_z[1] if n > 1 else None, seeded)
-    parts += sides
+    roof, relief = _top(st, v, n, tlo, thi, levels, raised, storey_z[1] if n > 1 else None, seeded, sketch)
     tiers[-1] = replace(tiers[-1], cutters=(*tiers[-1].cutters, *relief))
 
     for face, bays in runs.items():
         dressed = [DRESS_OUT.get(o.variant, 0.0) for o in openings if o.kind == "window" and o.face == face]
-        iron, strips, info = fire_escape(tlo, thi, face, bays, storey_z, v.escape_dir,
-                                         COURSE_OUT if plain_courses and face in full else 0.0,
-                                         max(dressed, default=0.0))
-        parts += iron
-        quads += strips
+        *_, info = sketch.draw(fire_escape, tlo, thi, face, bays, storey_z, v.escape_dir,
+                               COURSE_OUT if plain_courses and face in full else 0.0, max(dressed, default=0.0))
         escapes.append(info)
 
     roof_levels.extend(t.hi[2] for t in tiers)
     return Plan(
         spec=spec,
         tiers=tuple(tiers),
-        parts=tuple(parts),
-        quads=tuple(quads),
+        parts=tuple(sketch.boxes),
+        quads=tuple(sketch.quads),
         openings=tuple(openings),
         colors=colors,
         variants=_built(st, v, n, heights, grid_x, grid_y, openings, levels, courses, shops, steps,
@@ -584,13 +579,14 @@ def plan_building(spec: BuildingSpec) -> Plan:
         modules={},
         shops=tuple(shops),
         stoop=steps,
-        solids=tuple(roof.solids),
+        solids=tuple(sketch.solids),
         rooftop=tuple(roof.parts),
+        drawings=tuple(sketch.drawings),
     )
 
 
 def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[str, str], raised: bool,
-         second: float | None, seeded: Streams) -> tuple[Roof, list[Box], list[Box]]:
+         second: float | None, seeded: Streams, sketch: Sketch) -> tuple[Roof, list[Box]]:
     """What is over the roof of a row building whose top tier is lo..hi: the parts on it, the parapets
     of its blank faces, and what is cut from that tier for their relief, which begins over the floor at `second`
     but where an old neighbour stood."""
@@ -607,29 +603,28 @@ def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[s
         ("left", lo[0] if levels["left"] == "blank" else roof.clear[0]),
         ("right", hi[0] if levels["right"] == "blank" else roof.clear[1]))}     # a blank face has it in its plane
     plan_roof(roof, floors, dict(st.rooftop), chimneys, seeded)
+    for make in roof.drawings:
+        sketch.draw(make)
 
-    boxes: list[Box] = []
     relief: list[Box] = []
     wall = {f: WALL if walled[f] else THICK if levels[f] == "blank" else 0.0 for f in FACES}
     for face in (f for f in FACES if levels[f] == "blank"):
         if face in ("front", "back"):       # between the parapets of full and plain sides, before those of blank ones
             ends = lo[0] + WALL * walled["left"], hi[0] - WALL * walled["right"]
-            boxes += end_wall(lo, hi, face, ends)
+            sketch.draw(end_wall, lo, hi, face, ends)
             continue
         stacks = [p for p in roof.parts if p.kind == "chimney" and (p.position[0] < (lo[0] + hi[0]) / 2) == (face == "left")]
-        side = side_wall(lo, hi, face, (lo[1] + wall["front"], hi[1] - wall["back"]), crest, stacks,
-                         lo[2] + 1.2 if second is None else second, v.storey_height if floors > 1 else math.inf, seeded)
-        boxes += side.boxes
-        relief += side.cutters
-        roof.solids += side.solids
-    return roof, boxes, relief
+        _, _, cutters = sketch.draw(side_wall, lo, hi, face, (lo[1] + wall["front"], hi[1] - wall["back"]), crest, stacks,
+                                     lo[2] + 1.2 if second is None else second, v.storey_height if floors > 1 else math.inf, seeded)
+        relief += cutters
+    return roof, relief
 
 
-def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float
+def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float, fine: Fine = WHOLE
               ) -> tuple[list[Quad], Variants]:
     """The street door in the hole `o` and what is round it, under a storey that ends at `top`
     and over a `floor`; and the variants with what the hole and the wall had room for."""
-    art = Art(street, "door")
+    art = Art(street, "door", fine=fine)
     if o.variant == "lobby":
         lobby_door(art, o)
         return art.quads, replace(v, door="double", door_style="full_glass", transom="light",

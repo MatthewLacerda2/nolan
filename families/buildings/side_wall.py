@@ -8,11 +8,11 @@ or the base up, a shade off the wall's own colour.
 Over the roof a parapet steps down from the cornice to the back, round the stacks.
 """
 from collections.abc import Sequence
-from dataclasses import dataclass
 
 from core.mesh import extrude
 from core.streams import Streams
 
+from .detail import WHOLE, Fine
 from .face import Box, RoofPart, Solid, Vec3, face_box, face_pt
 
 THICK: float = 0.22             # of the parapet: a brick and a half shared by two houses
@@ -34,13 +34,6 @@ OLD_CHANCE: float = 0.14        # of a wall; many have no room for one
 OLD_OUT: float = 0.03           # the old brick stands this far out of the field
 
 
-@dataclass(frozen=True)
-class SideWall:
-    boxes: tuple[Box, ...]
-    solids: tuple[Solid, ...]
-    cutters: tuple[Box, ...]    # from the top tier: one under an old house goes down past its foot
-
-
 def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, float]],
              lip: float = COPING_IN) -> list[Box]:
     """A wall in the plane of a face with a coping, by runs of (u0, u1, height with the coping).
@@ -55,8 +48,8 @@ def _parapet(lo: Vec3, hi: Vec3, face: str, runs: Sequence[tuple[float, float, f
     return out
 
 
-def end_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float]) -> list[Box]:
-    """A blank front or back: a level parapet, as chimneys stand by the side walls."""
+def end_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], fine: Fine = WHOLE) -> list[Box]:
+    """A blank front or back: a level parapet, as chimneys stand by the side walls. It is the same at every level."""
     return _parapet(lo, hi, face, [(*ends, LOWEST)], 0.0)
 
 
@@ -70,11 +63,13 @@ def _steps(seeded: Streams, face: str, a: float, b: float, crest: float) -> list
 
 
 def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: float, stacks: Sequence[RoofPart],
-              field_foot: float, storey: float, seeded: Streams) -> SideWall:
+              field_foot: float, storey: float, seeded: Streams, fine: Fine = WHOLE
+              ) -> tuple[list[Box], list[Solid], tuple[Box, ...]]:
     """The blank `face`, left or right, of the top tier lo..hi. `ends` are where the parapets of the front
     and the back end, `crest` is the height of the cornice over the roof, `stacks` are the chimneys in
     this wall, `field_foot` is where the relief may begin,
-    `storey` the height of one."""
+    `storey` the height of one. Gives its parapet, its old house, and what is cut from the tier, at every level: an old
+    house stands in it, and its cut goes down past its foot."""
     stood = sorted((c.box[0][1], c.box[1][1]) for c in stacks)
     breasts = [(a - BESIDE, b + BESIDE, True) for a, b in stood]
     if not breasts:
@@ -105,7 +100,7 @@ def side_wall(lo: Vec3, hi: Vec3, face: str, ends: tuple[float, float], crest: f
         solids = _old_house(lo, hi, face, fields[0], z1, storey, seeded)
         if solids:
             cutters[0] = face_box(lo, hi, face, *fields[0], lo[2] - 0.1, z1, 0.1, -RELIEF, "cut")
-    return SideWall(tuple(boxes), tuple(solids), tuple(cutters))
+    return boxes, solids, tuple(cutters)
 
 
 def _old_house(lo: Vec3, hi: Vec3, face: str, span: tuple[float, float], most: float, storey: float,

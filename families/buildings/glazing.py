@@ -7,10 +7,17 @@ the same plane where the glass would be, never a surface inside.
 
 Depths run inward from the casing's front, which stands 0.6 of the recess behind the
 wall: casing, upper sash, lower sash, each set back from the one before.
+
+Coarser (`plainer`), a window is made from the same lights and bars: a face of frame behind the lights, and before it the casing and
+the sashes in one, flat, until the face alone will do. The hole in the wall stays at every level, and the lights keep
+their depth: the wall, the frames and the glass are objects of their own, and each may be shown at another level.
 """
 import math
+from collections.abc import Sequence
+from typing import NamedTuple
 
-from .face import NO_BACK, OUT_ONLY, Box, BoxRole, Opening, Vec3, face_box
+from .detail import WHOLE, Fine
+from .face import NO_BACK, NORMAL_AXIS, OUT_ONLY, U_AXIS, Box, BoxRole, Opening, Vec3, face_box
 
 CASING: float = 0.05        # the fixed frame lining the hole
 STILE: float = 0.055
@@ -29,6 +36,12 @@ AC_WIDTH: float = 0.5       # a small window unit: about 20 x 14 in, 10 in past 
 AC_HEIGHT: float = 0.35
 AC_OUT: float = 0.25
 
+BEHIND: tuple[float, float] = (0.02, 0.35)      # from the deepest light to a face of frame behind them: metres, or slacks if that is more
+MOST_BEHIND: float = 0.14   # and from the casing's front, at the most
+HOLE_ROOM: float = 0.01     # and from there to the back of the hole
+ONE_FACE: float = 0.1        # slack from which a frame is that face alone: its casing stands less than that before it
+JOINED: float = 0.5         # lights with no more than this many slacks between them are one
+BAR_MIN: float = 0.3        # a glazing bar under this many slacks goes
 Span = tuple[float, float]
 
 
@@ -218,7 +231,7 @@ def _fixed(w: _Window, u0: float, u1: float, z0: float, z1: float) -> None:
     w.pane(a, b, c, d, near + SET_BACK)
 
 
-def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
+def _modelled(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
     """The casing, sashes, bars and panes of one window opening.
 
     `sash` one light over one; `two_over_two` an upright bar in each sash; `casement` a
@@ -247,3 +260,134 @@ def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str) -> list[Box]:
             _sash(w, a, b, z0, z1, 2 if pattern == "two_over_two" else 1,
                   o.air_conditioner and i == 0)
     return w.boxes
+
+
+def glaze(lo: Vec3, hi: Vec3, o: Opening, pattern: str, fine: Fine = WHOLE) -> list[Box]:
+    """A window of a full face (`_modelled`), or what it becomes."""
+    return plainer(lo, hi, o, _modelled(lo, hi, o, pattern), fine)
+
+
+# ---------- coarser -----------------------------------------------------------
+
+class _Light(NamedTuple):
+    """One pane, the blind over it included: a rectangle on the face, `near` behind the wall."""
+    u0: float
+    u1: float
+    z0: float
+    z1: float
+    near: float
+    area: float         # of what it stands for, where it is several
+
+
+def plainer(lo: Vec3, hi: Vec3, o: Opening, boxes: list[Box], fine: Fine, under: float = 0.0) -> list[Box]:
+    """The window that `boxes` model in the hole `o`, as the detail of its frame and of its glass has it. Its panes run on
+    `under` its frame by so much."""
+    steel, glass = fine.slack("frame"), fine.slack("glass")
+    if not steel and not glass:
+        return boxes
+    ua, na = U_AXIS[o.face], NORMAL_AXIS[o.face]
+    plane = {"front": lo[1], "back": hi[1], "left": lo[0], "right": hi[0]}[o.face]
+
+    def flat(b: Box) -> tuple[float, float, float, float, float]:
+        return b.lo[ua], b.hi[ua], b.lo[2], b.hi[2], min(abs(b.lo[na] - plane), abs(b.hi[na] - plane))
+
+    def strip(role: BoxRole, u0: float, u1: float, z0: float, z1: float, near: float) -> Box:
+        return face_box(lo, hi, o.face, u0, u1, z0, z1, -near, -near - 0.01, role, OUT_ONLY)
+    lights = [p._replace(u0=p.u0 + under, u1=p.u1 - under, z0=p.z0 + under, z1=p.z1 - under)
+              for p in _lights([flat(b) for b in boxes if b.role in ("glass", "blind")])]
+    out = [b for b in boxes if b.role not in ("glass", "blind", "frame")] if not fine.under("ac", 0.024, 3.0) else _cases(boxes, fine)
+
+    front = 0.6 * o.recess
+    if steel:       # seen past the edge of a light, as the sides of its frame were
+        behind = max(p.near for p in lights) + max(BEHIND[0], BEHIND[1] * steel)
+        out.append(strip("frame", o.u0, o.u1, o.z0, o.z1, min(behind, front + MOST_BEHIND, o.recess - HOLE_ROOM)))
+    if 0.0 < steel < ONE_FACE:
+        out += [strip("frame", *part, front) for part in _members((o.u0, o.u1, o.z0, o.z1), lights) if min(
+            part[1] - part[0], part[3] - part[2]) > 1e-4]
+    if steel:       # the bars in a light
+        for u0, u1, z0, z1, near in (flat(b) for b in boxes if b.role == "frame"):
+            within = any(p.u0 - 1e-6 <= u0 and u1 <= p.u1 + 1e-6 and p.z0 - 1e-6 <= z0 and z1 <= p.z1 + 1e-6 for p in lights)
+            if within and min(u1 - u0, z1 - z0) > BAR_MIN * steel:
+                out.append(strip("frame", u0, u1, z0, z1, near))
+    else:
+        out += [b for b in boxes if b.role == "frame"]
+
+    hem = o.z1 - o.blind * (o.z1 - o.z0) if o.blind else math.inf
+    for p in _joined(lights, JOINED * glass) if glass else lights:
+        u0, u1, z0, z1, *_ = p
+        sliver = max(BLIND_SLIVER, 0.5 * glass)
+        at = z0 if hem - z0 < sliver else z1 if z1 - hem < sliver else hem
+        if at > z0:
+            out.append(strip("glass", u0, u1, z0, at, p.near))
+        if at < z1:
+            out.append(strip("blind", u0, u1, at, z1, p.near))
+    return out
+
+
+def _cases(boxes: list[Box], fine: Fine) -> list[Box]:
+    """An air conditioner without its grille: the whole of its case, closed in front."""
+    case = [b for b in boxes if b.role == "ac"]
+    if not case:
+        return []
+    lo, hi = (tuple(pick(c) for c in zip(*ends)) for pick, ends in ((min, [b.lo for b in case]), (max, [b.hi for b in case])))
+    shut = {f for b in case for f in b.faces}
+    return [Box("ac", lo, hi, tuple(sorted(shut)))]
+
+
+def _lights(panes: Sequence[tuple[float, float, float, float, float]]) -> list[_Light]:
+    """The panes, a blind and the glass under it as one."""
+    out: list[_Light] = []
+    for u0, u1, z0, z1, near in sorted(panes, key=lambda p: (p[0], p[1], p[2])):
+        last = out[-1] if out else None
+        if last and last[:2] == (u0, u1) and abs(last.z1 - z0) < 1e-9 and last.near == near:
+            out[-1] = last._replace(z1=z1, area=last.area + (u1 - u0) * (z1 - z0))
+        else:
+            out.append(_Light(u0, u1, z0, z1, near, (u1 - u0) * (z1 - z0)))
+    return out
+
+
+def _round(lights: Sequence[_Light]) -> tuple[float, float, float, float]:
+    return min(p.u0 for p in lights), max(p.u1 for p in lights), min(p.z0 for p in lights), max(p.z1 for p in lights)
+
+
+def _parted(lights: Sequence[_Light]) -> tuple[int, float, float, list[_Light], list[_Light]] | None:
+    """The first line, upright (0) or level (2), that parts the lights and cuts none: where it starts and ends, and both parts."""
+    for axis in (0, 2):
+        ranked = sorted(lights, key=lambda p: p[axis])
+        reach = -math.inf
+        for k, p in enumerate(ranked):
+            if k and p[axis] > reach + 1e-9:
+                return axis, reach, p[axis], ranked[:k], ranked[k:]
+            reach = max(reach, p[axis + 1])
+    return None
+
+
+def _members(cell: tuple[float, float, float, float], lights: Sequence[_Light]) -> list[tuple[float, float, float, float]]:
+    """What is not light in a `cell`, as few rectangles: round all its lights, then between them."""
+    u0, u1, z0, z1 = cell
+    a, b, c, d = _round(lights)
+    out = [(u0, a, z0, z1), (b, u1, z0, z1), (a, b, z0, c), (a, b, d, z1)]
+    if cut := _parted(lights):
+        axis, low, high, one, two = cut
+        if axis:
+            out += [(a, b, low, high), *_members((a, b, c, low), one), *_members((a, b, high, d), two)]
+        else:
+            out += [(low, high, c, d), *_members((a, low, c, d), one), *_members((high, b, c, d), two)]
+    return out
+
+
+def _joined(lights: Sequence[_Light], gap: float) -> list[_Light]:
+    """The lights with those no more than `gap` apart made one, in their middle and as large as they are together, at the depth
+    of the deepest."""
+    cut = _parted(lights)
+    if not cut:
+        return list(lights)
+    _, low, high, one, two = cut
+    parts = [*_joined(one, gap), *_joined(two, gap)]
+    if high - low > gap or len(parts) != 2:
+        return parts
+    u0, u1, z0, z1 = _round(parts)
+    area = sum(p.area for p in parts)
+    share = (1 - (area / ((u1 - u0) * (z1 - z0))) ** 0.5) / 2
+    return [_Light(u0 + share * (u1 - u0), u1 - share * (u1 - u0), z0 + share * (z1 - z0), z1 - share * (z1 - z0),
+                   max(p.near for p in parts), area)]
