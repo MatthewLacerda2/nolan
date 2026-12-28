@@ -403,7 +403,7 @@ def _keep_normals(body: bpy.types.Object) -> None:
     kept.data.foreach_set("vector", normals.ravel())
 
 
-ALIKE: float = 0.03         # two faces lie alike where the cosines of their turn from a third are this near: some 14 degrees
+REACH: float = 0.012        # and how far round that place level 0's faces are looked at, m: past the coarser shell's slack, short of the next row
 NUDGE: float = 0.03         # how far into a face its corner is looked at, past a crease's narrow strip, m
 
 
@@ -433,9 +433,8 @@ def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.ty
         for i in face.loop_indices:
             at = me.vertices[me.loops[i].vertex_index].co
             inside = at + (middle - at) * min(1.0, NUDGE / max((middle - at).length, 1e-9))
-            near = tree.find_nearest_range(inside, NUDGE) or [tree.find_nearest(inside)]
-            most = max(hit[1].dot(face.normal) for hit in near)
-            k = min((hit for hit in near if hit[1].dot(face.normal) > most - ALIKE), key=lambda hit: (hit[3], hit[2]))[2]      # the nearest that lies as the face does
+            near = tree.find_nearest_range(inside, REACH) or [tree.find_nearest(inside)]
+            k = max(near, key=lambda hit: (round(hit[1].dot(face.normal), 3), -hit[3]))[2]      # the one that lies most as the face does
             shares = poly_3d_calc(corners[k], closest_point_on_tri(at, *corners[k]))
             kept[i].vector = sum((n * share for n, share in zip(normals[k], shares)), Vector()).normalized()
     bpy.data.objects.remove(whole, do_unlink=True)
