@@ -29,7 +29,7 @@ jobs:
       matrix:
         # How many runners share the tests: one more number, one more part. GitHub runs 20 jobs at
         # once, so of two pull requests tested together a few parts of the second wait for the first's.
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@v4
 
