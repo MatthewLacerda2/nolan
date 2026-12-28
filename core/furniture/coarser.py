@@ -7,12 +7,14 @@ is left are places of the full one. With no slack nothing here leaves anything o
 import math
 from collections.abc import Iterable, Sequence
 
-from core.mesh import Detail, Vec3, dot, norm, sub
+from core.mesh import Detail, Vec2, Vec3, dot, ellipse, norm, sub
 
 from .parts import Part
 
-TURN: float = math.radians(50)  # an edge that turned less than this shaded soft, and does with fewer points too
+HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard, where a family says no other
+ROUNDED: int = 2                # sides of a round that shades hard at full detail, for each one left
 EASED: float = 0.42             # how far a corner that is rounded over stands in from a sharp one / the radius
+SOFTER: float = 2.5             # how much more than the slack a fold in a soft face may leave it off its place: it is seen by its light alone
 RUN: float = 10.0               # a flat run is this many times as long as the slack, ..
 BESIDE: float = 4.0             # .. and this many times as long as what it ends at
 
@@ -33,13 +35,43 @@ def sides_of(radius: float, sides: int, detail: Detail) -> int:
     """How many sides a round of this radius has that has `sides` at full detail."""
     if not detail.slack:
         return detail.turn(sides)
-    enough = math.pi / math.acos(1.0 - detail.slack / radius) if radius > 2 * detail.slack else 3
-    return max(3, min(detail.turn(sides), math.ceil(enough)))
+    enough = math.pi / math.acos(1.0 - detail.slack / 2 / radius) if radius > detail.slack else 3
+    return max(4 if radius > detail.slack else 3, min(detail.turn(sides), math.ceil(enough)))
+
+
+def steps_of(radius: float, steps: int, detail: Detail) -> int:
+    """How many steps a quarter round of this radius has that has `steps` at full detail."""
+    if not detail.slack:
+        return detail.steps(steps)
+    return next((n for n in range(1, steps) if radius * (1.0 - math.cos(math.pi / 4 / n)) <= detail.slack / 2), steps)
+
+
+def section_of(a: float, b: float, sides: int, detail: Detail, angle: float, size: float = 1.0) -> tuple[list[Vec2], bool]:
+    """(the section of a round rod of half-sizes (a, b), whether its sides shade soft). `size` is how much larger it gets along its line. One
+    whose few sides shade hard at full detail, as they turn by more than `angle`, is a prism of every
+    other one of them, or as it was where only some do."""
+    if not detail.slack:
+        return ellipse(a, b, sides, detail), False
+    full = [(*p, 0.0) for p in ellipse(a, b, sides)]
+    turns = [_turn(full, k) > angle for k in range(sides)]
+    if any(turns) and (not all(turns) or sides % ROUNDED):
+        return ellipse(a, b, sides), False
+    if any(turns):
+        left = sides // ROUNDED
+        more, start = widened(left), 1.5 * math.pi / left
+        return [(more * a * math.cos(start + 2 * math.pi * k / left), more * b * math.sin(start + 2 * math.pi * k / left)) for k in range(left)], False
+    left = sides_of(max(a, b) * size, sides, detail)
+    return ellipse(widened(left) * a, widened(left) * b, left), True
 
 
 def widened(sides: int) -> float:
     """How much larger a round of so few sides is drawn, for it to look as thick as the round one."""
     return math.pi / (sides * math.sin(math.pi / sides))
+
+
+def eased(line: Line) -> Line:
+    """A line over a soft face as `kept_along` and `kept_round` are to see it: with its folds smaller by `SOFTER`."""
+    return [(x / SOFTER, y / SOFTER, z / SOFTER) for x, y, z in line]
 
 
 # ---------- which lines stay --------------------------------------------------
@@ -53,9 +85,9 @@ def kept_along(lines: Sequence[Line], detail: Detail, fixed: Iterable[int] = ())
 
 
 def kept_round(lines: Sequence[Line], detail: Detail) -> list[int]:
-    """The same of a surface that closes on itself: three or more, those that reach the furthest each way among them."""
+    """The same of a surface that closes on itself: four or more, those that reach the furthest each way among them."""
     n = len(lines)
-    if not detail.slack or n < 4:
+    if not detail.slack or n < 5:
         return list(range(n))
     ends = set()
     for axis in range(3):
@@ -66,8 +98,8 @@ def kept_round(lines: Sequence[Line], detail: Detail) -> list[int]:
     order = [*range(start, n), *range(start + 1)]
     looped = [lines[k] for k in order]
     fixed = {order.index(k) for k in ends}
-    if len(fixed) < 3:
-        fixed |= {n // 3, 2 * n // 3}
+    if len(fixed) < 4:
+        fixed |= {n // 4, n // 2, 3 * n // 4}
     ks = detail.kept(looped, fixed | _run_ends(looped, detail, fixed, True))
     return sorted(order[k] for k in ks[:-1])
 
@@ -92,13 +124,18 @@ def _run_ends(lines: Sequence[Line], detail: Detail, fixed: set[int], closed: bo
     return {k for one, k, two in pairs if max(one, two) > max(RUN * detail.slack, BESIDE * min(one, two))}
 
 
-def softened(line: Sequence[Vec3], keep: Sequence[int]) -> list[int]:
-    """Which of the corners kept of a closed line are to shade soft though they turn far: those that were on a round, by their
+def softened(line: Sequence[Vec3], keep: Sequence[int], angle: float) -> list[int]:
+    """Which of the corners kept of a closed line are to shade soft though they turn far: those that turned less than `angle`, by their
     places in `keep`."""
     if len(keep) == len(line):
         return []
     left = [line[k] for k in keep]
-    return [i for i, k in enumerate(keep) if _turn(line, k) < TURN <= _turn(left, i)]
+    return [i for i, k in enumerate(keep) if _turn(line, k) <= angle < _turn(left, i)]
+
+
+def cornered(line: Sequence[Vec3]) -> list[int]:
+    """The corners of a closed line that turn far, by their places."""
+    return [k for k in range(len(line)) if _turn(line, k) > HARD]
 
 
 def _turn(line: Sequence[Vec3], k: int) -> float:

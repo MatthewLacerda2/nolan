@@ -78,7 +78,7 @@ class Plan:
 
     def meshes(self, level: int = 0) -> dict[str, Mesh]:
         """One mesh per role at a level of detail, its faces' roles the zones that `finishes` paints."""
-        return role_meshes(self.parts, self.solids, self.finishes, level, mesh_of)
+        return role_meshes(self.parts, self.solids, self.finishes, level, self.hard, mesh_of)
 
     @cached_property
     def size(self) -> tuple[float, float, float]:
@@ -175,8 +175,8 @@ def _leant(front: Seen, x: float, z: float, lean: float) -> float:
     return sum(at) / 2
 
 
-def mesh_of(part: Shape, detail: Detail = FULL) -> list[Mesh]:
-    return part.meshes(detail) if isinstance(part, Cloth) else part_mesh(part, detail)
+def mesh_of(part: Shape, detail: Detail = FULL, angle: float = HARD) -> list[Mesh]:
+    return part.meshes(detail) if isinstance(part, Cloth) else part_mesh(part, detail, angle)
 
 
 def plan_bed(spec: BedSpec) -> Plan:

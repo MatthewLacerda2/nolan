@@ -31,14 +31,15 @@ SPREAD: tuple[float, float] = (0.7548776662466927, 0.5698402909980532)      # st
 # ---------- how a surface is shaded -------------------------------------------
 
 def creased(mesh: Mesh, angle: float) -> Mesh:
-    """The mesh with every edge that turns more than `angle` sharp, but for its soft ones: what a family gets that shades by the angle
+    """The mesh with every edge that turns more than `angle` sharp beside its own sharp ones, but for its soft ones: what a family gets that shades by the angle
     (`core.objects.weighed_object`)."""
     flat, sides = [norm(face_normal(mesh, f)) for f in mesh.faces], {}
     for k, f in enumerate(mesh.faces):
         for a, b in zip(f, (*f[1:], f[0])):
             sides.setdefault((min(a, b), max(a, b)), []).append(k)
     soft, least = {(min(e), max(e)) for e in mesh.soft}, math.cos(angle)
-    return replace(mesh, sharp=tuple(e for e, own in sides.items() if e not in soft and len(own) == 2 and dot(flat[own[0]], flat[own[1]]) < least))
+    far = tuple(e for e, own in sides.items() if e not in soft and len(own) == 2 and dot(flat[own[0]], flat[own[1]]) < least)
+    return replace(mesh, sharp=mesh.sharp + far)
 
 
 def corner_normals(mesh: Mesh, smooth: bool = True, by_area: bool = False) -> list[tuple[Vec3, ...]]:

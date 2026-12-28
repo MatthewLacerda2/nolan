@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import cached_property
 
-from core.furniture.coarser import kept_along, kept_round, lost, softened
+from core.furniture.coarser import HARD, kept_along, kept_round, lost, softened
 from core.furniture.parts import TOUCH, Bar, Joint, Part, Shape, rests
 from core.furniture.solids import part_mesh
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, outward, scale, sub
@@ -164,12 +164,12 @@ class Shell(Part):
         return Bar(name, "frame", path, wire, wire, self.axis, (rests(self.name, 0.0032),), closed=True, sides=6)
 
 
-def shell_mesh(shell: Shell, detail: Detail = FULL) -> Mesh:
+def shell_mesh(shell: Shell, detail: Detail = FULL, angle: float = HARD) -> Mesh:
     """Closed, its faces outward. UVs in metres, V along its line. At a coarser level it has fewer sides and fewer rings, and is without pleats
     that are too small to be made."""
     n = len(shell.outline)
     if detail.slack:
-        return _fewer(shell, detail)
+        return _fewer(shell, detail, angle)
     if detail != FULL and n >= ROUND:           # a rounder one is cut coarser, in whole pairs, as pleats come
         step = max(1, round(1 / detail.share)) if not shell.pleat else 1
         shell = replace(shell, outline=shell.outline[::step])
@@ -177,7 +177,7 @@ def shell_mesh(shell: Shell, detail: Detail = FULL) -> Mesh:
     return _skin(shell, shell.line, shell.inner)
 
 
-def _fewer(shell: Shell, detail: Detail) -> Mesh:
+def _fewer(shell: Shell, detail: Detail, angle: float) -> Mesh:
     if 0 < shell.pleat <= detail.slack:         # as wide as its pleats are in the middle
         half = shell.pleat / 2
         shell = replace(shell, line=tuple((h, r - half if r > half else r) for h, r in shell.line), pleat=0.0)
@@ -188,7 +188,7 @@ def _fewer(shell: Shell, detail: Detail) -> Mesh:
         widest = max(r for _, r in line)
         keep = kept_round([[(widest * u, widest * v, 0.0)] for u, v in shell.outline], detail)
         flat = [(u, v, 0.0) for u, v in shell.outline]
-        round_at = softened(flat, keep)
+        round_at = softened(flat, keep, angle)
         shell = replace(shell, outline=tuple(shell.outline[k] for k in keep))
     else:
         round_at = []
@@ -222,8 +222,8 @@ def _skin(shell: Shell, line: Line, inner: Line, round_at: Sequence[int] = ()) -
     return outward(replace(mb.mesh(), uvs=tuple(uvs), soft=soft))
 
 
-def solid_of(part: Shape | Shell, detail: Detail = FULL) -> list[Mesh]:
+def solid_of(part: Shape | Shell, detail: Detail = FULL, angle: float = HARD) -> list[Mesh]:
     """The closed meshes of any part of a lamp."""
     if lost(part, detail):
         return []
-    return [shell_mesh(part, detail)] if isinstance(part, Shell) else part_mesh(part, detail)
+    return [shell_mesh(part, detail, angle)] if isinstance(part, Shell) else part_mesh(part, detail, angle)

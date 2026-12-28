@@ -69,7 +69,7 @@ class Plan:
 
     def meshes(self, level: int = 0) -> dict[str, Mesh]:
         """One mesh per role at a level of detail."""
-        return role_meshes(self.parts, self.solids, self.finishes, level, part_mesh)
+        return role_meshes(self.parts, self.solids, self.finishes, level, self.hard)
 
     @cached_property
     def size(self) -> tuple[float, float, float]:

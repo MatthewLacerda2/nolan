@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from core.mesh import Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sweep
 
-from .coarser import kept_along, kept_grid, kept_round, sides_of
+from .coarser import cornered, eased, kept_along, kept_grid, kept_round, sides_of
 from .soft import ARC, SETTLE, Quilt, Soft, Wrap
 
 FACE = (0.985, 0.95, 0.89, 0.80, 0.68, 0.53, 0.36, 0.18)       # the rings over a soft face, as shares of its rim
@@ -30,7 +30,7 @@ def soft_mesh(part: Soft, detail: Detail) -> list[Mesh]:
     if part.flange:
         out.append(_flange(part, part.flange, part.role, detail))
     if part.fringe:
-        out += [_flange(part, 0.9 * part.fringe, f"{part.role} 2", detail)] if slack else _strands(part)
+        out += [_flange(part, 0.9 * part.fringe, f"{part.role} 2", detail, 0.0)] if slack else _strands(part)
     return _settled(out, part.floor) if part.floor is not None else out
 
 
@@ -137,7 +137,9 @@ def _cushion(part: Soft, detail: Detail) -> Mesh:
                 mb.face((loop[k], loop[j], ids[j], ids[k])[::turn], part.role)
                 uvs.append((places[k], places[j], inner[j], inner[k])[::turn])
             loop, places = ids, inner
-    return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+    # where its wall turns a corner the rounding on one side of that would bend the light of the other
+    sharp = [(one[k], two[k]) for k in cornered([(*p, 0.0) for p in outline]) for one, two in zip(walls, walls[1:])] if detail.slack else ()
+    return outward(replace(mb.mesh(), uvs=tuple(uvs), sharp=tuple(sharp)))
 
 
 def _side(top: bool) -> str:
@@ -160,20 +162,20 @@ def _fewer(part: Soft, walls: list[list[Vec3]], rim: list[Vec2], shares: dict[bo
         ring = [(first + k - nu) % n for k in range(n)]      # from the front left corner on
         lines = [lines[k] for k in ring]
         for k in range(nu + 1):
-            lines[k] += [some[k] for row in inner for _, some in row]
+            lines[k] += eased([some[k] for row in inner for _, some in row])
         for r, row in enumerate(inner):
-            lines[(nu + r) % n] += [p for _, some in row for p in some]
+            lines[(nu + r) % n] += eased([p for _, some in row for p in some])
         keep, across = kept_grid(lines, nu, detail)
         columns, grid, first = [ring[k] for k in keep], (across, len(keep) // 2 - across), across
     else:
         for top in seen:
             for s in shares[top]:
-                for line, p in zip(lines, over([(u * s, v * s) for u, v in rim], top)):
+                for line, p in zip(lines, eased(over([(u * s, v * s) for u, v in rim], top))):
                     line.append(p)
         columns = kept_round(lines, detail)
         middle = {top: [part.place(0.0, 0.0, part.faces_at(0.0, 0.0)[top])] * len(rim) for top in seen}
         shares = {top: tuple(shares[top][k - 1] for k in
-                             kept_along([over([(u * s, v * s) for u, v in rim], top) for s in (1.0, *shares[top])] + [middle[top]], detail)[1:-1]) for top in seen}
+                             kept_along([eased(over([(u * s, v * s) for u, v in rim], top)) for s in (1.0, *shares[top])] + [eased(middle[top])], detail)[1:-1]) for top in seen}
     walls = [walls[k] for k in kept_along(walls, detail)]
     return [[some[c] for c in columns] for some in walls], [part.outline[c] for c in columns], [rim[c] for c in columns], grid, first, shares
 
@@ -238,15 +240,15 @@ def _seam(part: Soft) -> list[tuple[Vec2, Vec2, float]]:
     return [((u, v), way, sum(part.faces_at(u, v)) / 2) for (u, v), way in zip(part.outline, _ways(part.outline))]
 
 
-def _flange(part: Soft, long: float, role: str, detail: Detail) -> Mesh:
-    """A flat hem round the seam, wavy at its edge: a ring of cloth with two faces."""
+def _flange(part: Soft, long: float, role: str, detail: Detail, wavy: float = 0.10) -> Mesh:
+    """A flat hem round the seam, `wavy` at its edge: a ring of cloth with two faces."""
     mb, uvs, t, rings = MeshBuilder(), [], 0.0022, []
     seam = _seam(part)
     n = len(seam)
     for share, up in ((-0.15, -t), (0.5, -t), (1.0, -t), (1.0, t), (0.5, t), (-0.15, t)):
         ring = []
         for k, ((u, v), (a, b), w) in enumerate(seam):
-            wave = 0.10 * long * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
+            wave = wavy * long * max(0.0, share) * (math.sin(2 * math.pi * 7 * k / n) + math.sin(2 * math.pi * 4 * k / n + 1.0))
             ring.append(part.place(u + share * long * a, v + share * long * b, w + up + wave))
         rings.append(ring)
     keep = kept_round(list(zip(*rings)), detail)
@@ -322,6 +324,7 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
                          for lines, cut in ((high, vs), (list(zip(*high)), us)))
         us, vs, high = [us[i] for i in columns], [vs[j] for j in rows], [[high[j][i] for i in columns] for j in rows]
     top = [mb.ring(row) for row in high]
+    pleats = []                 # at a coarser level the padding rises from them too flat to shade hard by the angle
     for j in range(len(vs) - 1):
         for i in range(len(us) - 1):
             a, b, c, d = top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]
@@ -331,10 +334,12 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
                 mb.face((a, b, c, d), part.role)
                 uvs.append((pa, pb, pc, pd))
             elif (ku - kv) % n == 0 or (ku + kv + 1) % n and (ku + kv) % 2:
+                pleats += [(a, c)] if (ku - kv) % n == 0 else []
                 for face, at in (((a, b, c), (pa, pb, pc)), ((a, c, d), (pa, pc, pd))):
                     mb.face(face, part.role)
                     uvs.append(at)
             else:
+                pleats += [(b, d)] if (ku + kv + 1) % n == 0 else []
                 for face, at in (((a, b, d), (pa, pb, pd)), ((b, c, d), (pb, pc, pd))):
                     mb.face(face, part.role)
                     uvs.append(at)
@@ -350,7 +355,9 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
         uvs.append((places[k], places[m], *(add((*p, 0.0), (0.0, part.thick, 0.0))[:2] for p in (places[m], places[k]))))
     mb.face(lower[::-1], part.role)
     uvs.append(tuple(places[::-1]))
-    return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+    if not tufts:
+        pleats = [(one[i], two[i]) for i, (_, k) in enumerate(us) if k is not None and k % n == n // 2 for one, two in zip(top, top[1:])]
+    return outward(replace(mb.mesh(), uvs=tuple(uvs), sharp=tuple(pleats) if detail.slack else ()))
 
 
 def wrap_mesh(part: Wrap, detail: Detail) -> list[Mesh]:
