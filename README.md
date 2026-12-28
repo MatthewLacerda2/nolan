@@ -10,10 +10,10 @@ so that a new kind is written down in one place:
 
 - [`beds`](families/beds/README.md): beds for one and for two, with their bedding
 - [`buildings`](families/buildings/README.md): NYC-style buildings
-- [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves
+- [`cabinets`](families/cabinets/README.md): furniture that holds things, with doors, drawers and shelves, and whole kitchens
 - [`cars`](families/cars/README.md): traffic cars
 - [`lamps`](families/lamps/README.md): table, floor, pendant, wall and desk lamps, and where their lights are
-- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, in summer, autumn and winter
+- [`plants`](families/plants/README.md): bushes and hedges by species, clipped and loose, and climbers over a wall, in summer, autumn and winter
 - [`seats`](families/seats/README.md): furniture to sit on, indoor and outdoor
 - [`tables`](families/tables/README.md): tables, desks and coffee tables, indoor and outdoor, and where the seats at them stand
 - [`trees`](families/trees/README.md): trees by species, for a street or a park, in summer, autumn and winter, and palms
@@ -50,6 +50,7 @@ so that a new kind is written down in one place:
     the seasons, the rules on wood and leaves
 - `families/` one subpackage per family: its generator, its own tools and its docs
 - `tools/generate.py` the command line: builds one asset, or a batch, of any family
+- `tools/samples.py` the few pictures of each family that the operator judges it by (`make samples`)
 - `tools/contract.py` the family contract the command line relies on, and its check (also that
   no test leaves a temp folder and only `core/streams.py` draws random numbers)
 - `tools/cloud/` the cloud sessions: `setup.sh` puts Blender and its libraries on a bare machine (CI
@@ -145,6 +146,22 @@ blender -b --factory-startup -P tools/generate.py -- cars --kind sedan \
 
 A batch is one kind; the family's other options apply to every asset. `--out`,
 `--preview` and `--blend` are for one asset and are refused with `--count`.
+
+## Sample pictures
+
+```sh
+make samples                                # every family, into out/samples
+make samples FAMILY=cars TO=/some/folder    # one family, into another folder
+```
+
+At most 4 pictures of a family, `cars_1.png` to `cars_4.png`, each of at most 6 assets, 3 by 2, in colour, all in one
+folder. An asset is named by its kind and seed, and is the one its family's default options make. The kinds share the 24
+places evenly, at most 6 to a kind (so a family of one kind has one picture), and a family of more than 24
+kinds is an error. Seeds go up from 0, a refused one passed over for the next. Assets of
+close size share a picture and its scale; what hangs or is on a wall is drawn level with what stands. A family's old pictures go once
+its new ones are drawn, and nothing else in the folder is touched. All of them take a few minutes, with three Blenders at once. The same
+generators give the same pictures of the same assets, but for about one pixel in a hundred that EEVEE rounds otherwise from run
+to run, by one or two levels in 255. The limits are constants of `tools/samples.py`: no option changes them.
 
 ## Tests and gates
 
@@ -286,8 +303,9 @@ and `glass` (`Table_top_glass`: none needed; reflections). Boards and slats are 
 A bed's are `Bed_<role>_<surface>`: `frame`, `panel` (`cane`: its strands are modelled), `slats`, `handle` and `body` as a seat's, and of `fabric` the `spring`, `mattress`,
 `sheet`, `pillow`, `cover` and `throw`. Folds, creases and stitching are modelled, so cloth wants a fine weave, or the pattern printed on it: the UVs of a cover are those of the cloth laid flat.
 
-A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
-modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Reeds, slats, grooves and panels are modelled.
+A cabinet's are `Cabinet_<role>_<surface>`: the roles `frame`, `body`, `front`, `upper`, `sink`, `tap`, `label`, `feet`, `panel` (`glass`: none needed; `cane`: a woven texture, as its weave is not
+modelled), `top`, `handle` and `inside`, the dark behind the gaps round its doors: none needed. Beside the surfaces above it has `enamel` (painted steel), `laminate` (its pattern is a texture),
+`ceramic` and `card` (none needed). Reeds, slats, grooves and panels are modelled.
 
 A lamp's are `Lamp_<role>_<surface>`: the roles `frame`, `body`, `shade`, `sleeve`, `cord`, `bulb` and `feet`, and beside a seat's and a table's surfaces `ceramic` and `blown` (none needed;
 reflections), `linen` (a fine weave), `milk`, `tinted`, `clear`, `sleeve` and `bulb` (none). `Lamp_shade_clear` is the one glass to keep blended, not opaque; what glows is in the sidecar.
@@ -307,7 +325,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
 - `DESCRIPTION` one line for the CLI help.
 - `add_arguments(parser)` adds the family's own options to its argparse subparser,
   never one the tool owns (`--seed`, `--out`, `--count`, ...: `add_common_arguments` in
-  `tools/contract.py`). The one that picks the kind stores it as `args.kind`.
+  `tools/contract.py`). The one that picks the kind stores it as `args.kind` and lists
+  every kind in its `choices`, from which `make samples` draws them.
 - `generate(args) -> (objects, sidecar)` builds into the current (empty) scene from the
   parsed args (`args.seed` included) and returns the list of Blender objects to export,
   each marked with `core.objects.stamp` (its family, kind and seed), and a plain dict that is written as the JSON sidecar. The sidecar carries top-level
@@ -315,8 +334,8 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   and fills its manifest from them, and the tool stops on a sidecar without one
   (`tools.contract.check_sidecar`).
 - `validate(args) -> Validation` (`core/rules.py`) what the plan of that same asset says of it: its
-  kind, the first of the family's rules it breaks, the least and the most it may measure, and which
-  objects are open meshes on purpose, each with the reason. The rules are plain functions in the
+  kind, the first of the family's rules it breaks, the least and the most it may measure, which
+  objects are open meshes on purpose, each with the reason, and what it is placed against (its `side`: the ground unless it says so; and the planes `besides`, as the wall behind a climber). The rules are plain functions in the
   family's `rules` module that give a `Problem(part, rule, detail)` or None. `make contract` calls it
   without Blender; make the plan once for it and `generate` (`_plan` in each family).
 - `triangle_targets(args) -> (suggestion, ceiling)` the chosen kind's two triangle

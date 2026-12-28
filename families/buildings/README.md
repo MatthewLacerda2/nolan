@@ -213,9 +213,13 @@ archetype), the spec, the glazing pattern the seed chose
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder), the `shops` (each one's hole, layout, door, stall riser,
-transom, sign and awning), the parts on the roof (`rooftop`: kind, position, size), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one) and, for glass towers, a
+transom, sign and awning), the parts on the roof (`rooftop`: kind, position, size), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one), what stands out of the walls
+(`fittings`, below) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
+`fittings` is everything that stands out of a row building's four walls under its roof, for whoever puts something on them (null for a tower): boxes with their `face`,
+their extent along it and up it as an opening's (`u0`, `u1`, `z0`, `z1`), how far `out` they stand, and their `kind`, the tag of the parts they are round (`surround`, `dressing`,
+`stoop`, `escape`, `sign`, `awning`, `course`, `water_table`, `pier` and so on). They are read off the plan's parts (`fittings.py`).
 A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
 counter-clockwise from above; `lo` and `hi` bound it) and, for a wedge top, `slope` [a, b, c]:
 the roof is z = a x + b y + c. A deco tower's outline is that of the closed core: behind a `full` face
@@ -331,6 +335,7 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `windows.py` a frame with one pane, and the stone dressing around a window
 - `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
+- `fittings.py` what stands out of a row building's walls, read off its parts for the sidecar
 - `measured.py` what real buildings have of a number (`SPANS`) and the same read off a plan; the seed sweeps
   hold one to the other. `REFERENCES.md` has the buildings, the laws and their sources, and the known differences
 - `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on

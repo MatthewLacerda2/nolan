@@ -101,6 +101,14 @@ class RuleTests(unittest.TestCase):
             cube.location[axis] = good - side.way * 0.02
             self.flags(cube, side.rule, told)
 
+    def test_what_stands_on_the_ground_before_a_wall_keeps_to_both(self):
+        told, cube = replace(TOLD, size=((0.9, 1.1),) * 3, besides=(WALL,)), _object(self.cube)
+        self.flags(cube, "behind the wall", told)
+        cube.location[1] = -0.5
+        self.assertIsNone(built_problem([cube], told, 100))
+        cube.location[2] = -0.1
+        self.flags(cube, "below the ground", told)
+
     def test_a_skipped_cut(self):
         obj = _object(self.cube)
         obj[SKIPPED] = "arch_front"
@@ -120,7 +128,7 @@ class FamilyTests(unittest.TestCase):
             for seed in ("0", "1"):
                 args = parser.parse_args([*argv, "--seed", seed])
                 with self.subTest(argv=args):
-                    generate._build(contract.families()[args.family], args)     # raises `Refused`
+                    generate.build_asset(contract.families()[args.family], args)     # raises `Refused`
 
 
 if __name__ == "__main__":

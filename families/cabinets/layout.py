@@ -8,7 +8,7 @@ how tall it is beside the others; its **columns** (between bars) may say how wid
 """
 from dataclasses import dataclass
 
-CLOSED = ("drawer", "door", "pair", "glazed", "slide2", "slide3")
+CLOSED = ("drawer", "door", "pair", "glazed", "slide2", "slide3", "blank", "basin")     # blank: a front that does not open; basin: that of a sink
 CELLS = (*CLOSED, "open", "books")
 DOORS = ("door", "pair", "slide2", "slide3")
 

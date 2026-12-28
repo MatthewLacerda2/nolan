@@ -9,9 +9,9 @@ DENSITY = {"wood": 650.0, "paint": 650.0, "metal": 7850.0, "steel": 7850.0, "rat
            "wicker": 900.0, "plastic": 900.0, "mesh": 180.0, "fabric": 120.0, "leather": 150.0, "rubber": 1200.0, "canvas": 120.0, "concrete": 2300.0,
            "stone": 2700.0, "glass": 2500.0, "brass": 8500.0,
            "ceramic": 2300.0, "blown": 2500.0, "milk": 2500.0, "clear": 2500.0, "tinted": 2500.0, "linen": 200.0, "bulb": 300.0,
-           "sleeve": 900.0}        # kg/m3; of plastic, with the ribs and hollows a moulded part has
+           "sleeve": 900.0, "enamel": 7850.0, "laminate": 720.0, "card": 700.0}        # kg/m3; of plastic, with the ribs and hollows a moulded part has
 HOLLOW = {"ceramic": 0.006, "blown": 0.005}     # thrown, cast or blown round nothing: its wall, m
-METALS = ("metal", "steel", "brass")
+METALS = ("metal", "steel", "brass", "enamel")
 WALL = 0.0012           # of a metal tube, m
 SHEET = 0.0010          # and of what is pressed or folded from sheet: seats, backs, legs and rails with flat sides
 FRAMES = ("frame", "swivel", "column", "ring", "rod")    # the roles made of tube: what holds a piece up, what of that turns, and an office chair's gas spring and foot ring

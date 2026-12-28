@@ -37,10 +37,10 @@ def built_problem(objects: Sequence[bpy.types.Object], told: Validation, ceiling
         points = mesh.points @ turn[:3, :3].T + turn[:3, 3]
         lows.append(points.min(axis=0))
         highs.append(points.max(axis=0))
-        side = told.side
-        furthest = (lows if side.way > 0 else highs)[-1]
-        if side.beyond(furthest) > GROUND:
-            return Problem(obj.name, side.rule, f"it reaches {'xyz'[side.axis]} = {furthest[side.axis]:.4f} m")
+        for side in (told.side, *told.besides):
+            furthest = (lows if side.way > 0 else highs)[-1]
+            if side.beyond(furthest) > GROUND:
+                return Problem(obj.name, side.rule, f"it reaches {'xyz'[side.axis]} = {furthest[side.axis]:.4f} m")
     if count > ceiling:
         return Problem("asset", "over the triangle ceiling", f"{count} triangles, the ceiling is {ceiling}")
     return _size_problem(np.max(highs, axis=0) - np.min(lows, axis=0), told.size)

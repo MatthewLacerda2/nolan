@@ -227,6 +227,7 @@ class Slab(Part):
     #                                 steps back along its head, and its left side down, level with the right one
     grid: float = GRID              # between two samples of it: a large top needs fewer
     rim: int = RIM                  # faces over the rounding of its rim: 1 for a mere bevel
+    hole: tuple[Vec2, ...] = ()     # cut through a flat one, as for a sink: an outline inside its own, counter-clockwise too
 
     @cached_property
     def normal(self) -> Vec3:
@@ -250,14 +251,14 @@ class Slab(Part):
         u, v, w = dot(d, self.x), dot(d, self.y), dot(d, self.normal)
         low, high = self.faces_at(u, v)
         up_down = min(w - low, high - w)
-        return up_down if up_down < (-TOUCH if close else -0.02) else min(up_down, depth_inside((u, v), self.outline))
+        if up_down < (-TOUCH if close else -0.02):
+            return up_down
+        within = min(up_down, depth_inside((u, v), self.outline))
+        return min(within, -depth_inside((u, v), self.hole)) if self.hole else within
 
     @cached_property
     def samples(self) -> tuple[Vec3, ...]:
-        places = []
-        for p, q in zip(self.outline, (*self.outline[1:], self.outline[0])):
-            steps = max(1, math.ceil(math.dist(p, q) / self.grid))
-            places += [(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps) for k in range(steps)]
+        places = [*_round(self.outline, self.grid), *(_round(self.hole, self.grid) if self.hole else ())]
         out = []
         for u, v in places:
             low, high = self.faces_at(u, v)
@@ -266,13 +267,72 @@ class Slab(Part):
         for i in range(1, nu):
             for j in range(1, nv):
                 u, v = self.half[0] * (2 * i / nu - 1), self.half[1] * (2 * j / nv - 1)
-                if depth_inside((u, v), self.outline) > 0:
+                if depth_inside((u, v), self.outline) > 0 and not (self.hole and depth_inside((u, v), self.hole) > 0):
                     out += [self.place(u, v, w) for w in self.faces_at(u, v)]
         return tuple(out)
 
     @cached_property
     def box(self) -> Box:
         return box_of(self.samples)
+
+
+def _round(outline: Sequence[Vec2], grid: float) -> list[Vec2]:
+    """Places round an outline, `grid` apart at most."""
+    out = []
+    for p, q in zip(outline, (*outline[1:], outline[0])):
+        steps = max(1, math.ceil(math.dist(p, q) / grid))
+        out += [(p[0] + (q[0] - p[0]) * k / steps, p[1] + (q[1] - p[1]) * k / steps) for k in range(steps)]
+    return out
+
+
+@dataclass(frozen=True)
+class Tub(Slab):
+    """A vessel open at its top, as a sink's bowl is: `outline` its plan from outside, the corners rounded, and `thick` its height."""
+
+    wall: float = 0.003             # how thick its sides and its floor are
+    fillet: float = 0.02            # how round it is inside, where they meet: less than its corners are
+    lip: float = 0.0                # how far a flat rim goes out round its top, to lie on what it is let into
+    lip_thick: float = 0.0025
+
+    def depth(self, p: Vec3, close: bool = False) -> float:
+        d = sub(p, self.origin)
+        w, within = dot(d, self.normal), depth_inside((dot(d, self.x), dot(d, self.y)), self.outline)
+        up_down, side = min(w, self.thick - w), self.wall - within
+        rim = min(up_down, w - self.thick + self.lip_thick, within + self.lip, side) if self.lip else -1.0
+        return max(min(up_down, within, side), min(w, self.wall - w, within), rim)
+
+    @cached_property
+    def samples(self) -> tuple[Vec3, ...]:
+        rows = max(2, math.ceil(self.thick / self.grid))
+        out = [self.place(u, v, self.thick * k / rows) for by in (0.0, self.wall) for u, v in _round(inset(self.outline, by), self.grid) for k in range(rows + 1)]
+        if self.lip:
+            out += [self.place(u, v, self.thick - by) for u, v in _round(inset(self.outline, -self.lip), self.grid) for by in (0.0, self.lip_thick)]
+        nu, nv = (max(2, math.ceil(2 * h / self.grid)) for h in self.half)
+        for i in range(1, nu):
+            for j in range(1, nv):
+                u, v = self.half[0] * (2 * i / nu - 1), self.half[1] * (2 * j / nv - 1)
+                if depth_inside((u, v), self.outline) > self.wall:
+                    out += [self.place(u, v, w) for w in (0.0, self.wall)]
+        return tuple(out)
+
+
+def inset(outline: Sequence[Vec2], by: float) -> list[Vec2]:
+    """An outline drawn in by a small distance, square to its sides; out, by one below 0."""
+    out = []
+    for k, b in enumerate(outline):
+        a, c = outline[k - 1], outline[(k + 1) % len(outline)]
+        (ax, ay), (bx, by_) = _unit(a, b), _unit(b, c)
+        nx, ny = -(ay + by_), ax + bx               # to the left, which is in
+        size = max(1e-9, math.hypot(nx, ny))
+        nx, ny = nx / size, ny / size
+        reach = by / max(0.5, nx * -ay + ny * ax)
+        out.append((b[0] + nx * reach, b[1] + ny * reach))
+    return out
+
+
+def _unit(a: Vec2, b: Vec2) -> Vec2:
+    d = math.dist(a, b)
+    return (b[0] - a[0]) / d, (b[1] - a[1]) / d
 
 
 @dataclass(frozen=True)

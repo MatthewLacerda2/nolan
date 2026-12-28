@@ -1,23 +1,13 @@
 """The kinds of plant, each a species, as data: its measured sizes, its foliage, its colours. Pure Python. Where each number
-comes from is in REFERENCES.md. A species grows by one of the recipes (recipes/), whose numbers its class holds.
+comes from is in REFERENCES.md. The bushes are here, the climbers in climbing/kinds.py. A species grows by one of the recipes (recipes/), whose numbers its class holds.
 """
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-Range = tuple[float, float]
+from .climbing.kinds import CLIMBERS
+from .species import Range, Species
 
 ENDS: tuple[str, ...] = ("clipped", "joined", "left", "right")
-
-
-@dataclass(frozen=True, kw_only=True)
-class Species:
-    label: str
-    forms: Mapping[str, float]          # what it is grown or clipped to, and the odds
-    greens: tuple[str, ...]
-    winter: str                         # what an evergreen's green goes towards in winter
-    bark: Mapping[str, str]             # the colours of `core.vegetation.paint.furrowed`
-    triangle_suggestion: int
-    triangle_ceiling: int
 
 
 @dataclass(frozen=True)
@@ -117,4 +107,5 @@ KINDS: dict[str, Species] = {
         greens=("#5f7f78", "#688a7c", "#6b8451", "#768648", "#567a66"), winter="#6f6a62",
         bark={"foot": "#4f3d31", "old": "#6e5442", "pale": "#94755c", "twig": "#7a6a45"},
         triangle_suggestion=95_000, triangle_ceiling=1_200_000),
+    **CLIMBERS,
 }
