@@ -61,7 +61,6 @@ LEAN_ROOM = 0.25    # a column of faces beside a window edge is this much wider 
 BOW_LENGTH = 0.75   # the bow of an end fades out over this length, m
 BONNET_RAMP = 0.1   # the bonnet rises off the wings over this width, m
 CREASE_HALF = (0.045, 0.006)    # half the width of a crease's row pair: soft, sharp, m
-CREASE_KEPT = 0.007     # with less slack than this a shell keeps both rows of the shoulder, between which it turns, m
 UNDERCUT = 0.07     # the hollow under the shoulder crease is deepest this far below it, m
 
 
@@ -575,13 +574,12 @@ def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
     front = next(i for i, y in enumerate(ys) if y >= lay.front.y + lay.front.radius)
     back = max(i for i, y in enumerate(ys) if y <= lay.rear.y - lay.rear.radius)
     last = len(ys) - 1
-    shoulder = {J_CREASE, J_CREASE + 1}
     blocks = [(0, front, ends), (front, back, detail), (back, last, ends)]
     of: dict[int, set[int]] = {}        # a station that is kept -> its rows
     for low, high, own in blocks:
         ks = [low + k for k in own.kept(sections[low:high + 1], [k - low for k in turns if low < k < high])]
         parted = {j for i in range(low, high) for j in range(1, ROWS - 1) if roles[i][j] != roles[i][j - 1]}
-        rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE) | (shoulder if detail.slack < CREASE_KEPT else set()))
+        rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE) | {J_CREASE, J_CREASE + 1})      # the shoulder turns between two rows
         for k in ks:
             of.setdefault(k, set()).update(rows)
     mb = MeshBuilder()

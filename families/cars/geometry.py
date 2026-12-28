@@ -66,7 +66,7 @@ END_SLACK = (0.0, 0.004, 0.005)        # the two ends of the shell are this near
 #                                         and may be at a coarser level than the body is
 
 
-SHELL_SLACK = (0.0, 0.005, 0.014)       # and the rest of it this near: over so large and smooth a thing the light bends before the outline does
+SHELL_SLACK = (0.0, 0.005, 0.009)       # and the rest of it this near: over so large and smooth a thing the light bends before the outline does
 
 
 def at_level(on: Surface, lay: Layout, parts: Sequence[Part], wheel: dict[str, Any], full: Car, level: int) -> Car:

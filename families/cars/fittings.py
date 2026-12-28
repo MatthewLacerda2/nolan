@@ -60,7 +60,7 @@ def fill(face: Face, points: Outline, style: str, role: str, depth: float) -> li
             if ends is None or ends[1] - ends[0] < 0.03:
                 continue
             p, q = ((e, at) if axis == 1 else (at, e) for e in (ends[0] - 0.003, ends[1] + 0.003))
-            out.append(bar(face, p, q, section, role))
+            out.append(bar(face, p, q, section, role, box=role != "chrome"))      # the edges of a bright one catch the sky
     tall, wide = b1 - b0, a1 - a0
     if style == "slats":
         lay(1, max(2, round(tall / 0.026)), 0.0055, (0.008, 0.03))

@@ -439,7 +439,9 @@ def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.ty
         tree, corners, normals = panes if face.material_index == glass else paint_
         for i in face.loop_indices:
             at = me.vertices[me.loops[i].vertex_index].co
-            k = tree.find_nearest(at + (middle - at) * min(1.0, NUDGE / max((middle - at).length, 1e-9)))[2]
+            inside = at + (middle - at) * min(1.0, NUDGE / max((middle - at).length, 1e-9))
+            near = tree.find_nearest_range(inside, NUDGE) or [tree.find_nearest(inside)]
+            k = max(near, key=lambda hit: (round(hit[1].dot(face.normal), 3), -hit[3]))[2]      # the one that lies most as the face does
             shares = poly_3d_calc(corners[k], closest_point_on_tri(at, *corners[k]))
             kept[i].vector = sum((n * share for n, share in zip(normals[k], shares)), Vector()).normalized()
 

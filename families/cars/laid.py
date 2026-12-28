@@ -495,6 +495,7 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
                           start=face.plane(ca, cb, front))), []
 
 
+LENS_OFF = 0.12         # the outline of a coarser one is this near to its own / the narrower way across it: a badge stays an oval
 SUNK = 0.02             # a lens whose rim goes down so far stands in a pocket, m
 
 
@@ -502,7 +503,7 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
          roles: str | Sequence[str]) -> Mesh:
     """A surface that follows the body: rings at (share of the outline, sink into the body)
     from the rim to the middle, which has the last ring's sink."""
-    ca, cb = centre_of(points)
+    (ca, cb), (a0, a1, b0, b1) = centre_of(points), spread(points)
     if isinstance(roles, str):
         roles = (roles,) * len(profile)
     if face.detail.slack and profile[0][1] > SUNK:      # without its side, which its pocket hides
@@ -512,7 +513,8 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
                 on.at(ca, cb, profile[-1][1]))
     rings, middle = drawn(face)
     like = [*drawn(face.full)[0], [drawn(face.full)[1]] * len(points)] if face.detail.slack else None
-    return _rings(face, rings, middle, roles, fixed=(1,) if profile[0][1] > 0 else (0,), like=like)
+    return _rings(face, rings, middle, roles, fixed=(1,) if profile[0][1] > 0 else (0,), like=like,
+                  slack=LENS_OFF * min(a1 - a0, b1 - b0))
 
 
 CROWN_OFF, SLACK_OFF = 0.15, 0.1        # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
@@ -665,10 +667,12 @@ def _strip(face: Face, rings: Sequence[Sequence[Vec3]], section: Sequence[Point2
 
 
 def bar(face: Face, p: Point2, q: Point2, section: Sequence[tuple[float, float]], role: str,
-        step: float = 0.12) -> Mesh:
+        step: float = 0.12, box: bool = True) -> Mesh:
     """A straight bar from p to q that follows the body: `section` is a loop of (across,
-    sink)."""
-    m, section = max(1, math.ceil(math.dist(p, q) / step)), boxed(section, face.detail)
+    sink). A coarser one is a `box` where its edges may go."""
+    m = max(1, math.ceil(math.dist(p, q) / step))
+    if box:
+        section = boxed(section, face.detail)
     length = math.dist(p, q)
     na, nb = (p[1] - q[1]) / length, (q[0] - p[0]) / length
     rings = []
