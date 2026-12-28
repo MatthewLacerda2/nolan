@@ -141,12 +141,13 @@ def _edges(faces):
 
 
 DIMENSIONS = ("width", "wheelbase")     # what `car_problem` measures
+COUNTS = ("coarser_suggestions",)       # a pair of numbers that is no range
 
 
 def _ranges(kind):
-    """The plain ranges of a kind and of its design, by name, less its overall dimensions."""
+    """The plain ranges of a kind and of its design, by name, less its overall dimensions and its triangle counts."""
     found = {f.name: getattr(holder, f.name) for holder in (kind, kind.design) for f in fields(holder)}
-    return {name: r for name, r in found.items() if name not in DIMENSIONS and isinstance(r, tuple)
+    return {name: r for name, r in found.items() if name not in (*DIMENSIONS, *COUNTS) and isinstance(r, tuple)
             and len(r) == 2 and all(isinstance(x, (int, float)) for x in r)}
 
 
