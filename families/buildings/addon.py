@@ -43,16 +43,22 @@ def _level(value: str) -> str | None:
     return None if value == "default" else value
 
 
+def _typical_lot(settings, _context) -> None:
+    """Picking an archetype fills in the size it typically has."""
+    settings.width, settings.depth, settings.floors = STYLES[settings.archetype].typical_lot
+
+
 class CityGenSettings(PropertyGroup):
     archetype: EnumProperty(
         name="Archetype",
         items=[(k, s.label, s.description) for k, s in STYLES.items()],
         default="brownstone",
+        update=_typical_lot,
     )
-    width: FloatProperty(name="Width", default=6.5, min=4.0, max=90.0, unit="LENGTH",
+    width: FloatProperty(name="Width", default=STYLES["brownstone"].typical_lot[0], min=4.0, max=90.0, unit="LENGTH",
                          description="Frontage; the archetype sets the largest allowed")
-    depth: FloatProperty(name="Depth", default=14.0, min=6.0, max=80.0, unit="LENGTH")
-    floors: IntProperty(name="Floors", default=4, min=1, max=60,
+    depth: FloatProperty(name="Depth", default=STYLES["brownstone"].typical_lot[1], min=6.0, max=80.0, unit="LENGTH")
+    floors: IntProperty(name="Floors", default=STYLES["brownstone"].typical_lot[2], min=1, max=60,
                         description="Storeys; the archetype sets the largest allowed")
     seed: IntProperty(name="Seed", default=0, min=0)
     color_seed: IntProperty(name="Colour seed", default=-1, min=-1,
