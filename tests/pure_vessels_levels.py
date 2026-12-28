@@ -15,18 +15,20 @@ from families.vessels.recipes import recipe_of
 from families.vessels.spec import VesselSpec
 from families.vessels.structure import Part
 from tests.levels import levels_problem
-from tests.pure_vessels_planter import clear_of_posts, clear_of_saucer
+from tests.pure_vessels_planter import clear_of_posts, clear_of_saucer, plan_extreme
 from tests.sweep import sweep_problems
 
 ALL = range(len(LEVELS))
-SEEDS = 5               # of every form, and one of every form with each option forced
+SEEDS = 4               # of every form, as many with every size at an end of its range, and one with each option forced
 MEETS = 1e-6            # m
-HANDLE_CLEAR = 0.0015   # a handle stays this far over its saucer, m
+HANDLE_CLEAR = 0.0005   # a handle stays this far over its saucer, where it spreads into the wall, m
 
 
 def _plan(run: dict):
+    run = dict(run)
+    extreme = run.pop("extreme", False)
     spec = VesselSpec(**run)
-    return recipe_of(spec).plan(spec)
+    return plan_extreme(spec) if extreme else recipe_of(spec).plan(spec)
 
 
 def _placed(parts: list[Part]) -> dict:
@@ -40,9 +42,9 @@ def _runs() -> list[dict]:
             options = [{"material": m} for m in data.materials] + [{"feature": f} for f in data.features]
             options += [{"handle": h} for h in sorted(set(getattr(data, "handles", ()))) if h != "none"]
             options += [{"saucer": True}] if data.saucer else []
-            for k, option in enumerate([*[{}] * SEEDS, *options]):
+            for k, option in enumerate([*[{}] * SEEDS, *[{"extreme": True}] * SEEDS, *options]):
                 try:
-                    VesselSpec(kind=kind, form=form, seed=k, **option)
+                    VesselSpec(kind=kind, form=form, seed=k, **{o: x for o, x in option.items() if o != "extreme"})
                 except ValueError:
                     continue            # not in any material, say: the family's own sweeps hold what is refused
                 runs.append({"kind": kind, "form": form, "seed": k, **option})

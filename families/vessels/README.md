@@ -133,6 +133,15 @@ take is refused (`--form tumbler --handle ear`); without `--form`, the seed pick
 forms an override fits (`--handle d` gives a mug). In Python:
 `VesselSpec(kind, seed, color_seed=None, form=None, material=None, handle=None, saucer=None, feature=None)`.
 
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*). `coarser.py` makes a body whole at fewer columns, then leaves out the
+rows, and on flat sides the columns, that make no difference at the object's size, so what stays stands where it did: the rim's top, the foot on
+the ground, the inner floor's edge, the rows a handle joins between and those where a colour ends always do. The two faces of a wall keep
+0.3 of its thickness between them. What a level makes of the rest: handles, legs and finials have fewer sides and rings, flutes and ribs
+fewer points across, boards, posts, plinths and feet lose their broken edges, and bands and grooves go, all of a wall's
+together, once they are lower than the slack. Where a flat run ends, and where a cut or a rib does, stays. A corner whose round is gone shades hard. Each kind's suggestions are in `kinds.py`: `coarser_suggestions`, about a third of level 0 and an eighth.
+
 ## Output
 
 **A planter** stands on z = 0 on its axis, its front to -Y, a trough along X. Objects: `Planter`, with its
@@ -200,6 +209,7 @@ height, the flat the cup stands on, `rest_height`) or null, and the colours.
 - `plan.py` all of it in order, the saucer, the colours and the sidecar
 - `profile.py` the cross-section and the rules of its wall, the solid it turns into, and `Line`, which reads a
   made wall at any height: what stands against one is measured with it, not with the profile's points
+- `coarser.py` a body's solid at a coarser level of detail
 - `path.py` the curves a handle's line is made of
 - `rules.py` what every cup's plan is held to, in the sweep and on each one the command line makes
 - `pots.py` the wall shapes, feet and rims of pots, and the forms and materials of planters, as data

@@ -123,9 +123,14 @@ class SharedCheckTests(unittest.TestCase):
                 (beside(replace(half, faces=tuple(f[::-1] for f in half.faces))), "inside out"),
                 (beside(moved(half, (0.0, 0.0, -0.001))), "below the ground"),
                 (beside(half, half), "part 1 at level 1: not in level 0"),
-                (beside(full), "192 triangles, and 192 at the level before it"),
+                (beside(full), "192 triangles, and [192] at the levels before it"),
                 (beside(drum(5)), "outline: lost")):
             self.assertIn(words, levels_problem([beside(full), coarse]) or "nothing", words)
+
+    def test_a_level_may_repeat_the_last_but_not_the_first_or_grow(self):
+        full, half, coarse = (beside(drum(n)) for n in (48, 32, 24))
+        self.assertIsNone(levels_problem([full, half, half]))
+        self.assertIn("level 2: 128 triangles, and [192, 96]", levels_problem([full, coarse, half]))
 
     def test_a_piece_inside_out_is_flagged_beside_a_good_one(self):
         good, bad = drum(16), moved(drum(16), (2.0, 0.0, 0.0))

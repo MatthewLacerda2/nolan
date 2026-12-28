@@ -44,8 +44,9 @@ def mesh_problem(mesh: Mesh) -> str | None:
 
 def levels_problem(levels: Sequence[Placed]) -> str | None:
     """What is wrong with the levels of an asset that stands on the ground, the finest first: a mesh of one, a level with
-    no fewer triangles than the last, an object that is new, an outline that strays."""
-    has, solids, before = {}, [], None
+    more triangles than the last or as many as level 0, an object that is new, an outline that strays.
+    One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
+    has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
         for name, (mesh, up) in objects.items():
             problem = mesh_problem(mesh)
@@ -58,9 +59,9 @@ def levels_problem(levels: Sequence[Placed]) -> str | None:
             has.setdefault(name, {})[level] = mesh, up
         now = [has[name][k] for name, k in shown(has, level).items()]
         count = sum(triangles(mesh) for mesh, _ in now)
-        if before is not None and count >= before:
-            return f"level {level}: {count} triangles, and {before} at the level before it"
-        before = count
+        if level and (count > counts[-1] or count >= counts[0]):
+            return f"level {level}: {count} triangles, and {counts} at the levels before it"
+        counts.append(count)
         solids.append(solid_of(now))
     problem = outline_problem(solids)
     return str(problem) if problem else None

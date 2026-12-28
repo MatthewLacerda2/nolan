@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 
 from core.mesh import FULL, Detail, Mesh, revolve
 
-from .coarser import Rows, coarser, rows_of
+from .coarser import Rows, coarser, rows_at, rows_of
 from .profile import Profile
 
 SAG: float = 0.00022        # a round's chord lies at most this far inside it, m
@@ -199,4 +199,8 @@ def coarser_shell(profile: Profile, footprint: Footprint, zones: Sequence[str] |
     if footprint.shape != "round":
         stations = footprint.stations(max(p.r for p in profile.outline), detail, waves)
         corners = [s for s, station in enumerate(stations) if station.first]
-    return coarser(mesh, rows, detail, wall, fixed(mesh, rows) if fixed else (), corners)
+    stay = fixed(mesh, rows) if fixed else []
+    if waves:           # they end where they did
+        low, _, _, high = ends = rows_at(rows, (waves.low, waves.low + waves.end, waves.high - waves.end, waves.high))
+        stay += {*ends, max(1, low - 1), min(rows.top, high + 1)}       # and the wall beside them is plain at once
+    return coarser(mesh, rows, detail, wall, stay, corners)

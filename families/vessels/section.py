@@ -31,6 +31,7 @@ FINE_IN: float = 2.5e-4     # and one of the inside
 WAVED: tuple[float, float] = (0.002, 0.003)     # with flutes or ribs, whose columns are many, those two are at least these shares of its gauge
 WAVED_CUT: float = 0.1      # but no more than this share of the wall's thickness, which flutes thin as well
 GROOVES: int = 60           # without soil, a wall has this many grooves at most: a slender one's would be hairlines
+SAME: float = 1e-5          # a colour that would end this near a row ends at it: a face between them has no width, m
 CLOSE: float = 0.0007       # and rows are at least this far apart
 BOARDS: tuple[float, float] = (0.012, 0.020)    # its limits, m
 
@@ -108,6 +109,7 @@ def plan_section(v: PotVariants, spec: VesselSpec, joints: tuple[float, ...] = (
         turned = _kept_in(turned, line, form.spans["widest / rim"][1] * rim.radius)
     dip = start + (top - start) * seeded("dip").draw((0.2, 0.45))
     dip = next((end for a, end in turned.runs if a <= dip <= end), dip)
+    dip = next((z for z, _ in turned.rows if abs(z - dip) < SAME), dip)
     waves = low, low + (high - low) * shape.waved
     apart = 0.012 * (top - start) if form.soil else CLOSE
     if joints and dip > min(joints) - apart:    # a handle's joint is of one colour, so it changes under it

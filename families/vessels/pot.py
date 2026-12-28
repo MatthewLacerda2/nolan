@@ -55,6 +55,7 @@ class PotSaucer:
     height: float
     rest_height: float      # of its floor, where the pot stands
     wall: float
+    room: float             # between the pot and its wall, at the least
 
 
 @dataclass(frozen=True)
@@ -107,8 +108,8 @@ class PotPlan:
         size = max(d.height - self.rest_height, d.max_width + 2 * self.section.longer)
         out = [Part(KINDS[self.spec.kind].label, self.mesh(detail_at(level, size)), v.material, self.rest_height)]
         if dish:
-            mesh, _ = coarser_shell(dish.profile, dish.footprint, "outer", detail_at(level, 2 * max(dish.footprint.reach(dish.radius))),
-                                    dish.wall)
+            detail = detail_at(level, 2 * max(dish.footprint.reach(dish.radius))).at_most(dish.room / 3)     # it stays off the pot
+            mesh, _ = coarser_shell(dish.profile, dish.footprint, "outer", detail, dish.wall)
             out.append(Part("Saucer", mesh, v.material))
         if stand:
             out.append(Part("Stand", stand.mesh(detail_at(level, max(2 * stand.reach, max(top[2] for top, _ in stand.legs)))), v.stand))
@@ -230,7 +231,7 @@ def _saucer(v: PotVariants, s: Section, footprint: Footprint, worn: float, dish)
                       inner=(Point(*wall(height, 0.0), round=soft), Point(inner - 0.02 * height, t, round=min(2.5 * soft, 0.15 * height)),
                              Point(0.0, t)))
     under = Footprint("round") if round_one else Footprint(footprint.shape, s.longer, footprint.corner + gap)
-    return PotSaucer(profile, under, max(p.r for p in profile.outline), height, t, t)
+    return PotSaucer(profile, under, max(p.r for p in profile.outline), height, t, t, gap)
 
 
 # ---------- colours --------------------------------------------------------

@@ -24,8 +24,10 @@ from families.vessels.pot_structure import pick_pot
 from families.vessels.pots import CLADDING, PLANTERS, POT_MATERIALS, SHAPES, UNDER, PotForm
 from families.vessels.profile import Line, from_segment
 from families.vessels.section import _kept_in, _Turned, board_of
+from families.vessels.recipes import recipe_of
 from families.vessels.spec import VesselSpec
 from families.vessels.vases import VASES
+from tests.levels import mesh_problem
 from tests.sweep import sweep_problems
 
 OPTION_SEEDS = 150      # per form and forced option, in the sweep
@@ -37,7 +39,7 @@ def _spec(**kwargs) -> VesselSpec:
     return VesselSpec(kind="planter", **kwargs)
 
 
-def plan_extreme(spec: VesselSpec) -> PotPlan:
+def plan_extreme(spec: VesselSpec):
     """The plan of `spec` with every size at the least or the most it can be; its choices stay."""
     share, pick, chance = Stream.share, Stream.pick, Stream.chance
 
@@ -48,7 +50,7 @@ def plan_extreme(spec: VesselSpec) -> PotPlan:
         return choose
     with (mock.patch.object(Stream, "share", lambda stream: 0.0 if share(stream) < 0.5 else 1.0 - 1e-9),
           mock.patch.object(Stream, "pick", chosen(pick)), mock.patch.object(Stream, "chance", chosen(chance))):
-        return plan_pot(spec)
+        return recipe_of(spec).plan(spec)
 
 
 def _made(run: dict) -> PotPlan:
@@ -201,6 +203,10 @@ class PlanterTests(unittest.TestCase):
         self.assertEqual({x for table in (PLANTERS, VASES) for form in table.values() for x in form.shapes}, set(SHAPES))
         self.assertEqual({v.footprint for v in seen}, {"round", "hexagon", "octagon", "square", "long"})
         self.assertEqual({v.posts for v in seen}, {None, "ball", "pyramid", "flat"})
+
+    def test_a_dip_that_ends_beside_a_groove_leaves_no_sliver(self):
+        """This jar's was 0.4 micrometres over a groove's edge, and the tool refused it."""
+        self.assertIsNone(mesh_problem(plan_pot(_spec(form="jar", seed=416)).mesh()))
 
     def test_a_band_on_a_belly_keeps_the_jar_as_wide_as_real_ones(self):
         """Seed 51521, whose hoop stood 0.04 mm out too far; and every hoop is flattened alike."""

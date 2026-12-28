@@ -21,7 +21,7 @@ class Level(NamedTuple):
 
 
 # where a level takes over, its slack is about a pixel of a picture 1080 high
-LEVELS: tuple[Level, ...] = (Level(1.0, 0.0, 0.0), Level(0.66, 0.0025, 0.01), Level(0.4, 0.004, 0.02))
+LEVELS: tuple[Level, ...] = (Level(1.0, 0.0, 0.0), Level(0.66, 0.0015, 0.01), Level(0.4, 0.004, 0.02))
 # the outline is looked at from the front, a side, above and two corners: along each, what is right and up
 VIEWS: tuple[tuple[Vec3, Vec3], ...] = (
     ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)), ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),

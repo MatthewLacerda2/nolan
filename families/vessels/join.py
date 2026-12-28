@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, Vec3
 
-from .coarser import Rows, coarser, rows_of
+from .coarser import Rows, coarser, rows_at, rows_of
 from .handle import Handle
 from .profile import Profile, solid
 from .relief import Cut, smooth
@@ -23,7 +23,10 @@ RUN_BY: float = 0.0006      # and one this far over or under it is whole, m
 def cup_mesh(profile: Profile, zones, cut: Cut | None, handle: Handle | None, wall: float, detail: Detail = FULL) -> Mesh:
     """The body, `wall` thick where it is thinnest, with its handle joined to it."""
     body, rows = solid(profile, zones, detail, cut), rows_of(profile)
-    body, rows = coarser(body, rows, detail, wall, joint_rows(body, rows, handle, detail) if handle else ())
+    fixed = joint_rows(body, rows, handle, detail) if handle else []
+    if cut:
+        fixed += rows_at(rows, (cut.hi - cut.fade, cut.hi, cut.hi + cut.arch))       # a cut ends where it did
+    body, rows = coarser(body, rows, detail, wall, fixed)
     return body if handle is None else joined_to(body, rows, handle, detail)
 
 

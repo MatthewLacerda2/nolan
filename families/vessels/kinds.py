@@ -269,16 +269,16 @@ KINDS: dict[str, Kind] = {
         recipe="cup", rows=FORMS,
         forms=("mug", "mug", "mug", "teacup", "teacup", "espresso", "espresso", "tumbler",
                "tumbler", "goblet", "goblet", "beaker"),
-        triangle_suggestion=9000, coarser_suggestions=(2500, 1200), triangle_ceiling=45000),
+        triangle_suggestion=9000, coarser_suggestions=(2900, 1200), triangle_ceiling=45000),
     "planter": Kind(
         "Planter", "What a plant grows in: flowerpot, cylinder, bowl, jar, urn, tub or trough",
         recipe="pot", rows=PLANTERS,
         forms=("classic", "classic", "cylinder", "cylinder", "bowl", "jar", "urn", "tub", "tub", "trough"),
-        triangle_suggestion=10000, coarser_suggestions=(2400, 1200), triangle_ceiling=60000),
+        triangle_suggestion=10000, coarser_suggestions=(2700, 1300), triangle_ceiling=60000),
     "vase": Kind(
         "Vase", "For cut flowers: bottle, cylinder, trumpet, bellied, jug, bud vase or footed",
         recipe="pot", rows=VASES,
         forms=("bottle", "bottle", "cylinder", "cylinder", "trumpet", "trumpet", "bellied", "bellied", "bellied", "jug", "jug",
                "bud", "bud", "footed"),
-        triangle_suggestion=9000, coarser_suggestions=(2400, 1200), triangle_ceiling=60000),
+        triangle_suggestion=9000, coarser_suggestions=(3200, 1200), triangle_ceiling=60000),
 }

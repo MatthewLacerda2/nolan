@@ -201,7 +201,8 @@ In the code, everything is one of six kinds of moving part.
    that `tools/generate.py` finds by itself. Its `__init__.py` is the whole contract:
    `DESCRIPTION`, `add_arguments(parser)`, `generate(args) -> (objects, sidecar)`,
    `triangle_targets(args) -> (suggestion, ceiling)`, `validate(args) -> Validation` (its rules
-   module's verdict on the plan; the tool refuses a bad asset) (`tools/contract.py`, held by `make
+   module's verdict on the plan; the tool refuses a bad asset), and `level_triangles(args)` once it makes
+   levels of detail (`tools/contract.py`, held by `make
    contract`). The tool owns `--seed` and steps it through a batch (`--count`); a
    sidecar names its `family`, `kind` and `variants`.
 2. **Kinds**: a family's archetypes (a brownstone, a sedan, a mug). Each is a small
