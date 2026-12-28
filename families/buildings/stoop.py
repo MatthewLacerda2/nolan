@@ -207,6 +207,18 @@ def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
         _railing(art, line, u, kind)
 
 
+def _half(door_width: float, room: float) -> float:
+    """Half the width of a landing, what its sides take of it included."""
+    return min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
+
+
+def flanks(uc: float, door_width: float, room: float, kind: str) -> tuple[float, float]:
+    """The outer sides of the steps at the wall, where a moulding at the height of the landing ends: those of a
+    straight flight's cheeks, or of a side flight's landing. `kind` is that of the steps as built."""
+    half = _half(door_width, room) - ((CHEEK - STONE) / 2 if kind == "straight" else 0.0)
+    return uc - half, uc + half
+
+
 def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str, landing: float,
                room: float, lot: tuple[float, float], reach: float, under: bool, fine: Fine = WHOLE
                ) -> tuple[list[Quad], Stoop]:
@@ -215,7 +227,7 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
     side flight goes down towards the further end of `lot`. What does not fit is built simpler, and the summary says what was built."""
     count = risers(height)
     art = Art(front, "stoop", fine=fine)
-    half = min(room, max(door_width / 2 + 0.1 + CHEEK, 1.0))
+    half = _half(door_width, room)
     inner = half - CHEEK
     toward = 1.0 if lot[1] - uc > uc - lot[0] else -1.0
     left = max(lot[1] - uc, uc - lot[0]) - half         # wall past the landing
