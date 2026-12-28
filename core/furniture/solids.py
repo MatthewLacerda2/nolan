@@ -9,7 +9,7 @@ from dataclasses import replace
 
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, ellipse, outward, scale, sub, sweep
 
-from .parts import FIRST, Bar, Basket, Rush, Shape, Slab, Weave
+from .parts import FIRST, Bar, Basket, Rush, Shape, Slab, Tub, Weave, inset
 from .soft import Soft, Wrap
 from .soft_solids import soft_mesh, wrap_mesh
 
@@ -31,6 +31,8 @@ def part_mesh(part: Shape, detail: Detail = FULL) -> list[Mesh]:
         return [_basket(part)]
     if isinstance(part, Rush):
         return _rush(part, detail)
+    if isinstance(part, Tub):
+        return [_tub(part, detail)]
     return [_slab(part, detail)]
 
 
@@ -91,25 +93,6 @@ def _bar(bar: Bar, detail: Detail) -> Mesh:
 
 # ---------- slabs -------------------------------------------------------------
 
-def inset(outline: tuple[Vec2, ...], by: float) -> list[Vec2]:
-    """An outline drawn in by a small distance, square to its sides; out, by one below 0."""
-    out = []
-    for k, b in enumerate(outline):
-        a, c = outline[k - 1], outline[(k + 1) % len(outline)]
-        (ax, ay), (bx, by_) = _unit(a, b), _unit(b, c)
-        nx, ny = -(ay + by_), ax + bx               # to the left, which is in
-        size = max(1e-9, math.hypot(nx, ny))
-        nx, ny = nx / size, ny / size
-        reach = by / max(0.5, nx * -ay + ny * ax)
-        out.append((b[0] + nx * reach, b[1] + ny * reach))
-    return out
-
-
-def _unit(a: Vec2, b: Vec2) -> Vec2:
-    d = math.dist(a, b)
-    return (b[0] - a[0]) / d, (b[1] - a[1]) / d
-
-
 def rim_inset(slab: Slab) -> list[Vec2]:
     """The outline of a slab's faces, within its rounded rim."""
     return inset(slab.outline, min(slab.edge, 0.48 * slab.thick))
@@ -144,8 +127,15 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
             mb.face((a[k], a[j], b[j], b[k]), slab.role)
             round_ = ((up[-2], around[k]), (up[-2], around[k + 1]), (up[-1], around[k + 1]), (up[-1], around[k]))
             uvs.append(tuple((v, u) for u, v in round_) if slab.grain == "z" else round_)
+    cut = _hole(slab, mb, uvs, rim) if slab.hole else None
     for border, top in ((rings[0], False), (rings[-1], True)):
         turn = 1 if top else -1
+        if cut:                             # two faces, from one side of the hole to the other
+            inner, around_hole = cut[top], inset(slab.hole, -rim[0][0])
+            for one, two in _halves(face, around_hole):
+                mb.face([*(border[k] for k in one), *(inner[k] for k in two)][::turn], slab.role)
+                uvs.append(tuple(flat(*p) for p in [*(face[k] for k in one), *(around_hole[k] for k in two)][::turn]))
+            continue
         if slab.strips:
             for ids, places in _rows(slab, mb, border, face, top):
                 mb.face(ids[::turn], slab.role)
@@ -167,6 +157,58 @@ def _slab(slab: Slab, detail: Detail) -> Mesh:
         else:
             mb.face(border[::turn], slab.role)
             uvs.append(tuple(flat(*p) for p in face[::turn]))
+    return outward(replace(mb.mesh(), uvs=tuple(uvs)))
+
+
+def _hole(slab: Slab, mb: MeshBuilder, uvs: list, rim: list[tuple[float, float, bool]]) -> tuple[list[int], list[int]]:
+    """The wall of the hole in a slab, its edges rounded as the rim is. Gives its edge in the underside and in the top."""
+    rings = [mb.ring([slab.place(u, v, slab.thick - h if top else h) for u, v in inset(slab.hole, -i)]) for i, h, top in rim]
+    _bands(mb, uvs, rings[::-1], slab.role)
+    return rings[0], rings[-1]
+
+
+def _bands(mb: MeshBuilder, uvs: list, rings: list[list[int]], role: str) -> None:
+    """The faces between rings of as many points each; U goes from ring to ring, V round them."""
+    count, up, around = len(rings[0]), 0.0, [0.0]
+    for i, j in zip(rings[0], (*rings[0][1:], rings[0][0])):
+        around.append(around[-1] + math.dist(mb.verts[i], mb.verts[j]))
+    for a, b in zip(rings, rings[1:]):
+        more = up + math.dist(mb.verts[a[0]], mb.verts[b[0]])
+        for k in range(count):
+            j = (k + 1) % count
+            mb.face((a[k], a[j], b[j], b[k]), role)
+            uvs.append(((up, around[k]), (up, around[k + 1]), (more, around[k + 1]), (more, around[k])))
+        up = more
+
+
+def _halves(outline: list[Vec2], hole: list[Vec2]) -> list[tuple[list[int], list[int]]]:
+    """What is between an outline and a hole in it, cut in two at the ends of the hole along x: of each part the points of the
+    outline, and then those of the hole, by their numbers."""
+    (left, right), (start, end) = ([pick(range(len(line)), key=lambda k: line[k][0]) for pick in (min, max)] for line in (outline, hole))
+
+    def run(a: int, b: int, count: int, step: int) -> list[int]:
+        return [(a + step * k) % count for k in range((step * (b - a)) % count + 1)]
+    return [(run(left, right, len(outline), 1), run(end, start, len(hole), -1)), (run(right, left, len(outline), 1), run(start, end, len(hole), -1))]
+
+
+def _tub(tub: Tub, detail: Detail) -> Mesh:
+    """One skin: up its outside, over its rim, down its inside and over its floor."""
+    n, t, h = detail.steps(3), tub.wall, tub.thick
+    e = min(tub.edge, 0.45 * t)
+    turns = [math.pi / 2 * i / n for i in range(n + 1)]
+    line = [(e, 0.0), (0.0, e)]                 # (drawn in by, height)
+    if tub.lip:
+        line += [(0.0, h - tub.lip_thick), (-tub.lip, h - tub.lip_thick), (-tub.lip, h - 0.4 * tub.lip_thick), (0.001 - tub.lip, h)]
+    else:
+        line += [(e * (1 - math.cos(a)), h - e * (1 - math.sin(a))) for a in turns]
+    line += [(t - e * (1 - math.sin(a)), h - e * (1 - math.cos(a))) for a in turns]
+    line += [(t + tub.fillet * (1 - math.cos(a)), t + tub.fillet * (1 - math.sin(a))) for a in turns]
+    mb, uvs = MeshBuilder(), []
+    rings = [mb.ring([tub.place(u, v, w) for u, v in inset(tub.outline, by)]) for by, w in line]
+    _bands(mb, uvs, rings, tub.role)
+    for (by, _), ring, turn in ((line[0], rings[0], -1), (line[-1], rings[-1], 1)):
+        mb.face(ring[::turn], tub.role)
+        uvs.append(tuple(inset(tub.outline, by)[::turn]))
     return outward(replace(mb.mesh(), uvs=tuple(uvs)))
 
 

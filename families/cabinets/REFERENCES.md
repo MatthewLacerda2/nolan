@@ -1,6 +1,6 @@
 # Cabinets: measured sizes
 
-What the numbers of `kinds.py`, `structure.py` and `standing.py` come from. The spans a cabinet is held to are `SPANS` in `measured.py`.
+What the numbers of `kinds.py`, `runs.py`, `structure.py` and `standing.py` come from. The spans a cabinet is held to are `SPANS` in `measured.py`.
 This is the only file that names a product; no maker's design is copied, only the type it is of.
 
 The figures were read from the extracts a search engine gives of these pages, not from the pages themselves, which this
@@ -47,6 +47,37 @@ machine could not open. Sizes in inches and pounds are given in centimetres and 
 - **The frame of a door**: 5.1 cm wide, some 5.7 [21]. Here 4 to 6.8 by the door's width, and less on a drawer.
 - **Handles**: a bar as long as a third of the drawer, 3.8 cm off it on average; knobs of 2.5 to 3.8 cm [22].
 
+## Kitchens
+
+**The sizes are those of the United States**, as the yardstick is New York. A European kitchen differs: units of 60 cm and their parts, 72 cm high
+on legs of 10 to 15.
+
+- **Base units**: 87.6 cm high (34.5 inches), 91.4 with the worktop, 61 deep; 23 to 122 wide in steps of 7.6 [24]. Here a unit is 32 to about 100 cm
+  wide and as wide as the run needs, a sink unit 60 to 92: shops fill the rest with a strip. The kick is 9 to 11.4 cm high and 7.6 deep [24].
+- **Wall units**: 76, 91 or 107 high, about 30.5 deep, hung 45.7 over the worktop, so from 137 off the floor [25]. Their heads are at 213, 229 and 244, as
+  those of the tall units that go with them, which are 46 to 91 wide and 61 deep [26].
+- **Over a cooker**: 61 cm free at the least, 76 for a shelf or a unit [25]. Here a hood's place begins at 152 off the floor, and a unit there at 175.
+- **Gaps**: a dishwasher 61 wide, 86 to 91 high and 61 deep [27]; a cooker 76, for which fitters leave 77; a fridge of 91, for which they leave 94 to 96 [28].
+  Here 61.6, 76.8 and 93. The height of a fridge, 175 to 178, is from memory.
+- **Worktop**: laminate 2.5 to 3.8 thick, stone 2 to 3; 2.5 to 3.8 past the fronts and at free ends; an upstand of 10 cm, or all the way to the wall units [29].
+- **Sinks**: 76 x 46 and 23 deep with one bowl, 84 x 56 with two, in units of 76 and 91 [30]. Here 40 cm from front to back inside, without the ledge that
+  a tap stands on. A tap 43 high, its outlet 23.5 over the worktop [30].
+
+## Filing cabinets, in cm and kg
+
+| Cabinet | Type | W x D x H | Weight | Source |
+|---|---|---|---|---|
+| 310 series | upright, of 2, 4 and 5 drawers | 38 or 46 x 67 x 74, 132, 152 | about 60 for one of five | [31] |
+| Lateral, a maker's three | 2, 4 and 5 drawers | 107 x 46 x 71, 137, 165 | 49, 87, 106 | [32] |
+| Lateral, another's | 2, 3 and 4 drawers | 76, 91 or 107 x 46 x 70, 100, 131 | 44 for the smallest | [32] |
+| Lateral, of wood | 2 drawers | 79 x 56 x 79, 91 x 56 x 76, 94 x 56 x 81, 77 x 47 x 69 | 49, 62, 70 | [33] |
+| Low, on castors | 2 and 3 drawers | 38 x 50 x 55, 38 x 50 x 60, 38 x 48 x 66 | 26 to 30 | [34] |
+
+- The lightest here weigh less than those: the rails their drawers run on are not counted.
+- **What is in a drawer**: a lateral one is made for 40 to 57 kg [32], which is 600 kg/m3 of the space in one.
+- **One drawer at a time**: from memory, the drawers of such cabinets lock each other. So one is tried with its worst drawer out and full, not all of them.
+- **Three drawers upright**: no page seen had one; its height, 100 to 106 cm, is that of a lateral of three.
+
 ## How a tall one stands
 
 ASTM F2057-23, the rule in the United States for clothing storage of 27 inches (68.6 cm) or higher, 30 pounds or heavier [23], tries it with
@@ -59,7 +90,7 @@ for nothing else. It tries every piece over 68.6 cm, bookcases too, though the s
 
 No measured figure was found for these: how thick sides and tops are (1.8 to 2.8 cm), plinths, bracket feet, bun feet and legs (their heights and
 thicknesses), the profiles of cornices and turned legs, the pitch of reeds (2.1 cm), slats (3.1) and louvres (3.4), rings, bails and cups, posts of
-open frames, the boxes of drawers and the shelves behind doors that are weighed and not built, how wide
+open frames, castors, holders for labels, the shapes of taps, floating shelves (3 to 4.2 cm thick, 24 to 30 deep), the boxes of drawers and the shelves behind doors that are weighed and not built, how wide
 the widest pieces are (bookcases of three columns to 2.3 m, wardrobes of three sliding doors to 2.45), the odds of every option.
 
 ## Sources
@@ -107,3 +138,22 @@ the widest pieces are (bookcases of three columns to 2.3 m, wardrobes of three s
 23. https://www.cpsc.gov/Business--Manufacturing/Business-Education/Business-Guidance/Clothing-Storage-Units,
     https://www.sgs.com/en-us/news/2023/04/safeguards-4823-new-federal-safety-standard-for-clothing-storage-units-astm-f2057-23-new and
     https://www.woodworkingnetwork.com/news/woodworking-industry-news/cpsc-adopts-astm-tipover-rule-mandatory-federal-standard
+24. https://www.bobvila.com/articles/standard-kitchen-cabinet-sizes, https://kitchencabinetkings.com/kitchen-cabinet-sizes and
+    https://kitchencabinetkings.com/blog/standard-toe-kick-height/ and their neighbours
+25. https://www.bobvila.com/articles/upper-cabinet-height/, https://angi.com/articles/distance-between-countertop-upper-cabinets.htm and
+    https://woodweb.com/knowledge_base/Kitchen_Cabinet_Clearance.html and their neighbours
+26. https://www.hgtv.com/remodel/kitchen-remodel/tall-kitchen-cabinets, https://www.kraftmaid.com/wall-multi-storage-pantry/ and their neighbours
+27. https://maytag.com/blog/kitchen/standard-dishwasher-opening.html
+28. https://woodweb.com/knowledge_base/Appliance_Cutouts.html
+29. https://www.pablomarbleandgranite.com/standard-kitchen-countertop-dimensions/, https://dgfloors.com/countertop-overhang/ and their neighbours
+30. https://www.lowes.com/n/buying-guide/kitchen-sink-sizes and listings of https://www.houzz.com/products/kitchen-sinks
+31. https://www.staples.com/sbd/cre/resources/buyingguides/honvertfiles.html and
+    https://www.staples.com/hon-310-series-5-drawer-vertical-file-cabinet-letter-size-lockable-60-h-x-15-w-x-26-5-d-putty-hon315pl/product_794420
+32. https://www.uline.com/BL_4267/Industrial-Lateral-File-Cabinets, https://csi.nebraska.gov/node/10375 and
+    https://cdn.shopify.com/s/files/1/0713/0110/3923/files/Metal_Arc_Lateral_File_Cabinet_Dimensions.pdf or neighbours of that search
+33. https://www.livingspaces.com/pdp-neville-lateral-filing-cabinet-287859, https://livingspaces.com/pdp-brockman-lateral-file-334227,
+    https://www.overstock.com/Home-Garden/Americana-Farmhouse-Dusty-Taupe-Lateral-File-Cabinet/36887962/product.html and
+    https://www.staples.com/staples-wood-veneer-lateral-file-cabinet-30-wide-2-drawer-cherry/product_512769
+34. https://www.webstaurantstore.com/hirsh-industries-15-x-19-7-8-x-21-3-4-black-mobile-pedestal-filing-cabinet-with-2-drawers/42019308.html,
+    https://www.webstaurantstore.com/hirsh-industries-15-x-19-x-26-black-mobile-pedestal-filing-cabinet-with-3-drawers/42020164.html and
+    https://www.walmart.com/ip/19663704396

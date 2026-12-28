@@ -28,6 +28,33 @@ SLIDE = 0.003           # between two sliding doors
 
 
 @dataclass(frozen=True)
+class Gap:
+    """A place in a kitchen for what is not built here: its clear room, z to None where nothing is over it."""
+
+    what: str                       # cooker | dishwasher | fridge | hood
+    x: tuple[float, float]
+    y: tuple[float, float]
+    z: tuple[float, float | None]
+
+
+@dataclass(frozen=True)
+class Sink:
+    """A sink and its tap: the floor of each bowl as a surface, the height of its rim, where the tap stands and where its water comes out."""
+
+    bowls: tuple[Shelf, ...]
+    rim: float
+    tap: tuple[float, float, float]
+    outlet: tuple[float, float, float]
+
+
+@dataclass(frozen=True)
+class RunMade:
+    gaps: tuple[Gap, ...]
+    sink: Sink | None
+    hung: frozenset[str]            # the parts that the wall holds
+
+
+@dataclass(frozen=True)
 class Made:
     """What a recipe gives."""
 
@@ -38,6 +65,8 @@ class Made:
     top_z: float
     spans: tuple[tuple[str, float, float], ...]      # (a shelf, how far it goes free, how thick it is)
     depths: dict[str, tuple[float, float]]          # each cell of a case -> y from, y to of the space in it, behind its front
+    backs: tuple[tuple[str, float], ...] = ()       # (a back that no cell of `depths` asks for, where its rear side of the space is)
+    run: "RunMade | None" = None                     # what a kitchen has besides
 
 
 def case(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) -> Made:
@@ -87,7 +116,7 @@ def _cubes(s: Sizes, low: float, high: float) -> str:
 
 def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float, z1: float, over: float,
          text: str, prefix: str, on_floor: bool) -> Made:
-    """One case over the rectangle `foot`, from z0 to z1, its top board `over` thick."""
+    """One case over the rectangle `foot`, from z0 to z1, its top board `over` thick; with 0 it has none, and what lies on it closes it."""
     x0, x1, y0, y1 = foot
     roof = z1 - over
     grid = parse(text)
@@ -117,7 +146,9 @@ def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float
         asm.house(board(bottom, "body", lo, hi, "z"))
     if on_floor:
         asm.house(board("kick", "body", (x0 + t - HOUSED, yc + 0.035, 0.0), (x1 - t + HOUSED, yc + 0.050, kick + HOUSED), "y"))
-    if prefix == "" and form.recipe == "hutch":
+    if not over:
+        top = foot, roof
+    elif prefix == "" and form.recipe == "hutch":
         top = make_top(asm, replace(v, top="over" if v.top != "flush" else "flush"), s, foot, roof, over)
     else:
         top = make_top(asm, v, s, (x0, x1, y0, y1), roof, over, prefix)
@@ -135,6 +166,8 @@ def _one(asm: Assembly, v: Variants, s: Sizes, form: Form, foot: Rect, z0: float
     for cell in cells:
         begins = y0 + s.bow + _dark(cell, tf) + DARK if cell.closed else y0 if framed else yc
         depths[prefix + cell.name] = (begins, inner_back)
+        if cell.what == "basin":            # a sink closes it
+            continue
         if cell.closed:
             fronts += _close(asm, v, s, prefix, cell, cells, members, fit, area, (x0, x1, kick, roof), y0, tf)
         else:
@@ -149,7 +182,7 @@ def look_of(v: Variants, what: str, rect: Rect) -> str:
     """How one front is made, by its variants and what it closes: a low drawer is plain beside framed doors."""
     if what == "glazed":
         return "glass"
-    if what != "drawer":
+    if what not in ("drawer", "blank"):
         return v.front
     if v.front in ("framed", "raised"):
         return "flat" if rect[3] - rect[2] < LOW and set(cells_in(v.layout.partition("//")[2] or v.layout)) & set(DOORS) else v.front
@@ -264,7 +297,7 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
         asm.house(shaped(tag, "inside", "z", dark[2], dark[3], plan, 0.0006))
     else:
         asm.house(board(tag, "inside", (dark[0], y, dark[2]), (dark[1], y + DARK, dark[3]), "y", 0.0006))
-    drawer = cell.what == "drawer"
+    drawer, blank = cell.what == "drawer", cell.what == "blank"
     pull = v.handle == "channel" and cell.what != "glazed"
     top = rect[3] - (CHANNEL - g if pull else 0.0)
     if slide:
@@ -274,7 +307,7 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
     if double:
         leaves = [("left", rect[0], middle - g / 2), ("right", middle + g / 2, rect[1])]
     else:
-        hinge = "none" if drawer else "left" if middle < 0.02 * (x1 - x0) else "right"
+        hinge = "none" if drawer or blank else "left" if middle - (x0 + x1) / 2 < 0.02 * (x1 - x0) else "right"
         leaves = [(hinge, rect[0], rect[1])]
     out = []
     for n, (hinge, a, b) in enumerate(leaves):
@@ -285,11 +318,12 @@ def _close(asm: Assembly, v: Variants, s: Sizes, prefix: str, cell: Cell, cells:
             asm.add(bowed_front(name, a, b, r[2], r[3], at, tf, tag))
             parts = (asm.parts[-1],)
         else:
-            notch = "" if v.handle != "cutout" or look != "flat" else "head" if drawer else "right" if hinge == "left" else "left"
-            parts = make_front(asm, name, look, drawer, r, y0, y0 + tf, tag, notch, slats=v.slats, panes=v.panes)
+            notch = "" if v.handle != "cutout" or look != "flat" or blank else "head" if drawer else "right" if hinge == "left" else "left"
+            parts = make_front(asm, name, look, drawer or blank, r, y0, y0 + tf, tag, notch, slats=v.slats, panes=v.panes)
         face = at((a + b) / 2)
         front = Front(name, prefix + cell.name, drawer, r, face, face + tf, parts, look, hinge, bowed=s.bow > 0)
-        out.append(replace(front, pulls=make_handles(asm, v.handle, s.handle, s.knob, front)))
+        handle = "none" if v.handle == "cutout" and look == "glass" else v.handle        # no hole goes through a frame
+        out.append(front if blank else replace(front, pulls=make_handles(asm, handle, s.handle, s.knob, front)))
     return out
 
 
