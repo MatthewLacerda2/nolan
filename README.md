@@ -412,7 +412,7 @@ family up by itself, with its options at their defaults.
    sweeps seeds, options and sizes at their ends: `levels_problem` (`tests/levels.py`) on the meshes, or `built_problem_of`
    inside Blender for what `build.py` makes, and the family's own rules on how its parts meet, at every level. **Objects that touch are held at every mix of levels** (a
    cup at level 2 on a saucer at level 0), as rusty switches each by its own size: `_problem` in `tests/pure_vessels_levels.py`. `make contract`
-   asks for both, with two levels or more of every kind of the family at once, and `tests/test_repeat.py` repeats the levels by itself.
+   asks for both, with two levels or more of every kind of the family at once, and `tests/test_repeat.py` repeats the levels by itself, but for a kind of over 80,000 triangles, whose family does it with a small one.
 
 What the shared checks hold, and what they let pass, which is for the family's own tests:
 
