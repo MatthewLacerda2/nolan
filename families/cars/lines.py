@@ -11,11 +11,13 @@ from dataclasses import dataclass
 from core.mesh import Vec3, cross, dot, lerp, norm, sub
 
 from .body import J_BUMPER_TOP, J_EDGE, Layout, Surface, row_line, station_line
-from .laid import Face, Made, Path, Point2, Skin, groove, rounded
+from .laid import Face, Made, Path, Point2, Skin, groove, ribbon, rounded, thinned_path
 
 WIDTH = 0.011           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
 DEPTH = 0.014
+LINE_OFF = 0.0015       # a coarser line is this near to its own path, m: its walls show how it turns a corner
+PLAIN_SLOT = ((-WIDTH / 2, -DEPTH), (WIDTH / 2, -DEPTH), (WIDTH / 2, 0.012), (-WIDTH / 2, 0.012))       # without its bevels
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m
 J_PANEL = J_EDGE + 1    # the bonnet's and the boot's sides run between this row and the next
 
@@ -39,7 +41,12 @@ class Line:
 
 
 def shut_line(on: Surface, path: Path, closed: bool) -> Made:
-    return groove(path, WIDTH, DEPTH, closed), []
+    """The slot along a line. A coarser one has no bevels, and it goes where the slack is wider."""
+    if on.detail.slack > WIDTH:
+        return None, []
+    if not on.detail.slack:
+        return groove(path, WIDTH, DEPTH, closed), []
+    return ribbon(thinned_path([*path, path[0]] if closed else path, on.detail.at_most(LINE_OFF))[:-1 if closed else None], PLAIN_SLOT, "trim", closed), []
 
 
 def door_lines(face: Face, outlines: Sequence[tuple[str, bool, Sequence[Point2]]],

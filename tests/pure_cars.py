@@ -27,7 +27,7 @@ from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, moved, 
 from core.rays import RayMesh
 from families import cars
 from families.cars import measured, parts, shape, tails
-from families.cars.body import J_CREASE, Curve, Surface, half_section
+from families.cars.body import J_CREASE, J_ROCKER, Curve, Surface, half_section, wrap_lines
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kind import PAINTS, SHOULDERS
 from families.cars.kinds import KINDS
@@ -141,12 +141,13 @@ def _edges(faces):
 
 
 DIMENSIONS = ("width", "wheelbase")     # what `car_problem` measures
+COUNTS = ("coarser_suggestions",)       # a pair of numbers that is no range
 
 
 def _ranges(kind):
-    """The plain ranges of a kind and of its design, by name, less its overall dimensions."""
+    """The plain ranges of a kind and of its design, by name, less its overall dimensions and its triangle counts."""
     found = {f.name: getattr(holder, f.name) for holder in (kind, kind.design) for f in fields(holder)}
-    return {name: r for name, r in found.items() if name not in DIMENSIONS and isinstance(r, tuple)
+    return {name: r for name, r in found.items() if name not in (*DIMENSIONS, *COUNTS) and isinstance(r, tuple)
             and len(r) == 2 and all(isinstance(x, (int, float)) for x in r)}
 
 
@@ -722,6 +723,18 @@ class PlanTests(unittest.TestCase):
                 self.assertIn(rule, _skid_problem(plan, off).rule)
         self.assertGreater(seen, 5)
 
+    def test_a_skid_plate_ends_under_the_number_plate(self):
+        """On trucks where it, or its middle rib, once stood before that: as high as it comes on the others, the rule flags it."""
+        for spec in (*(CarSpec("pickup", s) for s in (19, 23, 80095, 80108)), *(CarSpec("pickup", s, design="offroad") for s in (80009, 80256))):
+            plan = plan_car(spec)
+            car = plan.meshes()
+            self.assertIsNone(_skid_problem(plan, car), spec)
+            part = next(p for p in plan.parts if p.name == "skid_plate")
+            row = wrap_lines(plan.layout, True)[J_ROCKER + 1]
+            _, (high,) = part.make(plan.surface, **{**part.size, "top": row[len(row) // 2][2] + 0.075})
+            off = replace(car, parts=tuple(replace(p, mesh=high) if p.name == "skid_plate" else p for p in car.parts))
+            self.assertIn("number plate", str(_skid_problem(plan, off)), spec)
+
     def test_a_high_roof_climbs_in_its_own_way_over_doors_as_high_as_the_screen(self):
         """In a step, in a slope or as a cap on a low roof: a step is all up sooner than a slope, and under each the doors
         end where the windscreen does, not at the roof."""
@@ -806,18 +819,17 @@ class PlanTests(unittest.TestCase):
             self.assertFalse(kind_tests(good, "good"), good)
 
     def test_a_coarser_car_is_whole_and_its_sidecar_the_same(self):
-        """Every kind made at a coarser detail: fewer triangles, the same parts and cuts, each
-        wound outward, and a plan that did not change."""
+        """Every kind at its coarsest level: fewer triangles, no part or cut that level 0 has not, and a plan that did not
+        change. How its parts meet at each level is in tests/pure_cars_levels.py."""
         for kind in KINDS:
             for seed in (1, 2):
                 plan, full = _plan(kind, seed), _car(kind, seed)
-                before, car = plan_to_dict(plan), plan.meshes(Detail(0.4))
+                before, car = plan_to_dict(plan), plan.meshes(2)
                 self.assertEqual(plan_to_dict(plan), before)
-                self.assertEqual([n for n, _ in car.cutters], [n for n, _ in full.cutters])
-                self.assertEqual({p.name for p in car.parts}, {p.name for p in full.parts})
+                self.assertLessEqual({n for n, _ in car.cutters}, {n for n, _ in full.cutters})
+                self.assertLessEqual({p.name for p in car.parts}, {p.name for p in full.parts})
                 self.assertLess(sum(map(triangles, (car.fittings, car.wheel))),
-                                0.9 * sum(map(triangles, (full.fittings, full.wheel))), (kind, seed))
-                self.assertIsNone(_winding_problem(plan, car), (kind, seed))
+                                0.3 * sum(map(triangles, (full.fittings, full.wheel))), (kind, seed))
 
     def test_kinds_name_only_what_the_parts_know(self):
         for name, _, kind in _rows():
@@ -827,17 +839,15 @@ class PlanTests(unittest.TestCase):
             self.assertLessEqual(set(kind.grille_frames), set(FRAMES), name)
 
     def test_a_coarser_detail_makes_every_round_part_coarser_and_leaves_it_whole(self):
-        plan, coarse = _plan("suv", 3), Detail(0.4)
+        plan, coarse = _plan("suv", 3), Detail(0.4, 0.004)
         r = plan.dims.wheel_radius
         ra = r + 0.05
-        path = [(0.4, y, 1.5 + 0.1 * (0 < y < 2)) for y in (0.0, 0.5, 1.5, 2.0)]
         made = {
             "wheel": lambda d: [wheel_mesh(style, r, 0.2, 0.65, d) for style in WHEEL_STYLES],
         }
         for name, make, size in (
                 ("arch", parts.arch, (0.0, r, ra, 2.0, 1.2)), ("core", parts.well_core, (0.0, r, ra, 2.5, 0.5, 0.25)),
                 ("lip", parts.arch_lip, (plan.wheels[2].hub[1], r, ra, 2.0, 0.3)),
-                ("rod", parts.tube, (path, 0.02, "trim")),
                 ("spare wheel", parts.spare_wheel, ((0.0, 2.0, 1.0), 0.35, 0.24, 0.1, "trim")),
                 ("exhaust", exhaust, ((0.4, 2.0, 0.3), 0.4, "oval")),
                 ("wiper", wiper, ([(0.1 * k, 0.0, 1.0) for k in range(5)], [(0.0, 0.0, 1.0)] * 5,
@@ -853,9 +863,10 @@ class PlanTests(unittest.TestCase):
             full, less = make(FULL), make(coarse)
             self.assertLess(sum(map(triangles, less)), 0.8 * sum(map(triangles, full)), name)
             for mesh in less:
-                if name == "wheel":
-                    self.assertIsNone(_winding_problem(plan, replace(_car("suv", 3), wheel=mesh)))
-                elif name != "fog lamp and badge":      # whose lenses are open behind
+                if name == "wheel":     # its rings are open, and at last its spokes are flat
+                    runs = [e for f in mesh.faces for e in zip(f, (*f[1:], f[0]))]
+                    self.assertEqual(len(runs), len(set(runs)))
+                elif name not in ("fog lamp and badge", "core", "lip"):     # which are open where no one sees
                     self.assertTrue(all(n == 2 for n in _edges(mesh.faces).values()), name)
                     self.assertGreater(signed_volume(mesh), 0.0, name)
 

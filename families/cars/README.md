@@ -64,8 +64,8 @@ the tail, in three panes a side (four on a long `highroof`) or two.
 A roofline that is asked for keeps the seed's design where it has it, and picks among those that have it where it does not.
 
 Each kind's dimension ranges, options and their odds are plain data in its own module of
-`kinds/`, with its two triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
-printed beside the actual count), and `triangle_ceiling`, five times that, which the
+`kinds/`, with its triangle counts: `triangle_suggestion`, what a typical seed takes (a signal,
+printed beside the actual count), `coarser_suggestions`, the same at levels 1 and 2, and `triangle_ceiling`, five times that, which the
 tests hold for every roofline with the heaviest wheel style. Besides proportions, the
 seed picks: the roofline (rear glass, deck, cab length, doors, a quarter window, which a car
 also gets where a pillar would leave a blank panel), the shoulder crease along the side (`kind.SHOULDERS`: `soft`, `full`, `rear`,
@@ -152,6 +152,32 @@ window. The shut lines run along these outlines, and a van's two rear doors part
 middle of theirs, so a texture has no seam to draw. `variants` names what was built: a part
 the car has no room for reads `none`.
 
+## Levels of detail
+
+`--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 42% and 22% of the triangles of level 0. **Each
+object goes coarse by its own size on the screen**: the body, `Trim`, `Chrome`, `Plates` and `Underside` by the car's length, the glass and the
+lamps sooner, the wheels, which are the smallest, first. So a wheel or a lamp may be at a coarser level than the body it stands in, never at a finer
+one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py`, `tests/pure_cars_levels.py`): **every part stands on level 0's
+shell at every level**, and the coarser shells stay within millimetres of that (`geometry.END_SLACK`, `SHELL_SLACK`). Only what is of one
+piece with the paint, a pressed panel or an arch's lip, goes by the shell of its level (`Face.own`, `Surface.own`).
+An object that fails at a level all the same, for its light, the outline or a part without hold, is made with less left out, or stays as it was
+(`LEVEL_EASES`, root `README.md`), and the tool says so.
+
+| part | level 1 | level 2 |
+|---|---|---|
+| the body | fewer stations and rows, both rows of the shoulder's crease, lit as level 0 is | the same, fewer still |
+| shut lines | a plain slot without its bevels | gone |
+| side glass, screens | set in under their frame, without the step down to them | the same |
+| wheel arches | fewer sides, the lip or the flare round them on the same ones | without the lip |
+| lamps | the same cells, bowls and eyes, without what their pocket hides; ribs go, but on a clear pane, where fewer, wider ones stand for them | the same, fewer points |
+| grille, intakes | the frame as it is; bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a black face | the same |
+| wipers, bright edges of handles, a hinge's barrel | thinner, or gone | gone |
+| plates | on their holder, both square where the car is over some 5.3 m | both square |
+| badges, mouldings, handles, mirrors, exhaust, what the options add | fewer points | fewer still |
+| wheels | fewer sides, spokes without a back | 20 sides to a tyre, flat spokes, the same vents |
+
+A wheel takes more of its triangles along than the rest does (about 60% and 30%): it is seen as large as a car is when it changes.
+
 ## How it works
 
 `spec.py` -> `plan.py` (the car as data) -> `geometry.py` (its meshes, at a `core.mesh.Detail`)
@@ -202,15 +228,17 @@ that (`kind_tests`).
   `Place`) and its measures; a recipe fills a `Draft` with them, the lights, the lines, the wheels
   and a `Footprint` per part, which the rules hold apart from each other and from windows, lines
   and wheel arches.
-- `geometry.py`: makes every part of a plan. A coarser `Detail` turns the round parts, the
-  wheels among them, with fewer sides; the shell has one level, and the sidecar is the same at any.
+- `geometry.py`: makes every part of a plan, and at a coarser level (`at_level`) the shell too: `body.build_shell` then keeps
+  only those of its points that make a difference, more of them at the two ends, where the lamps lie. Each part gets the `Detail` of the smallest object that
+  something of it goes in. The plan is measured at level 0, and the sidecar is the same at any.
 - `parts.py`: wheels (turned tyre and rim, spokes), the lip round each wheel arch, the
   arches, the pickup bed and the optional parts. Cab and bed are one shell, parted by a slot (`cab_gap`). The rear
   wheels of a pickup have a well each (`arch`, `inner`), so that the bed (`bed`) lies low between two wheel houses.
 - `laid.py`: drawing on the shell. A `Face` is the shell (`Skin`) seen along one direction: a flat
   outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
   From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
-  grooves and mouldings; `pressing` presses a panel into the paint.
+  grooves and mouldings; `pressing` presses a panel into the paint. These are what leaves points out at a coarser level, so a lamp is drawn the same way
+  at each, on the shell of level 0.
 - `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
   housing round the front corner, its bowls, and a fluted pane where the body turns to the
   side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright
@@ -224,7 +252,8 @@ that (`kind_tests`).
   area-weighted normals (what makes a crease read, and what keeps a cut from denting the
   paint), subtracts the cutters one by one with the MANIFOLD boolean (EXACT left one cut in
   ten open), checks each and names a skipped one in `skipped_cuts`, for which the car is refused, adds the parts,
-  splits by role, builds the four wheels, paints and unwraps.
+  splits by role, builds the four wheels, paints and unwraps. A coarser body takes its normals from level 0's shell (`_lit_as`), and its panes reach under
+  their frames (`_set_in`), so that no gap shows beside glass of another level.
 - `rules.py`: what every car is held to, in the sweep and on each one the command line makes: parts
   that touch the body or what they stand on, kept off each other, the lines and the windows, faces
   that point outward, `variants` that say what was built. A part every car wears is named in `ALWAYS`,
@@ -234,7 +263,9 @@ that (`kind_tests`).
 
 ```sh
 make test-pure T=tests/pure_cars.py   # the plans and the seed sweep, without Blender
+make test-pure T=tests/pure_cars_levels.py   # how the parts of the coarser levels meet, without Blender
 make test T=tests/test_cars.py        # the built meshes, the GLB and previews
+make test T=tests/test_cars_levels.py        # the coarser levels built, and mixed
 ```
 
 Previews of every kind go to `tests/out/car_<kind>.png`.

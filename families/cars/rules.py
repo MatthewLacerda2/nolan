@@ -15,7 +15,7 @@ from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
 from .dress import FACING, PRESSINGS
 from .laid import across
-from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach
+from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach, stands_before
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
@@ -226,13 +226,28 @@ def _part_problem(plan, car):
     names, lines = _expected(plan.variants)
     if missing := (names - {p.name for p in car.parts}) | (lines - {n.name for n in plan.lines}):
         return Problem(sorted(missing)[0], "missing", "the car's variants have one")
-    inside = _Inside(plan.surface.skin)
-    held, loose = {}, {}
+    return _face_problem(car) or floating_problem(car, plan.surface.skin)
+
+
+def _face_problem(car):
+    """The first face of a part without area."""
     for part in car.parts:
         verts, faces = _drawn(part)
         for f in faces:
             if face_area(part.mesh, f) < (MIN_LAMP_FACE if "light" in part.name else MIN_FACE):
                 return Problem(part.name, "a face without area", f"at {verts[f[0]]}")
+    return None
+
+
+def floating_problem(car, skin, laid=None):
+    """The first piece that touches neither the body, `skin`, nor a piece of its own part that does. It holds at every level: what
+    lies in a pocket of its own does in level 0's body, `laid`, which it is drawn on, as a pane has no sides at a coarser level."""
+    pockets = {name for name, _ in car.cutters} if laid else ()
+    body, at_first = _Inside(skin), laid and _Inside(laid)
+    held, loose = {}, {}
+    for part in car.parts:
+        verts, _ = _drawn(part)
+        inside = at_first if part.name in pockets else body
         fixed = any(map(inside, verts[::3])) or any(map(inside, verts))
         (held if fixed else loose).setdefault(part.name, []).append(box_of(verts))
     for name, boxes in loose.items():
@@ -712,7 +727,8 @@ def _rail_problem(plan, car):
 
 
 def _skid_problem(plan, car):
-    """A skid plate that the body hides, seen from ahead or from below, or that hangs into the clearance."""
+    """A skid plate that the body hides, seen from ahead or from below, that hangs into the clearance, or that stands
+    before the number plate."""
     mesh = next((part.mesh for part in car.parts if part.name == "skid_plate"), None)
     if not mesh:
         return None
@@ -729,6 +745,9 @@ def _skid_problem(plan, car):
                 near, body = (rays.near(*across, (x, x, at, at)).cast(start, way) for rays in (plate, skin))
                 if near is None or body is None or near[0][axis] > body[0][axis] - SKID_SHOWS:
                     return Problem("skid_plate", "buried in the body", f"seen from {seen} at x = {x:.2f}, {at:.2f}")
+    holder = next(part.mesh for part in car.parts if part.name == "plate_front")
+    if at := stands_before(mesh, holder):
+        return Problem("skid_plate", "goes through the number plate", f"at {at}")
     return None
 
 

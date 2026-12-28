@@ -12,10 +12,12 @@ the geometry at a level of detail (geometry.py); the plan is measured on the ful
 
 Every part and every choice draws from a stream of its own (`core.streams`).
 """
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
+from types import MappingProxyType
 from typing import Any
 
-from core.mesh import FULL, Detail, Vec3, bounds
+from core.mesh import Vec3, bounds
 from core.streams import streams
 
 from . import geometry
@@ -67,9 +69,10 @@ class Plan:
     surface: Surface = field(compare=False, repr=False)     # the shell, which places are found on
     full: geometry.Car = field(compare=False, repr=False)   # its meshes at full detail, made once
 
-    def meshes(self, detail: Detail = FULL) -> geometry.Car:
-        """The car's geometry at a level of detail; the plan and its sidecar are the same at all."""
-        return self.full if detail == FULL else geometry.make(self.surface, self.parts, self.wheel, detail)
+    def meshes(self, level: int = 0, eased: Mapping[str, float] = MappingProxyType({})) -> geometry.Car:
+        """The car's geometry at a level of detail; the plan and its sidecar are the same at all. `eased` has the roles, or the
+        wheel, of which a level leaves out only a share of what it would."""
+        return geometry.at_level(self.surface, self.layout, self.parts, self.wheel, self.full, level, eased) if level else self.full
 
 
 # ---------- seeded choices -------------------------------------------------

@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from core.mesh import Mesh, ellipse
 
-from .laid import (Face, Made, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens,
+from .laid import (Face, Made, Outline, Point2, Tilt, across, bead, clip, cup, hull, inset, lens, loose,
                    pocket, relief, rounded, shifted, spread)
 
 DEPTH = 0.055           # of a head lamp's pocket, m
@@ -39,7 +39,7 @@ SHAPES: dict[str, tuple[tuple[Point2, ...], float]] = {
 def outline(face: Face, shape: str, hw: float, hh: float) -> Outline:
     """A lamp's convex outline about (0, 0)."""
     if shape in ("oval", "round"):
-        return ellipse(hw, hh, 28, face.detail)
+        return ellipse(hw, hh, 28)
     corners, share = SHAPES[shape]
     return rounded([(a * hw, b * hh) for a, b in corners], share * min(hw, hh), step=0.035)
 
@@ -69,6 +69,11 @@ class Shape:
 
 # ---------- units ----------------------------------------------------------
 
+EYE = 0.0009            # an eye keeps its dome at every level, which catches the light: no more than this is left out of it at level 1, m
+BOWL_OFF = 0.35         # a bowl is all slopes: the share of the slack that it may stray
+EYE_OFF = 0.07          # and at any than this / its own size
+
+
 def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Mesh]:
     """A bright bowl standing in the housing. Its `eye` is a `bulb` behind a small cap or a
     `projector`, a dome in a ring. The pocket is `deepest`."""
@@ -77,22 +82,23 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
     c = ((a0 + a1) / 2, (b0 + b1) / 2)
     face = Tilt(face, *c, 0.8 * r)
     front = max(face.depth(*p) for p in points[::2]) + 0.006
-    back = max(face.depth(*p) for p in points) + deepest + 0.004
-    deep = max(0.02, min(0.034, back - front - 0.012))
+    room = max(face.depth(*p) for p in points) + deepest + 0.004 - front
+    deep = max(0.02, min(0.034, room - 0.012))
     share = 0.62 if eye == "projector" else 0.3 if r > 0.017 else 0.36     # a bulb to be seen
-    out = [cup(face, points, front, ((1.0, back - front), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
+    out = [cup(face, points, front, ((1.0, room), (1.0, 0.002), (0.97, 0.0), (0.92, 0.0),
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
-               ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
+               ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"), BOWL_OFF * face.detail.slack)]
     # fewer sides on a bulb a few millimetres wide
-    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10, face.detail), *c)
+    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
+    fine = min(EYE * loose(face.detail), EYE_OFF * r * share)
     if eye == "projector":
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
                        ("chrome", "chrome", "chrome", "headlight", "headlight", "headlight",
-                        "headlight")))
+                        "headlight"), fine))
     else:
         out.append(cup(face, rim, front, ((0.8, deep + 0.004), (1.0, 0.016), (0.8, 0.01), (0.4, 0.007)),
-                       ("chrome", "headlight", "headlight", "headlight")))
+                       ("chrome", "headlight", "headlight", "headlight"), fine))
     return out
 
 
@@ -130,7 +136,7 @@ def unit_row(face: Face, points: Outline, a0: float, a1: float, count: int, squa
         else:
             break
         shape = rounded([(-r, -r), (r, -r), (r, r), (-r, r)], 0.35 * r, step=0.05) if square \
-            else ellipse(r, r, 28, face.detail)
+            else ellipse(r, r, 28)
         out.append(shifted(shape, a, (b0 + b1) / 2))
         a1 = a - r - 0.006
     return out
@@ -140,6 +146,7 @@ CORNERS = ("clear", "amber", "stripe")
 FLAT = 0.025            # units stand where the body curves away less than this, m
 LIP = ((-0.003, 0.012), (-0.003, 0.001), (-0.001, -0.001), (0.001, -0.001), (0.003, 0.001),
        (0.003, 0.012))  # the edge of the glass: (out, sink)
+LIP_WIDE = 0.006
 
 
 def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -> Made:
@@ -149,7 +156,7 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
     points = shape.fitted(face)
     cutter = pocket(face, points, DEPTH, "trim", housing)
     inner = inset(points, GAP + 0.0015)
-    meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")]
+    meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")] if face.detail.slack < LIP_WIDE / 2 else []
     inner = inset(inner, 0.0055)
     a0, a1, b0, b1 = spread(inner)
 
@@ -239,7 +246,7 @@ def fog_lamp(face: Face, shape: Shape | Outline) -> Made:
     cutter = pocket(face, points, 0.045, "trim", "trim")
     a0, a1, b0, b1 = spread(inset(points, 0.007))
     r = 0.5 * min(a1 - a0, b1 - b0)
-    cell = shifted(ellipse(r, r, 24, face.detail), (a0 + a1) / 2, (b0 + b1) / 2)
+    cell = shifted(ellipse(r, r, 24), (a0 + a1) / 2, (b0 + b1) / 2)
     return cutter, _reflector(face, cell, 0.045, "projector")
 
 

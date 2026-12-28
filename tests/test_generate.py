@@ -5,8 +5,10 @@ the family contract is in tests/pure_contract.py. Run inside Blender:
 
 Exit code 0 means every test passed.
 """
+import contextlib
 import filecmp
 import functools
+import io
 import json
 import os
 import signal
@@ -22,6 +24,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 from core.objects import stamp  # noqa: E402
@@ -244,10 +247,15 @@ class LevelTests(unittest.TestCase):
         self.assertEqual([entry["level"] for entry in sidecar["lod"]["levels"]], [2])
 
     def test_levels_that_are_not_made_are_refused(self):
-        for family, levels in ((CARS, ["0"]), (CARS, ["0", "1"]), (VESSELS, ["3"]), (VESSELS, ["1", "0"]),
-                               (VESSELS, ["0", "0"]), (VESSELS, ["-1"]), (VESSELS, [])):
-            with self.assertRaises(SystemExit, msg=(family, levels)):
-                generate.main([*family, "--out", os.path.join(self.tmp, "x.glb"), "--lod", *levels])
+        def refused(*levels):
+            with self.assertRaises(SystemExit, msg=levels):
+                generate.main([*VESSELS, "--out", os.path.join(self.tmp, "x.glb"), "--lod", *levels])
+        for levels in (["3"], ["1", "0"], ["0", "0"], ["-1"], []):
+            refused(*levels)
+        with mock.patch.object(self.vessels, "level_triangles"):
+            del self.vessels.level_triangles        # as a family that makes none is, until the patch ends
+            refused("0")
+            refused("0", "1")
         self.assertEqual(os.listdir(self.tmp), [])
 
     def build(self, change) -> tuple[list, dict]:
@@ -307,6 +315,57 @@ class LevelTests(unittest.TestCase):
                               (lambda level, objs, doc: (objs, {**doc, "parts": level}), "sidecar: changes with the level: parts")):
             with self.assertRaisesRegex(generate.Refused, words):
                 self.build(change)
+
+    def test_an_object_that_fails_is_eased_and_at_last_stays_where_its_family_asks(self):
+        """A saucer whose light is wrong until it has no more than so much of its slack: made again with that, or left at the level before;
+        a cup beside it is as it was, the same twice. What no finer mesh mends is refused all the same."""
+        def asked(least):
+            def bent(level, objs, doc, eased):
+                if level == 2 and eased.get("Saucer", 1.0) > least:
+                    objs[1].data.normals_split_custom_set([(0.6, 0.0, 0.8)] * len(objs[1].data.loops))
+                return objs, doc
+            real, seen = self.vessels.generate, []
+
+            def changed(args):
+                seen.append((args.level, dict(args.eased)))
+                return bent(args.level, *real(args), args.eased)
+            args = generate._parser(contract.families()).parse_args([*VESSELS, "--seed", "2", "--lod", "0", "1", "2"])
+            told = io.StringIO()
+            with (mock.patch.object(self.vessels, "generate", changed), mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True),
+                  contextlib.redirect_stdout(told)):
+                objs, _, _ = generate.build_asset(self.vessels, args)
+            return {o.name for o in objs}, seen, [line for line in told.getvalue().splitlines() if ", level " in line]
+        every = {f"{name}_LOD{n}" for name in ("Cup", "Saucer") for n in range(3)}
+        plain = [(0, {}), (1, {}), (2, {})]
+        self.assertEqual(asked(1.0), (every, plain, []))
+        names, seen, told = asked(0.25)
+        self.assertEqual((names, seen), (every, [*plain, (2, {"Saucer": 0.5}), (2, {"Saucer": 0.25})]))
+        self.assertEqual(len(told), 1)
+        self.assertIn("seed 2, level 2: Saucer is made with 0.25 of its slack (Saucer: lit another way", told[0])
+        names, _, told = asked(0.0)
+        self.assertEqual(names, every - {"Saucer_LOD2"})
+        self.assertIn("Saucer stays as it is at level 1", told[0])
+        self.assertEqual(asked(0.0), asked(0.0))
+
+        def finer(level, objs, doc):        # as a cut may split the few faces of a coarser mesh in more
+            if level == 2:
+                mesh = bmesh.new()
+                mesh.from_mesh(objs[1].data)
+                bmesh.ops.subdivide_edges(mesh, edges=mesh.edges[:], cuts=2, use_grid_fill=True)
+                mesh.to_mesh(objs[1].data)
+                mesh.free()
+            return objs, doc
+        with self.assertRaisesRegex(generate.Refused, "Saucer: more triangles at a coarser level"):
+            self.build(finer)
+        told = io.StringIO()
+        with mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True), contextlib.redirect_stdout(told):
+            self.assertEqual({o.name for o in self.build(finer)[0]}, every - {"Saucer_LOD2"})
+        self.assertIn("Saucer stays as it is at level 1 (Saucer: more triangles", told.getvalue())
+        with mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True), self.assertRaisesRegex(generate.Refused, "another origin"):
+            def aside(level, objs, doc):
+                objs[1].location.x += 0.01 * level
+                return objs, doc
+            self.build(aside)
 
     def test_an_object_that_its_family_excepts_may_be_lit_another_way(self):
         def bent(level, objs, doc):

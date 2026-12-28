@@ -13,6 +13,7 @@ from .materials import COLOR_ATTR
 from .rules import Problem, Range, Validation
 
 SKIPPED: str = "skipped_cuts"       # custom property: the cuts that a build had to leave out, by name
+LOOSE: str = "loose_part"           # and what of it a coarser level leaves without hold, in words
 GROUND: float = 1e-4                # how far past the plane it is placed against (z = 0) rounding may put a point, m
 NEEDLE: float = 1e-6                # a face is wider than this, m
 SIZE_SLACK: float = 1e-3            # m
@@ -29,7 +30,7 @@ def built_problem(objects: Sequence[bpy.types.Object], told: Validation, ceiling
         if obj.data.name not in seen:
             mesh = _Arrays(obj.data)
             seen[obj.data.name] = mesh
-            problem = (_skipped_problem(obj) or _surface_problem(obj) or _face_problem(obj, mesh)
+            problem = (_told_problem(obj) or _surface_problem(obj) or _face_problem(obj, mesh)
                        or _winding_problem(obj, mesh, obj.name in told.open))
             if problem:
                 return problem
@@ -89,9 +90,11 @@ def shaded_of(obj: bpy.types.Object) -> Shaded:
     return Shaded(list(map(tuple, mesh.points.tolist())), list(map(tuple, mesh.corners.tolist())), [tuple(map(tuple, n)) for n in of])
 
 
-def _skipped_problem(obj: bpy.types.Object) -> Problem | None:
-    skipped = obj.get(SKIPPED)
-    return Problem(skipped, "a cut was skipped", "it left the body broken") if skipped else None
+def _told_problem(obj: bpy.types.Object) -> Problem | None:
+    """What the build itself found wrong and wrote on the object."""
+    if skipped := obj.get(SKIPPED):
+        return Problem(skipped, "a cut was skipped", "it left the body broken")
+    return Problem(obj.name, "a part has lost its hold", loose) if (loose := obj.get(LOOSE)) else None
 
 
 def _surface_problem(obj: bpy.types.Object) -> Problem | None:

@@ -84,7 +84,7 @@ COMMON = Kind(
     grilles=("wide",), intakes=("slot", "wide"),
     bumpers=("chrome", "black", "painted"),
     rear_plates=("bumper",), bed_depth=(0.43, 0.5),
-    triangle_suggestion=45500, triangle_ceiling=227500,
+    triangle_suggestion=45500, triangle_ceiling=227500, coarser_suggestions=(18000, 9600),
     rooflines={}, recipe=recipe, measured=MEASURED,
 )
 

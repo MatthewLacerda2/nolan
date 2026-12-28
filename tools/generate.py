@@ -40,7 +40,7 @@ An asset that breaks a rule or fails to build is refused: nothing of it is writt
 earlier run left under its names is removed, a batch goes on without it, and the exit code is 1.
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
-and optionally PREVIEW_SEE_THROUGH, PREVIEW_CYCLES and level_triangles; its sidecar carries top-level `family`, `kind` and
+and optionally PREVIEW_SEE_THROUGH, PREVIEW_CYCLES, level_triangles and LEVEL_EASES; its sidecar carries top-level `family`, `kind` and
 `variants`, which name a batch's files and fill its manifest.
 """
 import argparse
@@ -57,6 +57,7 @@ import time
 import traceback
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from typing import NamedTuple
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -65,8 +66,8 @@ import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
 from core.built import built_problem, shaded_of, solid_of_objects  # noqa: E402
-from core.levels import by_level, level_name, outline_problem, ranges_at, shown, size_of  # noqa: E402
-from core.light import light_problem  # noqa: E402
+from core.levels import Solid, by_level, level_name, outline_problem, ranges_at, shown, size_of  # noqa: E402
+from core.light import Lit  # noqa: E402
 from core.preview import render_preview  # noqa: E402
 from core.rules import Problem, Side, Validation  # noqa: E402
 from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
@@ -150,53 +151,110 @@ def build_asset(family, args) -> tuple[list, dict, Side]:
     return objs, doc, told.side
 
 
+class _Made(NamedTuple):
+    """One level of an asset as `_make_level` leaves it."""
+    objs: list
+    doc: dict
+    own: dict[str, tuple[bpy.types.Object, int]]        # what the level has of its own: an object by its name, and its triangles
+    solid: Solid | None
+    problem: Problem | None
+    mends: bool = True          # whether an object made finer, or kept as it was, may be rid of the problem
+
+
 def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem | None]:
     """The objects of the levels `args.lod` asks for, named by them, the sidecar with what each level is, and
     the first rule that one of them breaks. Every level from 0 on is made, as each is held to the finest and
-    an object with nothing left at a level, or no fewer triangles than before, stays at the last it has."""
+    an object with nothing left at a level, or no fewer triangles than before, stays at the last it has.
+    Where the family has LEVEL_EASES, an object that fails at a coarser level is made again with those shares of its slack, one after
+    the other, and at last stays at the level before: no asset is refused for a level when a finer one of it is sound."""
     has, docs, solids, totals = {}, [], [], []      # an object's name -> level -> the object and its triangles
+    eases, lit = (*getattr(family, "LEVEL_EASES", ()), 0.0), None
     for level in range(max(args.lod) + 1):
-        objs, doc = family.generate(argparse.Namespace(**{**vars(args), "level": level}))
-        docs.append(doc)
-        for mesh in {o.data.name: o.data for o in objs}.values():
-            mesh.name = level_name(mesh.name, level)
-        counts = triangle_counts(objs)
-        for obj in objs:
-            name, own = obj.name, counts[obj.name]
-            if level and name not in has:
-                return objs, doc, Problem(name, "not in level 0", f"it is new at level {level}")
-            before = min((count for _, count in has.get(name, {}).values()), default=None)
-            if before is not None and own > before:
-                return objs, doc, Problem(name, "more triangles at a coarser level", f"{own} at level {level}, {before} before it")
-            if level and (far := _origin_moved(has[name][0][0], obj)):
-                return objs, doc, Problem(name, "another origin at a coarser level", f"{far} at level {level}: all levels of an object turn about one point")
-            obj.name = level_name(name, level)
-            if before is None or own < before:
-                has.setdefault(name, {})[level] = obj, own
-        seen = {name: has[name][k][0] for name, k in shown(has, level).items()}
-        opened = {seen[name].name: why for name, why in told.open.items() if name in seen}
-        size = ranges_at(level, told.size, size_of(solids[0])) if level else told.size
-        problem = built_problem(list(seen.values()), replace(told, open=opened, size=size), family.triangle_targets(args)[1])
-        if problem:
-            return objs, doc, problem._replace(part=f"level {level}, {problem.part}")
-        solids.append(solid_of_objects(list(seen.values())))
+        eased, why = {}, {}     # an object's name -> the share of its slack, 0 for one that stays; and what was wrong with it
+        while True:
+            made = _make_level(family, args, told, level, eased, has, solids, lit)
+            if not made.problem or not level or len(eases) == 1 or not made.mends:
+                break
+            fault = [n for n in has if made.problem.part in (n, level_name(n, level))] or list(has)      # or the asset as a whole
+            finer = {n: next((e for e in eases if e < eased.get(n, 1.0)), None) for n in fault}
+            if None in finer.values():
+                break
+            eased |= finer
+            why |= dict.fromkeys(finer, made.problem)
+            _discard(made.objs)
+        if made.problem:
+            part = made.problem.part
+            named = part if part in has or not made.mends or part == "outline" else f"level {level}, {part}"
+            return made.objs, made.doc, made.problem._replace(part=named) if level else made.problem
+        for name, share in eased.items():
+            how = f"is made with {share:g} of its slack" if name in made.own else f"stays as it is at level {max(has[name])}"
+            print(f"[nolan] {args.family} {args.kind} seed {args.seed}, level {level}: {name} {how} ({why[name]})")
+        for name, one in made.own.items():
+            has.setdefault(name, {})[level] = one
+        if docs and made.doc != docs[0]:
+            keys = sorted(k for k in {*made.doc, *docs[0]} if made.doc.get(k) != docs[0].get(k))
+            return made.objs, made.doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
+        docs.append(made.doc)
+        solids.append(made.solid)
+        lit = lit or Lit({name: shaded_of(obj) for name, (obj, _) in made.own.items()}, told.light)
         totals.append(sum(has[name][k][1] for name, k in shown(has, level).items()))
         if level and totals[level] >= totals[0]:
-            return objs, doc, Problem("asset", "no coarser than level 0", f"{totals[level]} triangles at level {level}, {totals[0]} at level 0: "
-                                      "either `generate` does not pass `args.level` on to what makes the meshes, or the asset is so plain that no "
-                                      "part leaves anything out: make one do so at level 1 (README, Levels of detail in a family)")
-        if doc != docs[0]:
-            keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
-            return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
-    problem = outline_problem(solids, any(name in told.light for name in has)) or light_problem([{name: shaded_of(own[n][0]) for name, own in has.items() if n in own}
-                                                        for n in range(len(solids))], told.light)
+            return made.objs, made.doc, Problem("asset", "no coarser than level 0", f"{totals[level]} triangles at level {level}, {totals[0]} at level 0: "
+                                                "either `generate` does not pass `args.level` on to what makes the meshes, or the asset is so plain that no "
+                                                "part leaves anything out: make one do so at level 1 (README, Levels of detail in a family)")
     levels = [{"level": n, "triangles": totals[n]} for n in args.lod]
     kept = {has[name][k][0].name for n in args.lod for name, k in shown(has, n).items()}
     objs = [obj for own in has.values() for obj, _ in own.values() if obj.name in kept]
     for obj in list(bpy.data.objects):
         if obj.name not in kept:
             bpy.data.objects.remove(obj)
-    return objs, {**docs[0], "lod": {"size": round(size_of(solids[0]), 5), "levels": levels}}, problem
+    return objs, {**docs[0], "lod": {"size": round(size_of(solids[0]), 5), "levels": levels}}, None
+
+
+def _make_level(family, args, told: Validation, level: int, eased: Mapping[str, float], has: Mapping[str, dict], solids: Sequence[Solid],
+                lit: Lit | None) -> _Made:
+    """The objects of one level, made with the shares `eased` of their slack, and the first rule that they break, held to the
+    levels before it: what each object `has`, their `solids` and how level 0 is `lit`."""
+    stay = {name for name, share in eased.items() if not share}         # the rest is made round them at their finest here
+    objs, doc = family.generate(argparse.Namespace(**{**vars(args), "level": level, "eased": {
+        name: share or family.LEVEL_EASES[-1] for name, share in eased.items()}}))
+    for mesh in {o.data.name: o.data for o in objs}.values():
+        mesh.name = level_name(mesh.name, level)
+    own, counts = {}, triangle_counts(objs)
+
+    def failed(problem: Problem) -> _Made:
+        return _Made(objs, doc, own, None, problem, mends=False)
+    for obj in objs:
+        name, count = obj.name, counts[obj.name]
+        if level and name not in has:
+            return failed(Problem(name, "not in level 0", f"it is new at level {level}"))
+        before = min((n for _, n in has.get(name, {}).values()), default=None)
+        if before is not None and count > before and not eased:
+            return _Made(objs, doc, own, None, Problem(name, "more triangles at a coarser level", f"{count} at level {level}, {before} before it"))
+        if level and (far := _origin_moved(has[name][0][0], obj)):
+            return failed(Problem(name, "another origin at a coarser level", f"{far} at level {level}: all levels of an object turn about one point"))
+        obj.name = level_name(name, level)
+        if (before is None or count < before) and name not in stay:
+            own[name] = obj, count
+    levels = {name: {**has.get(name, {}), **({level: own[name]} if name in own else {})} for name in {**has, **own}}
+    seen = {name: levels[name][k][0] for name, k in shown(levels, level).items()}
+    opened = {seen[name].name: why for name, why in told.open.items() if name in seen}
+    size = ranges_at(level, told.size, size_of(solids[0])) if level else told.size
+    problem = built_problem(list(seen.values()), replace(told, open=opened, size=size), family.triangle_targets(args)[1])
+    if problem:
+        return _Made(objs, doc, own, None, problem)
+    solid = solid_of_objects(list(seen.values()))
+    return _Made(objs, doc, own, solid, level and (outline_problem([*solids, solid], any(name in told.light for name in has))
+                                                 or lit.problem(level, {name: shaded_of(obj) for name, (obj, _) in own.items()})) or None)
+
+
+def _discard(objs: Sequence[bpy.types.Object]) -> None:
+    """Remove a level that is made again, and its meshes, whose names the next one takes."""
+    meshes = {o.data.name: o.data for o in objs}
+    for obj in objs:
+        bpy.data.objects.remove(obj)
+    for mesh in meshes.values():
+        bpy.data.meshes.remove(mesh)
 
 
 def _origin_moved(full: bpy.types.Object, obj: bpy.types.Object) -> str:

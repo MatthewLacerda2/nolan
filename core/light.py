@@ -6,8 +6,9 @@ them: somewhere within REACH it must face as the point is shaded. What a level m
 edge, has such a place beside it, and fewer sides that shade smooth turn as the round they stand for does.
 A sheet that is open has a wrong side too: one that lies on level 0's surface has to face as it does.
 """
+import functools
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from typing import NamedTuple
 
 from .levels import LEVELS
@@ -23,6 +24,7 @@ SMALL: float = 0.05                 # .. smaller than this / the object's size, 
 ALONE: int = 40                     # .. largest, so that no object has over POINTS + (ALONE + 1) * LEAST points, and some for rounding
 AWAY: float = math.pi               # the turn of a point of an open piece that lies on level 0's surface and faces the other way
 AGAINST: float = -0.5               # two faces look opposite ways where their normals' product is under this
+AGAIN: int = 8                      # a group that few points find wrong is looked at on this many times as many before it is refused
 JITTER: float = 0.6180339887498949  # moves each point along its share of the area, so that no pattern of like pieces falls in step
 SPREAD: tuple[float, float] = (0.7548776662466927, 0.5698402909980532)      # steps that fill a square evenly, without chance
 
@@ -81,19 +83,33 @@ def shaded(mesh: Mesh, smooth: bool = True) -> Shaded:
 # ---------- a level beside level 0 ---------------------------------------------
 
 def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[str] = ()) -> Problem | None:
-    """The first object, by the names each level has them under, with a piece, or small pieces together, that a coarser level
-    lights another way than level 0, the first of them, or turns away. What lies farther from level 0 than the outline's
-    tolerance is another surface, and passes; so do the objects `excepted` (`Validation.light`, core/rules.py)."""
-    surfaces = {}
-    for level, objects in enumerate(levels[1:], 1):
+    """The first problem that `Lit.problem` finds with one of the coarser levels, each object by the name every level has it under."""
+    lit = Lit(levels[0], excepted)
+    return next((found for level, objects in enumerate(levels[1:], 1) if (found := lit.problem(level, objects))), None)
+
+
+class Lit:
+    """How the objects of an asset are lit at level 0, kept for all that is held to it."""
+
+    def __init__(self, objects: Mapping[str, Shaded], excepted: Collection[str] = ()) -> None:
+        self.objects, self.excepted, self.surfaces = objects, excepted, {}
+
+    def problem(self, level: int, objects: Mapping[str, Shaded]) -> Problem | None:
+        """The first of some objects at a coarser `level` with a piece, or small pieces together, that is lit another way than at
+        level 0, or turned away. What lies farther from level 0 than the outline's
+        tolerance is another surface, and passes; so do the objects `excepted` (`Validation.light`, core/rules.py)."""
         for name, one in objects.items():
-            if name in excepted:
+            if name in self.excepted:
                 continue
-            size = max(b - a for a, b in zip(*box_of(levels[0][name].points)))
+            size = max(b - a for a, b in zip(*box_of(self.objects[name].points)))
             near, far = REACH * LEVELS[level].slack * size, LEVELS[level].outline * size
-            surface = surfaces.get(name) or surfaces.setdefault(name, _Surface(levels[0][name], LEVELS[-1].outline * size))
-            for spots in _spots(one, size):
-                off = [(turn, p) for p, *how in spots if (turn := surface.turn(p, *how, near, far)) > TURNED]
+            surface = self.surfaces.get(name) or self.surfaces.setdefault(name, _Surface(self.objects[name], LEVELS[-1].outline * size))
+            for spread_over in _spots(one, size):
+                for more in (1, AGAIN):     # by chance 24 points can find 3 in a surface of which a twentieth is off
+                    spots = spread_over(more)
+                    off = [(turn, p) for p, *how in spots if (turn := surface.turn(p, *how, near, far)) > TURNED]
+                    if len(off) <= SHARE * len(spots) or len(spots) > AGAIN * LEAST:
+                        break
                 if len(off) > SHARE * len(spots):
                     turn, p = max(off)
                     share = f"{100 * len(off) // len(spots)}% of a piece, or of its small ones together, at level {level}"
@@ -102,24 +118,25 @@ def light_problem(levels: Sequence[Mapping[str, Shaded]], excepted: Collection[s
                         return Problem(name, "faces away from level 0's surface", f"{share}, as at ({at}): wind the open mesh as at level 0")
                     return Problem(name, "lit another way at a coarser level", f"{share}, most by {math.degrees(turn):.0f} degrees at ({at}): "
                                    "shade an edge hard, or keep the row beside it")
-    return None
+        return None
 
 
-def _spots(one: Shaded, size: float) -> list[list[tuple[Vec3, Vec3, Vec3, bool]]]:
-    """Points spread by area over each of an object's largest pieces, and over the rest of them together, each with the way it
-    is shaded, the way its face looks and whether its piece is open."""
+def _spots(one: Shaded, size: float) -> list[Callable[[int], list[tuple[Vec3, Vec3, Vec3, bool]]]]:
+    """For each of an object's largest pieces, and for the rest of them together, what spreads points over it by area, so many
+    times as many as asked: each with the way it is shaded, the way its face looks and whether its piece is open."""
     corners = [tuple(one.points[i] for i in t) for t in one.triangles]
     ways = [cross(sub(b, a), sub(c, a)) for a, b, c in corners]
     areas = [math.sqrt(dot(n, n)) for n in ways]
-    whole, out = sum(areas), []
+    whole = sum(areas)
     pieces = _pieces(one)
     opened = _opened(one, pieces)
     extents = [max(b - a for a, b in zip(*box_of(p for k in piece for p in corners[k]))) for piece in pieces]
     alone = {n for n in sorted(range(len(pieces)), key=lambda n: -extents[n])[:ALONE] if extents[n] > SMALL * size}
     rest = [k for n, piece in enumerate(pieces) if n not in alone for k in piece]
-    for piece in [*(pieces[n] for n in sorted(alone)), *([rest] if rest else [])]:
+
+    def spread(piece: Sequence[int], more: int) -> list[tuple[Vec3, Vec3, Vec3, bool]]:
         own = sum(areas[k] for k in piece)
-        count = max(LEAST, round(POINTS * own / whole))
+        count = more * max(LEAST, round(POINTS * own / whole))
         spots, passed, at = [], areas[piece[0]], 0
         for i in range(count):
             while passed < (i + (i + 1) * JITTER % 1.0) / count * own and at < len(piece) - 1:
@@ -129,8 +146,8 @@ def _spots(one: Shaded, size: float) -> list[list[tuple[Vec3, Vec3, Vec3, bool]]
             u, v = (1 - u, 1 - v) if u + v > 1 else (u, v)
             k, shares = piece[at], (1 - u - v, u, v)
             spots.append((_mixed(shares, corners[k]), norm(_mixed(shares, one.normals[k])), norm(ways[k]), k in opened))
-        out.append(spots)
-    return out
+        return spots
+    return [functools.partial(spread, piece) for piece in [*(pieces[n] for n in sorted(alone)), *([rest] if rest else [])]]
 
 
 def _opened(one: Shaded, pieces: Sequence[Sequence[int]]) -> set[int]:

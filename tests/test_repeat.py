@@ -32,8 +32,10 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
-def generate_levels(folder: str, jobs: int) -> None:
-    """The same of every kind but the HEAVY of the families that make levels of detail, with all of these."""
+def kinds_with_levels() -> list[tuple[str, str, int, list[str]]]:
+    """Every kind but the HEAVY of the families that make levels of detail: the family, the kind, how many assets of it, and the
+    arguments that ask for all of its levels."""
+    found = []
     for name, family in sorted(contract.families().items()):
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
@@ -42,8 +44,8 @@ def generate_levels(folder: str, jobs: int) -> None:
             levels, count = len(suggestions), COUNT if suggestions[0] <= LIGHT else FEW
             if levels > 1 and suggestions[0] <= HEAVY:
                 option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
-                generate.main([name, option, kind, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--lod",
-                               *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
+                found.append((name, kind, count, [name, option, kind, "--lod", *map(str, range(levels))]))
+    return found
 
 
 def differing(a: str, b: str) -> list[str]:
@@ -73,14 +75,11 @@ class RepeatTests(unittest.TestCase):
                     f"(a bevel does, with UVs), or that frees faces in that order, whose "
                     f"places the next operator's faces take"))
 
-    def test_every_level_repeats_in_another_process(self):
-        generate_levels(self.here, jobs=1)
-        generate_levels(self.there, jobs=2)
-        self.assertLessEqual({"vessels_cup", "trees_fan_palm"}, set(os.listdir(self.here)))
-        for name in os.listdir(self.here):
-            a, b = os.path.join(self.here, name), os.path.join(self.there, name)
-            self.assertIn(len(os.listdir(a)), (2 * COUNT + 1, 2 * FEW + 1))
-            self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
+    def levels_repeat(self, argv: list[str], count: int) -> None:
+        for folder, jobs in ((self.here, 1), (self.there, 2)):
+            generate.main([*argv, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--out-dir", folder])
+        self.assertEqual(len(os.listdir(self.here)), 2 * count + 1)
+        self.assertEqual(differing(self.here, self.there), [], f"{argv}: a level of detail differs in two Blender processes")
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),
@@ -90,6 +89,16 @@ class RepeatTests(unittest.TestCase):
                 with open(os.path.join(folder, name), "wb") as f:
                     f.write(data)
         self.assertEqual(differing(self.here, self.there), ["byte", "gone"])
+
+
+def _of_kind(argv: list[str], count: int):
+    def test(self):
+        self.levels_repeat(argv, count)
+    return test
+
+
+for _name, _kind, _count, _argv in kinds_with_levels():     # a test each, so that CI's parts can share them out
+    setattr(RepeatTests, f"test_every_level_of_{_name}_{_kind}_repeats_in_another_process", _of_kind(_argv, _count))
 
 
 if __name__ == "__main__":

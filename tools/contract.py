@@ -22,6 +22,8 @@ A family that makes levels of detail says so in `level_triangles(args)`: a trian
 level of the chosen kind, the full one first. The tool then calls `generate(args)` once for each, `args.level`
 saying which, and refuses an asset one of whose levels is not the asset (`tools.generate._build_levels`); a
 test named `test_every_level_*` sweeps them (`check_levels`). Without it the tool refuses --lod.
+`LEVEL_EASES`, falling shares of the slack, has the tool make an object that fails at a coarser level again with less
+(`args.eased`, which `generate` then reads), and at last leave it at the level before.
 
 Every random number comes from core/streams.py: no other module of families/ or core/ uses
 `random` (`check_random`). A line that must says why, in a comment on it: `# random-ok: <why>`.
@@ -80,7 +82,7 @@ def add_common_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--lod", nargs="+", type=int, default=None, metavar="N",
                         help="the levels of detail that go in the file, 0 the finest (default: that one alone, "
                              "its objects under their own names), for a family that makes them")
-    parser.set_defaults(level=0)        # the one that the tool asks `generate` for
+    parser.set_defaults(level=0, eased={})      # the one that the tool asks `generate` for, and an object's name -> the share of its slack
     parser.add_argument("--blend", help=".blend path, saved uncompressed")
     parser.add_argument("--count", type=int, default=None,
                         help="build this many assets, from --seed on, into --out-dir")
@@ -210,7 +212,7 @@ def check_sweep(name: str, path: str | None = None) -> list[str]:
 
 def check_levels(name: str, family, folder: str | None = None) -> list[str]:
     """Whether a family that makes levels of detail says how many of each kind, each with fewer triangles than
-    the last, and has a test that sweeps them. One sentence for each breach."""
+    the last, eases them by falling shares if at all, and has a test that sweeps them. One sentence for each breach."""
     if not hasattr(family, "level_triangles"):
         return []
     where, problems = f"families/{name}/__init__.py", []
@@ -222,6 +224,9 @@ def check_levels(name: str, family, folder: str | None = None) -> list[str]:
                 or found[0] != family.triangle_targets(args)[0]):
             problems.append(f"{where}: level_triangles gives {found} for {kind}; give a suggestion for each of 2 to "
                             f"{len(LEVELS)} levels (core/levels.py), falling, the first that of triangle_targets")
+    eases = getattr(family, "LEVEL_EASES", ())
+    if list(eases) != sorted({e for e in eases if 0 < e < 1}, reverse=True):
+        problems.append(f"{where}: LEVEL_EASES is {eases}; give falling shares of a level's slack, each between 0 and 1")
     folder = folder or os.path.join(ROOT, "tests")
     sources = []
     for path in sorted(glob.glob(os.path.join(folder, f"*_{name}*.py"))):
