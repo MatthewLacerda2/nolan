@@ -185,6 +185,8 @@ class LevelTests(unittest.TestCase):
                 self.assertIsNone(light_problem([full] * level + [made]))
                 prisms = {"Stand": shaded(plan.parts(level)[1].mesh, smooth=False)}
                 self.assertIn("lit another way", str(light_problem([full] * level + [prisms])))
+        for run in ({"seed": 45}, {"seed": 53}, {"seed": 1020, "extreme": True}):       # whose foot's edge lights all of a leg
+            self.assertIsNone(_problem({"kind": "planter", **run}))
 
     def test_a_deep_rib_stays_round(self):
         """One that stands out by more than the slack has points between its edge and its middle at level 2."""

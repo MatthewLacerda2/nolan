@@ -14,6 +14,7 @@ from .section import Section, board_of
 SUNK: float = 0.002         # how far a piece runs into what carries it, m
 GAP: float = 0.003          # between two boards, m
 LEG_SIDES: int = 16
+SOFT: float = 35.0         # a leg shades smooth where its faces turn by less, degrees
 CAP: float = 0.12           # a pyramid stands out over its post by this share of the post
 LEAN: float = math.tan(math.radians(26))    # a splayed leg leans at most this much
 CLEAR: float = 0.0015       # between a pot and the posts of its stand, m
@@ -82,13 +83,16 @@ class Leg:
     role: str
 
     def mesh(self, detail: Detail = FULL) -> Mesh:
-        broken = ((0.0, 0.8 * self.thin), (0.012, self.thin))       # its foot's edge
-        rings, sides = [], detail.turn(LEG_SIDES, 2)
-        for f, r in (*(broken if 0.2 * self.thin > detail.slack else ((0.0, self.thin),)), (1.0, self.thick)):
+        broken = ((0.0, 0.8 * self.thin), (0.012, self.thin))       # its foot's edge: a steep one shades smooth, so it
+        rings, sides = [], detail.turn(LEG_SIDES, 2)                # .. lights the whole leg, and stays at every level
+        # a side of fewer stands nearer the middle, and turns less into that edge
+        hard = math.degrees(math.atan(math.tan(math.radians(SOFT)) * math.cos(math.pi / sides) / math.cos(math.pi / LEG_SIDES)))
+        slope = math.degrees(math.atan2(0.2 * self.thin * math.cos(math.pi / sides), 0.012 * (self.top[2] - self.bottom[2])))
+        for f, r in (*(broken if 0.2 * self.thin > detail.slack or slope < hard else ((0.0, self.thin),)), (1.0, self.thick)):
             x, y, z = (b + (t - b) * f for b, t in zip(self.bottom, self.top))
             rings.append([(x + r * math.cos(a), y + r * math.sin(a), z)
                           for a in (2 * math.pi * k / sides for k in range(sides))])
-        made = _hard(loft(rings, self.role), only=35)
+        made = _hard(loft(rings, self.role), only=hard)
         return replace(made, sharp=tuple(e for e in made.sharp if e[0] // sides == e[1] // sides))      # round however few its sides
 
 

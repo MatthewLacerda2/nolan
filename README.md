@@ -34,6 +34,7 @@ so that a new kind is written down in one place:
     copies (mirrored, moved, turned), and `Detail`, how finely round things are cut and how small a thing is still made
   - `levels.py` the levels of detail: what each leaves out, how their objects are named, and whether one still has the
     asset's outline
+  - `light.py` how a surface is shaded, and whether a coarser level still catches the light as level 0 does
   - `objects.py` that mesh as a Blender object, and `stamp`, the custom properties every object of a
     family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
@@ -125,8 +126,9 @@ each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side,
 
 It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels do so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
-object that level 0 has not or more triangles than the level before it, or strays from level 0's outline by more than 1% (level 1) or
-2% (level 2) of the asset's size.
+object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
+in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
+way (*Levels of detail in a family*, below). Its size may pass the ends of its kind's range by what its outline may stray.
 
 ## Generating a batch
 
@@ -399,14 +401,27 @@ family up by itself, with its options at their defaults.
    surface that still make a difference, and what is no larger than `slack` (metres) is left out, as a broken edge
    is in `families/vessels/trim.py` (`block`). A share that breaks a part is mended there, never by another share for its level. Levels
    1 and 2 aim at about a third and a tenth of level 0's triangles. A round that is gone leaves an edge: shade it hard.
+   A round thing with fewer sides stays smooth, and a flat side keeps the row beside a step at its end, or an edge there.
 3. **What must not move is kept by name**: what stands on the ground, where another part meets it, where a colour ends
    (`fixed` in `families/vessels/coarser.py`). A gap between two surfaces, as a wall's or a pot's to its saucer, bounds
    the slack of both.
-4. An object with nothing left at a level is not returned at it, never empty; the tool keeps its last one.
+4. An object with nothing left at a level is not returned at it, never empty; the tool keeps its last one. An object has a name of
+   its own, the same at every level, and one origin: what a coarser level moves in the mesh, it never makes up for with the object.
 5. `level_triangles` in its `__init__.py`, the counts in its kinds' data, and a test named `test_every_level_*` that
    sweeps seeds, options and sizes at their ends: `levels_problem` (`tests/levels.py`) on the meshes, or `built_problem_of`
-   inside Blender for what `build.py` makes, and the family's own rules on how its parts meet, at every level. `make contract`
-   asks for both, and `tests/test_repeat.py` repeats the levels by itself.
+   inside Blender for what `build.py` makes, and the family's own rules on how its parts meet, at every level. **Objects that touch are held at every mix of levels** (a
+   cup at level 2 on a saucer at level 0), as rusty switches each by its own size: `_problem` in `tests/pure_vessels_levels.py`. `make contract`
+   asks for both, with two levels or more of every kind of the family at once, and `tests/test_repeat.py` repeats the levels by itself.
+
+What the shared checks hold, and what they let pass, which is for the family's own tests:
+
+- **The outline** (`outline_problem`) is the asset seen from five sides. It does not see a piece missing inside it, or a wheel some
+  millimetres off the ground.
+- **The light** (`light_problem`, `core/light.py`) is looked at on points spread over each closed piece of an object, 300 an object: each is to be
+  shaded within 10 degrees of the way level 0 is shaded, or truly faces, somewhere beside it, but for 12% of the piece. It flags a flat side
+  that shades as if hollow, and a round leg whose sides shade hard. It passes fewer sides that shade smooth, a groove, a bead or a broken edge
+  that is gone, sides that shade hard but turn less than 20 degrees from one to the next, a fault on a small share of a piece
+  (a handle is one piece with its cup), and a very small piece. It says nothing of colours, or of a surface that level 0 has and a level lost.
 
 **Random numbers** come from `core/streams.py` and nowhere else (`make contract`). Every part
 and every design choice opens a stream of its own, by a literal name that says what it decides
