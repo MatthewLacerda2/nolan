@@ -4,17 +4,26 @@ leaf) or a pleated fan at its end. Pure Python.
 A plan holds them as data (`Rib`, `Blade`, `Fan`) and a `Foliage` turns them into one mesh with a colour per vertex, dark at
 a blade's foot or dry at its tip as the plant's own colours say. Blades and fans are single sheets, seen from both sides; a
 rib is a thin tube, open where it leaves the plant.
+
+At a coarser level a leaf has fewer and wider blades, each of two triangles or one (`BLADES`), and a fan no pleats and in the end
+fewer fingers (`FINGERS`), over the area they had; a rib keeps the points that the level's slack tells apart.
 """
 import math
+from collections.abc import Sequence
 from typing import NamedTuple
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, lerp, norm, scale, sub
 
+from .coarser import kept
 from .leaf import ROLE
 
 Tint = tuple[Vec3, Vec3]                # the colours of a part's foot and of its tip, linear
 # (how far along a blade, its width there), by how many cuts it has between its foot and its tip
 OUTLINES: dict[int, tuple[tuple[float, float], ...]] = {1: ((0.38, 1.0),), 2: ((0.24, 1.0), (0.66, 0.78))}
+KITE, CHIP = 0, -1          # a blade of fewer triangles than one cut makes: two, which meet along its rib or, where it bends, across it, or one
+# what a blade is at levels 1 and 2, by its cuts at level 0, and the share of them that is left there
+BLADES: dict[int, tuple[tuple[int, float], tuple[int, float]]] = {2: ((1, 0.66), (KITE, 0.35)), 1: ((KITE, 0.66), (CHIP, 0.4))}
+FINGERS = (1.0, 0.6)    # the share of a fan's fingers that is left there
 VALLEY = 0.72           # the colour of a fan's folds on their low side, of the rest's
 KEEL = 1.1              # how deep a rib is under its flat top, of its half width
 
@@ -98,6 +107,19 @@ def blade_line(blade: Blade, cuts: int) -> list[tuple[Vec3, Vec3]]:
     return line
 
 
+def _area(cuts: int, fold: float) -> float:
+    """Of a blade, for its length and width: a CHIP lies flat."""
+    ends = ((0.0, 0.0), *OUTLINES[cuts], (1.0, 0.0)) if cuts > 0 else ((0.0, 0.0), (1.0, 1.0))
+    return sum((b - a) * (one + two) / 2 for (a, one), (b, two) in zip(ends, ends[1:])) * (1.0 if cuts == CHIP else math.hypot(1.0, fold))
+
+
+def _seen(rib: Rib, places: Sequence[int]) -> float:
+    """The area of a rib's picture, half of it, drawn through some of its points down to a tip."""
+    ends = [(rib.points[k], rib.halves[k]) for k in places]
+    ends[-1] = ends[-1][0], 0.0
+    return sum(math.dist(p, q) * (a + b) for (p, a), (q, b) in zip(ends, ends[1:]))
+
+
 def fan_lines(fan: Fan) -> list[list[Vec3]]:
     """The middle line of each finger: halfway to where they part, there, halfway on, and its tip."""
     stops, lines = (0.0, fan.split / 2, fan.split, (1.0 + fan.split) / 2, 1.0), []
@@ -111,11 +133,18 @@ def fan_lines(fan: Fan) -> list[list[Vec3]]:
     return lines
 
 
-class Foliage:
-    """The mesh so far, of one role."""
+def _between(rays: tuple[Ray, ...], place: float) -> Ray:
+    """The finger a fan has at a place among those of the plan."""
+    k = min(int(place), len(rays) - 2)
+    one, two, t = rays[k], rays[k + 1], place - k
+    return Ray(norm(lerp(one.way, two.way, t)), one.length + (two.length - one.length) * t, one.sag + (two.sag - one.sag) * t)
 
-    def __init__(self, detail: Detail = FULL) -> None:
-        self.detail = detail
+
+class Foliage:
+    """The mesh so far, of one role, at a level of detail; `detail` is that level's for the object."""
+
+    def __init__(self, detail: Detail = FULL, level: int = 0) -> None:
+        self.detail, self.level = detail, level
         self.verts: list[Vec3] = []
         self.faces: list[tuple[int, ...]] = []
         self.uvs: list[tuple] = []
@@ -139,10 +168,11 @@ class Foliage:
     def rib(self, rib: Rib, tint: Tint) -> None:
         """Flat above, keeled below, down to a point."""
         first, last = len(self.verts), len(rib.points) - 1
-        keep = self._kept(last)
+        keep = self.detail.kept([(p, add(p, scale(up, half))) for p, up, half in zip(*rib)]) if self.level else self._kept(last)
+        wider = _seen(rib, range(last + 1)) / _seen(rib, keep) if self.level else 1.0      # as wide in the picture as all of it
         flat = []
         for k in keep[:-1]:
-            p, up, half = rib.points[k], rib.ups[k], rib.halves[k]
+            p, up, half = rib.points[k], rib.ups[k], wider * rib.halves[k]
             way = norm(sub(rib.points[min(k + 1, last)], rib.points[max(k - 1, 0)]))
             side = cross(way, up)
             self.verts += [add(p, scale(side, half)), add(p, scale(side, -half)), add(p, scale(up, -KEEL * half))]
@@ -164,10 +194,24 @@ class Foliage:
         steps = self.detail.steps(last)
         return [round(last * k / steps) for k in range(steps + 1)]
 
+    def blades(self, blades: tuple[Blade, ...], cuts: int, fold: float, tint: Tint) -> None:
+        """The blades of one leaf, those that this level keeps."""
+        if self.level and blades:
+            form, share = BLADES[cuts][self.level - 1]
+            some = [blades[k] for k in kept(len(blades), share)]
+            had, has = (sum(one.length * one.width for one in own) for own in (blades, some))
+            wider = _area(cuts, fold) * had / (_area(form, fold) * has)
+            blades, cuts = [one._replace(width=wider * one.width) for one in some], form
+        for one in blades:
+            self.blade(one, cuts, fold, tint)
+
     def blade(self, blade: Blade, cuts: int, fold: float, tint: Tint) -> None:
-        """Four triangles for one cut and eight for two. `fold` is how far its edges stand over its middle, of half its width;
+        """Four triangles for one cut and eight for two, or a KITE or a CHIP. `fold` is how far its edges stand over its middle, of half its width;
         under it where negative."""
-        cuts = self.detail.steps(cuts)
+        if cuts <= 0:
+            self._plain(blade, cuts, fold, tint)
+            return
+        cuts = self.detail.steps(cuts) if not self.level else cuts
         first, line = len(self.verts), blade_line(blade, cuts)
         side = cross(blade.along, blade.face)
         self.verts.append(blade.foot)
@@ -189,9 +233,60 @@ class Foliage:
         faces += [(k, k + 1, k + 3), (k + 1, k + 2, k + 3)]
         self._faces(faces, flat, first)
 
+    def _plain(self, blade: Blade, form: int, fold: float, tint: Tint) -> None:
+        """A blade of two triangles, or of one, which is widest at its foot. Its ends are where those of a finer one are. One that
+        hangs lower than its fold is deep bends across: along its rib its two triangles would span the bow of it."""
+        first, line = len(self.verts), blade_line(blade, 1)
+        side = cross(blade.along, blade.face)
+        at = OUTLINES[1][0][0]
+        p, way = line[1] if form == KITE else (add(blade.foot, scale(blade.along, 0.02 * blade.length)), blade.along)
+        chord = sub(line[-1][0], blade.foot)
+        bow = math.dist(p, add(blade.foot, scale(chord, dot(sub(p, blade.foot), chord) / dot(chord, chord))))
+        deep = fold * blade.width / 2 if form == KITE and bow < abs(fold) * blade.width / 2 else 0.0
+        over, half = scale(cross(side, way), deep), scale(side, blade.width / 2)
+        edges = [add(add(p, scale(half, -1.0)), over), add(add(p, half), over)]
+        if form == KITE:
+            self.verts += [blade.foot, *edges, line[-1][0]]
+            self.colors += [tint[0], *(lerp(*tint, at),) * 2, tint[1]]
+            self._faces(((0, 3, 1), (0, 2, 3)) if deep else ((0, 2, 1), (1, 2, 3)), [(0.5, 0.0), (0.0, at), (1.0, at), (0.5, 1.0)], first)
+            return
+        self.verts += [*edges, line[-1][0]]
+        self.colors += [lerp(*tint, at / 2)] * 2 + [tint[1]]        # so light that all of it is as a finer one's
+        self._faces(((0, 1, 2),), [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)], first)
+
+    def _flat_fan(self, fan: Fan, tint: Tint) -> None:
+        """A fan without pleats: four triangles a finger, or two."""
+        share = FINGERS[self.level - 1]
+        count = max(5, round(share * len(fan.rays)))
+        rays = [_between(fan.rays, (k + 0.5) / count * len(fan.rays) - 0.5) for k in range(count)]
+        lines, first, flat, rows = fan_lines(fan._replace(rays=tuple(rays))), len(self.verts), [(0.5, 0.0)], []
+        self.verts.append(fan.middle)
+        self.colors.append(tint[0])
+        for stop, v in ((0, fan.split / 2), (1, fan.split))[self.level - 1:]:
+            middles = [line[stop] for line in lines]
+            low = scale(fan.face, -fan.pleat / 2 * math.dist(middles[count // 2 - 1], middles[count // 2]) * share)
+            ends = (lerp(middles[0], middles[1], -0.5), *(lerp(a, b, 0.5) for a, b in zip(middles, middles[1:])), lerp(middles[-1], middles[-2], -0.5))
+            rows.append(range(len(flat), len(flat) + count + 1))
+            self.verts += [add(p, low) for p in ends]
+            self.colors += [scale(lerp(*tint, v), (1.0 + VALLEY) / 2)] * (count + 1)
+            flat += [(k / count, v) for k in range(count + 1)]
+        faces = []
+        for k, line in enumerate(lines):
+            tip = len(flat)
+            self.verts.append(line[3])
+            self.colors.append(tint[1])
+            flat.append(((k + 0.5) / count, 1.0))
+            faces.append((0, rows[0][k + 1], rows[0][k]))
+            faces += [(near[k], near[k + 1], far[k + 1], far[k]) for near, far in zip(rows, rows[1:])]
+            faces.append((rows[-1][k], rows[-1][k + 1], tip))
+        self._faces(faces, flat, first)
+
     def fan(self, fan: Fan, tint: Tint) -> None:
         """Ten triangles a finger, eight from half the detail down. Neighbours share an edge as far as they are joined, the pleats' low side: a
         little darker, and shaded hard, or the pleats would not show."""
+        if self.level:
+            self._flat_fan(fan, tint)
+            return
         first, count, lines = len(self.verts), len(fan.rays), fan_lines(fan)
         flat = [(0.5, 0.0)]
         self.verts.append(fan.middle)

@@ -102,6 +102,7 @@ class Palm:
     dry: tuple[str, str]        # a dead leaf's
     spans: dict[str, Range]     # what a palm is held to (measured.py)
     triangle_suggestion: int
+    coarser_suggestions: tuple[int, int]        # the same at levels 1 and 2
     triangle_ceiling: int
 
 
@@ -132,7 +133,7 @@ COCONUT = Palm(
     spans={"trunk height": (5.4, 15.1), "height": (7.5, 20.5), "trunk diameter": (0.2, 0.34), "foot / trunk": (1.35, 2.0),
            "frond": (4.0, 6.0), "fronds": (22, 35), "leaflets a side": (80, 125), "leaflet": (0.6, 1.06),
            "crown width": (6.0, 11.8), "clear height": (1.9, 14.6)},
-    triangle_suggestion=70_000, triangle_ceiling=350_000)
+    triangle_suggestion=70_000, coarser_suggestions=(25_000, 5_700), triangle_ceiling=350_000)
 
 DATE = Palm(
     label="Canary Island date palm",
@@ -158,7 +159,7 @@ DATE = Palm(
     spans={"trunk height": (3.9, 13.1), "height": (7.0, 19.0), "trunk diameter": (0.58, 1.0), "foot / trunk": (1.0, 1.45),
            "frond": (3.8, 6.0), "fronds": (50, 125), "leaflets a side": (78, 102), "leaflet": (0.3, 0.47),
            "crown width": (6.0, 12.0), "clear height": (0.2, 13.8)},
-    triangle_suggestion=90_000, triangle_ceiling=450_000)
+    triangle_suggestion=90_000, coarser_suggestions=(35_000, 10_000), triangle_ceiling=450_000)
 
 FAN = Palm(
     label="Mexican fan palm",
@@ -184,6 +185,6 @@ FAN = Palm(
     spans={"trunk height": (7.9, 24.1), "height": (9.0, 27.5), "trunk diameter": (0.26, 0.44), "foot / trunk": (1.2, 1.9),
            "frond": (1.4, 2.2), "fronds": (26, 42), "leaflets a side": (20, 28), "leaflet": (0.7, 1.0),
            "crown width": (2.5, 4.9), "clear height": (1.9, 23.8)},
-    triangle_suggestion=35_000, triangle_ceiling=250_000)
+    triangle_suggestion=35_000, coarser_suggestions=(15_000, 3_600), triangle_ceiling=250_000)
 
 PALMS: dict[str, Palm] = {"coconut_palm": COCONUT, "date_palm": DATE, "fan_palm": FAN}

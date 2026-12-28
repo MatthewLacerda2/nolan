@@ -26,6 +26,7 @@ LEVELS: tuple[Level, ...] = (Level(1.0, 0.0, 0.0), Level(0.66, 0.0015, 0.01), Le
 VIEWS: tuple[tuple[Vec3, Vec3], ...] = (
     ((1.0, 0.0, 0.0), (0.0, 0.0, 1.0)), ((0.0, 1.0, 0.0), (0.0, 0.0, 1.0)), ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0)),
     ((0.7071, 0.7071, 0.0), (0.0, 0.0, 1.0)), ((0.7071, -0.7071, 0.0), (0.0, 0.0, 1.0)))
+LOOSE: float = 0.003    # the share of a crown's picture that may stray farther: a leaf's tip here and there
 CELLS: int = 3          # the pictures compared have this many cells to the outline's tolerance at level 1
 NAMED = re.compile(r"(.+)_LOD(\d+)(?:\.\d+)?")      # with what Blender adds to a name that is taken
 
@@ -87,10 +88,11 @@ def size_of(solid: Solid) -> float:
     return max(b - a for a, b in zip(*box_of(solid.points)))
 
 
-def outline_problem(levels: Sequence[Solid]) -> Problem | None:
+def outline_problem(levels: Sequence[Solid], loose: bool = False) -> Problem | None:
     """Whether the outline of an asset at one of its coarser levels, seen from each of VIEWS, strays from that
     of level 0, the first, by more than the level allows, to a cell (a CELLS-th of what level 1 may): a part that
-    is gone, or one that has grown."""
+    is gone, or one that has grown. `loose` is for an asset with a crown of leaves, whose edge is not the same leaves at each
+    level: LOOSE of its picture may stray."""
     size = size_of(levels[0])
     cell = LEVELS[1].outline * size / CELLS
     for right, up in VIEWS:
@@ -102,9 +104,13 @@ def outline_problem(levels: Sequence[Solid]) -> Problem | None:
                          for at, s in zip(flat, levels))
         for level, other in enumerate(others, 1):
             allowed = LEVELS[level].outline * size
+            spare = LOOSE * sum(row.bit_count() for row in full) if loose else 0
             for has, against, rule in ((full, other, "lost at a coarser level"), (other, full, "added by a coarser level")):
+                left_over = spare
                 for j, (row, cover) in enumerate(zip(has, _spread(against, round(allowed / cell) + 1))):
-                    if stray := row & ~cover:
+                    stray = row & ~cover
+                    left_over -= stray.bit_count()
+                    if left_over < 0:
                         x, y = (stray.bit_length() - 1 + left) * cell, (j + low) * cell
                         at = ", ".join(f"{x * r + y * u:.3f}" for r, u in zip(right, up))
                         return Problem("outline", rule, f"more than {allowed * 1000:.1f} mm of it at level {level}, near ({at})")

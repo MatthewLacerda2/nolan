@@ -218,7 +218,6 @@ Wood, leaf meshes, bark, autumn and the rules on them are `core/vegetation/`'s, 
 - `shapes.py` the sprays, leaves and florets
 - `outline.py` the surface a clipped plant is cut to, and its dark inside
 - `growth.py` what a recipe hands on: parts as data
-- `species.py` what every species says of itself
 - `climbing/` the climbers: `kinds.py` their data, `wall.py` the wall, its openings and ledges, `stems.py`, `leaves.py`, and `rules.py`
 - `recipes/` one module per way of growing
 - `plan.py` the recipe, the season's colours, the measures and the sidecar

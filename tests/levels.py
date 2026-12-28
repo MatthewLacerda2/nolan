@@ -44,11 +44,11 @@ def mesh_problem(mesh: Mesh) -> str | None:
 
 
 def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collection[str] = (), by_area: bool = False,
-                   sides: Collection[Side] = (FLOOR,)) -> str | None:
+                   sides: Collection[Side] = (FLOOR,), loose: bool = False) -> str | None:
     """What is wrong with the levels of an asset that keeps to the planes `sides`, the ground alone if not said, the finest first: a mesh of one,
     a level with more triangles than the last or as many as level 0, an object that has more, is new or whose origin moved, an outline that
     strays, a surface that catches the light another way (core/light.py), but for the objects `relit`, those of its `Validation.light`. The
-    family shades `smooth`, its normals weighed by the angle or `by_area`, or it shades flat.
+    family shades `smooth`, its normals weighed by the angle or `by_area`, or it shades flat. `loose` is `outline_problem`'s, as its `Validation` has it.
     One that finds nothing more to leave out may have as many as the last: the tool then writes no copy of it."""
     has, solids, counts = {}, [], []
     for level, objects in enumerate(levels):
@@ -74,7 +74,7 @@ def levels_problem(levels: Sequence[Placed], smooth: bool = True, relit: Collect
                 return f"{name} at level {level}: {triangles(own[level][0])} triangles, more than at a level before it"
         counts.append(count)
         solids.append(solid_of(now))
-    problem = outline_problem(solids) or light_problem([{name: shaded(mesh, smooth, by_area) for name, (mesh, _) in own.items()} for own in levels], relit)
+    problem = outline_problem(solids, loose) or light_problem([{name: shaded(mesh, smooth, by_area) for name, (mesh, _) in own.items()} for own in levels], relit)
     return str(problem) if problem else None
 
 

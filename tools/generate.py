@@ -188,7 +188,7 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
         if doc != docs[0]:
             keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
             return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
-    problem = outline_problem(solids) or light_problem([{name: shaded_of(own[n][0]) for name, own in has.items() if n in own}
+    problem = outline_problem(solids, told.loose) or light_problem([{name: shaded_of(own[n][0]) for name, own in has.items() if n in own}
                                                         for n in range(len(solids))], told.light)
     levels = [{"level": n, "triangles": totals[n]} for n in args.lod]
     kept = {has[name][k][0].name for n in args.lod for name, k in shown(has, n).items()}

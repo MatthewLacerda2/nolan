@@ -48,6 +48,7 @@ HELD = {
 FILLS = ("door", "shop")    # they stand inside their holes
 APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
 FRAMING = ("surround", "pier", "sign", "course", "water_table")      # what may not cover a hole
+MOULDINGS = ("water_table", "course")       # they run along a wall, past what stands against it
 WINDOW_MIN = 0.5
 
 
@@ -254,6 +255,28 @@ def _flush_problem(plan):
                 outward = turn * (1 if face in ("front", "right") else -1)
                 if outward > 1e-6:
                     return Problem(q.tag, "lies in a wall", f"{q.pts} in the {face} one")
+    return None
+
+
+def _doubled_problem(plan):
+    """A moulding with a face in the plane of another part's, one over the other, or None: they flicker though
+    they are of one material, which `plane_problem` lets pass."""
+    for moulding in MOULDINGS:
+        own = [q for q in plan.quads if q.tag == moulding]
+        if not own:
+            continue
+        low, high = (end(p[2] for q in own for p in q.pts) for end in (min, max))
+        near = {}           # by role, what `plane_problem` tells apart
+        for kind, items in (("quads", plan.quads), ("parts", plan.parts)):
+            for item in items:
+                zs = [p[2] for p in (item.pts if kind == "quads" else (item.lo, item.hi))]
+                if item.tag not in MOULDINGS and min(zs) < high + 1e-3 and max(zs) > low - 1e-3:
+                    near.setdefault(item.tag, {"quads": [], "parts": []})[kind].append(replace(item, role=item.tag))
+        own = [replace(q, role=moulding) for q in own]
+        for other, drawn in near.items():
+            both = replace(plan, tiers=(), solids=(), parts=drawn["parts"], quads=own + drawn["quads"])
+            if found := plane_problem(both):
+                return Problem(other or "window", "lies in one plane with a moulding", f"the {moulding}: {found.detail}")
     return None
 
 
@@ -479,5 +502,5 @@ def street_problem(plan):
     return (lot_problem(plan) or quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan, boxes)
             or _width_problem(plan) or _awning_problem(plan) or _held_problem(plan, boxes)
             or _apart_problem(plan, boxes) or _view_problem(plan, boxes) or _end_problem(plan, quads)
-            or _flush_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads)
+            or _flush_problem(plan) or _doubled_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads)
             or roof_problem(plan) or side_wall_problem(plan) or plane_problem(bare))

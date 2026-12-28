@@ -34,9 +34,11 @@ def _caps(wall: Wall, u: float, line: Line, back: float, role: BoxRole, tag: str
     return out
 
 
-def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str, fine: Fine = WHOLE) -> list[Quad]:
+def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str, gap: tuple[float, float] | None = None,
+        fine: Fine = WHOLE) -> list[Quad]:
     """The moulding `line` round every full wall, mitred where two meet and closed, a hair short,
-    where it stops at a party wall. `back` is how deep its ends are closed: inside the wall."""
+    where it stops at a party wall. `back` is how deep its ends are closed: inside the wall. It is left out
+    along `gap` of the first wall, from one distance along it to another, and closed on both sides of it."""
     out: list[Quad] = []
     inside = next((k for k, (off, _) in enumerate(line) if off < 0.0), len(line))      # where its lip goes in over the wall
     line = (*fine.line(role, line[:inside], 0.0), *line[inside:])
@@ -46,13 +48,19 @@ def run(walls: Outline, line: Line, back: float, role: BoxRole, tag: str, fine: 
         proud = max(off for off, _ in line) > fine.slack(role)
         before, after = walls[i - 1].full, walls[(i + 1) % len(walls)].full
         u0, u1 = 0.0 if before else HAIR, w.length - (0.0 if after else HAIR)
-        for a, b in zip(line, line[1:]):        # by the piece: sweep closes a profile of four points
-            out += sweep(walls, i, (a, b), role, tag, u0, u1, (a, b) if before else None,
-                         (a, b) if after else None)
-        if proud and not before:
-            out += _caps(w, u0, line, back, role, tag, True)
-        if proud and not after:
-            out += _caps(w, u1, line, back, role, tag, False)
+        pieces = [(u0, u1, before, after)]          # from, to, and whether each end is mitred
+        if gap and i == 0:
+            pieces = [(u0, gap[0], before, False), (gap[1], u1, False, after)]
+        for start, end, joined, goes_on in pieces:
+            if end - start < HAIR:
+                raise ValueError(f"{tag} {role} moulding of no length: {(start, end)}")
+            for a, b in zip(line, line[1:]):        # by the piece: sweep closes a profile of four points
+                out += sweep(walls, i, (a, b), role, tag, start, end, (a, b) if joined else None,
+                             (a, b) if goes_on else None)
+            if proud and not joined:
+                out += _caps(w, start, line, back, role, tag, True)
+            if proud and not goes_on:
+                out += _caps(w, end, line, back, role, tag, False)
     return out
 
 

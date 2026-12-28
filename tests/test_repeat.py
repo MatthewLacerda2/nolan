@@ -21,6 +21,9 @@ from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
 LEVELLED = 4        # assets per kind, where each is made at every level
+LIGHT = 20_000      # triangles: of a kind that is suggested more, FEW are made at every level, and of one over ..
+HEAVY = 80_000      # .. this, none here: it takes a minute by itself, and its family repeats a small one (tests/test_trees.py)
+FEW = 2
 
 
 def generate_all(folder: str, jobs: int) -> None:
@@ -30,22 +33,24 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
-def levelled() -> list[tuple[str, str, int]]:
-    """(family, kind, how many levels) of every kind that makes levels of detail."""
+def levelled() -> list[tuple[str, str, int, int]]:
+    """(family, kind, how many levels, how many assets) of every kind that makes levels of detail, but the HEAVY ones."""
     out = []
     for name, family in sorted(contract.families().items()):
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
             args.kind = kind
-            out.append((name, kind, len(contract.level_suggestions(family, args))))
-    return [each for each in out if each[2] > 1]
+            suggestions = contract.level_suggestions(family, args)
+            if len(suggestions) > 1 and suggestions[0] <= HEAVY:
+                out.append((name, kind, len(suggestions), LEVELLED if suggestions[0] <= LIGHT else FEW))
+    return out
 
 
-def generate_levels(folder: str, jobs: int, kinds: list[tuple[str, str, int]]) -> None:
-    """A batch of LEVELLED assets of each of these, with all its levels."""
-    for name, kind, levels in kinds:
+def generate_levels(folder: str, jobs: int, kinds: list[tuple[str, str, int, int]]) -> None:
+    """A batch of assets of each of these, with all its levels."""
+    for name, kind, levels, count in kinds:
         option = next(a.option_strings[0] for a in contract.family_parser(contract.families()[name])._actions if a.dest == "kind")
-        generate.main([name, option, kind, "--count", str(LEVELLED), "--no-sheet", "--jobs", str(jobs), "--lod",
+        generate.main([name, option, kind, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--lod",
                        *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
 
 
@@ -83,9 +88,10 @@ class RepeatTests(unittest.TestCase):
         generate_levels(self.here, 1, kinds)
         generate_levels(self.there, 2, kinds)
         self.assertEqual(len(os.listdir(self.here)), len(kinds))
-        for name in os.listdir(self.here):
+        for family, kind, _, count in kinds:
+            name = f"{family}_{kind}"
             a, b = os.path.join(self.here, name), os.path.join(self.there, name)
-            self.assertEqual(len(os.listdir(a)), 2 * LEVELLED + 1)
+            self.assertEqual(len(os.listdir(a)), 2 * count + 1)
             self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
 
     def test_every_level_repeats_1(self):

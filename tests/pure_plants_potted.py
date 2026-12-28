@@ -174,13 +174,13 @@ class SweepTests(unittest.TestCase):
     def test_every_seed_of_a_potted_plant_keeps_the_rules(self):
         self._sweep(EDGES + [{"kind": kind, "seed": s} for kind in POTTED for s in (*range(SEEDS.get(kind, 60)), *HUGE)])
 
-    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules(self):
+    def test_every_seed_at_the_ends_of_its_openings_1_of_3(self):
         self._sweep(self._parted(0))
 
-    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules_in_other_mouths(self):
+    def test_every_seed_at_the_ends_of_its_openings_2_of_3(self):
         self._sweep(self._parted(1))
 
-    def test_every_seed_at_the_ends_of_its_openings_keeps_the_rules_in_more_mouths(self):
+    def test_every_seed_at_the_ends_of_its_openings_3_of_3(self):
         self._sweep(self._parted(2))
 
     @staticmethod

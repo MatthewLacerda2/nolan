@@ -45,7 +45,7 @@ from .roof.place import Roof, kinds_on, plan_roof
 from .shopfront import PIER, SIGN_ZONE, STEP, Shop, plan_shops, shop_runs
 from .side_wall import COPING_IN, THICK, end_wall, side_wall
 from .spec import BuildingSpec
-from .stoop import Stoop, plan_stoop
+from .stoop import Stoop, flanks, plan_stoop
 from .styles import STYLES, Style
 from .tower import plan_tower
 from .variants import Variants, only
@@ -417,6 +417,7 @@ def plan_building(spec: BuildingSpec) -> Plan:
     # the ground floor's own openings: the street door with its steps, and the shops
     door: Opening | None = None
     steps: Stoop | None = None
+    beside: tuple[float, float] | None = None       # the steps' two sides, along the front wall
     ground: list[Opening] = []
     shops: list[Shop] = []
     if entrance:
@@ -431,8 +432,11 @@ def plan_building(spec: BuildingSpec) -> Plan:
         _, v = sketch.draw(_entrance, street, door, v, storey_z[0] + heights[0] - drop, base + lift)
         ground.append(door)
         if base + lift > 0:
+            half = (bay.u1 - bay.u0) / 2
             _, steps = sketch.draw(plan_stoop, street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
-                                   (bay.u1 - bay.u0) / 2, (-w2, w2), st.allowance, v.under_door)
+                                   half, (-w2, w2), st.allowance, v.under_door)
+            left, right = flanks(uc, door_w, half, steps.kind)
+            beside = left + w2, right + w2
     if shopfront:
         under = runs.get("front")
         _, found_openings, shops = sketch.draw(
@@ -536,11 +540,12 @@ def plan_building(spec: BuildingSpec) -> Plan:
         record(len(tiers), tb)
         tiers.append(Tier(lo=lo, hi=hi, role=role, cutters=tuple(cutters)))
 
-    # mouldings: a water table over a raised floor, string courses, the cornice
+    # mouldings: a water table over a raised floor, up to the sides of the steps, string courses, the cornice
     tlo, thi = tiers[-1].lo, tiers[-1].hi
     walls = building(tlo, thi, full)
     if base + lift > 0:
-        sketch.draw(run, walls, tuple((off, h + base + lift) for off, h in WATER_TABLE), -0.05, "trim", "water_table")
+        sketch.draw(run, walls, tuple((off, h + base + lift) for off, h in WATER_TABLE), -0.05, "trim", "water_table",
+                    beside)
     courses = [k for k in range(n - 1) if v.courses == "every" or v.courses == "alternate" and k % 2 == 0
                or k == 0 and (v.courses == "ground" or shopfront)] if full else []
     for k in courses:

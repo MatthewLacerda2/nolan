@@ -14,7 +14,7 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import FULL, Detail, dot, face_area, face_normal, lerp, norm, sub, triangles
+from core.mesh import FULL, dot, face_area, face_normal, lerp, norm, sub, triangles
 from core.vegetation.branches import BRANCH, LIMB, STEM, TWIG, Branch
 from core.vegetation.foliage import thinned
 from core.vegetation.leaf import SHAPES, leaf_mesh
@@ -494,22 +494,22 @@ class MeshTests(unittest.TestCase):
     def test_every_level_is_free_of_slits(self):
         """The only open edges are the ring each branch starts with, which is inside what carries it."""
         plan = planned(0, "winter")
-        for share in (1.0, 0.75, 0.4, 0.15):
+        for level in (0, 1, 2):
             edges = Counter()
-            for face in plan.wood(Detail(share))[0].faces:
+            for face in plan.wood(level)[0].faces:
                 edges.update(frozenset(pair) for pair in zip(face, (*face[1:], face[0])))
             self.assertLessEqual(max(edges.values()), 2)
             ends = Counter(i for edge, count in edges.items() if count == 1 for i in edge)
-            self.assertEqual(set(ends.values()), {2}, share)
-            self.assertEqual(_loops(edge for edge, count in edges.items() if count == 1), len(plan.branches), share)
+            self.assertEqual(set(ends.values()), {2}, level)
+            self.assertEqual(_loops(edge for edge, count in edges.items() if count == 1), len(plan.branches), level)
 
     def test_a_coarser_mesh_is_the_same_tree(self):
         plan = planned(2, "winter")
-        fine, coarse = plan.wood()[0], plan.wood(Detail(0.5))[0]
-        self.assertLess(triangles(coarse), 0.75 * triangles(fine))
+        fine, coarse = plan.wood()[0], plan.wood(1)[0]
+        self.assertLess(triangles(coarse), 0.5 * triangles(fine))
         for k in range(3):
             for end in (min, max):
-                self.assertAlmostEqual(end(v[k] for v in fine.verts), end(v[k] for v in coarse.verts), delta=0.05)
+                self.assertAlmostEqual(end(v[k] for v in fine.verts), end(v[k] for v in coarse.verts), delta=0.08)
 
     def test_leaves_hang_on_their_twigs_and_face_up(self):
         for kind, species in KINDS.items():

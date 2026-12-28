@@ -19,7 +19,7 @@ import bpy  # noqa: E402
 from core.built import built_problem  # noqa: E402
 from core.export import export_glb  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import FLOOR, WALL, Validation  # noqa: E402
+from core.rules import WALL, Validation  # noqa: E402
 from families.plants import OPEN  # noqa: E402
 from families.plants.build import build_plant  # noqa: E402
 from families.plants.climbing.kinds import CLIMBERS  # noqa: E402

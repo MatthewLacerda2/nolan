@@ -28,8 +28,9 @@ TOOK = re.compile(r"^\S+Z took (\d+\.\d) (tests/\w+\.py) (\w+\.\w+)$", re.MULTIL
 
 
 def gh(path: str, query: str | None = None) -> str:
-    done = subprocess.run(["gh", "api", f"{RUNS}/{path}", *(["--jq", query] if query else [])], cwd=ROOT,
-                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    # a log holds the colours of what was run, which gh refuses to pass on by itself; here they are only read
+    done = subprocess.run(["gh", "api", "--allow-escape-sequences", f"{RUNS}/{path}", *(["--jq", query] if query else [])],
+                          cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if done.returncode:
         raise SystemExit(f"seconds: GitHub did not answer {path}: {done.stderr.strip()}")
     return done.stdout
