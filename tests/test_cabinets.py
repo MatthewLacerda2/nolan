@@ -54,7 +54,7 @@ class BuildTests(unittest.TestCase):
         for kind, some in cases:
             _fresh_scene()
             plan = plan_cabinet(CabinetSpec(kind=kind, seed=1, **some))
-            told = Validation(kind, None, size_ranges(plan))
+            told = Validation(kind, None, size_ranges(plan), side=plan.side)
             self.assertIsNone(built_problem(build_cabinet(plan.spec, plan), told, plan.kind.triangle_ceiling), (kind, some))
 
     def test_objects_and_materials(self):

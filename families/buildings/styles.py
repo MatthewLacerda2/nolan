@@ -8,7 +8,7 @@ picks from; repeat a name to make it more likely. The *_chance fields are the
 probability that the seed turns that feature on.
 
 Every archetype declares two triangle counts. `triangle_suggestion` is what a typical
-seed takes at the default spec: a signal, printed beside the actual count, raised when
+seed takes on its `typical_lot`: a signal, printed beside the actual count, raised when
 quality work needs more. `triangle_ceiling` is a hard limit the tests hold for the
 largest spec the archetype accepts, set several times higher: reaching it means the
 asset needs optimising, never trimming the shape to fit.
@@ -62,11 +62,12 @@ class Style:
     # lot rules
     face_levels: tuple[str, str, str, str]   # default level of front, back, left, right
     allowance: float            # how far a full face may project past its plane, m
+    typical_lot: tuple[float, float, int]    # width, depth (m) and floors where the spec gives none
     max_width: float            # spec limits for this style
     max_floors: int
     massing: tuple[str, ...]    # allowed massing: slab podium setbacks notch slot shaft shoulders
     # triangle counts (see the module docstring)
-    triangle_suggestion: int    # a typical seed at the default spec
+    triangle_suggestion: int    # a typical seed on the typical lot
     triangle_ceiling: int       # the largest spec, every face full
     # optional extras
     glazing: bool = False            # full faces get the modelled glazing pattern
@@ -107,6 +108,7 @@ class Style:
 
 ROW_LEVELS = ("full", "plain", "blank", "blank")   # street face, rear yard, party walls
 FREE_LEVELS = ("full", "full", "full", "full")
+ROW_LOT = (6.5, 14.0, 4)
 
 
 STYLES = {
@@ -135,7 +137,7 @@ STYLES = {
         stoops=("straight", "straight", "straight", "side"), landing=1.0, under_door_chance=0.62,
         railings=("iron", "iron", "balustrade", "solid"),
         door_colors=("#4a3020", "#1f2a24", "#20242b", "#5a1f1c", "#6a4526", "#22364a"),
-        face_levels=ROW_LEVELS, allowance=3.6, max_width=40.0, max_floors=30, massing=("slab",),
+        face_levels=ROW_LEVELS, allowance=3.6, typical_lot=ROW_LOT, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=3900, triangle_ceiling=490000,
         glazing=True, blind_share=(0.2, 0.6),
         rooftop=(("skylight", 0.6), ("hatch", 0.45), ("pipe", 0.75)), chimney_chance=0.8,
@@ -161,7 +163,7 @@ STYLES = {
         rear_flat_chance=0.0,
         facade_colors=("#8e3f2a", "#9a4b33", "#7a3424"),
         trim_colors=("#c8bfb0", "#d6cdbd"),
-        face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        face_levels=ROW_LEVELS, allowance=1.5, typical_lot=ROW_LOT, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=5300, triangle_ceiling=1100000,
         escape_chance=0.8, escape_rear_chance=0.4,
         door_styles=("six_panel", "half_glass", "full_glass"), transoms=("light", "bars", "light"),
@@ -194,7 +196,7 @@ STYLES = {
         rear_flat_chance=0.0,
         facade_colors=("#d8cbb0", "#b9b3a6", "#c7bfa8"),
         trim_colors=("#4b4f57", "#5a5e66"),
-        face_levels=ROW_LEVELS, allowance=1.5, max_width=40.0, max_floors=30, massing=("slab",),
+        face_levels=ROW_LEVELS, allowance=1.5, typical_lot=ROW_LOT, max_width=40.0, max_floors=30, massing=("slab",),
         triangle_suggestion=3900, triangle_ceiling=1000000,
         escape_chance=0.35, escape_rear_chance=0.25, loft_triple_chance=0.4,
         door_styles=("four_panel", "half_glass", "full_glass"), transoms=("light", "bars"),
@@ -233,9 +235,9 @@ STYLES = {
         # the spandrels: dark bronze, black iron, dull aluminium, green copper
         trim_colors=("#453d34", "#33363a", "#6f7274", "#4f5a52", "#574539"),
         base_colors=("#b8ae9b", "#c4bcab", "#9d9991", "#8a8279"),
-        face_levels=FREE_LEVELS, allowance=1.5, max_width=40.0, max_floors=30,
+        face_levels=FREE_LEVELS, allowance=1.5, typical_lot=(24.0, 30.0, 23), max_width=40.0, max_floors=30,
         massing=("setbacks", "setbacks", "shaft", "shoulders"), setbacks_min=2,
-        triangle_suggestion=8700, triangle_ceiling=1500000,
+        triangle_suggestion=115000, triangle_ceiling=1500000,
         layout="deco", glazing=True, blind_share=(0.1, 0.4),
         piers=("flat", "ribbed", "fluted", "prow"),
         spandrels=("plain", "ribbed", "panel", "chevron"),
@@ -265,9 +267,9 @@ STYLES = {
         facade_colors=("#6c7278", "#565c63", "#b9b4a8", "#8c8577", "#d0cdc4"),
         trim_colors=("#2b2f33", "#3a3f45", "#6a5540", "#9da2a5", "#c9cac7"),
         base_colors=("#8f8c86", "#55524f", "#b5ab98", "#726a61"),
-        face_levels=FREE_LEVELS, allowance=1.5, max_width=90.0, max_floors=60,
+        face_levels=FREE_LEVELS, allowance=1.5, typical_lot=(40.0, 36.0, 38), max_width=90.0, max_floors=60,
         massing=("slab", "podium", "setbacks", "setbacks", "notch", "slot"),
-        triangle_suggestion=2600, triangle_ceiling=100000,
+        triangle_suggestion=11200, triangle_ceiling=100000,
         setbacks_min=1,
         layout="glass",
         curtains=("glass", "spandrel", "ribbon", "fins"),

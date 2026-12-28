@@ -134,15 +134,24 @@ blender -b --factory-startup -P tools/generate.py -- buildings \
     --out out/buildings/brownstone.glb --preview out/buildings/brownstone.png
 ```
 
+A `--width`, `--depth` or `--floors` not given is the archetype's own (`typical_lot` in `styles.py`; the
+towers' come from real ones, `REFERENCES.md`), each by itself, in Python too:
+
+| Archetype | Width x depth, m | Floors |
+|---|---|---|
+| `brownstone`, `tenement`, `storefront` | 6.5 x 14 | 4 |
+| `deco_setback` | 24 x 30 | 23 |
+| `glass_tower` | 40 x 36 | 38 |
+
 Options after `buildings`: `--archetype`, `--width`, `--depth`, `--floors`, `--color-seed`
 (palette only; default: the seed), `--front`/`--back`/`--left`/`--right` (`full`,
 `plain` or `blank`), plus the options common to every family (root `README.md`):
 `--seed`, `--out` (GLB, plus a `.json` plan sidecar next to it), `--preview`, `--blend`,
 and `--count N --out-dir <dir>` for N consecutive seeds with a manifest and a contact
 sheet. It prints the triangle count per object and the
-total beside the archetype's `triangle_suggestion` (a typical seed at the default spec;
+total beside the archetype's `triangle_suggestion` (a typical seed on the typical lot;
 a signal) and `triangle_ceiling` (a hard limit the tests hold for the largest spec the
-archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width, depth, floors, seed, front=None,
+archetype accepts, every face full), both in `styles.py`. In Python: `BuildingSpec(archetype, width=None, depth=None, floors=None, seed=0, front=None,
 back=None, left=None, right=None, color_seed=None)`; the largest width and floor count
 are per archetype (40 m / 30 floors, glass tower 90 m / 60 floors).
 
@@ -204,9 +213,13 @@ archetype), the spec, the glazing pattern the seed chose
 whether it holds an `air_conditioner`, the storey heights, the palette, the `levels` of the
 four faces and the style's `allowance`, the bay grid of every tier and face (`bays`),
 the fire escapes (face, extent, platform heights, ladder), the `shops` (each one's hole, layout, door, stall riser,
-transom, sign and awning), the parts on the roof (`rooftop`: kind, position, size), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one) and, for glass towers, a
+transom, sign and awning), the parts on the roof (`rooftop`: kind, position, size), the `stoop` (its kind, railing, step count, floor height, extent, landing and tread; null without one), what stands out of the walls
+(`fittings`, below) and, for glass towers, a
 `curtain` block with the module width per face, the storey heights and which storeys are
 plant floors (`mechanical_storeys`), so the texture program can tile one panel per module.
+`fittings` is everything that stands out of a row building's four walls under its roof, for whoever puts something on them (null for a tower): boxes with their `face`,
+their extent along it and up it as an opening's (`u0`, `u1`, `z0`, `z1`), how far `out` they stand, and their `kind`, the tag of the parts they are round (`surround`, `dressing`,
+`stoop`, `escape`, `sign`, `awning`, `course`, `water_table`, `pier` and so on). They are read off the plan's parts (`fittings.py`).
 A glass tower's only opening is its entrance. The tiers of both towers carry their `outline` (corner points,
 counter-clockwise from above; `lo` and `hi` bound it) and, for a wedge top, `slope` [a, b, c]:
 the roof is z = a x + b y + c. A deco tower's outline is that of the closed core: behind a `full` face
@@ -259,7 +272,7 @@ Symlink `families/buildings/addon.py` into Blender's add-ons directory and enabl
 ln -s "$PWD/families/buildings/addon.py" ~/.config/blender/5.2/scripts/addons/city_gen.py
 ```
 
-The panel is in the 3D Viewport sidebar under **City Gen**. Generate
+The panel is in the 3D Viewport sidebar under **City Gen**. Picking an archetype fills in its typical size. Generate
 builds into a new collection; Export GLB writes every City Gen object in the scene.
 
 ## Tests
@@ -322,6 +335,7 @@ Paths are relative to `families/buildings/`; shared code is in the repository's 
 - `windows.py` a frame with one pane, and the stone dressing around a window
 - `glazing.py` the modelled windows: one function per glazing pattern, blinds, air conditioners
 - `fire_escape.py` platforms, railings, stairs and the drop ladder
+- `fittings.py` what stands out of a row building's walls, read off its parts for the sidecar
 - `measured.py` what real buildings have of a number (`SPANS`) and the same read off a plan; the seed sweeps
   hold one to the other. `REFERENCES.md` has the buildings, the laws and their sources, and the known differences
 - `rules/` what every plan is held to, a module per layout (`street.py`, `glass.py`, `deco.py`) on

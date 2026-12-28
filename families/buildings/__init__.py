@@ -13,9 +13,9 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     """Add the buildings options to the family's subparser."""
     from .styles import STYLES
     parser.add_argument("--archetype", dest="kind", default="brownstone", choices=sorted(STYLES))
-    parser.add_argument("--width", type=float, default=6.5, help="frontage, metres")
-    parser.add_argument("--depth", type=float, default=14.0, help="side to side, metres")
-    parser.add_argument("--floors", type=int, default=4, help="storeys above the street")
+    parser.add_argument("--width", type=float, default=None, help="frontage, metres (default: the archetype's typical)")
+    parser.add_argument("--depth", type=float, default=None, help="front to rear, metres (default: the archetype's typical)")
+    parser.add_argument("--floors", type=int, default=None, help="storeys above the street (default: the archetype's typical)")
     parser.add_argument("--color-seed", type=int, default=None,
                         help="picks the palette only (default: same as --seed)")
     for face in ("front", "back", "left", "right"):

@@ -17,6 +17,9 @@ class BuildingSpec:
     Invalid values raise ValueError on construction. The largest width and floor
     count are set per archetype (see `max_width` and `max_floors` in styles.py).
 
+    A `width`, `depth` or `floors` of None becomes the archetype's own (`typical_lot`
+    in styles.py) on construction, each by itself: a spec always holds the numbers.
+
     `front`, `back`, `left` and `right` are face levels: "full" (openings, frames,
     trim, cornice, entrance), "plain" (openings with a sill only) or "blank" (a flat
     wall). None takes the archetype's default (row styles: front full, rear plain,
@@ -28,9 +31,9 @@ class BuildingSpec:
     """
 
     archetype: str = "brownstone"
-    width: float = 6.5      # frontage along X, metres
-    depth: float = 14.0     # side-to-side along Y, metres
-    floors: int = 4         # storeys above the street (ground storey included)
+    width: float | None = None     # frontage along X, metres
+    depth: float | None = None     # side-to-side along Y, metres
+    floors: int | None = None      # storeys above the street (ground storey included)
     seed: int = 0           # picks massing, components and dimensions
     front: str | None = None
     back: str | None = None
@@ -44,6 +47,9 @@ class BuildingSpec:
                 f"Unknown archetype {self.archetype!r}; choose from {sorted(STYLES)}"
             )
         st = STYLES[self.archetype]
+        for name, typical in zip(("width", "depth", "floors"), st.typical_lot):
+            if getattr(self, name) is None:
+                object.__setattr__(self, name, typical)
         if not WIDTH_MIN <= self.width <= st.max_width:
             raise ValueError(f"width must be between {WIDTH_MIN:g} and {st.max_width:g} m "
                              f"for {self.archetype}")

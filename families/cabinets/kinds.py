@@ -6,7 +6,7 @@ A **form** is a shape of the kind with sizes of its own (a chest, a tall one, a 
 handles and materials. The seed picks a style, a form, a layout, and then from the look what goes with those (`goes`).
 """
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .layout import DOORS, cells_in
 
@@ -17,10 +17,11 @@ FRONTS: tuple[str, ...] = ("flat", "framed", "raised", "boarded", "reeded", "sla
 FITS: tuple[str, ...] = ("inset", "framed", "overlay", "none")
 LEGS: tuple[str, ...] = ("square", "tapered", "splayed", "turned", "bun")
 METAL_BASES: tuple[str, ...] = ("metal", "hairpin", "sled")
-BASES: tuple[str, ...] = ("floor", "plinth", "skirting", "bracket", *LEGS, *METAL_BASES, "posts")
+BASES: tuple[str, ...] = ("floor", "plinth", "skirting", "bracket", *LEGS, *METAL_BASES, "posts", "castors", "kick", "wall")       # kick: a kitchen's, set back for the toes; wall: it hangs
 TOPS: tuple[str, ...] = ("flush", "over", "moulded", "gallery", "cornice")
 HANDLES: tuple[str, ...] = ("knob", "bar", "cup", "bail", "ring", "cutout", "channel", "recess", "none")
-BODIES: tuple[str, ...] = ("wood", "paint", "metal")
+BODIES: tuple[str, ...] = ("wood", "paint", "metal", "enamel")      # enamel: an office's steel, in the colours of offices
+SHEET: tuple[str, ...] = ("metal", "enamel")               # folded from it
 METALS: tuple[str, ...] = ("metal", "steel", "brass")
 DOOR_ONLY = ("boarded", "louvred", "cane", "glass")         # drawers beside such doors are flat
 DRAWER_HANDLES = ("cup", "bail")                            # and doors beside such drawers have knobs
@@ -81,6 +82,7 @@ class Layout:
     text: str                               # layout.py; a hutch has two, the upper case's first, with // between
     width: Range
     odds: float = 1.0
+    tall: Range | None = None               # over all, where the number of rows says so and not the form
 
 
 L = Layout
@@ -94,9 +96,9 @@ class Form:
     height: Range                           # over all
     depth: Range
     layouts: tuple[Layout, ...]
-    recipe: str = "case"                    # case | hutch | frame | stairs
+    recipe: str = "case"                    # case | hutch | frame | stairs | run
     styles: tuple[str, ...] = ALL
-    bases: tuple[str, ...] = tuple(b for b in BASES if b != "posts")
+    bases: tuple[str, ...] = tuple(b for b in BASES if b not in ("posts", "castors", "kick", "wall"))
     tops: tuple[str, ...] = ("flush", "over", "moulded", "gallery")
     legs: Range | None = None               # how high its case stands, where it is not as its base has it
     low_shelf: bool = False                 # a shelf between its legs
@@ -214,18 +216,92 @@ BOOKCASE: dict[str, Form] = {
 }
 
 
+FILING_LOOKS: dict[str, Look] = {
+    **{style: replace(
+        LOOKS[style], fronts={"flat": 3, "framed": 2}, fits={"inset": 3, "overlay": 2}, bases={"floor": 3, "plinth": 2, "metal": 0.7, "castors": 1},
+        tops={"flush": 4, "over": 1}, handles=handles, bodies={"enamel": 5, "wood": 1}, front_of={"same": 4, "wood": 1}, top_of={"same": 5, "wood": 1},
+        handle_of={"steel": 3, "metal": 2}, edges={"square": 1})
+       for style, handles in (("industrial", {"cup": 3, "bar": 2}), ("modern", {"channel": 2, "bar": 3, "cutout": 1, "cup": 1}),
+                              ("mid_century", {"cup": 2, "bar": 2, "bail": 1, "channel": 1}))},
+    **{style: replace(
+        LOOKS[style], fronts=fronts, fits={"inset": 2, "overlay": 2}, bases={"plinth": 2, "skirting": 2, "bracket": 1, "floor": 1, "castors": 1},
+        tops={"over": 3, "moulded": 2, "flush": 1}, handles={"cup": 3, "bail": 2, "knob": 2}, bodies={"wood": 1} if style == "traditional" else {"wood": 4, "paint": 1},
+        top_of={"same": 1}, handle_of={"brass": 3, "metal": 2})
+       for style, fronts in (("traditional", {"raised": 3, "framed": 2}), ("farmhouse", {"framed": 3, "flat": 2}), ("bistro", {"framed": 2, "flat": 2}))},
+}
+
+DRAWERS = {n: " / ".join([D] * n) for n in range(2, 6)}
+FILING: dict[str, Form] = {
+    "vertical": Form(4, (0.70, 1.56), (0.60, 0.69), (
+        L(DRAWERS[2], (0.375, 0.47), 2, (0.70, 0.76)), L(DRAWERS[3], (0.375, 0.47), 2, (1.00, 1.06)), L(DRAWERS[4], (0.375, 0.47), 3, (1.30, 1.37)),
+        L(DRAWERS[5], (0.375, 0.47), 1.5, (1.50, 1.56)), L(f"0.55: {D} / 0.55: {D} / {D} / {D}", (0.40, 0.47), 1, (1.02, 1.12)),
+        L(f"0.55: {D} / {D} / {D}", (0.39, 0.47), 1, (0.84, 0.94))),
+        bases=("floor", "plinth", "skirting", "bracket")),
+    "lateral": Form(4, (0.69, 1.72), (0.45, 0.50), (
+        L(DRAWERS[2], (0.75, 1.08), 3, (0.69, 0.77)), L(DRAWERS[3], (0.75, 1.08), 2, (0.99, 1.06)), L(DRAWERS[4], (0.75, 1.08), 2, (1.30, 1.38)),
+        L(DRAWERS[5], (0.75, 1.08), 1, (1.62, 1.72)), L(f"open / {D} / {D}", (0.75, 1.00), 1.5, (1.00, 1.10)), L(f"1.3: pair / {D} / {D}", (0.75, 1.08), 1.5, (1.10, 1.25)),
+        L(f"0.5: {DD} / {D} / {D}", (0.80, 1.08), 1, (0.84, 0.94)), L(f"{DD} / {DD}", (1.10, 1.50), 1.5, (0.69, 0.76)),
+        L(f"{D}, {D} | open, open", (0.95, 1.30), 1, (0.70, 0.77))),
+        bases=("floor", "plinth", "skirting", "bracket", "metal")),
+    "mobile": Form(3, (0.53, 0.60), (0.46, 0.53), (
+        L(f"0.5: {D} / {D}", (0.38, 0.43), 2), L(f"0.6: {D} / 0.6: {D} / {D}", (0.38, 0.43), 3, (0.585, 0.605)), L(DRAWERS[2], (0.38, 0.43), 1),
+        L(DRAWERS[3], (0.38, 0.43), 1), L(f"0.55: open / {D}", (0.38, 0.43), 1), L(f"0.5: {D} / 1.2: door", (0.38, 0.43), 1)),
+        bases=("castors",), tops=("flush", "over")),
+}
+
+
+def _kitchen(style: str, fronts: Odds, fits: Odds, handles: Odds, bodies: Odds, worktops: Odds, tops: Odds, front_of: Odds) -> Look:
+    return replace(LOOKS[style], fronts=fronts, fits=fits, handles=handles, bodies=bodies, top_of=worktops, tops=tops, front_of=front_of, bases={"kick": 1, "wall": 1})
+
+
+KITCHEN_LOOKS: dict[str, Look] = {        # `top_of` is what the worktop is of, and `tops` what the wall units and a tall one end in
+    "bistro": _kitchen("bistro", {"framed": 3, "flat": 2, "reeded": 1}, {"inset": 3, "overlay": 1}, {"knob": 3, "cup": 2, "bar": 2}, {"wood": 2, "paint": 3},
+                       {"stone": 3, "wood": 2, "steel": 1}, {"flush": 2, "cornice": 1}, {"same": 1}),
+    "farmhouse": _kitchen("farmhouse", {"framed": 4, "raised": 1, "boarded": 3, "flat": 1}, {"inset": 3, "framed": 2, "overlay": 1}, {"knob": 4, "cup": 3, "bar": 1},
+                          {"wood": 2, "paint": 4}, {"wood": 3, "stone": 3, "laminate": 1}, {"flush": 2, "cornice": 2}, {"same": 1}),
+    "mid_century": _kitchen("mid_century", {"flat": 5, "slatted": 1, "reeded": 1}, {"overlay": 3, "inset": 1}, {"knob": 2, "cutout": 2, "channel": 1, "bar": 2, "none": 1},
+                            {"wood": 3, "paint": 1}, {"laminate": 3, "stone": 1, "steel": 1}, {"flush": 1}, {"same": 4, "paint": 1}),
+    "industrial": _kitchen("industrial", {"flat": 3, "framed": 1, "boarded": 1}, {"overlay": 2, "inset": 1}, {"bar": 3, "cup": 2, "knob": 1}, {"wood": 3, "metal": 2},
+                           {"steel": 3, "wood": 2, "stone": 1}, {"flush": 1}, {"same": 3, "wood": 1}),
+    "modern": _kitchen("modern", {"flat": 5, "slatted": 1, "reeded": 1, "framed": 1}, {"overlay": 1}, {"channel": 3, "bar": 3, "none": 1, "cutout": 1}, {"wood": 2, "paint": 3},
+                       {"stone": 4, "laminate": 1, "wood": 1}, {"flush": 1}, {"same": 3, "wood": 1}),
+    "traditional": _kitchen("traditional", {"raised": 4, "framed": 3}, {"framed": 2, "inset": 2, "overlay": 1}, {"knob": 3, "bail": 2, "cup": 1, "bar": 1},
+                            {"wood": 3, "paint": 2}, {"stone": 4, "laminate": 1, "wood": 1}, {"cornice": 3, "flush": 1}, {"same": 1}),
+}
+
+RUN = (L("run", (0.60, 4.80)),)             # `runs.py` says what it is made of
+KITCHEN: dict[str, Form] = {                # the parts of a kitchen, `--part`; its height is that of its worktop, or its wall units'
+    "both": Form(6, (2.13, 2.44), (0.60, 0.62), RUN, recipe="run", bases=("kick",), tops=("flush", "cornice"), pitch=(0.27, 0.33)),
+    "base": Form(2, (0.89, 0.92), (0.60, 0.62), RUN, recipe="run", bases=("kick",), tops=("flush", "cornice"), pitch=(0.27, 0.33)),
+    "wall": Form(1, (0.76, 1.07), (0.60, 0.62), RUN, recipe="run", bases=("wall",), tops=("flush", "cornice"), pitch=(0.27, 0.33)),
+}
+
+CLOTHES, PAPER = 136.0, 600.0       # what a drawer is filled with, kg for each m3 of it
+
+
 @dataclass(frozen=True)
 class Kind:
     label: str
     forms: dict[str, Form]
     triangle_suggestion: int
     triangle_ceiling: int
+    looks: Mapping[str, Look] = field(default_factory=lambda: LOOKS)
+    load: float = CLOTHES           # in its drawers
+    one_out: bool = False           # its drawers lock each other: one opens at a time
+    labelled: bool = False          # a holder for a label on each drawer, and a lock
+
+    @property
+    def run(self) -> bool:
+        """Whether it is put together from units along a wall, of any length."""
+        return any(f.recipe == "run" for f in self.forms.values())
 
 
 KINDS: dict[str, Kind] = {
     "bedside": Kind("Bedside table", BEDSIDE, 3_000, 40_000),
     "bookcase": Kind("Bookcase", BOOKCASE, 3_000, 50_000),
     "dresser": Kind("Chest of drawers", DRESSER, 5_000, 60_000),
+    "filing": Kind("Filing cabinet", FILING, 3_000, 50_000, FILING_LOOKS, PAPER, True, True),
+    "kitchen": Kind("Kitchen", KITCHEN, 8_000, 250_000, KITCHEN_LOOKS),
     "sideboard": Kind("Sideboard", SIDEBOARD, 5_000, 60_000),
     "wardrobe": Kind("Wardrobe", WARDROBE, 5_000, 60_000),
 }
@@ -235,6 +311,8 @@ def divided(form: Form, text: str) -> tuple[str, ...]:
     """What the cells of a form's layout are. A frame's is its number of shelves, with the case low between its posts."""
     if form.recipe == "frame":
         return ("open", *(cells_in(text.partition("//")[2]) if "//" in text else ()))
+    if form.recipe == "run":                # whatever part of it is asked for, so that its parts match
+        return "drawer", "door", "pair"
     if form.recipe == "stairs" or text.isdigit():
         return ("open",)
     return cells_in(text)
@@ -248,8 +326,8 @@ def options(kind: Kind, made: Mapping[str, str]) -> Odds:
     """What the next choice after those `made` may be, and how common each is."""
     name = CHOICES[len(made)]
     if name == "style":
-        return dict.fromkeys(LOOKS, 1.0)
-    look = LOOKS[made["style"]]
+        return dict.fromkeys(kind.looks, 1.0)
+    look = kind.looks[made["style"]]
     if name == "form":
         return {n: f.odds for n, f in kind.forms.items() if made["style"] in f.styles}
     form = kind.forms[made["form"]]

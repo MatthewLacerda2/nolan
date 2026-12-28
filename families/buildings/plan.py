@@ -32,6 +32,7 @@ from .deco import plan_deco
 from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
 from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, RoofPart, Solid, Tier, Vec3, face_box
 from .fire_escape import IRON, Escape, escape_run, fire_escape
+from .fittings import fittings
 from .glazing import air_conditioner_fits, glaze
 from .grid import bays_between
 from .outline import Wall
@@ -715,6 +716,7 @@ def plan_to_dict(plan: Plan) -> dict:
         "shops": [asdict(shop) for shop in plan.shops],
         "stoop": asdict(plan.stoop) if plan.stoop else None,
         "rooftop": [asdict(part) for part in plan.rooftop],
+        "fittings": [asdict(f) for f in fittings(plan)] if STYLES[plan.spec.archetype].layout == "row" else None,
     }
     if plan.modules:   # curtain wall: one texture panel per module
         doc["curtain"] = {"module_width": dict(plan.modules),

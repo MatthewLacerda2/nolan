@@ -67,16 +67,20 @@ def fall(way: Vec3, angle: float) -> Vec3:
 
 
 def bent(start: Vec3, way: Vec3, up: Vec3, length: float, steps: int, sag: float, limp: float = 1.0, turn: float = 0.0,
-         twist: float = 0.0) -> tuple[tuple[Vec3, ...], tuple[Vec3, ...]]:
+         twist: float = 0.0, arch: float = 0.0) -> tuple[tuple[Vec3, ...], tuple[Vec3, ...]]:
     """The line of a rib held at its foot, and its upper side at each point. Held level it would turn down by `sag` radians in
-    all, the more of it towards its tip the greater `limp`; `turn` bends it to its left and `twist` turns it about itself."""
+    all, the more of it towards its tip the greater `limp`; `turn` bends it to its left and `twist` turns it about itself.
+    `arch` bends it towards its upper side as it has grown, whichever way it hangs: a petal's cup."""
     points, ups = [start], [norm(sub(up, scale(way, dot(up, way))))]
     for k in range(steps):
         share = ((k + 1) / steps) ** (1.0 + limp) - (k / steps) ** (1.0 + limp)
         left = cross(ups[-1], way)
         way = norm(add(fall(way, sag * share), scale(left, turn / steps)))
-        points.append(add(points[-1], scale(way, length / steps)))
         up = norm(sub(ups[-1], scale(way, dot(ups[-1], way))))
+        if arch:
+            way, up = (add(scale(way, math.cos(arch / steps)), scale(up, math.sin(arch / steps))),
+                       add(scale(up, math.cos(arch / steps)), scale(way, -math.sin(arch / steps))))
+        points.append(add(points[-1], scale(way, length / steps)))
         side = cross(way, up)
         ups.append(add(scale(up, math.cos(twist / steps)), scale(side, math.sin(twist / steps))))
     return tuple(points), tuple(ups)

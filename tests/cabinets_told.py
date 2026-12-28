@@ -8,6 +8,7 @@ from tests.hits import hits_of
 NEAR = 0.0025           # what is told is rounded, and edges have bevels, m
 EDGE = 0.016            # a surface is looked at so far inside its rectangle: the roundest edge of a top is 13 mm
 PITCH = 0.05            # between two lines down through a piece, m
+GROOVE = 0.0045         # and so far under it lies the groove between two boards that meet, at most, m
 ROOM = 0.10             # with so much air over it, and so far to each side, a surface can carry something, m
 SHUT = 0.03             # how far past a closed cell the boards round it go, m
 BEHIND = 0.012          # what a hand meets in a gap or a hole lies so far behind the face of the front, m
@@ -16,7 +17,7 @@ IN_GAP = 0.010          # over a front that is opened by the gap over it, m
 
 def told_problem(plan: Plan, told: dict) -> str | None:
     """What the sidecar `told` says that the meshes of its plan do not, or the other way round."""
-    return _surface_problem(plan, told) or _front_problem(plan, told)
+    return _surface_problem(plan, told) or _front_problem(plan, told) or (_run_problem(plan, told) if plan.made.run else None)
 
 
 def _surface_problem(plan: Plan, told: dict) -> str | None:
@@ -56,9 +57,36 @@ def _surface_problem(plan: Plan, told: dict) -> str | None:
             if not all(any(abs(z - q) < NEAR for q in levels.get(key, ())) for key in around):
                 continue                    # an edge, or too narrow to carry anything
             named = [name for name, h in surfaces if abs(h["z"] - z) <= NEAR and on(h, grid[i, j], 0.0)]
-            # the strip over a post, between two bays of a shelf, is in neither
-            if len(named) > 1 or not named and not any(abs(h["z"] - z) <= NEAR and on(h, grid[key], 0.0) for _, h in surfaces for key in around):
+            # the strip over a post, between two bays of a shelf, is in neither, nor is the groove where two boards meet
+            if len(named) > 1 or not named and not any(-NEAR <= h["z"] - z <= GROOVE and on(h, grid[key], 0.0) for _, h in surfaces for key in around):
                 return f"the surface at {grid[i, j]}, z = {z:.3f}, is told {len(named)} times: {named}"
+    return None
+
+
+def _run_problem(plan: Plan, told: dict) -> str | None:
+    """A gap that something stands in, or that is higher than told; a bowl whose floor is elsewhere, or that is covered."""
+    looks = []
+    for g in told["gaps"]:
+        (x0, x1), (y0, y1), (low, high) = g["x"], g["y"], g["z"]
+        points = [(x0 + (x1 - x0) * i / 6 + 0.0003, y0 + (y1 - y0) * j / 4 + 0.0003) for i in range(1, 6) for j in range(1, 4)]
+        looks.append((g["what"], points, low, high))
+    sink = told["sink"]
+    for b in sink["bowls"] if sink else ():
+        looks.append(("bowl", [(b["x"][0] + (b["x"][1] - b["x"][0]) * i / 4, b["y"][0] + (b["y"][1] - b["y"][0]) * j / 4) for i in (0, 1, 3, 4) for j in (0, 1, 4)], b["z"], sink["rim"]))
+    hits = hits_of(plan, [p for look in looks for p in look[1]], 2)
+    for what, points, low, high in looks:
+        for p in points:
+            over = [h for h in hits[p] if h.at > low + NEAR]
+            if what == "bowl" and not any(abs(h.at - low) <= NEAR and h.out > 0.5 for h in hits[p]):
+                return f"{what}: no floor at {p}, told at {low}"
+            if over and (high is None or over[0].at < high - NEAR):
+                return f"{what}: the {over[0].part} is in it at {p}, z = {over[0].at:.3f}"
+        if what not in ("bowl", "hood") and high is not None and not any(abs(h.at - high) <= NEAR for p in points for h in hits[p]):
+            return f"{what}: nothing is over it at {high}"
+    if sink:
+        x, y, z = sink["outlet"]
+        if not any(b["x"][0] - 0.07 < x < b["x"][1] + 0.07 and b["y"][0] < y < b["y"][1] for b in sink["bowls"]) or z < sink["rim"]:
+            return f"the water at {sink['outlet']} does not fall into a bowl"
     return None
 
 
@@ -69,8 +97,8 @@ def _shut(plan: Plan, p: Vec2, z: float) -> bool:
 
 def _front_problem(plan: Plan, told: dict) -> str | None:
     """`y` is the foremost of a front at the middle of its width, and a hand finds a handle, a hole, a gap or a plain face where it is told to."""
-    looks = []
-    for f, front in zip(told["fronts"], plan.made.fronts, strict=True):
+    looks, blank = [], {c.name for c in plan.made.cells if c.what == "blank"}
+    for f, front in zip(told["fronts"], [f for f in plan.made.fronts if f.cell not in blank], strict=True):
         (x0, x1), (z0, z1) = f["x"], f["z"]
         middle = (x0 + x1) / 2 + 0.0003
         face = [(middle + a, z) for a in ((0.0,) if front.bowed else (-0.012, -0.006, 0.0, 0.006, 0.012)) for z in (z0 + 0.012, (z0 + z1) / 2, z1 - 0.012)]
@@ -94,10 +122,10 @@ def _front_problem(plan: Plan, told: dict) -> str | None:
                 return f"{f['name']}: nothing is at its pull {(x, y, z)}"
             if handle == "channel" and front.look != "glass":
                 right = z == z1 and hits[x, z1 + IN_GAP][0].at > y + BEHIND and bool(own(front, (x, z1 - 0.004)))
-            elif handle == "cutout":
+            elif handle == "cutout" and front.look != "glass":
                 right = first.at > y + BEHIND and bool(own(front, (x, z - 0.025) if front.drawer else (x + aside, z)))
-            elif handle in ("channel", "none"):
-                right = first.part in {q.name for q in front.parts} and abs(first.at - y) <= NEAR
+            elif handle in ("channel", "none", "cutout"):
+                right = first.part in {q.name for q in front.parts} and abs(first.at - y) <= (BEHIND if front.look == "slatted" else NEAR)     # or between two slats
             else:
                 grip = [h.at for h in hits[x, z] if h.role == "handle"]
                 right = first.role == "handle" and grip[0] - NEAR <= y <= grip[-1] + NEAR

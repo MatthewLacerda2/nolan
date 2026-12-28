@@ -36,6 +36,8 @@ def make_base(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, foot: Rect,
         return _metal(asm, s, foot, low_shelf, runners and s.base > 0.10, _of((0.008, 0.05), a))
     elif v.base == "hairpin":
         _hairpin(asm, s, foot, _of((0.015, 0.05), a), _of((0.075, 0.105), b), _of((0.02, 0.05), c))
+    elif v.base == "castors":
+        _castors(asm, s, foot)
     elif v.base == "sled":
         _sled(asm, s, foot, _of((0.03, 0.16), a), _of((1.3, 2.6), b))
     return None
@@ -181,6 +183,24 @@ def _hairpin(asm: Assembly, s: Sizes, foot: Rect, inset: float, wide: float, lea
         asm.house(board(f"plate {name}", "frame", (left - 0.016, y - 0.014, z - plate), (right + 0.016, y + 0.014, z), "z", 0.001, joins=(rests(UNDER),)), ())
         asm.add(Bar(f"leg {name}", "frame", line, s.leg, s.leg, (0.0, 1.0, 0.0), (rests(f"plate {name}", 0.006),),
                     True, sides=8, solid=True))
+
+
+def _castors(asm: Assembly, s: Sizes, foot: Rect) -> None:
+    """Four twin wheels, each pair on an axle through a hood under a plate."""
+    x0, x1, y0, y1 = foot
+    z, plate = s.base, 0.003
+    r = min(s.leg / 2, 0.40 * z)
+    inset = r + 0.012
+    for name, kx, ky in CORNERS:
+        x, y = (x1 - inset if kx > 0 else x0 + inset), (y1 - inset if ky > 0 else y0 + inset)
+        asm.house(board(f"plate {name}", "frame", (x - 0.022, y - 0.022, z - plate), (x + 0.022, y + 0.022, z), "z", 0.001, joins=(rests(UNDER),)), ())
+        hood = ((y - 0.5 * r, 0.6 * r), (y + 0.5 * r, 0.6 * r), (y + 0.9 * r, 1.5 * r), (y + 0.6 * r, z - plate), (y - 0.6 * r, z - plate), (y - 0.9 * r, 1.5 * r))
+        asm.add(shaped(f"hood {name}", "frame", "x", x - 0.005, x + 0.005, hood, 0.001, "y", joins=(rests(f"plate {name}"),)))
+        held = (rests(f"hood {name}", 0.006), sunk(f"wheel {name} left", FIRST), sunk(f"wheel {name} right", LAST))
+        asm.add(Bar(f"axle {name}", "frame", ((x - 0.013, y, r), (x + 0.013, y, r)), 0.007, 0.007, UP, held, True, sides=8, solid=True))
+        for side, k in (("left", -1), ("right", 1)):
+            path = tuple((x + k * d, y, r) for d in (0.006, 0.008, 0.016, 0.018))
+            asm.add(Bar(f"wheel {name} {side}", "feet", path, 2 * r, 2 * r, UP, (), True, (0.90, 1.0, 1.0, 0.90), sides=20))
 
 
 def _sled(asm: Assembly, s: Sizes, foot: Rect, over: float, bend: float) -> None:

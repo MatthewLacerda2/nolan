@@ -295,6 +295,10 @@ class AddonTests(unittest.TestCase):
             self.assertEqual(bpy.ops.citygen.generate(), {"FINISHED"})
             tagged = [o for o in bpy.context.scene.objects if o.get("city_gen")]
             self.assertIn("Facade", [o.name for o in tagged])
+            panel = bpy.context.scene.city_gen
+            for name in ("glass_tower", "brownstone"):
+                panel.archetype = name
+                self.assertEqual((panel.width, panel.depth, panel.floors), STYLES[name].typical_lot)
         finally:
             addon.unregister()
         self.assertFalse(hasattr(bpy.types.Scene, "city_gen"))

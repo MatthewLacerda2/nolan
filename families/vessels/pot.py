@@ -45,6 +45,7 @@ class Opening:
     floor: float        # where the inside is closed, over the ground
     neck: float | None = None           # a vase's narrowest width on the way down to where it widens again
     neck_height: float | None = None    # and how high over the ground it is
+    mouth: float | None = None          # a planter's narrowest place from the soil to the top, across its depth
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,9 @@ def plan_pot(spec: VesselSpec) -> PotPlan:
     x, y = footprint.fits(s.profile.inside.narrowest(s.soil_z))
     up = rest + lift
     opening = Opening({"square": "square", "long": "long"}.get(v.footprint, "round"), 2 * x, 2 * y, up + s.soil_z, up + s.floor_z)
-    if not form_of(spec, v.form).soil:
+    if form_of(spec, v.form).soil:
+        opening = replace(opening, mouth=min(opening.depth, 2 * min(p.r for p in s.profile.outline if p.z >= s.soil_z)))
+    else:
         opening = _with_neck(opening, s, footprint, up)
     widest = max(p.r for p in outline)
     sizes = [footprint.reach(widest)]
@@ -277,7 +280,7 @@ def pot_to_dict(plan: PotPlan) -> dict:
     soil = form_of(plan.spec, v.form).soil      # only what holds flowers may have a neck or a handle, and says so
     variants = {k: x for k, x in asdict(v).items() if not (soil and k == "handle")}
     opening = {k: x if x is None or isinstance(x, str) else r(x) for k, x in asdict(plan.opening).items()
-               if not (soil and k.startswith("neck"))}
+               if k not in (("neck", "neck_height") if soil else ("mouth",))}
     held = {} if soil else {"handle": None if h is None else {
         "side": "+x", "style": v.handle, "top_z": r(h.top_z), "bottom_z": r(h.bottom_z), "reach": r(h.reach),
         "section": [r(x) for x in h.section]}}

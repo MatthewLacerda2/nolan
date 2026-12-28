@@ -47,4 +47,5 @@ def stairs(asm: Assembly, v: Variants, s: Sizes, seeded: Streams, form: Form) ->
         b = -half + end * step + (0.0 if padded[end + 1] > tall else t)
         steps.append(Shelf(f"on {first + 1}", a, b, -deep, deep, tall * step + t, None))
     top = max(steps, key=lambda h: h.z)
-    return Made((), (*shelves, *(h for h in steps if h is not top)), (), (top.x0, top.x1, top.y0, top.y1), top.z, tuple(spans), {})
+    return Made((), (*shelves, *(h for h in steps if h is not top)), (), (top.x0, top.x1, top.y0, top.y1), top.z, tuple(spans), {},
+                backs=tuple((f"back {c}", deep - BACK_IN) for c in range(columns)))

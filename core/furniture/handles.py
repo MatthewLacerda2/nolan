@@ -63,7 +63,7 @@ class Spot:
     def holder(self, along: float = 0.0, up: float = 0.0) -> tuple[str, float, float]:
         """(the part of the front that is there, how far its face lies behind this handle's plane, how thick it is)."""
         x, y, z = self.place(along, up, 0.0)
-        name, face, thick = _surface(self.front, x, z)
+        name, face, thick = surface_at(self.front, x, z)
         return name, face - y, thick
 
 
@@ -87,7 +87,7 @@ def make_handles(asm: Assembly, handle: str, draws: tuple[float, ...], knob: str
         spots = ((x1 - side if front.last else x0 + side, spots[0][1]),)
     out = []
     for n, (x, z) in enumerate(spots):
-        _, y, _ = _surface(front, x, z)
+        _, y, _ = surface_at(front, x, z)
         spot = Spot((x, y, z), front, _slope(front, x, z), 0.0 if front.look == "flat" else max(0.0, y - front.y0))
         tag = f"handle {front.name.removeprefix('front ')}.{n}"
         if kind == "knob":
@@ -117,11 +117,11 @@ def _slope(front: Front, x: float, z: float) -> float:
     """How a bowed face turns to a side at a place; 0 for any other."""
     if not front.bowed:
         return 0.0
-    (_, a, _), (_, b, _) = (_surface(front, x + k * ACROSS, z) for k in (-1, 1))
+    (_, a, _), (_, b, _) = (surface_at(front, x + k * ACROSS, z) for k in (-1, 1))
     return (b - a) / (2 * ACROSS)
 
 
-def _surface(front: Front, x: float, z: float) -> tuple[str, float, float]:
+def surface_at(front: Front, x: float, z: float) -> tuple[str, float, float]:
     """(the part of a front that stands at a place, where its face is there, how thick it is)."""
     best = None
     for p in front.parts:
