@@ -17,10 +17,12 @@ how one draws leaves the others alone, and `color_seed` changes colours only.
 """
 from dataclasses import asdict, dataclass, replace
 
+from core.levels import detail_at
 from core.mesh import FULL, Detail, Mesh
 from core.mesh import triangles as count
 
 from .body import Body, capacity, plan_body
+from .coarser import coarser, rows_of
 from .handle import SHRINK, Handle, Held, plan_handle
 from .join import cup_mesh
 from .kinds import FORMS, MATERIALS
@@ -74,14 +76,19 @@ class Plan:
 
     def mesh(self, detail: Detail = FULL) -> Mesh:
         """The cup's solid, its handle joined to it, made on demand."""
-        return cup_mesh(self.profile, self.zones, self.cut, self.handle, detail)
+        wall = min(self.dims.rim_thickness, self.dims.wall)
+        return cup_mesh(self.profile, self.zones, self.cut, self.handle, wall, detail)
 
-    def parts(self) -> list[Part]:
-        """The cup, and the saucer it stands on."""
-        cup = Part("Cup", self.mesh(), self.variants.material, self.rest_height)
+    def parts(self, level: int = 0) -> list[Part]:
+        """The cup, and the saucer it stands on, at a level of detail."""
+        d = self.dims
+        cup = Part("Cup", self.mesh(detail_at(level, max(d.height, d.width))), self.variants.material, self.rest_height)
         if not self.saucer:
             return [cup]
-        return [cup, Part("Saucer", solid(self.saucer.profile, self.saucer.zones), self.variants.material)]
+        detail = detail_at(level, self.saucer.diameter)
+        dish = solid(self.saucer.profile, self.saucer.zones, detail)
+        dish, _ = coarser(dish, rows_of(self.saucer.profile), detail, self.saucer.profile.wall)
+        return [cup, Part("Saucer", dish, self.variants.material)]
 
 
 # ---------- colours --------------------------------------------------------

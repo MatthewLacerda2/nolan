@@ -8,11 +8,12 @@ section is wide, or rings that run opposite ways, still cross themselves. A shap
 purpose, where the opening is out of sight, is put together in a `MeshBuilder`, whose faces wind
 as they are given.
 
-How round a thing is comes from a `Detail`: a part asks for the segments it wants at full
-detail and gets what the level allows. Only code that makes geometry takes one.
+How round a thing is, and how small a thing is still made, comes from a `Detail`: a part asks for the
+segments it wants at full detail and gets what the level allows. Only code that makes geometry takes
+one; `core/levels.py` says what each level of detail gives.
 """
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
 Vec3 = tuple[float, float, float]
@@ -35,13 +36,17 @@ class Mesh:
 
 @dataclass(frozen=True)
 class Detail:
-    """How finely geometry is cut: `share` of the segments a part asks for."""
+    """How finely geometry is cut: `share` of the segments a part asks for, and without what makes a
+    difference of `slack` metres or less (a bevel, a bead, a point of a curve). Full detail leaves nothing out."""
 
     share: float = 1.0
+    slack: float = 0.0
 
     def __post_init__(self) -> None:
         if not 0.0 < self.share <= 1.0:
             raise ValueError(f"Detail: share must be in (0, 1], got {self.share}")
+        if not self.slack >= 0.0:
+            raise ValueError(f"Detail: slack must be 0 or more, got {self.slack}")
 
     def turn(self, segments: int, multiple: int = 1) -> int:
         """Segments round a full turn, in a whole number of groups of `multiple`."""
@@ -50,6 +55,39 @@ class Detail:
     def steps(self, count: int) -> int:
         """Steps along an open arc."""
         return max(1, round(count * self.share))
+
+    def at_most(self, slack: float) -> "Detail":
+        """The same with no more than this slack: a wall that keeps two faces apart gives a share of its
+        thickness, so that neither passes the other."""
+        return self if self.slack <= slack else replace(self, slack=slack)
+
+    def kept(self, rings: Sequence[Sequence[Vec3]], fixed: Iterable[int] = ()) -> list[int]:
+        """Which of the rings that a surface runs through this level keeps, by their places: the first, the
+        last, those `fixed`, and enough of the rest that no point of one left out lies more than `slack` off
+        the straight line between its neighbours in the rings kept. Rings have as many points each."""
+        if not self.slack:
+            return list(range(len(rings)))
+        ends = sorted({0, len(rings) - 1, *fixed})
+        out, spans = set(ends), list(zip(ends, ends[1:]))
+        while spans:
+            i, j = spans.pop()
+            far, k = max(((_off(rings[k], rings[i], rings[j]), -k) for k in range(i + 1, j)), default=(0.0, 0))
+            if far > self.slack:
+                out.add(-k)
+                spans += [(i, -k), (-k, j)]
+        return sorted(out)
+
+
+def _off(ring: Sequence[Vec3], one: Sequence[Vec3], two: Sequence[Vec3]) -> float:
+    """How far the farthest point of `ring` lies from the straight run between its places in two others, m."""
+    most = 0.0
+    for (px, py, pz), (ax, ay, az), (bx, by, bz) in zip(ring, one, two):
+        x, y, z, dx, dy, dz = px - ax, py - ay, pz - az, bx - ax, by - ay, bz - az
+        whole = dx * dx + dy * dy + dz * dz
+        f = min(1.0, max(0.0, (x * dx + y * dy + z * dz) / whole)) if whole else 0.0
+        x, y, z = x - f * dx, y - f * dy, z - f * dz
+        most = max(most, x * x + y * y + z * z)
+    return math.sqrt(most)
 
 
 FULL = Detail()

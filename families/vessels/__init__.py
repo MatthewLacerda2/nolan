@@ -41,6 +41,13 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return kind.triangle_suggestion, kind.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    from .kinds import KINDS
+    kind = KINDS[args.kind]
+    return kind.triangle_suggestion, *kind.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .spec import VesselSpec
     saucer = None if args.saucer is None else args.saucer == "yes"
@@ -57,12 +64,13 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one vessel from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one vessel from the parsed args. Returns (objects, sidecar dict).
+    `args.level` is seen by the geometry alone."""
     from .build import build_vessel
     from .recipes import recipe_of
 
     plan = _plan(spec_from_args(args))
-    return build_vessel(plan.spec, plan=plan), recipe_of(plan.spec).sidecar(plan)
+    return build_vessel(plan.spec, plan=plan, level=args.level), recipe_of(plan.spec).sidecar(plan)
 
 
 def validate(args: argparse.Namespace):

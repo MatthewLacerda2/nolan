@@ -23,6 +23,9 @@ Common options (every family; tools/contract.py, `add_common_arguments`):
                       (core/preview.py)
     --preview-device  where Cycles runs: auto (whichever is less busy), CPU or GPU. eevee runs
                       on the GPU only, so CPU draws with Cycles
+    --lod N ...       the levels of detail that go in the file, 0 the finest, for a family that makes them:
+                      objects are <object>_LOD0, <object>_LOD1, ..., and a preview or a sheet
+                      shows each level. Without it, level 0 alone under the objects' own names
     --blend           .blend output path (optional), saved uncompressed
     --count N         a batch: N assets from consecutive seeds, into --out-dir
     --out-dir         the batch folder: <kind>_<seed>.glb and .json, manifest.json and
@@ -37,7 +40,7 @@ An asset that breaks a rule or fails to build is refused: nothing of it is writt
 earlier run left under its names is removed, a batch goes on without it, and the exit code is 1.
 
 A family is a subpackage of families/ with the names in tools/contract.py, REQUIRED,
-and optionally PREVIEW_SEE_THROUGH and PREVIEW_CYCLES; its sidecar carries top-level `family`, `kind` and
+and optionally PREVIEW_SEE_THROUGH, PREVIEW_CYCLES and level_triangles; its sidecar carries top-level `family`, `kind` and
 `variants`, which name a batch's files and fill its manifest.
 """
 import argparse
@@ -60,12 +63,13 @@ sys.path.insert(0, ROOT)
 import bpy  # noqa: E402
 
 from core.export import export_glb, triangle_counts, write_sidecar  # noqa: E402
-from core.built import built_problem  # noqa: E402
+from core.built import built_problem, solid_of_objects  # noqa: E402
+from core.levels import by_level, level_name, outline_problem, shown, size_of  # noqa: E402
 from core.preview import render_preview  # noqa: E402
-from core.rules import Problem, Side  # noqa: E402
+from core.rules import Problem, Side, Validation  # noqa: E402
 from core.sheet import COLUMNS, ROWS, load_asset, render_sheet, save_asset  # noqa: E402
 from core.views import DEFAULT_VIEW  # noqa: E402
-from tools.contract import add_common_arguments, check_sidecar, families  # noqa: E402
+from tools.contract import add_common_arguments, check_sidecar, families, level_suggestions  # noqa: E402
 
 SHEET_CELLS = COLUMNS * ROWS     # assets per sheet
 SINGLE_ONLY = ("out", "preview", "blend")    # options a batch refuses
@@ -85,10 +89,26 @@ class Refused(Exception):
         self.problem = problem
 
 
-def _triangle_line(total: int, family, args) -> str:
-    """The count beside the kind's suggestion (a signal) and ceiling."""
-    suggestion, ceiling = family.triangle_targets(args)
-    return f"{total} triangles (suggestion {suggestion}, ceiling {ceiling})"
+def _triangle_line(totals: Mapping[int | None, int], family, args) -> str:
+    """The count at each level beside the kind's suggestion (a signal), and its ceiling."""
+    suggestions, ceiling = level_suggestions(family, args), family.triangle_targets(args)[1]
+    if None in totals:
+        return f"{totals[None]} triangles (suggestion {suggestions[0]}, ceiling {ceiling})"
+    return ", ".join(f"level {n}: {total} triangles (suggestion {suggestions[n]})"
+                     for n, total in totals.items()) + f", ceiling {ceiling}"
+
+
+def _at_levels(args, objs: Sequence) -> dict[int | None, list]:
+    """An asset's objects as each level that was asked for shows them, or all of them under None."""
+    if not args.lod:
+        return {None: list(objs)}
+    named = {o.name: o for o in objs}
+    return {level: [named[name] for name in names] for level, names in by_level(named, args.lod).items()}
+
+
+def _totals(args, objs: Sequence) -> dict[int | None, int]:
+    counts = triangle_counts(objs)
+    return {level: sum(counts[o.name] for o in own) for level, own in _at_levels(args, objs).items()}
 
 
 @functools.cache
@@ -112,8 +132,11 @@ def build_asset(family, args) -> tuple[list, dict, Side]:
         problem = told.problem
         if not problem:
             empty_scene()
-            objs, doc = family.generate(args)
-            problem = built_problem(objs, told, family.triangle_targets(args)[1])
+            if getattr(args, "lod", None):
+                objs, doc, problem = _build_levels(family, args, told)
+            else:
+                objs, doc = family.generate(args)
+                problem = built_problem(objs, told, family.triangle_targets(args)[1])
     except Exception as err:
         traceback.print_exc()
         problem = Problem("asset", "its generator raised", repr(err))
@@ -122,6 +145,47 @@ def build_asset(family, args) -> tuple[list, dict, Side]:
     if breaches := check_sidecar(args.family, doc):
         raise SystemExit("[nolan] " + "; ".join(breaches))
     return objs, doc, told.side
+
+
+def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem | None]:
+    """The objects of the levels `args.lod` asks for, named by them, the sidecar with what each level is, and
+    the first rule that one of them breaks. Every level from 0 on is made, as each is held to the finest and
+    an object with nothing left at a level, or no fewer triangles than before, stays at the last it has."""
+    has, docs, solids = {}, [], []      # an object's name -> level -> the object and its triangles
+    for level in range(max(args.lod) + 1):
+        objs, doc = family.generate(argparse.Namespace(**{**vars(args), "level": level}))
+        docs.append(doc)
+        problem = built_problem(objs, told, family.triangle_targets(args)[1])
+        if problem:
+            return objs, doc, problem._replace(part=f"{problem.part} at level {level}")
+        meshes = {o.data for o in objs}
+        for mesh in sorted(meshes, key=lambda m: m.name):
+            mesh.name = level_name(mesh.name, level)
+        counts = triangle_counts(objs)
+        for obj in objs:
+            name, own = obj.name, counts[obj.name]
+            if level and name not in has:
+                return objs, doc, Problem(name, "not in level 0", f"it is new at level {level}")
+            before = min((count for _, count in has.get(name, {}).values()), default=None)
+            if before is not None and own > before:
+                return objs, doc, Problem(name, "more triangles at a coarser level", f"{own} at level {level}, {before} before it")
+            obj.name = level_name(name, level)
+            if before is None or own < before:
+                has.setdefault(name, {})[level] = obj, own
+        seen = shown(has, level)
+        solids.append(solid_of_objects([has[name][k][0] for name, k in seen.items()]))
+        if doc != docs[0]:
+            keys = sorted(k for k in {*doc, *docs[0]} if doc.get(k) != docs[0].get(k))
+            return objs, doc, Problem("sidecar", "changes with the level", f"{', '.join(keys)} at level {level}")
+    problem = outline_problem(solids)
+    totals = [sum(has[name][k][1] for name, k in shown(has, n).items()) for n in range(len(solids))]
+    levels = [{"level": n, "triangles": totals[n]} for n in args.lod]
+    kept = {has[name][k][0].name for n in args.lod for name, k in shown(has, n).items()}
+    objs = [obj for own in has.values() for obj, _ in own.values() if obj.name in kept]
+    for obj in list(bpy.data.objects):
+        if obj.name not in kept:
+            bpy.data.objects.remove(obj)
+    return objs, {**docs[0], "lod": {"size": round(size_of(solids[0]), 5), "levels": levels}}, problem
 
 
 def _parser(found: dict) -> argparse.ArgumentParser:
@@ -162,6 +226,12 @@ def _sidecar_path(glb: str) -> str:
     return os.path.splitext(glb)[0] + ".json"
 
 
+def _level_path(path: str, level: int | None) -> str:
+    """A picture's path with the level it shows, or as it is where levels were not asked for."""
+    stem, end = os.path.splitext(path)
+    return path if level is None else f"{level_name(stem, level)}{end}"
+
+
 def _views(args) -> list[str]:
     return list(dict.fromkeys(args.view or [DEFAULT_VIEW]))
 
@@ -188,19 +258,24 @@ def single(family, args) -> None:
         objs, sidecar_doc, side = build_asset(family, args)
     except Refused as err:
         _remove(*filter(None, (args.out, args.out and _sidecar_path(args.out), args.blend)),
-                *pictures.values())
+                *(_level_path(path, level) for path in pictures.values() for level in args.lod or [None]))
         raise SystemExit(f"[nolan] {err}; nothing is written")
-    tris = triangle_counts(objs)
-    print(f"[nolan] {args.family}: built {_triangle_line(sum(tris.values()), family, args)}: "
-          f"{tris}")
+    print(f"[nolan] {args.family}: built {_triangle_line(_totals(args, objs), family, args)}: "
+          f"{triangle_counts(objs)}")
     if args.out:
         export_glb(args.out, objs)
         sidecar = _sidecar_path(args.out)
         write_sidecar(sidecar, sidecar_doc)
         print(f"[nolan] wrote {args.out} and {sidecar}")
-    for view, path in pictures.items():
-        used = render_preview(path, objs, plain=args.plain, side=side, **drawing(family, args, view))
-        print(f"[nolan] wrote {path} (drawn with {used})")
+    for level, own in _at_levels(args, objs).items() if pictures else ():
+        for o in objs:      # the other levels stand in the same place
+            o.hide_render = o not in own
+        for view, path in pictures.items():
+            path = _level_path(path, level)
+            used = render_preview(path, own, plain=args.plain, side=side, **drawing(family, args, view))
+            print(f"[nolan] wrote {path} (drawn with {used})")
+    for o in objs:
+        o.hide_render = False
     if args.blend:
         bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.blend), compress=False)
         print(f"[nolan] wrote {args.blend}")
@@ -216,7 +291,7 @@ def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     start = time.perf_counter()
     try:
         objs, doc, side = build_asset(family, one)
-        total = sum(triangle_counts(objs).values())
+        totals = _totals(args, objs)
         stem = f"{doc['kind']}_{seed}"
         if not args.no_sheet:
             save_asset(_kept(tmp, seed), objs)
@@ -233,10 +308,10 @@ def _batch_asset(family, args, seed: int, tmp: str) -> dict:
     except (Exception, SystemExit) as err:
         traceback.print_exc()
         raise SystemExit(f"[nolan] {args.family}: seed {seed} failed: {err}")
-    print(f"[nolan] {args.family} {stem}: {_triangle_line(total, family, one)}, "
+    print(f"[nolan] {args.family} {stem}: {_triangle_line(totals, family, one)}, "
           f"{time.perf_counter() - start:.1f} s", flush=True)
     return {"seed": seed, "glb": stem + ".glb", "sidecar": stem + ".json",
-            "triangles": total, "variants": doc["variants"], "side": side}
+            "triangles": next(iter(totals.values())), "variants": doc["variants"], "side": side}
 
 
 def _kept(tmp: str, seed: int) -> str:
@@ -324,7 +399,7 @@ def batch(family, args, argv: list[str]) -> None:
     if not args.sheet_only and os.path.exists(manifest_path):
         os.remove(manifest_path)        # it would describe files this run is about to replace
     entries = []
-    for name, chunk in [("", seeds)] if args.no_sheet else sheet_chunks(seeds):
+    for name, chunk in [("", seeds)] if args.no_sheet else sheet_chunks(seeds, len(args.lod or [0])):
         jobs = min(args.jobs or min(JOBS, len(chunk) // SEEDS_PER_JOB), len(chunk))
         with tempfile.TemporaryDirectory(prefix=".nolan_batch_", dir=args.out_dir) as tmp:
             if jobs > 1:
@@ -349,10 +424,11 @@ def batch(family, args, argv: list[str]) -> None:
                          f"{', '.join(str(e['seed']) for e in rejected)}")
 
 
-def sheet_chunks(seeds: Sequence[int]) -> list[tuple[str, Sequence[int]]]:
+def sheet_chunks(seeds: Sequence[int], cells: int = 1) -> list[tuple[str, Sequence[int]]]:
     """(file name, seeds) per contact sheet: `sheet.png` for up to SHEET_CELLS assets,
-    else `sheet_01.png`, `sheet_02.png`, ... of SHEET_CELLS each."""
-    chunks = [seeds[i:i + SHEET_CELLS] for i in range(0, len(seeds), SHEET_CELLS)]
+    else `sheet_01.png`, `sheet_02.png`, ... of SHEET_CELLS each. An asset takes `cells`, one for each level."""
+    size = SHEET_CELLS // cells
+    chunks = [seeds[i:i + size] for i in range(0, len(seeds), size)]
     if len(chunks) == 1:
         return [("sheet.png", chunks[0])]
     return [(f"sheet_{n:02d}.png", c) for n, c in enumerate(chunks, 1)]
@@ -370,10 +446,16 @@ def sheets(family, args, name: str, good: Mapping[int, Side], tmp: str) -> None:
     """The contact sheet `name` of the assets kept in `tmp`, `good` by their seeds with what each is placed against, in all its `sheet_pictures`."""
     empty_scene()
     seeds = list(good)
-    assets = [load_asset(_kept(tmp, seed)) for seed in seeds]
+    cells, labels, sides = [], [], []       # an asset's levels side by side
+    for seed, side in good.items():
+        for level, own in _at_levels(args, load_asset(_kept(tmp, seed))).items():
+            cells.append(own)
+            labels.append(str(seed) if level is None else level_name(str(seed), level))
+            sides.append(side)
+    each = len(args.lod or [0])
     for path, view, plain in sheet_pictures(args, name):
         start = time.perf_counter()
-        used = render_sheet(path, assets, [str(s) for s in seeds], plain=plain, sides=list(good.values()),
+        used = render_sheet(path, cells, labels, plain=plain, sides=sides, columns=COLUMNS // each * each,
                             **drawing(family, args, view))
         print(f"[nolan] wrote {path} (seeds {seeds[0]}-{seeds[-1]}, drawn with {used} "
               f"in {time.perf_counter() - start:.0f} s)")
@@ -386,6 +468,12 @@ def main(argv: list[str]) -> None:
     family = found[args.family]
     if args.engine == "eevee" and args.preview_device == "CPU":
         p.error("--engine eevee runs on the GPU only: drop --preview-device CPU")
+    if args.lod is not None:
+        levels = len(level_suggestions(family, args))
+        if levels == 1:
+            p.error(f"--lod: {args.family} makes one level of detail, the full one: drop it")
+        if sorted(set(args.lod)) != args.lod or not 0 <= args.lod[0] <= args.lod[-1] < levels:
+            p.error(f"--lod: {args.family} makes levels 0 to {levels - 1}: name each once, the finest first")
     if args.count is None:
         if args.out_dir or args.no_sheet or args.sheet_only or args.jobs is not None:
             p.error("--out-dir, --no-sheet, --sheet-only and --jobs are for a batch: "

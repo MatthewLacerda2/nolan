@@ -5,7 +5,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
-from core.mesh import Mesh, face_normal, loft, revolve
+from core.mesh import FULL, Detail, Mesh, Vec3, box, face_normal, loft, revolve
 
 from .footprint import Footprint
 from .pot_structure import PotVariants
@@ -60,25 +60,48 @@ def _hard(mesh: Mesh, only: float | None = None) -> Mesh:
     return replace(mesh, sharp=tuple(e for e, (n, m) in faces.items() if sum(p * q for p, q in zip(n, m)) < least))
 
 
-def block(lo: Sequence[float], hi: Sequence[float], edge: float, role: str = "outer") -> Mesh:
+@dataclass(frozen=True)
+class Block:
     """A box with its edges broken by `edge`, which shades flat."""
+    lo: Vec3
+    hi: Vec3
+    edge: float
+    role: str = "outer"
+
+    def mesh(self, detail: Detail = FULL) -> Mesh:
+        return block(self.lo, self.hi, self.edge, self.role, detail)
+
+
+@dataclass(frozen=True)
+class Leg:
+    """A turned leg between two points, its ends level, thinner at the bottom."""
+    top: Vec3
+    bottom: Vec3
+    thick: float
+    thin: float
+    role: str
+
+    def mesh(self, detail: Detail = FULL) -> Mesh:
+        broken = ((0.0, 0.8 * self.thin), (0.012, self.thin))       # its foot's edge
+        rings, sides = [], detail.turn(LEG_SIDES, 2)
+        for f, r in (*(broken if 0.2 * self.thin > detail.slack else ((0.0, self.thin),)), (1.0, self.thick)):
+            x, y, z = (b + (t - b) * f for b, t in zip(self.bottom, self.top))
+            rings.append([(x + r * math.cos(a), y + r * math.sin(a), z)
+                          for a in (2 * math.pi * k / sides for k in range(sides))])
+        return _hard(loft(rings, self.role), only=35)
+
+
+def block(lo: Sequence[float], hi: Sequence[float], edge: float, role: str = "outer", detail: Detail = FULL) -> Mesh:
+    """`Block`'s mesh. Its edges are left sharp where the broken ones would make no difference."""
     def ring(z: float, by: float) -> list[tuple[float, float, float]]:
         (x0, y0), (x1, y1) = (lo[0] + by, lo[1] + by), (hi[0] - by, hi[1] - by)
         c = edge
         return [(x0 + c, y0, z), (x1 - c, y0, z), (x1, y0 + c, z), (x1, y1 - c, z),
                 (x1 - c, y1, z), (x0 + c, y1, z), (x0, y1 - c, z), (x0, y0 + c, z)]
     edge = min(edge, 0.2 * min(b - a for a, b in zip(lo, hi)))
+    if edge <= detail.slack:
+        return _hard(box(tuple(lo), tuple(hi), role))
     return _hard(loft([ring(lo[2], edge), ring(lo[2] + edge, 0.0), ring(hi[2] - edge, 0.0), ring(hi[2], edge)], role))
-
-
-def _round_leg(top: Sequence[float], bottom: Sequence[float], thick: float, thin: float, role: str) -> Mesh:
-    """A turned leg between two points, its ends level, thinner at the bottom."""
-    rings = []
-    for f, r in ((0.0, 0.8 * thin), (0.012, thin), (1.0, thick)):
-        x, y, z = (b + (t - b) * f for b, t in zip(bottom, top))
-        rings.append([(x + r * math.cos(a), y + r * math.sin(a), z)
-                      for a in (2 * math.pi * k / LEG_SIDES for k in range(LEG_SIDES))])
-    return _hard(loft(rings, role), only=35)
 
 
 # ---------- joinery --------------------------------------------------------
@@ -106,14 +129,14 @@ def plan_joinery(v: PotVariants, s: Section, wood) -> Joinery:
                    (0.11 + 0.05 * four) * s.across, (0.08 + 0.10 * five) * s.across)
 
 
-def cladding(v: PotVariants, s: Section, j: Joinery) -> list[Mesh]:
+def cladding(v: PotVariants, s: Section, j: Joinery, detail: Detail = FULL) -> list[Mesh]:
     """The boards, slats or panels of all four sides, and the rails and posts that frame them. Heights
     are over the underside of the box."""
     r, a = s.wall_radius, s.wall_radius + s.longer
     low, high = s.wall[0][1] + (0.0 if j.post else 0.004), s.rim_z + SUNK
     out = []
     for (half, away), corner, axis in (((a, r), j.thick, "x"), ((r, a), 0.0, "y")):
-        for mesh in _side(v, half + (0.0 if j.post else corner), away, low, high, j):
+        for mesh in _side(v, half + (0.0 if j.post else corner), away, low, high, j, detail):
             for turns in ((0, 2) if axis == "x" else (1, 3)):
                 out.append(_quarter(mesh, turns))
     if j.post:
@@ -123,15 +146,16 @@ def cladding(v: PotVariants, s: Section, j: Joinery) -> list[Mesh]:
             for sy in (-1, 1):
                 at = (sx * x, sy * y)
                 out.append(block((at[0] - j.post / 2, at[1] - j.post / 2, -j.lift), (at[0] + j.post / 2, at[1] + j.post / 2, head),
-                                 0.06 * j.post))
-                out += _finial(v.posts, at, head, j.post)
+                                 0.06 * j.post, detail=detail))
+                out += _finial(v.posts, at, head, j.post, detail)
     return out
 
 
-def _side(v: PotVariants, half: float, away: float, low: float, high: float, j: Joinery) -> list[Mesh]:
+def _side(v: PotVariants, half: float, away: float, low: float, high: float, j: Joinery,
+          detail: Detail) -> list[Mesh]:
     """One side's joinery, as it stands at the front, `away` from the middle."""
     def piece(x0: float, x1: float, z0: float, z1: float, thick: float, edge: float) -> Mesh:
-        return block((x0, -away - thick, z0), (x1, -away + SUNK, z1), edge)
+        return block((x0, -away - thick, z0), (x1, -away + SUNK, z1), edge, detail=detail)
     out, edge = [], 0.11 * j.thick
     if j.rail:          # over the boards' ends
         over = j.thick + 0.5 * j.proud if j.post else j.thick
@@ -167,7 +191,7 @@ def _quarter(mesh: Mesh, turns: int) -> Mesh:
     return replace(mesh, verts=tuple((c * x - s * y, s * x + c * y, z) for x, y, z in mesh.verts))
 
 
-def _finial(shape: str, at: tuple[float, float], z: float, post: float) -> list[Mesh]:
+def _finial(shape: str, at: tuple[float, float], z: float, post: float, detail: Detail) -> list[Mesh]:
     """What a post ends in."""
     if shape == "flat":
         return []
@@ -176,18 +200,18 @@ def _finial(shape: str, at: tuple[float, float], z: float, post: float) -> list[
             return [(at[0] + half * x, at[1] + half * y, z + height) for x, y in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
         return [_hard(loft([square((0.5 + CAP) * post, -SUNK), square((0.5 + CAP) * post, 0.14 * post), square(0.05 * post, 0.55 * post)], "outer"))]
     ball, neck = 0.52 * post, 0.24 * post       # a ball on a neck
-    low = math.asin(neck / ball)
-    arc = [(ball * math.sin(b), -ball * math.cos(b)) for b in (low + (math.pi - low) * k / 9 for k in range(9))]
+    low, steps = math.asin(neck / ball), detail.steps(9)
+    arc = [(ball * math.sin(b), -ball * math.cos(b)) for b in (low + (math.pi - low) * k / steps for k in range(steps))]
     centre = 0.22 * post + ball * math.cos(low)
     outline = [(0.0, -SUNK), (0.42 * post, -SUNK), (0.42 * post, 0.07 * post), (neck, 0.12 * post),
                *((r, centre + h) for r, h in arc), (0.0, centre + ball)]
-    mesh = revolve(outline, 16, "outer", sharp=(1, 2, 3, 4))
+    mesh = revolve(outline, 16, "outer", detail, sharp=(1, 2, 3, 4))
     return [replace(mesh, verts=tuple((x + at[0], y + at[1], h + z) for x, y, h in mesh.verts))]
 
 
 # ---------- under the pot --------------------------------------------------
 
-def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
+def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Block | Leg], float]:
     """Three round feet or four square ones, and how far they lift the pot. Heights are over the ground."""
     tall, wide = (0.035 + 0.03 * foot.share()) * s.gauge, (0.06 + 0.02 * foot.share()) * s.gauge
     if footprint.shape == "round":
@@ -195,10 +219,10 @@ def feet(s: Section, footprint: Footprint, foot) -> tuple[list[Mesh], float]:
         for k in range(3):
             a = -math.pi / 2 + 2 * math.pi * k / 3
             x, y = at * math.cos(a), at * math.sin(a)
-            out.append(_round_leg((x, y, tall + SUNK), (x, y, 0.0), 1.05 * wide, 0.85 * wide, "foot"))
+            out.append(Leg((x, y, tall + SUNK), (x, y, 0.0), 1.05 * wide, 0.85 * wide, "foot"))
         return out, tall
     x, y = (c - 0.012 * s.gauge - wide for c in (s.base_radius + s.longer, s.base_radius))
-    return [block((sx * x - wide, sy * y - wide, 0.0), (sx * x + wide, sy * y + wide, tall + SUNK), 0.06 * wide, "foot")
+    return [Block((sx * x - wide, sy * y - wide, 0.0), (sx * x + wide, sy * y + wide, tall + SUNK), 0.06 * wide, "foot")
             for sx in (-1, 1) for sy in (-1, 1)], tall
 
 
@@ -207,11 +231,11 @@ def foot_radius(s: Section) -> float:
     return s.profile.outside.widest(0.0, FOOT * s.across)
 
 
-def plinth(s: Section, base) -> tuple[list[Mesh], float]:
+def plinth(s: Section, base) -> tuple[list[Block], float]:
     """The square block under an urn's foot, and its height."""
     tall, foot = (0.07 + 0.05 * base.share()) * s.across, foot_radius(s)
     half = foot + PLINTH_OUT[0] + PLINTH_OUT[1] * base.share() * foot
-    return [block((-half, -half, 0.0), (half, half, tall + SUNK), 0.05 * tall, "foot")], tall
+    return [Block((-half, -half, 0.0), (half, half, tall + SUNK), 0.05 * tall, "foot")], tall
 
 
 @dataclass(frozen=True)
@@ -224,13 +248,13 @@ class Stand:
     bar: float              # the height of the cross's bars, 0 without
     reach: float            # the farthest a leg stands from the middle
 
-    def mesh(self) -> Mesh:
-        out = [_round_leg(top, bottom, self.thick, self.thin, "stand") for top, bottom in self.legs]
+    def mesh(self, detail: Detail = FULL) -> Mesh:
+        out = [Leg(top, bottom, self.thick, self.thin, "stand").mesh(detail) for top, bottom in self.legs]
         if self.bar:        # halved where they cross, the lower one out of sight under the other
             far = math.hypot(*self.legs[0][0][:2])
             for angle, low in ((math.pi / 4, 0.0), (-math.pi / 4, 0.001)):
                 c, s = math.cos(angle), math.sin(angle)
-                bar = block((-far, -0.36 * self.bar, self.height - self.bar), (far, 0.36 * self.bar, self.height - low), 0.0015)
+                bar = block((-far, -0.36 * self.bar, self.height - self.bar), (far, 0.36 * self.bar, self.height - low), 0.0015, detail=detail)
                 out.append(replace(bar, verts=tuple((c * x - s * y, s * x + c * y, z) for x, y, z in bar.verts)))
         return joined(out, "stand")
 

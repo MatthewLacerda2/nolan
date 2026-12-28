@@ -5,14 +5,13 @@ import math
 
 from core.rules import Problem, Range, depth_inside
 
-from .pot import NECK, PotPlan
+from .pot import LEFT, NECK, PotPlan
 from .pot_structure import form_of
 from .profile import from_segment
 from .rules import handle_problem
 from .trim import foot_radius
 
 DEEP = 0.03             # the inside is made at least this far under the soil, m
-WALL = 0.45             # of its thickness is left of a wall where something is cut into it
 BASE = 0.030            # a vase is solid for at most this much over its foot, m
 TIPS = 8.0              # an empty pot that stands on its own foot leans at least this far before it falls, degrees
 SAUCER_CLEAR = 0.002    # a pot is at least this far from its saucer's wall, m
@@ -56,7 +55,7 @@ def pot_problem(plan: PotPlan) -> Problem | None:
             continue
         r -= plan.waves.depth * plan.waves.reach(z) if plan.waves else 0.0
         left = min(from_segment((r, z), p, q) for p, q in zip(inner, inner[1:]))
-        if left < WALL * s.wall_thickness:
+        if left < LEFT * s.wall_thickness:
             return Problem("body", "cut too thin", f"{left * 1000:.2f} mm at z = {z:.4f}")
     if plan.handle:
         problem = handle_problem(plan.handle, outer, plan.rest_height, form.grip.room)
@@ -142,7 +141,7 @@ def _stand_problem(plan: PotPlan) -> Problem | None:
 def _plinth_problem(plan: PotPlan) -> Problem | None:
     if not form_of(plan.spec, plan.variants.form).plinth:
         return None
-    past = max(x for block in plan.under for x, _, _ in block.verts) - foot_radius(plan.section)
+    past = max(x for block in plan.under for x, _, _ in block.mesh().verts) - foot_radius(plan.section)
     if past < PLINTH_PAST:
         return Problem("body", "stands out over its plinth", f"the plinth is {past * 1000:.2f} mm past its foot")
     return None

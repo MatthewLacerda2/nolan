@@ -7,6 +7,7 @@ from collections.abc import Sequence
 import bpy
 import numpy as np
 
+from .levels import Solid
 from .materials import COLOR_ATTR
 from .rules import Problem, Range, Validation
 
@@ -63,6 +64,18 @@ class _Arrays:
         self.loop_vertex = read(mesh.loops, "vertex_index", 1, np.int32)
         self.loop_edge = read(mesh.loops, "edge_index", 1, np.int32)
         self.edge_ends = read(mesh.edges, "vertices", 2, np.int32)
+
+
+def solid_of_objects(objects: Sequence[bpy.types.Object]) -> Solid:
+    """The points and the triangles of several objects, each where it stands."""
+    out, seen = Solid([], []), {}
+    for obj in objects:
+        mesh = seen.setdefault(obj.data.name, None) or _Arrays(obj.data)
+        seen[obj.data.name] = mesh
+        turn, base = np.array(obj.matrix_basis), len(out.points)
+        out.points.extend(map(tuple, (mesh.points @ turn[:3, :3].T + turn[:3, 3]).tolist()))
+        out.triangles.extend(map(tuple, (mesh.corners + base).tolist()))
+    return out
 
 
 def _skipped_problem(obj: bpy.types.Object) -> Problem | None:

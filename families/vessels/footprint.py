@@ -6,11 +6,12 @@ profile at a distance `r` from the middle to the front. The solid keeps the layo
 the underside's centre, a ring of points for each point of the profile, the floor's centre.
 """
 import math
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 from core.mesh import FULL, Detail, Mesh, revolve
 
+from .coarser import Rows, coarser, rows_of
 from .profile import Profile
 
 SAG: float = 0.00022        # a round's chord lies at most this far inside it, m
@@ -59,6 +60,7 @@ class Station:
     out: tuple[float, float]        # the way the surface faces
     sink: float = 0.0               # of a wave's depth
     hard: bool = False              # the edge between two waves
+    first: bool = False             # of a corner's round
 
 
 @dataclass(frozen=True)
@@ -80,7 +82,7 @@ class Footprint:
             turn = math.pi / 2 + 2 * j * half
             for k in range(steps + 1):
                 a = turn + 2 * half * k / steps
-                out.append(Station(toward, past, (math.cos(a), math.sin(a))))
+                out.append(Station(toward, past, (math.cos(a), math.sin(a)), first=k == 0))
             after, further = corners[(j + 1) % sides]
             facing = out[-1].out
             side = 2 * (halves[j % 2] - self.corner) if sides == 4 else 2 * radius * math.tan(half)
@@ -100,7 +102,7 @@ class Footprint:
             across = 2 * detail.steps(waves.across // 2)
             count = waves.count * across
         else:
-            across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8))
+            across, count = 1, detail.turn(max(32, math.ceil(math.pi / math.acos(1 - SAG / radius) / 8) * 8), 4)
         out = []
         for s in range(count):
             a = math.pi / 2 + 2 * math.pi * s / count
@@ -187,3 +189,14 @@ def shell(profile: Profile, footprint: Footprint, zones: Sequence[str] | str, de
            else tuple(verts[i][:2] for i in face)
            for (k, s), face in zip(((k, s) for k in range(len(outline) - 1) for s in range(n)), mesh.faces)]
     return replace(mesh, verts=tuple(verts), uvs=tuple(uvs), sharp=tuple(hard))
+
+
+def coarser_shell(profile: Profile, footprint: Footprint, zones: Sequence[str] | str, detail: Detail, wall: float,
+                  waves: Waves | None = None, fixed: Callable[[Mesh, Rows], list[int]] | None = None) -> tuple[Mesh, Rows]:
+    """The `shell` as `detail` leaves it, and the rows it then has. `fixed` says which of the full one's rows stay."""
+    mesh, rows = shell(profile, footprint, zones, detail, waves), rows_of(profile)
+    corners = None
+    if footprint.shape != "round":
+        stations = footprint.stations(max(p.r for p in profile.outline), detail, waves)
+        corners = [s for s, station in enumerate(stations) if station.first]
+    return coarser(mesh, rows, detail, wall, fixed(mesh, rows) if fixed else (), corners)

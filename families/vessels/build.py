@@ -38,13 +38,13 @@ def _painted(name: str, mesh: Mesh, colors: dict[str, str], collection) -> bpy.t
 
 
 def build_vessel(spec: VesselSpec, plan=None,
-                 collection: bpy.types.Collection | None = None) -> list[bpy.types.Object]:
-    """Build the vessel into `collection` (the scene's by default). Returns an object for each of
+                 collection: bpy.types.Collection | None = None, level: int = 0) -> list[bpy.types.Object]:
+    """Build the vessel at a level of detail into `collection` (the scene's by default). Returns an object for each of
     its plan's `parts`: the vessel itself, then what it stands on."""
     plan = plan or recipe_of(spec).plan(spec)
     collection = collection or bpy.context.scene.collection
     objects = []
-    for part in plan.parts():
+    for part in plan.parts(level):
         obj = _painted(part.name, part.mesh, plan.colors, collection)
         obj.location.z = part.z
         obj.data.materials.append(material(part.material))

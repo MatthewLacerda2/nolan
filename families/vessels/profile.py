@@ -401,6 +401,6 @@ def solid(profile: Profile, zones: Sequence[str] | str = "body", detail: Detail 
     out of its outside, whose points stand where its edges are."""
     outline = profile.outline
     points = [(p.r, p.z) for p in outline]
-    segments = detail.turn(cut.segments, cut.count) if cut else detail.turn(SEGMENTS)
+    segments = detail.turn(cut.segments, cut.count) if cut else detail.turn(SEGMENTS, 4)       # one stands at +X, where a handle is
     mesh = revolve(points, segments, zones, sharp=[k for k, p in enumerate(outline) if p.sharp])
     return carve(mesh, points, profile.top, segments, cut) if cut else mesh
