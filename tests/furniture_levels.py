@@ -199,8 +199,9 @@ def _taken(family, parser: argparse.ArgumentParser, options: dict) -> bool:
     return True
 
 
-def sweep(test, runs: list[Run]) -> None:
-    found = sweep_problems(level_problem, runs, chunk=1)
+def sweep(test, runs: list[Run], check=level_problem) -> None:
+    """`check` is a family's own function where it holds more than `level_problem`."""
+    found = sweep_problems(check, runs, chunk=1)
     test.assertFalse(found, f"{len(found)} of {len(runs)}: " + "\n".join(map(str, found[:8])))
 
 

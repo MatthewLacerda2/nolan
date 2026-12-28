@@ -17,6 +17,7 @@ from core.rules import Box, box_of, depth_inside
 
 Line = Sequence[tuple[float, float]]        # (how far along the axis, radius)
 ROUND = 48                                  # sides of a round one
+DRAWN = 0.15                                # how far a coarser one may come in / its wall
 
 
 def outline_of(shape: str, sides: int = ROUND) -> tuple[Vec2, ...]:
@@ -172,18 +173,21 @@ def shell_mesh(shell: Shell, detail: Detail = FULL, angle: float = HARD) -> Mesh
 
 
 def _fewer(shell: Shell, detail: Detail, angle: float) -> Mesh:
-    n = len(shell.outline)
+    """No side or ring of its outer face comes in by more than a share of its wall, `DRAWN` for each: a ring of wire rests in that (`hoop`), at a
+    level of its own, and would come out through it."""
+    n, room = len(shell.outline), DRAWN * shell.wall
     if 0 < shell.pleat <= detail.slack:         # as wide as its pleats are in the middle
         half = shell.pleat / 2
         shell = replace(shell, line=tuple((h, r - half if r > half else r) for h, r in shell.line), pleat=0.0)
-    rows = kept_along([[(h, r, 0.0), (g, s, 0.0)] for (h, r), (g, s) in zip(shell.line, shell.inner)], detail.at_most(detail.slack / 2))     # the same of its two faces, and near enough to keep their light
+    rows = kept_along([[(h, r, 0.0), (g, s, 0.0)] for (h, r), (g, s) in zip(shell.line, shell.inner)], detail.at_most(min(detail.slack / 2, room)))     # the same of its two faces, and near enough to keep their light
     line, inner = [shell.line[k] for k in rows], [shell.inner[k] for k in rows]
     if not shell.pleat:
         widest = max(r for _, r in line)
-        if n >= ROUND:              # a round or an oval one is cut afresh, as wide as it was in the middle of its sides
+        if n >= ROUND:              # a round or an oval one is cut afresh, as wide as it was in the middle of its sides, or nearly
             sides, deep = sides_of(widest, n, detail), max(v for _, v in shell.outline)
-            return _skin(replace(shell, outline=tuple(ellipse(widened(sides), deep * widened(sides), sides))), line, inner, range(sides))
-        keep = kept_round([[(widest * u, widest * v, 0.0)] for u, v in shell.outline], detail)
+            wide = max(widened(sides), (1.0 - room / widest) / math.cos(math.pi / sides))
+            return _skin(replace(shell, outline=tuple(ellipse(wide, deep * wide, sides))), line, inner, range(sides))
+        keep = kept_round([[(widest * u, widest * v, 0.0)] for u, v in shell.outline], detail.at_most(room))
         flat = [(u, v, 0.0) for u, v in shell.outline]
         round_at = softened(flat, keep, angle)
         shell = replace(shell, outline=tuple(shell.outline[k] for k in keep))
