@@ -10,7 +10,7 @@ Sizes: stall risers 18 to 30 in, an awning's frame at least 8 ft over the paveme
 skirt at most 12 in (New York's landmark and building rules); a sign board about 2 ft and a
 recess about 3 ft deep (estimates).
 
-Coarser, what stands out by centimetres lies flat in the same colours: posts, bars, a sign's rim. A panel, a flute or a
+Coarser, a sign's rim lies flat in the same colour. Posts and bars keep their sides, as the glass ends beside them with the bare hole behind. A panel, a flute or a
 lamp's arm goes, and a lamp is its shade.
 """
 import math
@@ -176,7 +176,7 @@ class _Front:
 
     def strip(self, i: int, z0: float, z1: float, out: float, role: str, keep: tuple[str, ...]) -> None:
         a, b = self.ends(i, out)
-        self.art.on(self.walls[i]).block(a, b, z0, z1, out, 0.0, role, keep)
+        self.art.on(self.walls[i]).block(a, b, z0, z1, out, 0.0, role, keep, whole=True)
 
     def build(self) -> Shop:
         shop, art = self.shop, self.art
@@ -208,7 +208,7 @@ class _Front:
         count = max(1, math.ceil(length / PANE - 1e-9))
         lines = [min(max(length * k / count, POST / 2), length - POST / 2) for k in range(count + 1)]
         for u in lines:
-            art.block(u - POST / 2, u + POST / 2, foot + 0.05, light - 0.07, 0.05, -0.01, "frame", ("out", "u-", "u+"))
+            art.block(u - POST / 2, u + POST / 2, foot + 0.05, light - 0.07, 0.05, -0.01, "frame", ("out", "u-", "u+"), whole=True)
         for a, b in zip(lines, lines[1:]):
             art.block(a + POST / 2, b - POST / 2, foot + 0.05, light - 0.07, 0.0, -0.01, "glass", OUT_ONLY)
 
@@ -220,8 +220,8 @@ class _Front:
         door_unit(art, side, side + DOOR, STEP, light, -0.05, "single", self.style, transom)
         if side > 0.12:
             for a, b in ((0.0, side), (side + DOOR, wall.length)):
-                art.block(a, b, STEP, STEP + 0.5, 0.04, 0.0, "frame", ("out", "z+"))
-                art.block(a, b, light - 0.07, light, 0.04, 0.0, "frame", ("out", "z-"))
+                art.block(a, b, STEP, STEP + 0.5, 0.04, 0.0, "frame", ("out", "z+"), whole=True)
+                art.block(a, b, light - 0.07, light, 0.04, 0.0, "frame", ("out", "z-"), whole=True)
                 art.block(a, b, STEP + 0.5, light - 0.07, 0.0, -0.01, "glass", OUT_ONLY)
         elif side > 1e-3:
             for a, b in ((0.0, side), (side + DOOR, wall.length)):
@@ -234,17 +234,17 @@ class _Front:
         at their foot."""
         shop, a, b, head = self.shop, self.shop.u0, self.shop.u1, self.shop.head
         art = self.art.on(facade_at(self.art.wall, GLASS_AT))
-        art.block(a, b, light, light + 0.08, 0.1, -0.05, "frame", ("out", "z-", "z+"))
-        art.block(a, b, head - 0.05, head, 0.06, 0.0, "frame", ("out", "z-"))
+        art.block(a, b, light, light + 0.08, 0.1, -0.05, "frame", ("out", "z-", "z+"), whole=True)
+        art.block(a, b, head - 0.05, head, 0.06, 0.0, "frame", ("out", "z-"), whole=True)
         z0, z1 = light + 0.08, head - 0.05
         n = max(2, round((b - a) / (0.24 if shop.transom == "grid" else 0.75)))
         width = 0.024 if shop.transom == "grid" else 0.045
         for k in range(n + 1):
             u = min(max(a + (b - a) * k / n, a + width / 2), b - width / 2)
-            art.block(u - width / 2, u + width / 2, z0, z1, 0.05, -0.01, "frame", ("out", "u-", "u+"))
+            art.block(u - width / 2, u + width / 2, z0, z1, 0.05, -0.01, "frame", ("out", "u-", "u+"), whole=True)
         if shop.transom == "grid":
             z = (z0 + z1) / 2
-            art.block(a, b, z - 0.012, z + 0.012, 0.045, -0.01, "frame", ("out", "z-", "z+"))
+            art.block(a, b, z - 0.012, z + 0.012, 0.045, -0.01, "frame", ("out", "z-", "z+"), whole=True)
         art.block(a, b, z0, z1, 0.0, -0.01, "glass", OUT_ONLY)
         inner = [p for p in self.points if p[1] < -GLASS_AT - 0.1]
         if inner:

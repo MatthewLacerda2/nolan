@@ -5,6 +5,7 @@ them. A leaf is stiles and rails standing proud of its panels, each panel with a
 Old doors are 2 ft 8 in to 3 ft 6 in a leaf and about 7 ft high, stiles 4 to 5 in wide (estimates).
 
 Coarser, a leaf's fields go into its panels and its panels into the leaf, a few centimetres at a time; its glass stays glass.
+The frame, the stiles and the rails keep their sides: their glass and panels end beside them, with the bare hole behind.
 """
 from .art import Art, Line
 from .face import OUT_ONLY, STEP_FACES, Opening
@@ -38,22 +39,22 @@ def _leaf(art: Art, u0: float, u1: float, z0: float, z1: float, front: float, ki
     a, b, c, d = u0 + stile, u1 - stile, z0 + 0.2, z1 - RAIL
     plate = front - 0.035
     for p, q in ((u0, a), (b, u1)):
-        art.block(p, q, z0, z1, front, plate - 0.01, "door", ("out", "u-", "u+"))
-    art.block(a, b, z0, c, front, plate - 0.01, "door", ("out", "z+"))
-    art.block(a, b, d, z1, front, plate - 0.01, "door", ("out", "z-"))
+        art.block(p, q, z0, z1, front, plate - 0.01, "door", ("out", "u-", "u+"), whole=True)
+    art.block(a, b, z0, c, front, plate - 0.01, "door", ("out", "z+"), whole=True)
+    art.block(a, b, d, z1, front, plate - 0.01, "door", ("out", "z-"), whole=True)
     rows = LEAVES[kind]
     clear = d - c - RAIL * (len(rows) - 1)
     z = c
     for k, (share, columns, glazed) in enumerate(rows):
         top = z + share * clear
         if k:
-            art.block(a, b, z - RAIL, z, front - 0.002, plate - 0.01, "door", ("out", "z-", "z+"))
+            art.block(a, b, z - RAIL, z, front - 0.002, plate - 0.01, "door", ("out", "z-", "z+"), whole=True)
         columns = columns if b - a > 0.5 else 1
         width = (b - a - 0.09 * (columns - 1)) / columns
         for i in range(columns):
             p = a + i * (width + 0.09)
             if i:
-                art.block(p - 0.09, p, z, top, front - 0.003, plate - 0.01, "door", ("out", "u-", "u+"))
+                art.block(p - 0.09, p, z, top, front - 0.003, plate - 0.01, "door", ("out", "u-", "u+"), whole=True)
             art.block(p, p + width, z, top, plate, plate - 0.01, "glass" if glazed else "door", OUT_ONLY)
             if not glazed and not art.fine.under("door", 0.02, 3.0):
                 art.block(p + 0.045, p + width - 0.045, z + 0.045, top - 0.045, plate + 0.02, plate, "door")
@@ -81,26 +82,26 @@ def door_unit(art: Art, u0: float, u1: float, z0: float, z1: float, depth: float
               style: str, transom: str) -> None:
     """Frame, leaves and transom filling a hole, the frame's face `depth` behind the wall."""
     a, b, top, back = u0 + JAMB, u1 - JAMB, z1 - JAMB, -depth - 0.1
-    art.block(u0, a, z0, z1, -depth, back, "frame", ("out", "u+"))
-    art.block(b, u1, z0, z1, -depth, back, "frame", ("out", "u-"))
-    art.block(a, b, top, z1, -depth, back, "frame", ("out", "z-"))
+    art.block(u0, a, z0, z1, -depth, back, "frame", ("out", "u+"), whole=True)
+    art.block(b, u1, z0, z1, -depth, back, "frame", ("out", "u-"), whole=True)
+    art.block(a, b, top, z1, -depth, back, "frame", ("out", "z-"), whole=True)
     if transom != "none":
         head = z0 + min(LEAF, 0.86 * (top - z0))
-        art.block(a, b, head, head + JAMB, -depth + 0.015, back, "frame", ("out", "z-", "z+"))
+        art.block(a, b, head, head + JAMB, -depth + 0.015, back, "frame", ("out", "z-", "z+"), whole=True)
         art.block(a, b, head + JAMB, top, back + 0.02, back, "glass", OUT_ONLY)
         if transom == "bars":
             n = max(2, round((b - a) / 0.24))
             for k in range(1, n):
                 u = a + (b - a) * k / n
                 art.block(u - 0.015, u + 0.015, head + JAMB, top, -depth - 0.03, back + 0.02, "frame",
-                          ("out", "u-", "u+"))
+                          ("out", "u-", "u+"), whole=True)
         top = head
     front = -depth - 0.03
     if door == "double":
         mid = (a + b) / 2
         _leaf(art, a, mid - 0.004, z0, top, front, style, mid - 0.06)
         _leaf(art, mid + 0.004, b, z0, top, front, style, mid + 0.06)
-        art.block(mid - 0.018, mid + 0.018, z0, top, front + 0.012, front - 0.02, "door", ("out", "u-", "u+"))
+        art.block(mid - 0.018, mid + 0.018, z0, top, front + 0.012, front - 0.02, "door", ("out", "u-", "u+"), whole=True)
     else:
         _leaf(art, a, b, z0, top, front, style, b - 0.055)
 

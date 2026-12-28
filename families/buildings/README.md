@@ -185,7 +185,7 @@ newels, finials, a canopy, a sign, a parapet's cap), as one would look in where 
 | fire escape | platforms, rails, stairs and ladder as flat strips, with half the slats, as much wider; then half the bars too |
 | stoop | steps without a nosing, each with its tread, balusters with fewer rings, then none; its rails stay |
 | cornice | a plainer profile and scrolls; then no dentils, and a corbel is one block |
-| door, shop | loses its raised fields, panels and handles; posts, sills and a sign's rim lie flat, a sign keeps its top and its underside; a lamp is its shade |
+| door, shop | loses its raised fields, panels and handles; a sign's rim lies flat; what stands beside glass (posts, bars, stiles) and a sign keep their sides; a lamp is its shade |
 | roof | pots, pipes and columns get half their sides once that shows no more than the slack, a tank loses its grooves and some hoops, a bulkhead's door is two sheets, a skylight's bars are strips and its ends stay closed |
 | curtain wall | mullions and floor lines are their fronts, as much broader as their sides hid of the glass; a louvre is its slope |
 | deco tower | what is cast in a spandrel and the ribs up a pier go; masonry keeps its depth |
@@ -194,9 +194,9 @@ Each archetype's suggestions are in `styles.py` (`coarser_suggestions`). Medians
 
 | Archetype | Level 0 | Level 1 | Level 2 |
 |---|---|---|---|
-| `brownstone` | 3991 | 2839 (0.71) | 2176 (0.55) |
-| `tenement` | 5198 | 3537 (0.68) | 2564 (0.49) |
-| `storefront` | 3768 | 2615 (0.69) | 2014 (0.53) |
+| `brownstone` | 3991 | 2864 (0.72) | 2232 (0.56) |
+| `tenement` | 5198 | 3575 (0.69) | 2606 (0.50) |
+| `storefront` | 3768 | 2724 (0.72) | 2169 (0.58) |
 | `deco_setback` | 150583 | 17259 (0.11) | 12855 (0.09) |
 | `glass_tower` | 11200 | 6564 (0.59) | 5192 (0.46) |
 
