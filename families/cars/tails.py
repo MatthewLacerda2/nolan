@@ -56,7 +56,7 @@ def tail_lamp(face: Face, shape: Shape, cells: str, surround: str, seam: Seam | 
               share: tuple[float, float] = (0.0, 1.0)) -> Made:
     """A lamp of `cells` in a `surround` of role trim or chrome. No cell spans the `seam`.
     `share` is the part of the whole lamp this one is, where a lamp is split in two."""
-    points = shape.fitted(face)
+    points = shape.fitted(face.full)
     cutter = pocket(face, points, DEPTH, "trim", surround)
     inner = inset(points, GAP)
     rooms = [inner] if seam is None else [
@@ -92,7 +92,7 @@ def _panes(face: Face, rooms: Sequence[Outline], cells: Sequence[Cell],
 
     def seen(parts: Sequence[tuple[str, Outline, str]], role: str) -> float:
         """The largest of a role, as it looks from behind."""
-        return max([area([(x, z) for x, _, z in (face.at(a, b) for a, b in part)])
+        return max([area([(x, z) for x, _, z in (face.full.at(a, b) for a, b in part)])
                     for name, part, _ in parts if name == role] or [0.0])
     parts = cut(cells)
     if seen(parts, "reverse") > CLEAR_MOST * seen(parts, "taillight"):      # a narrow lamp: red takes some of its room
@@ -212,7 +212,7 @@ def _stacked(face: Face, room: Outline, squeeze: float, share: tuple[float, floa
         filled = sum(r * r for _, _, r, _ in circles)
         if min(r for _, _, r, _ in circles) > LEAST_UNIT and filled > most:
             best, most = circles, filled
-    return [([(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28, face.detail), a, b)], eye)
+    return [([(p * squeeze, q) for p, q in shifted(ellipse(r, r, 28), a, b)], eye)
             for a, b, r, eye in best]
 
 
@@ -250,12 +250,12 @@ def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
 
 def _circle(face: Face, radius: float) -> Outline:
     """A circle on the tail as the face sees it, from the corner."""
-    return [(a * abs(face.d[1]), b) for a, b in ellipse(radius, radius, 32, face.detail)]
+    return [(a * abs(face.d[1]), b) for a, b in ellipse(radius, radius, 32)]
 
 
 def round_points(face: Face, radius: float) -> Outline:
     """What a `round_lamp` covers of the body."""
-    return face.fit(_circle(face, radius))
+    return face.full.fit(_circle(face, radius))
 
 
 def round_lamp(face: Face, radius: float, eye: str, surround: str) -> Made:

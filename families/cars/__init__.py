@@ -35,6 +35,13 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return kind.triangle_suggestion, kind.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    from .kinds import KINDS
+    kind = KINDS[args.kind]
+    return kind.triangle_suggestion, *kind.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .spec import CarSpec
     return CarSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed,
@@ -49,12 +56,12 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one car from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one car from the parsed args, at `args.level` where the tool asks for one. Returns (objects, sidecar dict)."""
     from .build import build_car
     from .plan import plan_to_dict
 
     plan = _plan(spec_from_args(args))
-    return build_car(plan.spec, plan=plan), plan_to_dict(plan)
+    return build_car(plan.spec, plan=plan, level=args.level), plan_to_dict(plan)
 
 
 def validate(args: argparse.Namespace):

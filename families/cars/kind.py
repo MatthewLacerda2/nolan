@@ -144,6 +144,7 @@ class Kind:
     # triangle counts (see the module docstring)
     triangle_suggestion: int
     triangle_ceiling: int
+    coarser_suggestions: tuple[int, ...]        # what a typical seed takes at levels 1 and 2 (core/levels.py)
     rooflines: dict[str, Roof]
     recipe: "Callable[[Kind, Variants, Streams], Draft]"    # structure.Draft: the car, put together
     measured: dict[str, Range]  # what real ones have of each of measured.py's `ratios`, least and most

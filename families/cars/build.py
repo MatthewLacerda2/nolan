@@ -20,13 +20,15 @@ from dataclasses import replace
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 from core.built import SKIPPED
 from core.materials import COLOR_ATTR, hex_to_linear, paint, role_material
-from core.mesh import FULL, Detail, Mesh, mirror_x
+from core.mesh import Mesh, mirror_x
 from core.objects import mesh_object, stamp
 from core.uv import box_uvs
 
+from .body import SHELL_ROLES
 from .geometry import Car
 from .parts import WELD
 from .plan import ROLES, Plan, plan_car
@@ -58,9 +60,9 @@ ROLE_MATERIAL: dict[str, tuple[float, float]] = {
 }
 WHEEL_ROLES: tuple[str, ...] = ("tyre", "rim")
 SMOOTH_ANGLE: float = math.radians(42)   # edges sharper than this stay hard
-SHELL_SLOTS: dict[str, str] = {"window": "glass", "window_pillar": "trim"}   # shell-only roles
 FRAME: float = 0.013        # width of the strip round a window, m
 SEAL: tuple[float, float] = (0.005, 0.007)   # the step down to the glass: width and depth, m
+UNDER: float = 0.008        # how far a coarser pane reaches under what is round it, m: a step it has no more
 CUT_NUDGES: tuple[float, ...] = (0.0, 0.001, -0.001, 0.0023)    # m
 VOLUME_NOISE: float = 2e-4    # m3: a cut moves the body's volume elsewhere by up to this, as bent faces are split anew
 SLIVERS: tuple[float, ...] = (8e-4, 1e-4, 1e-5)   # m: what is thinner after the cuts is dissolved
@@ -297,10 +299,13 @@ def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, wi
             f.material_index = slot
 
 
-def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool) -> None:
+def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool, slack: float) -> None:
     """Frame the glass and set it in from the body: one strip round all the side windows
     (or each, where the pillars between them are painted), of chrome where `bright`, a black
-    one round the screens. `shell_roles` are those of the shell's faces."""
+    one round the screens. `shell_roles` are those of the shell's faces. A coarser level leaves out the strip, and the
+    step down to the glass, where its `slack` is as wide: `_set_in` sinks the glass."""
+    if slack > FRAME:
+        return
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.faces.ensure_lookup_table()
@@ -312,9 +317,41 @@ def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool) -> 
     trim = ROLES.index("trim")
     _inset(bm, having("window", "window_pillar"), ROLES.index("chrome") if bright else trim, FRAME)
     _inset(bm, having("glass"), trim, FRAME)
-    _inset(bm, having("window", "glass"), trim, *SEAL)
+    if not slack:
+        _inset(bm, having("window", "glass"), trim, *SEAL)
     bm.to_mesh(body.data)
     bm.free()
+
+
+def _set_in(bm: bmesh.types.BMesh) -> None:
+    """Sink a coarser level's panes as deep as the glass of level 0 lies, and let each reach UNDER what is round it. So
+    no gap shows at its edge, whichever levels the glass and the body are at. Closed panes, a bed cap's, stay."""
+    bm.normal_update()
+    moves = {}
+    for v in bm.verts:
+        rim = [e for e in v.link_edges if e.is_boundary]
+        if rim or not all(e.is_manifold for e in v.link_edges):
+            outs = []
+            for e in rim:
+                face = e.link_faces[0]
+                out = (e.verts[1].co - e.verts[0].co).cross(face.normal).normalized()
+                outs.append(out if out.dot(e.verts[0].co - face.calc_center_median()) > 0 else -out)
+            total = sum(outs, Vector())
+            moves[v] = total * (UNDER * len(outs) / max(total.length_squared, 1.0))
+    open_ = set(moves)
+    front = list(open_)
+    while front:
+        for e in front.pop().link_edges:
+            for v in e.verts:
+                if v not in open_:
+                    open_.add(v)
+                    front.append(v)
+    for v in bm.verts:
+        if v in open_:
+            moves[v] = moves.get(v, Vector()) - v.normal * SEAL[1]
+    for v in bm.verts:
+        if v in moves:
+            v.co += moves[v]
 
 
 def _corner_vectors(data: bpy.types.bpy_prop_collection) -> np.ndarray:
@@ -349,7 +386,7 @@ def _keep_normals(body: bpy.types.Object) -> None:
     kept.data.foreach_set("vector", normals.ravel())
 
 
-def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
+def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, level: int
            ) -> list[bpy.types.Object]:
     """One object per role used, each with its single shared material."""
     mats = [m.name.removeprefix(PREFIX) for m in src.data.materials]
@@ -364,6 +401,8 @@ def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection
         if not bm.faces:
             bm.free()
             continue
+        if level and role == "glass":
+            _set_in(bm)
         for f in bm.faces:
             f.material_index = 0
         name = ROLE_NAMES[role]
@@ -395,20 +434,20 @@ def _finish(obj: bpy.types.Object, colors: Sequence[str], plan: Plan) -> None:
 
 def build_shell(plan: Plan, car: Car, collection: bpy.types.Collection) -> bpy.types.Object:
     """The closed body shell with the cutters subtracted, before it is split by role."""
-    body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_SLOTS)
-    _glaze(body, car.shell.roles, "window_chrome" in plan.variants.options)
+    body = _mesh_object("CarShell", car.shell, ROLES, collection, SHELL_ROLES)
+    _glaze(body, car.shell.roles, "window_chrome" in plan.variants.options, car.slack)
     _keep_normals(body)
     body[SKIPPED] = " ".join(_cut(body, car.cutters, collection))
     return body
 
 
 def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
-              plan: Plan | None = None, detail: Detail = FULL) -> list[bpy.types.Object]:
+              plan: Plan | None = None, level: int = 0) -> list[bpy.types.Object]:
     """Build one car into `collection` (created if omitted), at a level of detail.
 
     Returns the body objects in ROLES order, then the four wheels."""
     plan = plan or plan_car(spec)
-    car = plan.meshes(detail)
+    car = plan.meshes(level)
     if collection is None:
         collection = bpy.data.collections.new(f"CarGen_{spec.kind}_{spec.seed}")
         bpy.context.scene.collection.children.link(collection)
@@ -420,7 +459,7 @@ def build_car(spec: CarSpec, collection: bpy.types.Collection | None = None,
     parts.select_set(True)
     bpy.context.view_layer.objects.active = body
     bpy.ops.object.join()
-    result = _split(body, plan, collection)
+    result = _split(body, plan, collection, level)
     if body[SKIPPED]:       # core/built.py refuses the car for it
         result[0][SKIPPED] = body[SKIPPED]
     me = body.data

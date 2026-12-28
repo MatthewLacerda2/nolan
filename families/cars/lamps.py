@@ -39,7 +39,7 @@ SHAPES: dict[str, tuple[tuple[Point2, ...], float]] = {
 def outline(face: Face, shape: str, hw: float, hh: float) -> Outline:
     """A lamp's convex outline about (0, 0)."""
     if shape in ("oval", "round"):
-        return ellipse(hw, hh, 28, face.detail)
+        return ellipse(hw, hh, 28)
     corners, share = SHAPES[shape]
     return rounded([(a * hw, b * hh) for a, b in corners], share * min(hw, hh), step=0.035)
 
@@ -84,7 +84,7 @@ def _reflector(face: Face, points: Outline, deepest: float, eye: str) -> list[Me
                                      (0.86, 0.006), (0.7, 0.62 * deep), (0.4, deep)),
                ("trim", "chrome", "chrome", "chrome", "chrome", "chrome", "chrome"))]
     # fewer sides on a bulb a few millimetres wide
-    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10, face.detail), *c)
+    rim = shifted(ellipse(r * share, r * share, 20 if r * share > 0.0085 else 10), *c)
     if eye == "projector":
         out.append(cup(face, rim, front, ((1.0, deep + 0.004), (1.0, 0.009), (0.93, 0.006),
                                           (0.86, 0.009), (0.8, 0.006), (0.6, 0.0015), (0.3, -0.001)),
@@ -130,7 +130,7 @@ def unit_row(face: Face, points: Outline, a0: float, a1: float, count: int, squa
         else:
             break
         shape = rounded([(-r, -r), (r, -r), (r, r), (-r, r)], 0.35 * r, step=0.05) if square \
-            else ellipse(r, r, 28, face.detail)
+            else ellipse(r, r, 28)
         out.append(shifted(shape, a, (b0 + b1) / 2))
         a1 = a - r - 0.006
     return out
@@ -140,16 +140,17 @@ CORNERS = ("clear", "amber", "stripe")
 FLAT = 0.025            # units stand where the body curves away less than this, m
 LIP = ((-0.003, 0.012), (-0.003, 0.001), (-0.001, -0.001), (0.001, -0.001), (0.003, 0.001),
        (0.003, 0.012))  # the edge of the glass: (out, sink)
+LIP_WIDE = 0.006
 
 
 def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -> Made:
     """A head lamp of `units` in a `housing` of role trim (smoked) or chrome (bright). Where
     the body curves away to the side its outer end is a ribbed pane: `clear`, with an `amber`
     foot, or parted from the units by an amber `stripe`."""
-    points = shape.fitted(face)
+    points, full = shape.fitted(face.full), face.full
     cutter = pocket(face, points, DEPTH, "trim", housing)
     inner = inset(points, GAP + 0.0015)
-    meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")]
+    meshes: list[Mesh] = [bead(face, inner, LIP, "chrome")] if face.detail.slack < LIP_WIDE / 2 else []
     inner = inset(inner, 0.0055)
     a0, a1, b0, b1 = spread(inner)
 
@@ -167,8 +168,8 @@ def head_lamp(face: Face, shape: Shape, units: str, housing: str, corner: str) -
     end = a1 - 0.13 * (a1 - a0)
     p, q = (a0 + t * (a1 - a0) for t in (0.1, 0.45))
     level = (b0 + b1) / 2
-    slope = (face.depth(q, level) - face.depth(p, level)) / (q - p)
-    while end > q and face.depth(end, level) > face.depth(q, level) + slope * (end - q) + FLAT:
+    slope = (full.depth(q, level) - full.depth(p, level)) / (q - p)
+    while end > q and full.depth(end, level) > full.depth(q, level) + slope * (end - q) + FLAT:
         end -= 0.005
     main = clip(inner, 1.0, 0.0, end)
     wing = inset(clip(inner, -1.0, 0.0, -end), 0.0015)
@@ -231,7 +232,7 @@ def _cell(face: Face, points: Outline, role: str, ribs: int | None, sink: float 
 
 def fog_points(face: Face, shape: Shape | Outline) -> Outline:
     """What a fog lamp covers of the body; an outline without a round in it is given as it is."""
-    return face.fit(shape.on(face) if isinstance(shape, Shape) else shape)
+    return face.full.fit(shape.on(face) if isinstance(shape, Shape) else shape)
 
 
 def fog_lamp(face: Face, shape: Shape | Outline) -> Made:
@@ -239,7 +240,7 @@ def fog_lamp(face: Face, shape: Shape | Outline) -> Made:
     cutter = pocket(face, points, 0.045, "trim", "trim")
     a0, a1, b0, b1 = spread(inset(points, 0.007))
     r = 0.5 * min(a1 - a0, b1 - b0)
-    cell = shifted(ellipse(r, r, 24, face.detail), (a0 + a1) / 2, (b0 + b1) / 2)
+    cell = shifted(ellipse(r, r, 24), (a0 + a1) / 2, (b0 + b1) / 2)
     return cutter, _reflector(face, cell, 0.045, "projector")
 
 

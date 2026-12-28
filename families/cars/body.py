@@ -25,6 +25,7 @@ bumper is a band of rows near an end. Wheel arches, the grille and a pickup bed
 are cut later in Blender (build.py) with a boolean.
 """
 import bisect
+import copy
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
@@ -432,6 +433,9 @@ def _inside(y: float, span: tuple[float, float] | None) -> bool:
     return span is not None and span[0] < y < span[1]
 
 
+SHELL_ROLES: dict[str, str] = {"window": "glass", "window_pillar": "trim"}     # what the shell alone has, and what it becomes
+
+
 def _bumper_role(zones: Zones, j: int) -> str | None:
     """Role of a bumper's faces above row j; None where it is painted."""
     if zones.bumper == "black" and J_FLOOR_OUT <= j <= J_BUMPER_TOP:
@@ -531,8 +535,11 @@ def _cap(mb: MeshBuilder, ring: list[int], end: End, sign: float, zones: Zones) 
             mb.face(q if sign < 0 else q[::-1], _bumper_role(zones, lo + b) or "body")
 
 
-def build_shell(lay: Layout) -> Mesh:
-    """The closed, outward-facing body shell with a material role per face."""
+def build_shell(lay: Layout, detail: Detail = FULL, ends: Detail = FULL) -> Mesh:
+    """The closed, outward-facing body shell with a material role per face. At a coarser level it is made of points of
+    this one (`_coarse_shell`): within `detail`, and the two ends, where the lamps lie, within `ends`."""
+    if detail.slack:
+        return _coarse_shell(lay, detail, ends)
     ys = stations(lay)
     mb = MeshBuilder()
     rings: list[list[int]] = []
@@ -555,6 +562,88 @@ def build_shell(lay: Layout) -> Mesh:
     _cap(mb, rings[0], lay.front, -1.0, lay.zones)
     _cap(mb, rings[-1], lay.rear, 1.0, lay.zones)
     return mb.mesh()
+
+
+def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
+    """The shell without the stations and the rows that make no difference. The front, the middle and the tail have
+    rows of their own, sewn together where they meet; a row or a station where a role changes stays."""
+    ys, sizes = stations(lay), _end_sizes(lay)
+    sections = [station_points(lay, y, sizes) for y in ys]
+    roles = [[face_role(lay.zones, j, 0.5 * (a + b)) for j in range(ROWS - 1)] for a, b in zip(ys, ys[1:])]
+    turns = [i for i in range(1, len(roles)) if roles[i] != roles[i - 1]]
+    front = next(i for i, y in enumerate(ys) if y >= lay.front.y + lay.front.radius)
+    back = max(i for i, y in enumerate(ys) if y <= lay.rear.y - lay.rear.radius)
+    last = len(ys) - 1
+    blocks = [(0, front, ends), (front, back, detail), (back, last, ends)]
+    of: dict[int, set[int]] = {}        # a station that is kept -> its rows
+    for low, high, own in blocks:
+        ks = [low + k for k in own.kept(sections[low:high + 1], [k - low for k in turns if low < k < high])]
+        parted = {j for i in range(low, high) for j in range(1, ROWS - 1) if roles[i][j] != roles[i][j - 1]}
+        rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE))
+        for k in ks:
+            of.setdefault(k, set()).update(rows)
+    mb = MeshBuilder()
+    rings: dict[int, dict[int, int]] = {}       # station -> place in the full ring -> vertex
+    for i in sorted(of):
+        rings[i] = {}
+        for j in sorted(of[i]):
+            x, y, z = sections[i][j]
+            rings[i][j] = mb.vert((x, y, z))
+            if 0 < j < ROWS - 1:
+                rings[i][RING - j] = mb.vert((-x, y, z))
+    ks = sorted(of)
+    for one, two in zip(ks, ks[1:]):
+        for side in (1, -1):
+            def line(i: int) -> list[tuple[int, int]]:
+                return [(j, rings[i][_ring_index(j, side)]) for j in sorted(of[i])]
+            for j, face in _sewn(line(one), line(two)):
+                mb.face(face if side > 0 else face[::-1], roles[one][j])
+    for i, end, sign in ((0, lay.front, -1.0), (last, lay.rear, 1.0)):
+        whole = [sections[i][k] if k < ROWS else (-sections[i][RING - k][0], *sections[i][RING - k][1:]) for k in range(RING)]
+        _coarse_cap(mb, _cap_grid(whole, end, sign), rings[i], of[i], sign, lay.zones, ends)
+    return mb.mesh()
+
+
+def _sewn(one: Sequence[tuple[int, int]], two: Sequence[tuple[int, int]]) -> list[tuple[int, list[int]]]:
+    """The faces between two lines of (place, vertex) with the same first and last place, each with the place it starts
+    at: a quad where both have the same two next to each other, or triangles. Wound from `one` to `two` along the line."""
+    out, (i, j) = [], (0, 0)
+    while i < len(one) - 1 or j < len(two) - 1:
+        at = min(one[i][0], two[j][0])
+        a = one[i + 1][0] if i < len(one) - 1 else math.inf
+        b = two[j + 1][0] if j < len(two) - 1 else math.inf
+        if a == b and one[i][0] == two[j][0]:
+            out.append((at, [one[i][1], two[j][1], two[j + 1][1], one[i + 1][1]]))
+            i, j = i + 1, j + 1
+        elif a < b or a == b and one[i][0] < two[j][0]:
+            out.append((one[i][0], [one[i][1], two[j][1], one[i + 1][1]]))
+            i += 1
+        else:
+            out.append((two[j][0], [one[i][1], two[j][1], two[j + 1][1]]))
+            j += 1
+    return out
+
+
+def _coarse_cap(mb: MeshBuilder, points: Sequence[Sequence[Vec3]], ring: dict[int, int], rows: set[int], sign: float,
+                zones: Zones, detail: Detail) -> None:
+    """Close one end of a coarser shell: the columns of `_cap_grid` that make a difference, sewn to the ring."""
+    lo, m = J_ROCKER, J_ROCKER
+    nu, nv = len(points) - 1, len(points[0]) - 1
+    levels = [j - lo for j in sorted(rows) if lo < j < lo + nv]
+    columns = detail.kept([[column[b] for b in (0, *levels, nv)] for column in points], (m,))
+    inner = {(a, b): mb.vert(points[a][b]) for a in columns[1:-1] for b in levels}
+
+    def side_of(a: int) -> int:
+        return -1 if a < m else 1
+
+    def at(a: int, b: int) -> int:
+        return ring[_ring_index(lo + b, side_of(a))] if a in (0, nu) else inner[a, b]
+    foot = [(a, ring[_ring_index(abs(m - a), side_of(a))]) for a in range(nu + 1) if abs(m - a) in rows]
+    head = [(a, ring[_ring_index(ROWS - 1 - abs(m - a), side_of(a))]) for a in range(nu + 1) if ROWS - 1 - abs(m - a) in rows]
+    lines = [(0, foot), *((b, [(a, at(a, b)) for a in columns]) for b in levels), (nv, head)]
+    for (b, low), (_, high) in zip(lines, lines[1:]):
+        for _, face in _sewn(high, low):        # along `a`, seen from ahead
+            mb.face(face if sign < 0 else face[::-1], _bumper_role(zones, lo + b) or "body")
 
 
 # ---------- queries for parts placed on the body ---------------------------
@@ -611,9 +700,16 @@ class Surface:
     """The built shell as parts are placed on it: each query casts a ray at the shell, so
     a part follows whatever shape the body takes. A ray that misses raises."""
 
-    def __init__(self, shell: Mesh, detail: Detail = FULL) -> None:
+    def __init__(self, shell: Mesh, detail: Detail = FULL, full: "Surface | None" = None) -> None:
         self.shell, self.detail = shell, detail
-        self.skin = Skin(shell, detail)
+        self.full = full or self        # the shell of level 0
+        self.skin = Skin(shell, detail, full and full.skin)
+
+    def at(self, detail: Detail) -> "Surface":
+        """The same shell for a part of another `detail`."""
+        out = copy.copy(self)
+        out.detail, out.skin = detail, self.skin.at(detail)
+        return out
 
     def face(self, at: Place) -> Face:
         return self.skin.face(at)

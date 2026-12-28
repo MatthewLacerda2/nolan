@@ -61,7 +61,7 @@ COMMON = Kind(
     grilles=("slot", "wide", "split", "arch", "arch", "oval", "tall"),
     intakes=("slot", "wide", "trio"),
     bumpers=("painted", "painted", "painted", "strip", "strip_side"),
-    triangle_suggestion=45000, triangle_ceiling=225000,
+    triangle_suggestion=45000, triangle_ceiling=225000, coarser_suggestions=(14000, 5500),
     options={"spoiler_lip": 0.2, "spoiler_wing": 0.06, "sunroof": 0.25,
              "pillar_black": 0.6, "mirror_black": 0.15, "fog_lights": 0.4,
              "window_chrome": 0.35, "door_crease": 0.5, "bonnet_ridge": 0.3},

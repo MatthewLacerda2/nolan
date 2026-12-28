@@ -15,7 +15,7 @@ Every part and every choice draws from a stream of its own (`core.streams`).
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from core.mesh import FULL, Detail, Vec3, bounds
+from core.mesh import Vec3, bounds
 from core.streams import streams
 
 from . import geometry
@@ -67,9 +67,9 @@ class Plan:
     surface: Surface = field(compare=False, repr=False)     # the shell, which places are found on
     full: geometry.Car = field(compare=False, repr=False)   # its meshes at full detail, made once
 
-    def meshes(self, detail: Detail = FULL) -> geometry.Car:
+    def meshes(self, level: int = 0) -> geometry.Car:
         """The car's geometry at a level of detail; the plan and its sidecar are the same at all."""
-        return self.full if detail == FULL else geometry.make(self.surface, self.parts, self.wheel, detail)
+        return geometry.at_level(self.surface, self.layout, self.parts, self.wheel, self.full, level) if level else self.full
 
 
 # ---------- seeded choices -------------------------------------------------
