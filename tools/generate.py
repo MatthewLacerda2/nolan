@@ -187,7 +187,7 @@ def _build_levels(family, args, told: Validation) -> tuple[list, dict, Problem |
             named = part if part in has or not made.mends or part == "outline" else f"level {level}, {part}"
             return made.objs, made.doc, made.problem._replace(part=named) if level else made.problem
         for name, share in eased.items():
-            how = f"is made with {share:g} of its slack" if share else f"stays as it is at level {max(has[name])}"
+            how = f"is made with {share:g} of its slack" if name in made.own else f"stays as it is at level {max(has[name])}"
             print(f"[nolan] {args.family} {args.kind} seed {args.seed}, level {level}: {name} {how} ({why[name]})")
         for name, one in made.own.items():
             has.setdefault(name, {})[level] = one
@@ -230,7 +230,7 @@ def _make_level(family, args, told: Validation, level: int, eased: Mapping[str, 
             return failed(Problem(name, "not in level 0", f"it is new at level {level}"))
         before = min((n for _, n in has.get(name, {}).values()), default=None)
         if before is not None and count > before and not eased:
-            return failed(Problem(name, "more triangles at a coarser level", f"{count} at level {level}, {before} before it"))
+            return _Made(objs, doc, own, None, Problem(name, "more triangles at a coarser level", f"{count} at level {level}, {before} before it"))
         if level and (far := _origin_moved(has[name][0][0], obj)):
             return failed(Problem(name, "another origin at a coarser level", f"{far} at level {level}: all levels of an object turn about one point"))
         obj.name = level_name(name, level)

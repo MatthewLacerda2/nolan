@@ -128,7 +128,8 @@ It works with `--count` too. A family that makes no coarser level yet refuses it
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
-way (*Levels of detail in a family*, below). Its size may pass the ends of its kind's range by what its outline may stray.
+way (*Levels of detail in a family*, below). A family with `LEVEL_EASES` (the cars) has an object that fails so made again with less left out,
+and at last kept as it was at the level before; the tool prints which object, and why. Its size may pass the ends of its kind's range by what its outline may stray.
 
 ## Generating a batch
 
@@ -368,6 +369,9 @@ Make a subpackage `families/<name>/`. `tools/generate.py` finds it by listing
   the asset needs optimising, never trimming the shape to fit.
 - `level_triangles(args) -> (suggestion, suggestion, ...)` (optional) for a family that makes levels of detail: the chosen
   kind's triangle suggestion at each, the first that of `triangle_targets` (*Levels of detail in a family*, below).
+- `LEVEL_EASES` (optional) falling shares of a level's slack, as `(0.5, 0.25)`: an object that fails at a coarser level is made again with
+  each in turn, and at last stays at the level before, where the asset would be refused. `generate` then reads `args.eased`, an object's name ->
+  its share. For a family whose assets are too many to look at each; a cause that comes up often is still to be mended.
 - `PREVIEW_SEE_THROUGH` (optional) material names drawn partly transparent in previews.
 - `PREVIEW_CYCLES` (optional) the views that Cycles draws unless `--engine` says otherwise, where
   EEVEE shows what is not there; with the reason in a comment.

@@ -157,7 +157,11 @@ the car has no room for reads `none`.
 `--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 40% and 19% of the triangles of level 0. **Each
 object goes coarse by its own size on the screen**: the body, `Trim`, `Chrome`, `Plates` and `Underside` by the car's length, the glass and the
 lamps sooner, the wheels, which are the smallest, first. So a wheel or a lamp may be at a coarser level than the body it stands in, never at a finer
-one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py`, `tests/pure_cars_levels.py`).
+one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py`, `tests/pure_cars_levels.py`): **every part stands on level 0's
+shell at every level**, and the coarser shells stay within millimetres of that (`geometry.END_SLACK`, `SHELL_SLACK`). Only what is of one
+piece with the paint, a pressed panel or an arch's lip, goes by the shell of its level (`Face.own`, `Surface.own`).
+An object that fails at a level all the same, for its light, the outline or a part without hold, is made with less left out, or stays as it was
+(`LEVEL_EASES`, root `README.md`), and the tool says so.
 
 | part | level 1 | level 2 |
 |---|---|---|
@@ -166,10 +170,10 @@ one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py
 | side glass, screens | set in under their frame, without the step down to them | the same |
 | wheel arches | fewer sides, the lip or the flare round them on the same ones | without the lip |
 | lamps | the same cells, bowls and eyes, without what their pocket hides; ribs go, but on a clear pane, where fewer, wider ones stand for them | the same, fewer points |
-| grille, intakes | bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a dark face | the same |
+| grille, intakes | the frame as it is; bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a shallow black face | the same |
 | wipers, bright edges of handles, a hinge's barrel | thinner, or gone | gone |
-| plates | with their holder | alone |
-| badges, mouldings, handles, mirrors, exhaust, what the options add | fewer points | fewer still; a painted sill goes |
+| plates | on their holder, both square where the car is over some 5.3 m | both square |
+| badges, mouldings, handles, mirrors, exhaust, what the options add | fewer points | fewer still |
 | wheels | fewer sides, spokes without a back | 20 sides to a tyre, flat spokes, the same vents |
 
 A wheel takes more of its triangles along than the rest does (about 60% and 30%): it is seen as large as a car is when it changes.
@@ -234,7 +238,7 @@ that (`kind_tests`).
   outline (a lamp, a grille) is drawn on it and every point lands on the real surface.
   From outlines it makes pockets (cutters), lenses, cups, beads and bars; from paths,
   grooves and mouldings; `pressing` presses a panel into the paint. These are what leaves points out at a coarser level, so a lamp is drawn the same way
-  at each. **An outline that is fitted to the body asks `Face.full`**, the shell of level 0, never the coarser one, or a level would lay the lamp out another way.
+  at each, on the shell of level 0.
 - `lamps.py`, `tails.py`, `fittings.py`, `lines.py`: what is laid. Head lamps (a deep
   housing round the front corner, its bowls, and a fluted pane where the body turns to the
   side), tail lamps (cells of ribbed or smooth lens that bulge out of a dark or bright

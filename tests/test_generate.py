@@ -24,6 +24,7 @@ from unittest import mock
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
+import bmesh  # noqa: E402
 import bpy  # noqa: E402
 
 from core.objects import stamp  # noqa: E402
@@ -345,6 +346,21 @@ class LevelTests(unittest.TestCase):
         self.assertEqual(names, every - {"Saucer_LOD2"})
         self.assertIn("Saucer stays as it is at level 1", told[0])
         self.assertEqual(asked(0.0), asked(0.0))
+
+        def finer(level, objs, doc):        # as a cut may split the few faces of a coarser mesh in more
+            if level == 2:
+                mesh = bmesh.new()
+                mesh.from_mesh(objs[1].data)
+                bmesh.ops.subdivide_edges(mesh, edges=mesh.edges[:], cuts=2, use_grid_fill=True)
+                mesh.to_mesh(objs[1].data)
+                mesh.free()
+            return objs, doc
+        with self.assertRaisesRegex(generate.Refused, "Saucer: more triangles at a coarser level"):
+            self.build(finer)
+        told = io.StringIO()
+        with mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True), contextlib.redirect_stdout(told):
+            self.assertEqual({o.name for o in self.build(finer)[0]}, every - {"Saucer_LOD2"})
+        self.assertIn("Saucer stays as it is at level 1 (Saucer: more triangles", told.getvalue())
         with mock.patch.object(self.vessels, "LEVEL_EASES", (0.5, 0.25), create=True), self.assertRaisesRegex(generate.Refused, "another origin"):
             def aside(level, objs, doc):
                 objs[1].location.x += 0.01 * level
