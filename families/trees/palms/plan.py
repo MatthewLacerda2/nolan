@@ -8,7 +8,8 @@ from dataclasses import asdict, dataclass
 from functools import cached_property
 
 from core.levels import detail_at
-from core.mesh import Mesh, Vec3, lerp
+from core.mesh import FULL, Detail, Mesh, Vec3, lerp
+from core.rules import box_of
 from core.vegetation.frond import KITE, Foliage, Tint
 from core.vegetation.paint import linear
 
@@ -54,21 +55,24 @@ class Plan:
         """What the family's build asks any tree for: whether it bears leaves."""
         return self.fronds
 
-    @cached_property
-    def _size(self) -> float:
-        return max(self.dims.height, self.dims.crown_width)
-
     def wood(self, level: int = 0) -> tuple[Mesh, list[Vec3], None]:
         """The trunk's mesh at a level of detail and the colour of each of its vertices; all its normals are the faces'."""
-        return (*trunk_mesh(self.stem, self.spec.species, self.bark, level, detail_at(level, self._size)), None)
+        return (*(self._trunk(level, detail_at(level, _extent(self._full_trunk[0]))) if level else self._full_trunk), None)
 
     def foliage(self, level: int = 0) -> tuple[Mesh, list[Vec3]]:
         """The mesh of the fronds and the fruit at a level of detail, and the colour of each vertex."""
-        return self._foliage(Foliage(detail_at(level, self._size), level)) if level else self._full
+        return self._foliage(Foliage(detail_at(level, _extent(self._full_crown[0])), level)) if level else self._full_crown
 
     @cached_property
-    def _full(self) -> tuple[Mesh, list[Vec3]]:
+    def _full_trunk(self) -> tuple[Mesh, list[Vec3]]:
+        return self._trunk()
+
+    @cached_property
+    def _full_crown(self) -> tuple[Mesh, list[Vec3]]:
         return self._foliage(Foliage())
+
+    def _trunk(self, level: int = 0, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
+        return trunk_mesh(self.stem, self.spec.species, self.bark, level, detail)
 
     def _foliage(self, out: Foliage) -> tuple[Mesh, list[Vec3]]:
         leaf = self.spec.species.leaf
@@ -115,6 +119,11 @@ class Plan:
         verts = self.foliage()[0].verts
         xs, ys, zs = zip(*verts)
         return Dims(max(zs), self.stem.top[2], self.stem.breast, (max(xs) - min(xs) + max(ys) - min(ys)) / 2, min(zs))
+
+
+def _extent(mesh: Mesh) -> float:
+    """The largest extent of an object, m: rusty shows the trunk and the crown each by its own size on the screen."""
+    return max(b - a for a, b in zip(*box_of(mesh.verts)))
 
 
 def plan_palm(spec: PalmSpec) -> Plan:

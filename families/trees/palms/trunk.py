@@ -8,7 +8,7 @@ import math
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from core.mesh import Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
 from core.streams import Streams
 from core.vegetation.coarser import kept
 from core.vegetation.paint import linear, noise
@@ -102,8 +102,8 @@ class _Trunk:
         self.mb.face(idx, ROLE)
 
 
-def trunk_mesh(stem: Stem, species: Palm, bark: Bark, level: int = 0, detail: Detail | None = None) -> tuple[Mesh, list[Vec3]]:
-    """The trunk and its boots at a level of detail, `detail` what that gives this palm, and a colour per vertex."""
+def trunk_mesh(stem: Stem, species: Palm, bark: Bark, level: int = 0, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
+    """The trunk and its boots at a level of detail, `detail` what that gives a trunk of this size, and a colour per vertex."""
     made, forked = _Trunk(stem, species, bark), species.trunk.surface != "diamonds"
     if level == 2:
         _plain(made, detail)

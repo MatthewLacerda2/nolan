@@ -59,7 +59,8 @@ class Plan:
 
     def wood(self, level: int = 0) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         """The wood's mesh at a level of detail, the colour of each of its vertices, and the normals of those where one
-        branch blends into another; made on demand."""
+        branch blends into another; made on demand. Its slack is by the size of the whole tree: the leaves, which take none, reach
+        little past it (the two sizes differ by under a tenth)."""
         detail = detail_at(level, max(self.dims.height, self.dims.crown_width))
         mesh, thick, grain, normals = wood_mesh(self.branches, self.frame.root, detail,
                                                 hidden(self.branches, TWIG, detail.slack, bool(self.leaves)))
