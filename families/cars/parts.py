@@ -143,7 +143,7 @@ def _vents(mb: MeshBuilder, outer: tuple[float, float], inner: tuple[float, floa
         mb.face(floor, "rim_recess")
 
 
-TYRE_SLACK = 2.5            # a tyre is dark: its rows may stray by so many times what the rim's may
+TYRE_SLACK = 2.0            # a tyre is dark: its rows may stray by so many times what the rim's may
 HUB_PLAIN = 0.002           # with this much slack a hub has no cap of its own, m
 SPOKE_DEEP = 0.045          # how deep a spoke is, m
 
@@ -501,7 +501,7 @@ def skid_plate(on: Surface, top: float, floor: Sequence[tuple[float, float]], lo
     ribs = [(x + d, out) for x in (-0.55 * half, 0.0, 0.55 * half)        # pressed along it
             for d, out in ((-0.045, 0.65), (-0.025, 1.0), (0.025, 1.0), (0.045, 0.65))]
     rings = [ring(x, out * SKID_OUT) for x, out in ((-half, 0.3), (0.02 - half, 0.65), *ribs, (half - 0.02, 0.65), (half, 0.3))]
-    return None, [lofted(on.detail, rings, "chrome", fan=True)]
+    return None, [lofted(on.detail.at_most(0.4 * SKID_OUT), rings, "chrome", fan=True)]
 
 
 def stands_before(one: Mesh, other: Mesh) -> Vec3 | None:
@@ -541,7 +541,7 @@ def roof_rail(on: Surface, x: float, y0: float, y1: float, lift: float, role: st
     n = max(2, round((b - a) / 0.15))
     path = [(y0, -0.01), (y0 + 0.07, lift - 0.012), *((a + (b - a) * i / n, lift) for i in range(n + 1)),
             (y1 - 0.07, lift - 0.012), (y1, -0.01)]
-    return None, [rod([(x, y, on.top(x, y) + up) for y, up in path], RAIL, role, on.detail)]
+    return None, [rod([(x, y, on.top(x, y) + up) for y, up in path], RAIL, role, on.detail.at_most(0.25 * RAIL))]     # a rack lies on it
 
 
 def _across(on: Surface, sections: Sequence[tuple[float, Sequence[tuple[float, float]]]], role: str) -> Mesh:

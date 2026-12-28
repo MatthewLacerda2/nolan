@@ -226,13 +226,25 @@ def _part_problem(plan, car):
     names, lines = _expected(plan.variants)
     if missing := (names - {p.name for p in car.parts}) | (lines - {n.name for n in plan.lines}):
         return Problem(sorted(missing)[0], "missing", "the car's variants have one")
-    inside = _Inside(plan.surface.skin)
-    held, loose = {}, {}
+    return _face_problem(car) or floating_problem(car, plan.surface.skin)
+
+
+def _face_problem(car):
+    """The first face of a part without area."""
     for part in car.parts:
         verts, faces = _drawn(part)
         for f in faces:
             if face_area(part.mesh, f) < (MIN_LAMP_FACE if "light" in part.name else MIN_FACE):
                 return Problem(part.name, "a face without area", f"at {verts[f[0]]}")
+    return None
+
+
+def floating_problem(car, skin):
+    """The first piece that touches neither the body, `skin`, nor a piece of its own part that does. It holds at every level."""
+    inside = _Inside(skin)
+    held, loose = {}, {}
+    for part in car.parts:
+        verts, _ = _drawn(part)
         fixed = any(map(inside, verts[::3])) or any(map(inside, verts))
         (held if fixed else loose).setdefault(part.name, []).append(box_of(verts))
     for name, boxes in loose.items():

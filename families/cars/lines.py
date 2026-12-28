@@ -16,8 +16,8 @@ from .laid import Face, Made, Path, Point2, Skin, groove, ribbon, rounded, thinn
 WIDTH = 0.011           # of a shut line's slot, m: a real one is 4 to 5 mm, and is lost from
                         # a few steps away
 DEPTH = 0.014
-LINE_OFF = 0.002        # a coarser line is this near to its own path, m
-V_SLOT = ((0.0, -0.045), (0.0072, 0.014), (-0.0072, 0.014))   # as wide in the paint as the slot of level 0, and so deep
+LINE_OFF = 0.0015       # a coarser line is this near to its own path, m
+V_SLOT = ((0.0, -0.055), (0.0069, 0.014), (-0.0069, 0.014))   # as wide in the paint as the slot of level 0, and so deep
 #                                                           that its walls take the light as that one's do
 ROOF_EDGE = 0.012       # a door's line runs this far below the edge of the roof, m
 J_PANEL = J_EDGE + 1    # the bonnet's and the boot's sides run between this row and the next

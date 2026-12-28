@@ -304,13 +304,14 @@ def _inset(bm: bmesh.types.BMesh, faces: list[bmesh.types.BMFace], slot: int, wi
             f.material_index = slot
 
 
-def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool, slack: float) -> None:
+def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool, slack: float) -> int:
     """Frame the glass and set it in from the body: one strip round all the side windows
     (or each, where the pillars between them are painted), of chrome where `bright`, a black
     one round the screens. `shell_roles` are those of the shell's faces. A coarser level leaves out the strip, and the
-    step down to the glass, where its `slack` is as wide: `_set_in` sinks the glass."""
+    step down to the glass, where its `slack` is as wide: `_set_in` sinks the glass. Returns how many faces the body has
+    before that step's."""
     if slack > FRAME:
-        return
+        return len(body.data.polygons)
     bm = bmesh.new()
     bm.from_mesh(body.data)
     bm.faces.ensure_lookup_table()
@@ -322,10 +323,12 @@ def _glaze(body: bpy.types.Object, shell_roles: Sequence[str], bright: bool, sla
     trim = ROLES.index("trim")
     _inset(bm, having("window", "window_pillar"), ROLES.index("chrome") if bright else trim, FRAME)
     _inset(bm, having("glass"), trim, FRAME)
+    count = len(bm.faces)
     if not slack:
         _inset(bm, having("window", "glass"), trim, *SEAL)
     bm.to_mesh(body.data)
     bm.free()
+    return count
 
 
 def _set_in(bm: bmesh.types.BMesh) -> None:
@@ -414,23 +417,18 @@ def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.ty
     glazed, on the side of a crease that the face is on. `_keep_normals` has stored the coarser shell's own."""
     glass = ROLES.index("glass")
 
-    def lit(glazed: bool) -> tuple:
-        """The shell's surface, or that of its panes alone: a tree of its triangles, their corners and the normals there."""
-        whole = _mesh_object("FullShell", full, ROLES, collection, SHELL_ROLES)
-        if glazed:
-            _glaze(whole, full.roles, bright, 0.0)
-        _weigh_normals(whole)
-        source = whole.data
-        source.calc_loop_triangles()
-        found = [t for t in source.loop_triangles if not glazed or t.material_index == glass]
-        points = [v.co.copy() for v in source.vertices]
-        corners = [tuple(points[i] for i in t.vertices) for t in found]
-        ways = _corner_vectors(source.corner_normals)
-        normals = [tuple(Vector(ways[i]) for i in t.loops) for t in found]
-        tree = BVHTree.FromPolygons(points, [tuple(t.vertices) for t in found])
-        bpy.data.objects.remove(whole, do_unlink=True)
-        bpy.data.meshes.remove(source)
-        return tree, corners, normals
+    whole = _mesh_object("FullShell", full, ROLES, collection, SHELL_ROLES)
+    outside = _glaze(whole, full.roles, bright, 0.0)        # the step down to the glass faces another way than either
+    _weigh_normals(whole)
+    source = whole.data
+    source.calc_loop_triangles()
+    points, ways = [v.co.copy() for v in source.vertices], _corner_vectors(source.corner_normals)
+
+    def lit(of_panes: bool) -> tuple:
+        """The shell's paint, or its panes: a tree of its triangles, their corners and the normals there."""
+        found = [t for t in source.loop_triangles if (t.material_index == glass) == of_panes and t.polygon_index < outside]
+        return (BVHTree.FromPolygons(points, [tuple(t.vertices) for t in found]),
+                [tuple(points[i] for i in t.vertices) for t in found], [tuple(Vector(ways[i]) for i in t.loops) for t in found])
     panes, paint_ = lit(True), lit(False)
     me = body.data
     kept = me.attributes[SHELL_NORMAL].data
@@ -444,6 +442,8 @@ def _lit_as(body: bpy.types.Object, full: Mesh, bright: bool, collection: bpy.ty
             k = max(near, key=lambda hit: (round(hit[1].dot(face.normal), 3), -hit[3]))[2]      # the one that lies most as the face does
             shares = poly_3d_calc(corners[k], closest_point_on_tri(at, *corners[k]))
             kept[i].vector = sum((n * share for n, share in zip(normals[k], shares)), Vector()).normalized()
+    bpy.data.objects.remove(whole, do_unlink=True)
+    bpy.data.meshes.remove(source)
 
 
 def _split(src: bpy.types.Object, plan: Plan, collection: bpy.types.Collection, level: int

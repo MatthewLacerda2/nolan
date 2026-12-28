@@ -133,7 +133,7 @@ def _units(face: Face, rooms: Sequence[Outline], hoop: bool, share: tuple[float,
     if hoop:
         for room in rooms:
             path = rounded(tidy(inset(room, 0.0125), 0.012), 0.022, step=0.05)
-            meshes.append(bead(face, tidy(path, 0.006), PLAIN_HOOP if face.detail.slack else HOOP, "taillight"))
+            meshes.append(bead(face, tidy(path, 0.006), HOOP if not face.detail.slack else HOOP[1:-1] if face.detail.slack < HOOP_ROUND else PLAIN_HOOP, "taillight"))
         rooms = [inset(room, 0.0265) for room in rooms]
     signal, units = _row(face, rooms, squeeze, share)
     if len(rooms) == 1:
@@ -228,6 +228,7 @@ def _fits(points: Outline, a: float, b: float, r: float) -> bool:
 LEAST_UNIT = 0.03       # smallest radius of the units of `_stacked`, m
 HOOP = ((-0.0115, DEPTH), (-0.0115, -0.001), (-0.008, -0.007), (0.0, -0.01), (0.008, -0.007),
         (0.0115, -0.001), (0.0115, DEPTH))
+HOOP_ROUND = 0.004      # with less slack than this a hoop keeps its round front, m
 PLAIN_HOOP = (HOOP[1], HOOP[2], HOOP[4], HOOP[5])
 
 
@@ -236,17 +237,21 @@ def _middle(points: Outline) -> tuple[float, float]:
     return (a0 + a1) / 2, (b0 + b1) / 2
 
 
+UNIT_OFF = 0.35         # a round unit is all slopes: the share of the slack that it may stray
+
+
 def _unit(face: Face, points: Outline, eye: str) -> list[Mesh]:
     """A round unit: a bright bezel, a red ring that slopes in, and a domed eye."""
     c = _middle(points)
     core = [(c[0] + 0.5 * (a - c[0]), c[1] + 0.5 * (b - c[1])) for a, b in points]
     if spread(core)[3] - c[1] < 0.028:      # fewer sides on a small one
         core = core[::2]
+    slack = UNIT_OFF * face.detail.slack
     return [lens(face, points, ((1.0, DEPTH), (1.0, -0.004), (0.95, -0.008), (0.89, -0.004),
                                 (0.86, -0.006), (0.72, -0.004), (0.55, 0.004), (0.45, 0.006)),
-                 ("chrome", "chrome", "chrome", *("taillight",) * 5)),
+                 ("chrome", "chrome", "chrome", *("taillight",) * 5), (0.95,), slack),
             lens(face, core, ((1.0, DEPTH), (1.0, 0.0), (0.86, -0.006), (0.55, -0.01),
-                              (0.35, -0.0115)), eye)]
+                              (0.35, -0.0115)), eye, slack=slack)]
 
 
 def _circle(face: Face, radius: float) -> Outline:

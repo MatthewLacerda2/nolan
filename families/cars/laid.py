@@ -479,7 +479,7 @@ def pocket(face: Face, points: Sequence[Point2], depth: float, wall: str, floor:
     rings = [[face.plane(a, b, front) for a, b in points]]
     rings += [[face.at(a, b, depth) for a, b in ring] for ring in grid]
     return outward(_rings(face, rings, face.at(ca, cb, depth), (wall, *(floor,) * 3),
-                          start=face.plane(ca, cb, front), slack=WALL_OFF * depth))
+                          start=face.plane(ca, cb, front), slack=max(WALL_OFF * depth, WALL_LEAST)))
 
 
 def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 0.018) -> Made:
@@ -496,13 +496,14 @@ def pressing(face: Face, points: Sequence[Point2], depth: float, slope: float = 
 
 
 LENS_OFF = 0.12         # the outline of a coarser one is this near to its own / the narrower way across it: a badge stays an oval
-SUNK = 0.02             # a lens whose rim goes down so far stands in a pocket, m
+SUNK = 0.03             # a lens whose rim goes down so far stands in a pocket, m
 
 
 def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, float]],
-         roles: str | Sequence[str]) -> Mesh:
+         roles: str | Sequence[str], crest: Sequence[float] = (), slack: float = math.inf) -> Mesh:
     """A surface that follows the body: rings at (share of the outline, sink into the body)
-    from the rim to the middle, which has the last ring's sink."""
+    from the rim to the middle, which has the last ring's sink. A level leaves out what makes a difference of less than `slack`,
+    and never the rings at the shares `crest`, ridges that catch the light."""
     (ca, cb), (a0, a1, b0, b1) = centre_of(points), spread(points)
     if isinstance(roles, str):
         roles = (roles,) * len(profile)
@@ -513,13 +514,13 @@ def lens(face: Face, points: Sequence[Point2], profile: Sequence[tuple[float, fl
                 on.at(ca, cb, profile[-1][1]))
     rings, middle = drawn(face)
     like = [*drawn(face.full)[0], [drawn(face.full)[1]] * len(points)] if face.detail.slack else None
-    return _rings(face, rings, middle, roles, fixed=(1,) if profile[0][1] > 0 else (0,), like=like,
-                  slack=LENS_OFF * min(a1 - a0, b1 - b0))
+    return _rings(face, rings, middle, roles, like=like, slack=min(slack, LENS_OFF * min(a1 - a0, b1 - b0)),
+                  fixed=[int(profile[0][1] > 0), *(k for k, (share, _) in enumerate(profile) if share in crest)])
 
 
-CROWN_OFF, SLACK_OFF = 0.15, 0.1        # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
+CROWN_OFF, SLACK_OFF = 0.1, 0.1         # a coarser pane is this near to its own surface / how far it bulges, and / the slack more
 NARROW_OFF = 0.045      # .. but no farther than this / the narrower way across it
-WALL_OFF = 0.3          # and a pocket's outline / how deep it is: its floor stays in the body
+WALL_OFF, WALL_LEAST = 0.07, 0.0025         # and a pocket's outline / how deep it is, or m: its floor stays in the body
 
 
 def relief(face: Face, points: Sequence[Point2], role: str, back: float, crown: float,
@@ -643,7 +644,9 @@ RIM_OFF = 0.4           # a rim shows how its outline turns on all its sides: th
 def bead(face: Face, points: Sequence[Point2], section: Sequence[tuple[float, float]],
          role: str) -> Mesh:
     """A closed rim round an outline: `section` is a loop of (out from the outline, sink)."""
-    rings, section = [], boxed(section, face.detail)
+    rings = []
+    if len(section) > 5:
+        section = boxed(section, face.detail)
     for (a, b), (na, nb) in zip(points, _edge_normals(points)):
         rings.append([face.at(a + na * out, b + nb * out, sink) for out, sink in section])
     if face.detail.slack:
