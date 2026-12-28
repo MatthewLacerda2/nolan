@@ -32,6 +32,7 @@ class Mesh:
     roles: tuple[str, ...]
     uvs: tuple[tuple[Vec2, ...], ...] = ()      # each face's corners, in metres; () for none
     sharp: tuple[tuple[int, int], ...] = ()     # edges to shade hard, whatever their angle
+    soft: tuple[tuple[int, int], ...] = ()      # edges of a round to shade soft, for a family that shades hard by the angle
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ class MeshBuilder:
         self.roles.append(role)
 
     def add(self, mesh: Mesh) -> None:
-        """Another mesh beside what is here, without its UVs and sharp edges."""
+        """Another mesh beside what is here, without its UVs and its sharp and soft edges."""
         base = len(self.verts)
         self.verts.extend(mesh.verts)
         self.faces.extend(tuple(i + base for i in f) for f in mesh.faces)
@@ -257,11 +258,12 @@ def mirror_x(mesh: Mesh) -> Mesh:
 
 
 def with_mirror(mesh: Mesh) -> Mesh:
-    """The mesh plus its mirror image across the YZ plane, UVs and sharp edges with it."""
+    """The mesh plus its mirror image across the YZ plane, UVs, sharp and soft edges with it."""
     twin, n = mirror_x(mesh), len(mesh.verts)
     return Mesh(mesh.verts + twin.verts, mesh.faces + tuple(tuple(i + n for i in f) for f in twin.faces),
                 mesh.roles + twin.roles, mesh.uvs + twin.uvs,
-                mesh.sharp + tuple((a + n, b + n) for a, b in twin.sharp))
+                mesh.sharp + tuple((a + n, b + n) for a, b in twin.sharp),
+                mesh.soft + tuple((a + n, b + n) for a, b in twin.soft))
 
 
 # ---------- operations -------------------------------------------------------

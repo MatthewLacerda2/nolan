@@ -8,10 +8,11 @@ A sheet that is open has a wrong side too: one that lies on level 0's surface ha
 """
 import math
 from collections.abc import Collection, Mapping, Sequence
+from dataclasses import replace
 from typing import NamedTuple
 
 from .levels import LEVELS
-from .mesh import Mesh, Vec3, cross, dot, face_normal, norm, sub
+from .mesh import Mesh, Vec3, cross, dot, face_area, face_normal, norm, sub
 from .rules import Problem, box_of
 
 TURNED: float = math.radians(10)    # a point shaded farther than this off what level 0 has near it is lit wrong, and ..
@@ -29,9 +30,20 @@ SPREAD: tuple[float, float] = (0.7548776662466927, 0.5698402909980532)      # st
 
 # ---------- how a surface is shaded -------------------------------------------
 
-def corner_normals(mesh: Mesh, smooth: bool = True) -> list[tuple[Vec3, ...]]:
+def creased(mesh: Mesh, angle: float) -> Mesh:
+    """The mesh with every edge that turns more than `angle` sharp, but for its soft ones: what a family gets that shades by the angle
+    (`core.objects.weighed_object`)."""
+    flat, sides = [norm(face_normal(mesh, f)) for f in mesh.faces], {}
+    for k, f in enumerate(mesh.faces):
+        for a, b in zip(f, (*f[1:], f[0])):
+            sides.setdefault((min(a, b), max(a, b)), []).append(k)
+    soft, least = {(min(e), max(e)) for e in mesh.soft}, math.cos(angle)
+    return replace(mesh, sharp=tuple(e for e, own in sides.items() if e not in soft and len(own) == 2 and dot(flat[own[0]], flat[own[1]]) < least))
+
+
+def corner_normals(mesh: Mesh, smooth: bool = True, by_area: bool = False) -> list[tuple[Vec3, ...]]:
     """The normal that each corner of each face is shaded with, as Blender has it: the mean of the faces round its
-    point, by their angle there, as far as a sharp edge; or without `smooth` its face's own."""
+    point, by their angle there or `by_area`, as far as a sharp edge; or without `smooth` its face's own."""
     flat = [norm(face_normal(mesh, f)) for f in mesh.faces]
     if not smooth:
         return [(n,) * len(f) for n, f in zip(flat, mesh.faces)]
@@ -50,15 +62,15 @@ def corner_normals(mesh: Mesh, smooth: bool = True) -> list[tuple[Vec3, ...]]:
         if len(own) == 2 and edge not in hard:
             for i in edge:
                 fan[root((own[0], i))] = root((own[1], i))
-    total = {}
+    total, areas = {}, [face_area(mesh, f) for f in mesh.faces] if by_area else ()
     for k, f in enumerate(mesh.faces):
         for before, i, after in zip((f[-1], *f), f, (*f[1:], f[0])):
             p = mesh.verts[i]
             one, two = norm(sub(mesh.verts[before], p)), norm(sub(mesh.verts[after], p))
-            angle, at = math.acos(max(-1.0, min(1.0, dot(one, two)))), root((k, i))
+            weight, at = areas[k] if by_area else math.acos(max(-1.0, min(1.0, dot(one, two)))), root((k, i))
             x, y, z = total.get(at, (0.0, 0.0, 0.0))
             n = flat[k]
-            total[at] = x + n[0] * angle, y + n[1] * angle, z + n[2] * angle
+            total[at] = x + n[0] * weight, y + n[1] * weight, z + n[2] * weight
     return [tuple(norm(total[root((k, i))]) for i in f) for k, f in enumerate(mesh.faces)]
 
 
@@ -69,9 +81,9 @@ class Shaded(NamedTuple):
     normals: Sequence[tuple[Vec3, Vec3, Vec3]]
 
 
-def shaded(mesh: Mesh, smooth: bool = True) -> Shaded:
+def shaded(mesh: Mesh, smooth: bool = True, by_area: bool = False) -> Shaded:
     out = Shaded(mesh.verts, [], [])
-    for f, own in zip(mesh.faces, corner_normals(mesh, smooth)):
+    for f, own in zip(mesh.faces, corner_normals(mesh, smooth, by_area)):
         for k in range(1, len(f) - 1):
             out.triangles.append((f[0], f[k], f[k + 1]))
             out.normals.append((own[0], own[k], own[k + 1]))
