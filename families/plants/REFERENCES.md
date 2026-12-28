@@ -46,6 +46,28 @@ search result quoted of the page named. What no extract gave is marked *by eye*.
 
 A plant is drawn 1 to 2.4 m wide: the younger half of those widths is *by eye*, as the figures are of grown ones.
 
+## Climbers
+
+| What | A real one | Drawn |
+|---|---|---|
+| Common ivy (*Hedera helix*), leaf | 4 to 10 cm long, three to five lobes on climbing stems [19, 20] | 5 to 8 cm wide, 3.7 at the tips |
+| its stems | to 25 cm through when old [19]; none found for a house wall | 3.6 mm at the tips, 6.4 cm at the ground at the most, *by eye* |
+| its height | to 30 m [21] | the wall's |
+| its foliage on a wall | about 20 cm thick, 10 on a frame [22] | within 24 cm |
+| Boston ivy (*Parthenocissus tricuspidata*), leaf | 5 to 10 cm wide [23], 10 to 20 [20], 10 to 18 [11]; three lobes | 9.5 to 17 cm wide, the young ones the smaller |
+| its height | 9 to 18 m [24] | the wall's |
+| its autumn | brilliant red; yellow, red, burgundy [24] | orange-red to burgundy, by patches |
+| Bougainvillea (*B. glabra*), leaf | to 13 cm long [25]; 4 to 13 [26] | 6 to 9.5 cm, *by eye* the middle of that |
+| its bracts | 2.4 to 5.2 cm long, three to a cluster of three flowers [27] | 2.8 to 4.4 cm |
+| its height | 4 to 8 m, 2.5 to 4 m wide [25] | to 8 m |
+| Shoots that arch off the wall | no figure found | 35 to 85 cm long, *by eye* |
+
+How far apart stems stand, how thick they are and how the cover differs from wall to wall are *by eye*. A bougainvillea does not live through a New York winter;
+it is for warmer places, and "winter" is its season without bracts.
+
+**Leaf over the wall.** Ivy has 2.6 to 7.7 square metres of leaf to one of wall [22], Boston ivy 3.5 to 4 [28]. Drawn it is 2 to 2.5 at the median, on the
+places the stems take: those leaves are flat, face out and hide the wall with less. The rule's spans (`SPANS`) are *by eye*, round what the seeds make.
+
 ## Leaf area
 
 `leaf area over its ground` keeps a loose plant from looking bare. No figure was found for one plant's own ground. Pinyon and juniper woodland has
@@ -75,3 +97,13 @@ As quoted by a search engine, December 2026:
 16. University of Georgia Extension C 956, 'Pfitzeriana'
 17. NC State, University of Florida and Virginia Tech Extension, 'Blue Rug'
 18. A study of young and mature pinyon-juniper stands: projected leaf area 1.72 and 1.85
+19. New York Botanical Garden, EcoQuest 2018, *Hedera*
+20. Virginia Tech Dendrology, English ivy and Boston ivy
+21. Woodland Trust, ivy
+22. Ottelé, on green facades, in *CityGreen* 7 and a TU Delft thesis; the leaf areas there are Bartfelder and Köhler's of 1987
+23. Purdue Arboretum, *Parthenocissus tricuspidata*
+24. NC State Extension, the same
+25. Royal Horticultural Society, *Bougainvillea glabra*
+26. Dimensions.com, the same
+27. Flora of the Guianas, the same
+28. A study of a double-skin green facade of Boston ivy in a Mediterranean climate (University of Lleida)

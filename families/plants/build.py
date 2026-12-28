@@ -26,7 +26,7 @@ def build_plant(spec: PlantSpec, plan: Plan | None = None,
     if plan.growth.foliage:
         leaves = role_material(f"{PREFIX}leaves", 0.5, 0.0, double_sided=True)
         objects.append(painted("Leaves", *plan.leaves(), leaves, collection))
-    if plan.growth.heads:
+    if plan.growth.heads or plan.growth.climb and plan.growth.climb.bracts:
         petals = role_material(f"{PREFIX}flowers", 0.7, 0.0, double_sided=True)
         objects.append(painted("Flowers", *plan.flowers(), petals, collection))
     for obj in objects:
