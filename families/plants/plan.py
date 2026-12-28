@@ -67,7 +67,7 @@ class Plan:
         potted = growth.potted
         if growth.foliage or potted and (potted.leaves or potted.fronds or potted.stalks):
             out["leaves"] = self.leaves()
-        if growth.heads or potted and potted.petals:
+        if growth.heads or growth.climb and growth.climb.bracts or potted and potted.petals:
             out["flowers"] = self.flowers()
         if potted and not potted.opening.vase:
             out["soil"] = soil_mesh(potted.opening, int(seeded_by(self.spec)("soil").draw((0, 1e6))))      # its shape: not the colour seed's
