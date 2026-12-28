@@ -154,7 +154,7 @@ the car has no room for reads `none`.
 
 ## Levels of detail
 
-`--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 38% and 17% of the triangles of level 0. **Each
+`--lod 0 1 2` (root `README.md`, *Levels of detail*) puts coarser cars in the same file, about 40% and 19% of the triangles of level 0. **Each
 object goes coarse by its own size on the screen**: the body, `Trim`, `Chrome`, `Plates` and `Underside` by the car's length, the glass and the
 lamps sooner, the wheels, which are the smallest, first. So a wheel or a lamp may be at a coarser level than the body it stands in, never at a finer
 one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py`, `tests/pure_cars_levels.py`).
@@ -163,9 +163,9 @@ one, and the parts are made to fit at every such mix (`tests/test_cars_levels.py
 |---|---|---|
 | the body | fewer stations and rows, both rows of the shoulder's crease, lit as level 0 is | the same, fewer still |
 | shut lines | a plain slot without its bevels | gone |
-| side glass, screens | set in under their frame, without the step down to them | without their frame |
+| side glass, screens | set in under their frame, without the step down to them | the same |
 | wheel arches | fewer sides, the lip or the flare round them on the same ones | without the lip |
-| lamps | the same cells, bowls and eyes, without ribs and what their pocket hides | fewer points of each |
+| lamps | the same cells, bowls and eyes, without what their pocket hides; ribs go, but on a clear pane, where fewer, wider ones stand for them | the same, fewer points |
 | grille, intakes | bars wide enough to be seen; bright ones too thin for that become fewer that cover as much, others go and leave a dark face | the same |
 | wipers, bright edges of handles, a hinge's barrel | thinner, or gone | gone |
 | plates | with their holder | alone |

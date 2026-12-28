@@ -30,7 +30,7 @@ import math
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
-from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, dot, norm, sub
 
 from .laid import Face, Place, Skin
 
@@ -564,13 +564,16 @@ def build_shell(lay: Layout, detail: Detail = FULL, ends: Detail = FULL) -> Mesh
     return mb.mesh()
 
 
+TOP_ROWS = (J_EDGE + 1, J_PILLAR + 1, ROWS - 1)        # where the roof and the bonnet are looked at for a turn past this:
+TURN = math.radians(9)
 TURNS = {J_CREASE, J_CREASE + 1}        # the shoulder turns between two rows, and an end over a bumper's ledge: without the
 LEDGE_ROWS = {J_BUMPER_TOP, J_BUMPER_TOP + 1, J_BUMPER_TOP + 2}         # row past it, that would bend the light of all the panel over it
 
 
 def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
     """The shell without the stations and the rows that make no difference. The front, the middle and the tail have
-    rows of their own, sewn together where they meet; a row or a station where a role changes stays."""
+    rows of their own, sewn together where they meet; a row or a station where a role changes stays, and
+    the stations on either side of a turn of the roof or the bonnet, or its light would bend that of all the face beside it."""
     ys, sizes = stations(lay), _end_sizes(lay)
     sections = [station_points(lay, y, sizes) for y in ys]
     roles = [[face_role(lay.zones, j, 0.5 * (a + b)) for j in range(ROWS - 1)] for a, b in zip(ys, ys[1:])]
@@ -578,10 +581,15 @@ def _coarse_shell(lay: Layout, detail: Detail, ends: Detail) -> Mesh:
     front = next(i for i, y in enumerate(ys) if y >= lay.front.y + lay.front.radius)
     back = max(i for i, y in enumerate(ys) if y <= lay.rear.y - lay.rear.radius)
     last = len(ys) - 1
+
+    def turn(i: int, j: int) -> float:
+        p, q, r = (sections[k][j] for k in (i - 1, i, i + 1))
+        return math.acos(max(-1.0, min(1.0, dot(norm(sub(q, p)), norm(sub(r, q))))))
+    beside = {k for i in range(1, last) if max(turn(i, j) for j in TOP_ROWS) > TURN for k in (i - 1, i, i + 1)}
     blocks = [(0, front, ends), (front, back, detail), (back, last, ends)]
     of: dict[int, set[int]] = {}        # a station that is kept -> its rows
     for low, high, own in blocks:
-        ks = [low + k for k in own.kept(sections[low:high + 1], [k - low for k in turns if low < k < high])]
+        ks = [low + k for k in own.kept(sections[low:high + 1], [k - low for k in (*turns, *beside) if low < k < high])]
         parted = {j for i in range(low, high) for j in range(1, ROWS - 1) if roles[i][j] != roles[i][j - 1]}
         rows = own.kept([[sections[k][j] for k in ks] for j in range(ROWS)], parted | set(SIDE) | TURNS | (LEDGE_ROWS if own is ends else set()))
         for k in ks:
