@@ -24,7 +24,7 @@ from families.buildings.spec import DEPTH_RANGE, FACE_NAMES, WIDTH_MIN, Building
 from families.buildings.spec import LEVELS as FACE_LEVELS
 from families.buildings.styles import STYLES
 from families.buildings.windows import FRAME, PANE_IN
-from tests.seen import hole_problem
+from tests.seen import Hole, hole_problem
 from tests.sweep import sweep_problems
 
 ALL = range(len(LEVELS))
@@ -143,13 +143,25 @@ def part_problem(plan: Plan) -> str | None:
     return None
 
 
+def _holes(plan: Plan) -> list[Hole]:
+    """What is cut from the walls. A cut goes in from the face that it stands out of."""
+    out = []
+    for tier in plan.tiers:
+        for cut in tier.cutters:
+            back = next(f"{'+-'[end]}{'xy'[k]}" for k in (0, 1) for end in (0, 1)
+                        if (cut.hi[k] > tier.hi[k] + 1e-6 if end else cut.lo[k] < tier.lo[k] - 1e-6))
+            out.append(Hole(tuple(map(max, cut.lo, tier.lo)), tuple(map(min, cut.hi, tier.hi)), back))
+    return out
+
+
 def closed_problem(plan: Plan) -> str | None:
     """Whether something closed is open at a coarser level: a flight without its treads, a parapet's cap without its inner side, a skylight
     without its ends. A window has a rule of its own, iron is bars, seen through at every level, and close behind the frame
     of the door under a stoop is the stone of its casing."""
     size = extents(plan)
     slacks = [{role: detail_at(level, across).slack for role, across in size.items()} for level in ALL]
-    return hole_problem([by_part(plan, level) for level in ALL], slacks, both_sides={"metal", "awning"}, skip=lambda tag, role: (
+    return hole_problem([by_part(plan, level) for level in ALL], slacks, both_sides={"metal", "awning"},
+                        holes=_holes(plan), hollowed="tier", skip=lambda tag, role: (
         tag in GONE | {"tier", "window"} or role == "metal" or (tag, role) == ("under_door", "frame")))
 
 
@@ -411,8 +423,8 @@ class FlagTests(unittest.TestCase):
         self.assertIn("and blind 0.00", window_problem(dark))
 
     def test_a_closed_thing_that_is_open_is_flagged(self):
-        """A flight without its treads, on a middling house and a tall one, a tower's parapet without the inner side of its cap, and a
-        skylight of each form without the faces of its ends."""
+        """A flight without its treads, on a middling house and a tall one, a door's frame without its sides, a tower's
+        parapet without the inner side of its cap, and a skylight of each form without the faces of its ends."""
         def faces(plan: Plan, tag: str, role: str, gone) -> str:
             """What is said of the plan without the coarser faces of a part that `gone` says of, by their normal and corners."""
             def cut(i: Item) -> Item | None:
@@ -429,6 +441,9 @@ class FlagTests(unittest.TestCase):
         for floors in (3, 8):
             plan = plan_building(BuildingSpec("brownstone", seed=1, floors=floors))
             self.assertIn("stoop trim +z is open", faces(plan, "stoop", "trim", lambda n, _: n[2] > 0.99))
+
+        plan = plan_building(BuildingSpec("brownstone", seed=0))        # and a door's frame, whose glass ends beside it in a hole
+        self.assertIn("door frame +z is open", faces(plan, "door", "frame", lambda n, _: n[2] > 0.99))
 
         plan = plan_building(BuildingSpec("glass_tower", 20.0, 20.0, 12, 1))
         middle = [(a + b) / 2 for a, b in zip(plan.tiers[-1].lo, plan.tiers[-1].hi)]
