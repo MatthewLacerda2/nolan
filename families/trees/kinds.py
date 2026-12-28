@@ -185,7 +185,7 @@ HONEY_LOCUST = Species(
     bark={"foot": "#3d352e", "old": "#41382f", "pale": "#75685a", "twig": "#54412f"},
     greens=("#86a146", "#7c9a3f", "#90a94f", "#739139"),
     autumn=(("#d9b431", "#c4962c"), ("#dfc044", "#caa035"), ("#cfa92f", "#b58a2c")),
-    triangle_suggestion=475_000, coarser_suggestions=(180_000, 38_000),
+    triangle_suggestion=475_000, coarser_suggestions=(180_000, 31_000),
     triangle_ceiling=2_000_000,
 )
 
