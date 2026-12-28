@@ -244,10 +244,15 @@ class LevelTests(unittest.TestCase):
         self.assertEqual([entry["level"] for entry in sidecar["lod"]["levels"]], [2])
 
     def test_levels_that_are_not_made_are_refused(self):
-        for family, levels in ((CARS, ["0"]), (CARS, ["0", "1"]), (VESSELS, ["3"]), (VESSELS, ["1", "0"]),
-                               (VESSELS, ["0", "0"]), (VESSELS, ["-1"]), (VESSELS, [])):
-            with self.assertRaises(SystemExit, msg=(family, levels)):
-                generate.main([*family, "--out", os.path.join(self.tmp, "x.glb"), "--lod", *levels])
+        def refused(*levels):
+            with self.assertRaises(SystemExit, msg=levels):
+                generate.main([*VESSELS, "--out", os.path.join(self.tmp, "x.glb"), "--lod", *levels])
+        for levels in (["3"], ["1", "0"], ["0", "0"], ["-1"], []):
+            refused(*levels)
+        with mock.patch.object(self.vessels, "level_triangles"):
+            del self.vessels.level_triangles        # as a family that makes none is, until the patch ends
+            refused("0")
+            refused("0", "1")
         self.assertEqual(os.listdir(self.tmp), [])
 
     def build(self, change) -> tuple[list, dict]:
