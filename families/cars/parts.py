@@ -8,8 +8,9 @@ import math
 from collections.abc import Sequence
 from dataclasses import replace
 
-from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, box, dot, ellipse, extrude, loft,
+from core.mesh import (FULL, Detail, Mesh, MeshBuilder, Vec3, add, bounds, box, dot, ellipse, extrude, loft,
                        moved, norm, revolve, sub, sweep, turned, with_mirror)
+from core.rays import RayMesh
 
 from .body import Surface
 from .laid import Made, around, clip, lofted, sides
@@ -501,6 +502,18 @@ def skid_plate(on: Surface, top: float, floor: Sequence[tuple[float, float]], lo
             for d, out in ((-0.045, 0.65), (-0.025, 1.0), (0.025, 1.0), (0.045, 0.65))]
     rings = [ring(x, out * SKID_OUT) for x, out in ((-half, 0.3), (0.02 - half, 0.65), *ribs, (half - 0.02, 0.65), (half, 0.3))]
     return None, [lofted(on.detail, rings, "chrome", fan=True)]
+
+
+def stands_before(one: Mesh, other: Mesh) -> Vec3 | None:
+    """A place of `one` that hides the foot of `other` from who stands ahead of the car, or None."""
+    (x0, _, z0), (x1, _, _) = bounds([other])
+    near, far = RayMesh(one), RayMesh(other)
+    for z in (z0 + up for up in (0.0005 + 0.0035 * j for j in range(16))):
+        for x in (x0 + (x1 - x0) * i / 16 for i in range(1, 16)):
+            hits = [rays.cast((x, -9.0, z), (0.0, 1.0, 0.0)) for rays in (near, far)]
+            if None not in hits and hits[0][0][1] < hits[1][0][1]:
+                return hits[0][0]
+    return None
 
 
 # ---------- extras ---------------------------------------------------------

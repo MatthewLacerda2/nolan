@@ -15,7 +15,7 @@ from core.rules import Problem, Range, box_of, boxes_meet, depth_inside, unheld
 from .body import LEAN_ROOM, ROWS, glass_ends, roof_y, row_line, stations
 from .dress import FACING, PRESSINGS
 from .laid import across
-from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach
+from .parts import ARCH_SEGMENTS, FLARE, WELD, arch_reach, stands_before
 from .plan import plan_to_dict
 from .shape import RAKE_FADE
 
@@ -712,7 +712,8 @@ def _rail_problem(plan, car):
 
 
 def _skid_problem(plan, car):
-    """A skid plate that the body hides, seen from ahead or from below, or that hangs into the clearance."""
+    """A skid plate that the body hides, seen from ahead or from below, that hangs into the clearance, or that stands
+    before the number plate."""
     mesh = next((part.mesh for part in car.parts if part.name == "skid_plate"), None)
     if not mesh:
         return None
@@ -729,6 +730,9 @@ def _skid_problem(plan, car):
                 near, body = (rays.near(*across, (x, x, at, at)).cast(start, way) for rays in (plate, skin))
                 if near is None or body is None or near[0][axis] > body[0][axis] - SKID_SHOWS:
                     return Problem("skid_plate", "buried in the body", f"seen from {seen} at x = {x:.2f}, {at:.2f}")
+    holder = next(part.mesh for part in car.parts if part.name == "plate_front")
+    if at := stands_before(mesh, holder):
+        return Problem("skid_plate", "goes through the number plate", f"at {at}")
     return None
 
 

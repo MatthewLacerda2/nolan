@@ -14,8 +14,9 @@ full detail.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
-from core.mesh import Vec3, dot, lerp, norm, sub
+from core.mesh import Vec3, bounds, dot, lerp, norm, sub
 
 from . import fittings, lamps, lines, parts, tails
 from .body import (J_BELT, J_BUMPER_LO, J_EDGE, J_GLASS_TOP, LEDGE, ROWS, glass_ends, row_line, station_line)
@@ -32,6 +33,7 @@ SPARE = 0.95            # the cover of a spare wheel on the tail, as a share of 
 RAIL_FALL = (0.12, 0.05)    # a roof rail ends where the roof falls faster than this, m per m, or this far under its top, m
 RACK_ON = 0.026         # a rack's bar over the middle of the rail it lies on, m
 FILLER = 0.062          # half the fuel filler's flap, m
+SKID_UNDER = 0.004      # a skid plate that would stand before the number plate ends this far under it, m
 WELL_CLEAR = 0.14       # room between a tyre and the inner wall of its wheel well, m
 
 
@@ -44,7 +46,7 @@ def front(car: Draft) -> None:
     top = k.bonnet - lay.front.drop - NOSE_LINE - 0.006     # under the bonnet's line
     inner, level = head_lamps(car, ledge, top)
     middle = Place((0.0, k.y0, 0.0), FRONT)
-    plate = lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
+    plate = _plate_height(car)
     lip, ceiling = (car.lip(True) + 0.018 if "skid_plate" not in car.v.options else _skid_top(car) + 0.012), lay.z_bumper[1] - 0.065    # room for intakes
     # the foot of a grille that goes down behind the plate: a strip stays free below it
     foot = max(plate - fittings.PLATE[1] + 0.02, lip + 0.075)
@@ -836,9 +838,7 @@ def options(car: Draft) -> None:
         car.wear("running_board", parts.running_board, None, BOTH, y0=k.yf + k.ra + 0.08,
                  y1=min(k.yr - k.ra - 0.08, car.cab_end), z=k.clear)
     if "skid_plate" in fitted:
-        ys = [lay.front.y + (k.yf - k.ra - 0.02 - lay.front.y) * t for t in (0.0, 0.15, 0.4, 0.7, 1.0)]
-        car.wear("skid_plate", parts.skid_plate, top=_skid_top(car), floor=[p[1:] for p in row_line(lay, 0, ys)],
-                 low=k.clear, half=0.42 * k.width / 2)
+        car.wear("skid_plate", parts.skid_plate, **_skid_size(car, _skid_top(car)))
     name, make = ("arch_flare", parts.arch_flare) if "arch_flares" in fitted else ("arch_lip", parts.arch_lip)
     for y in (k.yf, k.yr):
         car.wear(name, make, None, BOTH, y=y, z=k.r, radius=k.ra, form=k.form, z_low=lay.floor.at(y) + 0.03)
@@ -846,9 +846,25 @@ def options(car: Draft) -> None:
         _rear_wiper(car)
 
 
+def _plate_height(car: Draft) -> float:
+    """The middle of the front number plate, under the bumper's upper edge."""
+    return car.lay.z_bumper[1] - 0.036 - fittings.PLATE[1]
+
+
 def _skid_top(car: Draft) -> float:
-    """How far a skid plate comes up the face of the front bumper, under its intakes."""
-    return car.lip(True) + 0.075
+    """How far a skid plate comes up the face of the front bumper, under its intakes, and under the number plate where
+    it would stand before that."""
+    top, height = car.lip(True) + 0.075, _plate_height(car)
+    _, (skid,) = parts.skid_plate(car.on, **_skid_size(car, top))
+    _, (holder, _) = fittings.plate(car.on.face(Place((0.0, car.k.y0, 0.0), FRONT)), height)
+    return bounds([holder])[0][2] - SKID_UNDER if parts.stands_before(skid, holder) else top
+
+
+def _skid_size(car: Draft, top: float) -> dict[str, Any]:
+    """The measures of a skid plate that comes up to `top`."""
+    k, lay = car.k, car.lay
+    ys = [lay.front.y + (k.yf - k.ra - 0.02 - lay.front.y) * t for t in (0.0, 0.15, 0.4, 0.7, 1.0)]
+    return {"top": top, "floor": [p[1:] for p in row_line(lay, 0, ys)], "low": k.clear, "half": 0.42 * k.width / 2}
 
 
 def _rear_wiper(car: Draft) -> None:

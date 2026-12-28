@@ -27,7 +27,7 @@ from core.mesh import (FULL, Detail, add, bounds, cross, dot, face_area, moved, 
 from core.rays import RayMesh
 from families import cars
 from families.cars import measured, parts, shape, tails
-from families.cars.body import J_CREASE, Curve, Surface, half_section
+from families.cars.body import J_CREASE, J_ROCKER, Curve, Surface, half_section, wrap_lines
 from families.cars.fittings import FILLS, FRAMES, badge, exhaust, wiper
 from families.cars.kind import PAINTS, SHOULDERS
 from families.cars.kinds import KINDS
@@ -721,6 +721,18 @@ class PlanTests(unittest.TestCase):
                 off = replace(car, parts=tuple(replace(p, mesh=moved(p.mesh, by)) if p.name == "skid_plate" else p for p in car.parts))
                 self.assertIn(rule, _skid_problem(plan, off).rule)
         self.assertGreater(seen, 5)
+
+    def test_a_skid_plate_ends_under_the_number_plate(self):
+        """On trucks where it, or its middle rib, once stood before that: as high as it comes on the others, the rule flags it."""
+        for spec in (*(CarSpec("pickup", s) for s in (19, 23, 80095, 80108)), *(CarSpec("pickup", s, design="offroad") for s in (80009, 80256))):
+            plan = plan_car(spec)
+            car = plan.meshes()
+            self.assertIsNone(_skid_problem(plan, car), spec)
+            part = next(p for p in plan.parts if p.name == "skid_plate")
+            row = wrap_lines(plan.layout, True)[J_ROCKER + 1]
+            _, (high,) = part.make(plan.surface, **{**part.size, "top": row[len(row) // 2][2] + 0.075})
+            off = replace(car, parts=tuple(replace(p, mesh=high) if p.name == "skid_plate" else p for p in car.parts))
+            self.assertIn("number plate", str(_skid_problem(plan, off)), spec)
 
     def test_a_high_roof_climbs_in_its_own_way_over_doors_as_high_as_the_screen(self):
         """In a step, in a slope or as a cap on a low roof: a step is all up sooner than a slope, and under each the doors
