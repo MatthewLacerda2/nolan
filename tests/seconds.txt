@@ -737,8 +737,10 @@ tests/pure_street.py FittingTests.test_a_solid_that_stands_out_is_in_one 0.0
 tests/pure_street.py FittingTests.test_every_part_that_stands_out_is_in_one 1.0
 tests/pure_street.py FittingTests.test_only_a_row_building_has_them 0.0
 tests/pure_street.py StreetTests.test_a_front_too_narrow_for_two_shops_has_one 1.6
+tests/pure_street.py StreetTests.test_a_landings_walls_run_into_their_newels 1.1
 tests/pure_street.py StreetTests.test_a_water_table_ends_at_the_steps 0.2
 tests/pure_street.py StreetTests.test_every_seed_keeps_the_street_rules 106.0
+tests/pure_street.py StreetTests.test_faces_of_one_material_in_one_plane_are_flagged 0.1
 tests/pure_street.py StreetTests.test_forced_options_are_built 2.8
 tests/pure_street.py StreetTests.test_neighbours_have_different_ground_floors 0.7
 tests/pure_street.py StreetTests.test_no_part_floats 4.5

@@ -262,6 +262,14 @@ def one_plane_problem(plan):
     roof's parts are held to that between two materials alone, and a fire escape's bars are not."""
     apart = ("escape", *KINDS)
     kept = {f: tuple(x for x in getattr(plan, f) if x.tag not in apart) for f in ("parts", "quads", "solids")}
+    # a storey's windows are a copy of the ones below: over the second, only what a moulding runs past
+    second = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
+    bands = {(min(zs), max(zs)) for q in plan.quads if q.tag in ("water_table", "course") for zs in [[p[2] for p in q.pts]]}
+    heights = {(b.lo[2], b.hi[2]) for b in kept["parts"]}
+    looked_at = {(low, high) for low, high in heights
+                 if low < second or any(low < top + 1e-3 and foot < high + 1e-3 for foot, top in bands)}
+    kept["parts"] = tuple(b for b in kept["parts"]
+                          if b.tag not in ("", "dressing") or (b.lo[2], b.hi[2]) in looked_at)
     return plane_problem(replace(plan, tiers=(), rooftop=(), **kept), alike=True)
 
 
