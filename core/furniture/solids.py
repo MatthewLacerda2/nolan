@@ -27,6 +27,7 @@ TURNED = 6              # the least sides of one that gets thicker and thinner: 
 BENT = 0.25             # how much of a bar's thickness the slack takes at most where it bends
 THIN = 0.035             # how much of a bar's thickness, or of its length where it is flat as a canopy, the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
+MORE = (1.0, 1.5, 2.0)  # how many times the slack is left out at a level: the first that makes the piece any lighter than it is at full detail
 APART = 0.3             # how much of a tub's wall the slack takes at most
 NARROW = 0.13           # a basket is plain where the slack is this much of a strand's breadth
 WAVE = 0.16             # how far a basket's strand swings to either side of its ribs, over its breadth
@@ -78,19 +79,26 @@ def role_meshes(parts: Sequence[Part], solids: Mapping[str, Sequence[Mesh]], rol
     """One mesh for each role, an object each, at a level of detail: what a part leaves out goes by the size of the object it is in.
     `solids` are the parts' meshes at full detail, by name, and `mesh_of` makes them at another; `hard` is
     the angle past which an edge of a role shades so. A role with nothing left is
-    not among them, and one that a level makes no lighter is as at the level before."""
-    out = {}
-    for role in roles:
-        own = [p for p in parts if p.role == role]
-        some = [[m for p in own for m in solids[p.name]]]
-        lo, hi = bounds(some[0])
-        for n in range(1, level + 1):
-            detail = detail_at(n, max(b - a for a, b in zip(lo, hi)))
-            meshes = [m for p in own for m in mesh_of(p, detail, hard(role))]
-            some.append(min(meshes, some[-1], key=lambda ms: sum(map(triangles, ms))))      # which lines stay is a choice: it may come out worse
-        if some[-1]:
-            out[role] = joined(some[-1])
-    return out
+    not among them, and one that a level makes no lighter is as at the level before. A piece so small and plain that all of it would be as heavy
+    as at full detail leaves out things a little larger (`MORE`)."""
+    own = {role: [p for p in parts if p.role == role] for role in roles}
+    now = full = {role: [m for p in some for m in solids[p.name]] for role, some in own.items()}
+    sizes = {role: max(b - a for a, b in zip(*bounds(some))) for role, some in full.items()}
+    for n in range(1, level + 1):
+        before = now
+        for more in MORE:
+            now = {}
+            for role, some in own.items():
+                detail = detail_at(n, more * sizes[role])
+                meshes = [m for p in some for m in mesh_of(p, detail, hard(role))]
+                now[role] = min(meshes, before[role], key=_count)       # which lines stay is a choice: it may come out worse
+            if sum(map(_count, now.values())) < sum(map(_count, full.values())):
+                break
+    return {role: joined(meshes) for role, meshes in now.items() if meshes}
+
+
+def _count(meshes: Sequence[Mesh]) -> int:
+    return sum(map(triangles, meshes))
 
 
 # ---------- bars --------------------------------------------------------------

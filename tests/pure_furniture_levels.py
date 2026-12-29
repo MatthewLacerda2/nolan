@@ -149,7 +149,7 @@ class PartTests(unittest.TestCase):
 
     def test_a_pleat_shades_hard_and_nothing_else_of_a_tufted_panel(self):
         """The padding stands higher to both sides of the middle of each edge that is told to be hard, and each two buttons next to each other
-        are joined by such edges."""
+        are joined by such edges, as an outer one is to the edge."""
         for rows, tall in ((1, 0.10), (2, 0.12), (3, 0.16), (4, 0.20), (5, 0.25)):
             quilt = replace(PARTS["a tufted panel"], outline=bowed(0.8, 2 * tall, 0.02), rows=rows)
             for level, size in ((1, 0.8), (1, 2.0), (2, 1.0), (2, 2.0)):
@@ -167,6 +167,9 @@ class PartTests(unittest.TestCase):
                 for s, t in pairs:
                     way = [abs((a - s[0]) * (t[1] - s[1]) - (b - s[1]) * (t[0] - s[0])) < 1e-4 and s[0] < a < t[0] for a, b in half]
                     self.assertTrue(any(way), (rows, level, size, s, t))
+                for u, v in studs:              # and from an outer one straight on, past the last row
+                    if rows > 1 and abs(v) > max(abs(b) for _, b in studs) - 1e-6:
+                        self.assertTrue(any(abs(a - u) < 1e-3 and b / v > 1 for a, b in half), (rows, level, size, u, v))
 
     def test_the_cords_of_a_rush_seat_are_shaded_by_how_far_their_sides_reach(self):
         seat, detail = PARTS["a rush seat"], detail_at(1, SIZE)
