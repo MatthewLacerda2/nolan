@@ -53,18 +53,17 @@ class Form(NamedTuple):
     across: tuple[float, ...]           # where the points on one are; from margin to margin, without a rib, where the first is -1
 
 
-_SWORD = tuple(k / 14 for k in range(15)), tuple(k / 8 for k in range(9))
 COARSER: dict[str, tuple[Form, Form]] = {
     "monstera": (Form((), (0.0, 0.05, 1.0)), Form((), (0.0, 1.0))),       # and a point where the cut beside each lobe starts
     "elliptic": (Form((0.0, 0.1, 0.28, 0.5, 0.72, 0.9, 1.0), (0.0, 0.05, 1.0)), Form((0.0, 0.12, 0.4, 0.74, 1.0), (0.0, 1.0))),
     "fiddle": (Form((0.0, 0.06, 0.2, 0.36, 0.52, 0.68, 0.84, 1.0), (0.0, 0.05, 1.0)), Form((0.0, 0.14, 0.38, 0.62, 0.84, 1.0), (0.0, 1.0))),
-    "sword": (Form(_SWORD[0], (0.0, 0.86, 1.0)), Form(_SWORD[1], (0.0, 1.0))),
-    "spatula": (Form((0.0, 0.35, 0.6, 0.86, 1.0), (0.0, 1.0)), Form((0.0, 0.66, 1.0), (0.0, 1.0))),
+    "sword": (Form(tuple(k / 14 for k in range(15)), (0.0, 0.86, 1.0)), Form((0.0, 0.2, 0.4, 0.6, 0.8, 0.94, 1.0), (0.0, 0.86, 1.0))),       # its margin shows
+    "spatula": (Form((0.0, 0.2, 0.6, 0.88, 0.955, 1.0), (0.0, 0.7, 1.0)), Form((0.0, 0.5, 0.82, 0.95, 1.0), (0.0, 1.0))),
     "lance": (Form((0.0, 0.2, 0.45, 0.72, 1.0), (0.0, 1.0)), Form((0.0, 0.4, 1.0), (0.0, 1.0))),
-    "round": (Form((0.0, 0.2, 0.62, 1.0), (-1.0, 1.0)), Form((0.0, 0.35, 1.0), (-1.0, 1.0))),
+    "round": (Form((0.0, 0.14, 0.4, 0.75, 1.0), (-1.0, 1.0)), Form((0.0, 0.2, 0.62, 1.0), (-1.0, 1.0))),
     "tulip": (Form((0.0, 0.25, 0.5, 0.78, 1.0), (0.0, 1.0)), Form((0.0, 0.3, 0.7, 1.0), (0.0, 1.0))),
-    "rose": (Form((0.0, 0.28, 0.55, 0.8, 1.0), (0.0, 1.0)), Form((0.0, 0.62, 1.0), (-1.0, 1.0))),
-    "ray": (Form((0.0, 0.5, 0.82, 1.0), (-1.0, 1.0)), Form((0.0, 0.65, 1.0), (-1.0, 1.0))),
+    "rose": (Form((0.0, 0.28, 0.55, 0.8, 1.0), (0.0, 1.0)), Form((0.0, 0.35, 0.72, 1.0), (-1.0, 1.0))),
+    "ray": (Form((0.0, 0.5, 0.85, 1.0), (-1.0, 1.0)), Form((0.0, 0.65, 1.0), (-1.0, 1.0))),
 }
 UNCUT = 0.5                     # where the middle point of a lobe's vein is that no cut starts on
 SHARP = 0.001                   # a stalk is drawn this near to its line at every level, or it would go into the vase or the pole beside it, m
@@ -157,7 +156,7 @@ def _strips(outline: Outline, leaf: Broad, side: int) -> list[tuple[list[Flat], 
 
 def _plain_strips(outline: Outline, form: Form, leaf: Broad, side: int) -> list[tuple[list[Flat], list[Flat]]]:
     """The same at a coarser level. A lobe keeps its two cuts where they start, and at level 1 its middle too."""
-    if not leaf.cuts:
+    if form.veins:
         veins = [_vein(outline._replace(across=form.across), s) for s in form.veins]
         return list(zip(veins, veins[1:]))
     n, last, out = outline.veins, len(outline.across) - 1, []
@@ -168,7 +167,7 @@ def _plain_strips(outline: Outline, form: Form, leaf: Broad, side: int) -> list[
     for k in range(n):
         middle, edges = vein((k + 0.5) / n, UNCUT), []
         for at in (k, k + 1):
-            cut = leaf.cuts[at - 1][side] if 0 < at < n else last
+            cut = leaf.cuts[at - 1][side] if leaf.cuts and 0 < at < n else last
             edge = vein(at / n, UNCUT if cut == last else outline.across[cut])
             if cut < last:
                 back = PARTED[0 if cut + 1 == last else 2]
@@ -181,11 +180,12 @@ def _plain_strips(outline: Outline, form: Form, leaf: Broad, side: int) -> list[
 Tint = Callable[[Broad, float, float], Vec3]        # the colour of a point: so far out to its margin (-1 to 1) and so far along (0 to 1)
 
 
-def _softened(tint: Tint) -> Tint:
-    """The mean of a tint's colours round a point, for a leaf so coarse that a point stands for much of it: a rib or a margin is
-    then a part of it, where a point on one would give half the leaf its colour."""
+def _softened(tint: Tint, across: bool, on: bool) -> Tint:
+    """The mean of a tint's colours round a point, for a leaf so coarse that a point stands for much of it: `on` along it, and `across` it
+    where it has no points by its rib or its margin, whose own colours would then be half the leaf's."""
     def soft(leaf: Broad, out: float, along: float) -> Vec3:
-        near = [tint(leaf, own, min(1.0, max(0.0, along + by))) for own in ((-0.4, 0.4) if out == 0.0 else (0.45 * out, 0.8 * out)) for by in (-0.08, 0.0, 0.08)]
+        beside = (out,) if not across else (-0.4, 0.4) if out == 0.0 else (0.45 * out, 0.8 * out)
+        near = [tint(leaf, own, min(1.0, max(0.0, along + by))) for own in beside for by in ((-0.08, 0.0, 0.08) if on else (0.0,))]
         return tuple(sum(c) / len(near) for c in zip(*near))
     return soft
 
@@ -217,11 +217,11 @@ class Sheets:
             form, outline = COARSER[leaf.outline][level - 1], OUTLINES[leaf.outline]
             plain = outline._replace(across=form.across, quilt=0.0)
             strips = [_plain_strips(outline, form, leaf, side) for side in ((0, 1) if form.across[0] == 0.0 else (0,))]
-            soft, own = tint if level == 1 else _softened(tint), Sheets(self.role)
-            own._draw(leaf, soft, plain, strips)
+            soft, own = _softened(tint, len(form.across) < 3, level > 1), Sheets(self.role)
+            own._draw(leaf, soft, plain, strips, False)
             wider = area / own._seen()[0]
             own = Sheets(self.role)
-            own._draw(leaf._replace(width=wider * leaf.width), soft, plain, strips)
+            own._draw(leaf._replace(width=wider * leaf.width), soft, plain, strips, False)
             if self.clear(own):
                 off = sub(color, own._seen()[1])
                 self.add(own.mesh()[0], [tuple(min(1.0, max(0.0, a + b)) for a, b in zip(c, off)) for c in own.colors])
@@ -234,7 +234,8 @@ class Sheets:
         whole = sum(areas)
         return whole, tuple(sum(area * sum(self.colors[i][k] for i in face) / len(face) for area, face in zip(areas, self.faces)) / whole for k in range(3))
 
-    def _draw(self, leaf: Broad, tint: Tint, outline: Outline, sides: Sequence[Sequence[tuple[list[Flat], list[Flat]]]]) -> None:
+    def _draw(self, leaf: Broad, tint: Tint, outline: Outline, sides: Sequence[Sequence[tuple[list[Flat], list[Flat]]]],
+              fine: bool = True) -> None:
         """A leaf by the strips of either side of its rib, or of one that has none."""
         half, last = leaf.width / 2, len(leaf.line) - 1
         low = min(along for _, _, along in outline.margin)
@@ -256,6 +257,7 @@ class Sheets:
             spot = add(lerp(leaf.line[k], leaf.line[k + 1], t), scale(way, min(y, 0.0) * leaf.length))
             up = norm(sub(up, scale(way, dot(up, way))))
             out = 1.0 if margin else min(abs(x) / max(_width(outline, y), 1e-3), 1.0)       # of the way to the margin there
+            shade = out if fine or y > 0.0 else min(abs(x) / max(_width(outline, 0.0), 1e-3), 1.0)     # a coarse leaf's foot is not all of its margin's colour
             over = half * (abs(x) * sin - leaf.curl * x * x + leaf.wave * x * x * math.sin(11.0 * y + leaf.phase + (1.7 if x > 0 else 0.0)))
             if outline.quilt and abs(x) > 0.0:
                 over += outline.quilt * leaf.width * bulge.get(key[:2], 0.0)
@@ -263,7 +265,7 @@ class Sheets:
                 over += (-1.0 if under else 0.35) * leaf.plump * leaf.width * math.sqrt(max(0.0, 1.0 - out * out)) * min(1.0, 5.0 * (1.0 - y), 0.5 + 3 * y)
             spot = add(spot, add(scale(cross(way, up), half * x * cos), scale(up, over)))
             self.verts.append(spot)
-            self.colors.append(tint(leaf, math.copysign(out, x) if x else 0.0, min(max(y, 0.0), 1.0)))
+            self.colors.append(tint(leaf, math.copysign(shade, x) if x else 0.0, min(max(y, 0.0), 1.0)))
             flat.append((min(max(0.5 + x / 2, 0.0), 1.0), max(0.0, min(1.0, (y - low) / (1.0 - low)))))
             ids[key] = len(self.verts) - 1
             return ids[key]
@@ -296,6 +298,7 @@ class Sheets:
         side: Vec3 = (1.0, 0.0, 0.0)
         out = next((k for k, p in enumerate(points) if p[2] > 0.0), 0)      # of the vase, or of the soil
         keep, full, sides = self.detail.at_most(SHARP).kept([(p,) for p in points], [out]), sides, self.detail.turn(sides)
+        sides += self.level > 0 and sides % 2 == 0       # an odd number is about as wide from every side
         wider = full * math.sin(math.pi / full) / (sides * math.sin(math.pi / sides)) if sides < full else 1.0
         for k in keep:
             p, r = points[k], stalk.halves[k] * (wider if points[k][2] > 0.0 else 1.0)

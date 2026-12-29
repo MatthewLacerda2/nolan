@@ -16,7 +16,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from core.levels import detail_at, extent_of
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
-from core.vegetation.coarser import coarser, kept
+from core.vegetation.coarser import coarser
 from core.vegetation.leaf import Leaf, Shape, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
 from core.vegetation.wood import wood_mesh
@@ -40,7 +40,6 @@ CORE_CELL = 0.07        # m
 TURNS = 0.4             # the size of the parts of a bush whose leaves turn together, m
 INNER = 0.84            # the dome under a head's florets, of the head's size
 DOME = 8, 5             # and its sides at the most and at the least
-RAYS = 0.5              # the share of a daisy's petals that level 2 keeps
 OVER = 0.004            # the least a coarser level's leaf is over the ground, or over the top of a pot, m
 NEAR_WALL = 0.02        # a climber's stem runs this near to its line at every level, m: `wall.CLEAR` keeps that off an opening
 CORE_SHADE = 0.1        # how light the inside is, of the leaves' green
@@ -109,15 +108,22 @@ class Plan:
         those on a blend."""
         return self._wood(detail_at(level, extent_of(self._full_wood[0]))) if level else self._full_wood
 
-    def _wood(self, detail: Detail) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
-        growth, wall, stay = self.growth, self.growth.climb and self.growth.climb.wall, None
-        if detail != FULL and wall:
-            detail, stay = detail.at_most(NEAR_WALL), {k: corners(branch) for k, branch in enumerate(growth.branches)}
-        elif detail != FULL and growth.potted:      # up to the top of its pot a stem has no room to run straighter
-            stay = {k: [j for j, p in enumerate(branch.points) if p[2] < growth.potted.opening.top] for k, branch in enumerate(growth.branches)}
+    def wood_detail(self, detail: Detail) -> tuple[Detail, dict[int, list[int]] | None]:
+        """How near a coarser level's stems keep to their lines, and the points of each that stay: where one goes over a ledge, and in its pot,
+        where it has no room to run straighter."""
+        growth = self.growth
+        if detail == FULL or not (growth.climb or growth.potted):
+            return detail, None
+        if growth.climb:
+            return detail.at_most(NEAR_WALL), {k: corners(branch) for k, branch in enumerate(growth.branches)}
+        stay = {k: [j for j, p in enumerate(branch.points) if p[2] < growth.potted.opening.top] for k, branch in enumerate(growth.branches)}
+        return detail, stay | {k: [*stay[k], len(growth.branches[k].points) - 2] for k in growth.potted.poles}      # a pole's top is flat
+
+    def _wood(self, full: Detail) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
+        growth, (detail, stay) = self.growth, self.wood_detail(full)
         mesh, thick, grain, normals = wood_mesh(growth.branches, growth.root, detail, stay=stay)
-        if wall and stay:
-            mesh = replace(mesh, verts=off_wall(mesh.verts, wall))
+        if growth.climb and stay:
+            mesh = replace(mesh, verts=off_wall(mesh.verts, growth.climb.wall))
         colors = furrowed(mesh.verts, thick, grain, self.spec.species.bark, 0.6, self.colors.salt, 0.08)
         if growth.outline:
             core = growth.outline.core(self.spec.species.core, CORE_CELL / detail.share)
@@ -180,12 +186,8 @@ class Plan:
         return joined(meshes), colors
 
     def _petals(self, level: int) -> tuple[Mesh, list[Vec3]]:
-        sheets, petals = self._sheets("flowers", level), self.growth.potted.petals
-        if level == 2:      # a daisy's many are narrower than a point of the picture
-            rays = [k for k, petal in enumerate(petals) if petal.outline == "ray"]
-            stay = {rays[k] for k in kept(len(rays), RAYS)}
-            petals = [petal._replace(width=petal.width / RAYS) if k in stay else petal for k, petal in enumerate(petals) if petal.outline != "ray" or k in stay]
-        for petal in petals:
+        sheets = self._sheets("flowers", level)
+        for petal in self.growth.potted.petals:
             sheets.leaf(petal, self._tints)
         for disc in self.growth.potted.discs:
             dome = _dome(disc, sheets.detail)

@@ -11,6 +11,7 @@ from core.mesh import Vec3, add, cross, norm, scale, sub
 from core.vegetation.leaf import Coarser, Shape
 
 RIB = 0.012             # half as wide as a spray's twig is, of the spray's width
+POINTED = 0.04          # a chip, sharper than a leaf, goes on past its tip by so much, to show as far
 INSIDE = -0.55          # how far behind its first leaves a spray's twig starts, into the plant
 
 
@@ -105,16 +106,18 @@ def _scale_spray(pairs: int = 8) -> Shape:
     return p.shape()
 
 
-def _olive_spray(pairs: int = 5) -> Shape:
-    """Narrow leaves in pairs, each pair turned a quarter from the last, and one at the tip."""
+def _olive_spray(pairs: int = 5, plain: bool = False) -> Shape:
+    """Narrow leaves in pairs, each pair turned a quarter from the last, and one at the tip; `plain`, a chip each."""
     p = _Pieces()
-    p.twig(-0.15, 0.24 * pairs, RIB)
+    leaf = (lambda *own: p.chip(*own[:5])) if plain else p.blade
+    if not plain:
+        p.twig(-0.15, 0.24 * pairs, RIB)
     for k in range(pairs):
         turn = 0.5 * math.pi * k + 0.4
         for side in (0.0, math.pi):
             out = (math.cos(turn + side), 0.0, math.sin(turn + side))
-            p.blade((0.0, 0.24 * k, 0.0), add(out, (0.0, 0.85 + 0.1 * k, 0.0)), (-out[0], 1.0, -out[2]), 0.86 - 0.05 * k, 0.17, 0.1)
-    p.blade((0.0, 0.24 * pairs - 0.05, 0.0), (0.1, 1.0, 0.06), (0.0, 0.0, 1.0), 0.6, 0.15, 0.1)
+            leaf((0.0, 0.24 * k, 0.0), add(out, (0.0, 0.85 + 0.1 * k, 0.0)), (-out[0], 1.0, -out[2]), 0.86 - 0.05 * k, 0.17, 0.1)
+    leaf((0.0, 0.24 * pairs - 0.05, 0.0), (0.1, 1.0, 0.06), (0.0, 0.0, 1.0), 0.6, 0.15, 0.1)
     return p.shape()
 
 
@@ -159,15 +162,19 @@ def _creeper() -> Shape:
 # a bougainvillea's: a broad oval with a point, folded along its rib
 OVAL = (((0.0, 0.0, 0.0), (0.31, 0.2, 0.06), (0.3, 0.55, 0.03), (0.0, 1.0, -0.12), (-0.3, 0.55, 0.03), (-0.31, 0.2, 0.06)),
         ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)))
+KITE = ((0.0, 0.0, 0.0), (0.36, 0.42, 0.05), (0.0, 1.0, -0.12), (-0.36, 0.42, 0.05)), ((0, 1, 2), (0, 2, 3))
+CHIP = ((-0.4, 0.15, 0.05), (0.4, 0.15, 0.05), (0.0, 1.0, -0.12)), ((0, 1, 2),)
 
 
-def _oval_spray() -> Shape:
-    """A bougainvillea's leaves, one by one along a twig, no two turned alike; the unit is a leaf's length."""
+def _oval_spray(plain: tuple | None = None) -> Shape:
+    """A bougainvillea's leaves, one by one along a twig, no two turned alike; the unit is a leaf's length. `plain` is a leaf's points and faces at a
+    coarser level."""
     p = _Pieces()
-    p.twig(0.0, 1.5, 0.02)
+    if not plain:
+        p.twig(0.0, 1.5, 0.02)
     for y, turn, rise, roll, size in ((0.05, -0.9, 0.35, -0.5, 0.85), (0.35, 1.15, 0.1, 0.45, 1.0), (0.72, -1.3, 0.3, 0.2, 0.95),
                                       (1.05, 0.75, -0.15, -0.35, 0.9), (1.35, -0.25, 0.2, 0.25, 0.72)):
-        p.leaf(*OVAL, (0.08 * math.sin(turn), y, 0.05), (math.sin(turn), math.cos(turn), rise), (roll, 0.0, 1.0), size)
+        p.leaf(*(plain or OVAL), (0.08 * math.sin(turn), y, 0.05), (math.sin(turn), math.cos(turn), rise), (roll, 0.0, 1.0), size)
     return p.shape()
 
 
@@ -202,7 +209,7 @@ SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale"
 UP, ON = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
 
 
-def _tuft(count: int, step: float, open_: float, length: float, wide: float, start: float = -0.3) -> Shape:
+def _tuft(count: int, step: float, open_: float, length: float, wide: float, start: float = 0.0) -> Shape:
     """Chips to all sides of a line by turns, and one on its end: what a spray of small leaves is."""
     leaves = []
     for k in range(count - 1):
@@ -226,6 +233,14 @@ def _hung(shape: Shape, count: int, long: float) -> Shape:
         side = 0.0 if k == count - 1 else 1.0 - 2.0 * (k % 2)
         leaves.append(((0.0, step * k - 0.1 * long, shape.middle[2] + 0.12), (0.55 * side, 1.0, -0.12), (0.2 * side, 0.0, 1.0), long, 0.95 * long))
     return _chips(*leaves)
+
+
+def _tipped(plain: Shape, share: float, full: Shape) -> tuple[Shape, float]:
+    """A piece that ends where the finer one does: it grows about its tip, as what stands in the skin of a clipped plant has to."""
+    larger = math.sqrt(full.area / (plain.area * share))
+    x, _, z = plain.middle
+    plain.middle = x, plain.reach - (full.reach + POINTED - full.middle[1]) / larger, z
+    return plain, share
 
 
 # a leaf with a stalk too thin to see: folded along its rib, and flat
@@ -271,18 +286,18 @@ def _papery(count: int) -> Shape:
 
 # what a piece of each shape is at levels 1 and 2, and the share of the pieces that is left there (core/vegetation/coarser.py)
 COARSER: dict[str, Coarser] = {
-    "box": ((_tuft(6, 0.17, 0.95, 0.66, 0.5), 1.0), (_tuft(2, 0.3, 0.6, 0.95, 0.8, -0.15), 1.0)),
-    "box shoot": ((_tuft(6, 0.3, 0.8, 0.72, 0.5, -0.4), 1.0), (_tuft(3, 0.5, 0.6, 1.0, 0.6, -0.4), 1.0)),
-    "yew": ((_comb(5, 0.32, 1.25, 0.66, 0.22, -0.2), 0.95), (_comb(2, 0.75, 1.1, 0.95, 0.42, -0.2), 0.62)),
-    "yew shoot": ((_comb(6, 0.36, 1.25, 0.66, 0.22, -0.4), 0.95), (_comb(2, 0.95, 1.0, 1.0, 0.42, -0.3), 0.72)),
-    "scale": ((_comb(5, 0.26, 0.62, 0.75, 0.16, -0.05), 1.0), (_comb(1, 0.5, 0.5, 1.2, 0.3, 0.0), 1.0)),
-    "olive": ((_tuft(8, 0.14, 1.0, 0.85, 0.27, -0.05), 1.0), (_tuft(4, 0.14, 1.0, 0.9, 0.42, 0.0), 0.6)),
+    "box": (_tipped(_tuft(6, 0.16, 0.95, 0.62, 0.52), 1.0, SHAPES["box"]), _tipped(_tuft(2, 0.3, 0.6, 0.95, 0.8), 1.0, SHAPES["box"])),
+    "box shoot": (_tipped(_tuft(8, 0.19, 0.9, 0.55, 0.42), 1.0, SHAPES["box shoot"]), _tipped(_tuft(5, 0.28, 0.75, 0.6, 0.5), 1.0, SHAPES["box shoot"])),
+    "yew": (_tipped(_comb(5, 0.32, 1.25, 0.66, 0.22, -0.2), 0.95, SHAPES["yew"]), _tipped(_comb(2, 0.68, 0.95, 0.8, 0.45, -0.2), 0.8, SHAPES["yew"])),
+    "yew shoot": (_tipped(_comb(6, 0.36, 1.25, 0.66, 0.22, -0.4), 1.0, SHAPES["yew shoot"]), _tipped(_comb(3, 0.62, 0.95, 0.75, 0.34, -0.3), 1.0, SHAPES["yew shoot"])),
+    "scale": ((_comb(5, 0.26, 0.62, 0.75, 0.16, -0.05), 1.0), (_comb(1, 0.6, 0.35, 1.1, 0.3, 0.0), 1.0)),
+    "olive": ((_olive_spray(plain=True), 1.0), (_tuft(3, 0.3, 1.0, 1.0, 0.5), 1.0)),
     "broad": ((_FOLDED, 1.0), (_BENT, 1.0)),
-    "floret": ((_petals(4), 0.8), (_petals(2), 0.42)),
+    "floret": ((_petals(4), 1.0), (_petals(2), 1.0)),
     "ivy": ((_ivy_far(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92), (-0.04, 1.2, -0.05, 0.85))), 1.0),
-            (_hung(SHAPES["ivy"], 3, 1.2), 1.0)),
+            (_hung(SHAPES["ivy"], 3, 1.25), 1.0)),
     "ivy young": ((_ivy_far(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))), 1.0), (_hung(SHAPES["ivy young"], 2, 1.0), 1.0)),
     "creeper": ((_CREEPER, 1.0), (_LOBED, 1.0)),
-    "oval spray": ((_comb(3, 0.42, 1.5, 0.85, 0.62, 0.0, 0.4), 1.0), (_comb(1, 0.6, 1.4, 1.2, 0.85, 0.1, 0.4), 0.7)),
-    "bracts": ((_papery(6), 1.0), (_papery(3), 0.6)),
+    "oval spray": ((_oval_spray(KITE), 1.0), (_oval_spray(CHIP), 1.0)),
+    "bracts": ((_papery(6), 1.0), (_papery(4), 1.0)),
 }

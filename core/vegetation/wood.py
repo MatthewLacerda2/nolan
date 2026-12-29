@@ -32,6 +32,7 @@ CLEAR = 0.05                        # a stem on the ground rises at least this f
 APART = 10.0                        # from branch to branch along the grain, m, so that no two have the same bark
 PATCHED = 0.045                     # a branch thicker than this has patches in its bark: at a coarser level its rings are ..
 STEP = 5.0                          # .. at most so many times the slack apart, or the patches would run together
+SQUARE = 5.0                        # a thin tube over so many times the slack keeps its four sides: the corners of three would show
 FILLET = 0.25                       # how far a blend stands off its two tubes, about, of the length it is blended over
 TRIES = 3                           # a point that turns a face over goes half back so often, then all the way
 
@@ -43,6 +44,8 @@ def _of(table, radius: float):
 def _sides(detail: Detail, radius: float) -> int:
     """The points round a tube at its start, a number that halves down to its thin end's."""
     sides = _of(SIDES, radius)
+    if sides == 4 and radius > SQUARE * detail.slack:
+        return sides
     return detail.turn(sides, max(1, sides // 4))
 
 
