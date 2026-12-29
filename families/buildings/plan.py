@@ -26,6 +26,7 @@ repeats (a window's blind, a shop) has its place in the stream's name.
 import math
 from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
+from functools import partial
 from typing import Literal
 
 from core.streams import Stream, Streams, streams
@@ -33,8 +34,8 @@ from core.streams import Stream, Streams, streams
 from .art import Art, building, facade, run
 from .cornice import COURSE_OUT, PROFILES, UNDER_ESCAPE, WALL, WATER_TABLE, course, plan_cornice, shop_cornice
 from .deco import plan_deco
-from .detail import WHOLE, Fine, Sketch
-from .doors import LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
+from .detail import WHOLE, Fine, Sketch, once
+from .doors import HOOD_OUT, LOBBY_MIN, door_unit, leaves, lobby_door, surround, surround_of, transom_of
 from .face import FACES, U_AXIS, Bay, Box, Opening, Quad, RoofPart, Solid, Tier, Vec3, face_box
 from .fire_escape import IRON, Escape, escape_run, fire_escape
 from .fittings import fittings
@@ -45,7 +46,7 @@ from .roof.place import Roof, kinds_on, plan_roof
 from .shopfront import PIER, SIGN_ZONE, STEP, Shop, plan_shops, shop_runs
 from .side_wall import COPING_IN, THICK, end_wall, side_wall
 from .spec import BuildingSpec
-from .stoop import Stoop, flanks, plan_stoop
+from .stoop import Stoop, flanks, plan_stoop, sides
 from .styles import STYLES, Style
 from .tower import plan_tower
 from .variants import Variants, only
@@ -429,12 +430,16 @@ def plan_building(spec: BuildingSpec) -> Plan:
         uc = (bay.u0 + bay.u1) / 2
         door = Opening("door", "front", uc - door_w / 2, uc + door_w / 2, base + foot, base + head,
                        0.5 if entrance == "lobby" else DOOR_RECESS, uc, entrance, bay.u0, bay.u1)
-        _, v = sketch.draw(_entrance, street, door, v, storey_z[0] + heights[0] - drop, base + lift)
-        ground.append(door)
+        taken: tuple[float, ...] = ()
         if base + lift > 0:
             half = (bay.u1 - bay.u0) / 2
-            _, steps = sketch.draw(plan_stoop, street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
-                                   half, (-w2, w2), st.allowance, v.under_door)
+            stairs = once(partial(plan_stoop, street, uc, door_w, base + lift, v.stoop, v.railing, st.landing,
+                                  half, (-w2, w2), st.allowance, v.under_door))
+            taken = sides(stairs()[0], uc, -d2, base + lift, HOOD_OUT)
+        _, v = sketch.draw(_entrance, street, door, v, storey_z[0] + heights[0] - drop, base + lift, taken)
+        ground.append(door)
+        if base + lift > 0:
+            _, steps = sketch.draw(stairs)
             left, right = flanks(uc, door_w, half, steps.kind)
             beside = left + w2, right + w2
     if shopfront:
@@ -625,10 +630,10 @@ def _top(st: Style, v: Variants, floors: int, lo: Vec3, hi: Vec3, levels: dict[s
     return roof, relief
 
 
-def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float, fine: Fine = WHOLE
-              ) -> tuple[list[Quad], Variants]:
+def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float, taken: tuple[float, ...] = (),
+              fine: Fine = WHOLE) -> tuple[list[Quad], Variants]:
     """The street door in the hole `o` and what is round it, under a storey that ends at `top`
-    and over a `floor`; and the variants with what the hole and the wall had room for."""
+    and over a `floor`, clear of the planes `taken` by its steps; and the variants with what the hole and the wall had room for."""
     art = Art(street, "door", fine=fine)
     if o.variant == "lobby":
         lobby_door(art, o)
@@ -639,7 +644,7 @@ def _entrance(street: Wall, o: Opening, v: Variants, top: float, floor: float, f
     side = (o.bay_u1 - o.bay_u0 - o.u1 + o.u0) / 2
     kind = "none" if o.variant == "shop_side" else surround_of(v.surround, o.u1 - o.u0, side, top - o.z1 - 0.12)
     door_unit(art, o.u0, o.u1, o.z0, o.z1, DOOR_BACK, door, v.door_style, transom)
-    surround(art.on(street, "surround"), replace(o, z0=floor), kind, side)
+    surround(art.on(street, "surround"), replace(o, z0=floor), kind, side, taken)
     return art.quads, replace(v, door=door, transom=transom, surround=kind, lobby_doors="none")
 
 

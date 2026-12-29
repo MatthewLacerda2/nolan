@@ -175,8 +175,14 @@ class _Front:
         return -slack(i - 1, i), self.walls[i].length + slack(i, i + 1)
 
     def strip(self, i: int, z0: float, z1: float, out: float, role: str, keep: tuple[str, ...]) -> None:
-        a, b = self.ends(i, out)
-        self.art.on(self.walls[i]).block(a, b, z0, z1, out, 0.0, role, keep, whole=True)
+        """Mitred: its front reaches as far as `ends` says, its back as far as the piece."""
+        (a, b), length = self.ends(i, out), self.walls[i].length
+        art = self.art.on(self.walls[i])
+        art.quad(role, (a, out, z0), (b, out, z0), (b, out, z1), (a, out, z1))
+        if "z+" in keep:
+            art.quad(role, (a, out, z1), (b, out, z1), (length, 0.0, z1), (0.0, 0.0, z1))
+        if "z-" in keep:
+            art.quad(role, (0.0, 0.0, z0), (length, 0.0, z0), (b, out, z0), (a, out, z0))
 
     def build(self) -> Shop:
         shop, art = self.shop, self.art
@@ -221,8 +227,9 @@ class _Front:
         if side > 0.12:
             for a, b in ((0.0, side), (side + DOOR, wall.length)):
                 art.block(a, b, STEP, STEP + 0.5, 0.04, 0.0, "frame", ("out", "z+"), whole=True)
-                art.block(a, b, light - 0.07, light, 0.04, 0.0, "frame", ("out", "z-"), whole=True)
-                art.block(a, b, STEP + 0.5, light - 0.07, 0.0, -0.01, "glass", OUT_ONLY)
+                # not as deep as the display's, which runs into it
+                art.block(a, b, light - 0.06, light, 0.04, 0.0, "frame", ("out", "z-"), whole=True)
+                art.block(a, b, STEP + 0.5, light - 0.06, 0.0, -0.01, "glass", OUT_ONLY)
         elif side > 1e-3:
             for a, b in ((0.0, side), (side + DOOR, wall.length)):
                 art.block(a, b, STEP, light, 0.04, 0.0, "frame", OUT_ONLY)
@@ -234,7 +241,7 @@ class _Front:
         at their foot."""
         shop, a, b, head = self.shop, self.shop.u0, self.shop.u1, self.shop.head
         art = self.art.on(facade_at(self.art.wall, GLASS_AT))
-        art.block(a, b, light, light + 0.08, 0.1, -0.05, "frame", ("out", "z-", "z+"), whole=True)
+        art.block(a, b, light, light + 0.08, 0.1, 0.0, "frame", ("out", "z-", "z+"), whole=True)
         art.block(a, b, head - 0.05, head, 0.06, 0.0, "frame", ("out", "z-"), whole=True)
         z0, z1 = light + 0.08, head - 0.05
         n = max(2, round((b - a) / (0.24 if shop.transom == "grid" else 0.75)))
