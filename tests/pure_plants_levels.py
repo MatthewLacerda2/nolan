@@ -109,6 +109,8 @@ def _problem(run: dict) -> str | None:
                     return f"{role} at level {level}: of the colour {tints[1]}, not {tints[0]}"
         if level and counts[level] > (SHARES[level] if len(own) > 1 else 0.9) * counts[0]:         # bare stems are all outline
             return f"level {level}: {counts[level]} triangles of {counts[0]}"
+        if level and counts[level] >= counts[level - 1]:
+            return f"level {level}: {counts[level]} triangles, no fewer than the {counts[level - 1]} of the level before"
     under = plan.dims.below + RIM
     solids = [solid_of([(mesh, under) for mesh, _ in own.values()]) for own in levels]
     if problem := outline_problem(solids, loose=True):
