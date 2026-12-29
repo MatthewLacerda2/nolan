@@ -12,7 +12,7 @@ from unittest import mock
 
 from core.furniture import styles
 from core.furniture.soft import Soft
-from core.mesh import bounds, face_area, signed_volume, triangles
+from core.mesh import add, bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.beds import measured
 from families.beds.cloth import Cloth
@@ -199,6 +199,21 @@ class BedTests(unittest.TestCase):
                 self.assertIn("floats", broken(plan, "cover", bed=replace(cover.bed, top=cover.bed.top + up)))
         for up in (0.06, 0.10):
             self.assertIn("over the pillows", broken(plan, "cover", bumps=tuple(replace(b, high=b.high + up) for b in cover.bumps)))
+
+    def test_a_fold_that_stands_out_through_the_throw_is_named(self):
+        """Of the cover, under what is laid on it: a throw, a quilt, a blanket folded in layers."""
+        for extra, cover in (("throw", "duvet"), ("quilt", "blanket"), ("folded", "coverlet")):
+            plan = next(p for p in (plan_bed(BedSpec(seed=s, cover=cover)) for s in range(60)) if p.variants.extra == extra)
+            self.assertIsNone(bed_problem(plan))
+            under, over = plan.cloths[:2]
+            row = min(range(len(under.lines[1])), key=lambda j: abs(under.lines[1][j] - sum(over.ends[2:]) / 2))
+            place = min(range(len(under.lines[0])), key=lambda i: abs(under.lines[0][i]))
+            low, high, ways = under._faces
+            fold = [list(line) for line in high]
+            fold[row][place] = add(high[row][place], (0.0, 0.0, 2.5 * over.thick))
+            over._faces                 # it lies as it was laid
+            under.__dict__["_faces"] = low, fold, ways
+            self.assertIn("cover: pokes through a cloth", str(bed_problem(replace(plan))), extra)
 
     def test_a_quilt_ends_over_the_deck(self):
         for kind, seed in (("double", 74086), ("double", 74001), ("single", 74146)):
