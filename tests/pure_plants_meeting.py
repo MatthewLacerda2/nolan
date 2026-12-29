@@ -11,6 +11,7 @@ from dataclasses import replace
 from core.levels import detail_at, extent_of
 from core.mesh import Mesh, Vec3
 from core.vegetation.leaf import Leaf, Shape
+from core.vegetation.wood import APART, wood_mesh
 from families.plants.climbing.kinds import CLIMBERS
 from families.plants.kinds import KINDS
 from families.plants.plan import CORE_CELL, NEAR_WALL, Plan, plan_plant
@@ -31,7 +32,6 @@ JOINT = 0.03            # the insides of two hedges, some centimetres under thei
 
 def _wood_near(plan: Plan, level: int) -> dict[int, list]:
     """The triangles of each stem at a level, by its index: `wood_mesh` puts them down one after another."""
-    from core.vegetation.wood import APART, wood_mesh
     detail, stay = plan.wood_detail(detail_at(level, extent_of(plan.wood()[0])))
     mesh, _, grain, _ = wood_mesh(plan.growth.branches, plan.growth.root, detail, stay=stay)
     out: dict[int, list] = {}

@@ -125,7 +125,7 @@ to leave out at a level has none there, and stays at its last. The sidecar gains
 m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
 each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
 
-It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the buildings and the trees make them so far. Every level is built from
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the buildings, the trees and the plants make them so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another

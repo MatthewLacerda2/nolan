@@ -109,9 +109,11 @@ def _scale_spray(pairs: int = 8) -> Shape:
 def _olive_spray(pairs: int = 5, plain: bool = False) -> Shape:
     """Narrow leaves in pairs, each pair turned a quarter from the last, and one at the tip; `plain`, a chip each."""
     p = _Pieces()
-    leaf = (lambda *own: p.chip(*own[:5])) if plain else p.blade
     if not plain:
         p.twig(-0.15, 0.24 * pairs, RIB)
+
+    def leaf(*own) -> None:
+        p.chip(*own[:-1]) if plain else p.blade(*own)
     for k in range(pairs):
         turn = 0.5 * math.pi * k + 0.4
         for side in (0.0, math.pi):
@@ -141,9 +143,13 @@ def _floret() -> Shape:
 IVY = (((0.0, 0.0, 0.0), (0.27, -0.13, -0.04), (0.5, 0.27, -0.1), (0.24, 0.5, 0.03), (0.0, 1.08, -0.14), (-0.24, 0.5, 0.03),
         (-0.5, 0.27, -0.1), (-0.27, -0.13, -0.04)), ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5), (0, 5, 6), (0, 6, 7)))
 
+# where the leaves of a hanging spray are, and of a young stem's: (across, along, turn, size) of each
+HUNG = ((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92), (-0.04, 1.2, -0.05, 0.85))
+HUNG_YOUNG = ((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))
+
 
 def _ivy_spray(leaves: tuple[tuple[float, float, float, float], ...]) -> Shape:
-    """Ivy leaves that hang from a twig one under the other, each with its foot under the one before: (across, along, turn, size) of each."""
+    """Ivy leaves that hang from a twig one under the other, each with its foot under the one before."""
     p = _Pieces()
     p.twig(0.0, 1.2, 0.03)
     for k, (x, y, turn, size) in enumerate(leaves):
@@ -196,9 +202,7 @@ def _bracts() -> Shape:
 
 SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale": _scale_spray(), "broad": _broad(),
                             "floret": _floret(), "olive": _olive_spray(),
-                            "ivy": _ivy_spray(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92),
-                                               (-0.04, 1.2, -0.05, 0.85))),
-                            "ivy young": _ivy_spray(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))),
+                            "ivy": _ivy_spray(HUNG), "ivy young": _ivy_spray(HUNG_YOUNG),
                             "creeper": _creeper(), "oval spray": _oval_spray(), "bracts": _bracts(),
                             # what has grown since the last clipping, on a twig that reaches further in
                             "box shoot": _box_spray(6, 1.3 / 0.55 * INSIDE), "yew shoot": _needle_spray(9, 1.3 / 0.55 * INSIDE)}
@@ -294,9 +298,9 @@ COARSER: dict[str, Coarser] = {
     "olive": ((_olive_spray(plain=True), 1.0), (_tuft(3, 0.3, 1.0, 1.0, 0.5), 1.0)),
     "broad": ((_FOLDED, 1.0), (_BENT, 1.0)),
     "floret": ((_petals(4), 1.0), (_petals(2), 1.0)),
-    "ivy": ((_ivy_far(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92), (-0.04, 1.2, -0.05, 0.85))), 1.0),
+    "ivy": ((_ivy_far(HUNG), 1.0),
             (_hung(SHAPES["ivy"], 3, 1.25), 1.0)),
-    "ivy young": ((_ivy_far(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))), 1.0), (_hung(SHAPES["ivy young"], 2, 1.0), 1.0)),
+    "ivy young": ((_ivy_far(HUNG_YOUNG), 1.0), (_hung(SHAPES["ivy young"], 2, 1.0), 1.0)),
     "creeper": ((_CREEPER, 1.0), (_LOBED, 1.0)),
     "oval spray": ((_oval_spray(KITE), 1.0), (_oval_spray(CHIP), 1.0)),
     "bracts": ((_papery(6), 1.0), (_papery(4), 1.0)),

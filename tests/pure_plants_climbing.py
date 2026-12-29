@@ -10,7 +10,7 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
-from core.mesh import Detail, Vec3
+from core.mesh import Vec3
 from core.streams import streams
 from core.vegetation.branches import BRANCH, STEM
 from core.vegetation.rules import through_problem
@@ -249,9 +249,9 @@ class PlanTests(unittest.TestCase):
                     self.assertEqual(len(colors), len(mesh.verts))
                     self.assertTrue(all(0.0 <= c <= 1.0 for color in colors for c in color), (kind, season))
 
-    def test_a_coarser_detail_is_lighter(self):
+    def test_the_wood_of_a_coarser_level_is_lighter(self):
         for kind in CLIMBERS:
-            full, half = (len(planned(kind, 2, **YARD).wood(detail)[0].faces) for detail in (Detail(), Detail(0.5)))
+            full, half = (len(planned(kind, 2, **YARD).wood(level)[0].faces) for level in (0, 1))
             self.assertLess(half, full, kind)
 
     def test_sidecar(self):

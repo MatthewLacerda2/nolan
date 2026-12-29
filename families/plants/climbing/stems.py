@@ -33,9 +33,9 @@ SHARP = math.cos(math.radians(70))      # a stem that would turn more at one pla
 NOTCH = math.cos(math.radians(72))       # and one that turns more where ledges meet goes straight over the notch
 BARRED = 12             # steps through a thick stem, at the most, that a growth is made again without
 COIL = 1.7              # and one that would come back on itself, by its length for its span
-# form -> what a metre to the left, to the right and down costs, one up being 1
 STEP = 0.001            # a stem that comes nearer to the wall or goes off it by more goes over an edge, m
 PRESSED = 0.02          # and is laid on a face that it is in by less, m
+# form -> what a metre to the left, to the right and down costs, one up being 1
 WAYS = {"column": (2.7, 2.7, 6.0), "fan": (1.15, 1.15, 3.5), "leaning": (2.6, 0.8, 4.0), "curtain": (1.7, 1.7, 5.0)}
 
 

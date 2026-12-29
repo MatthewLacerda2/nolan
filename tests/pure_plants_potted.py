@@ -129,7 +129,7 @@ class Wall:
 
 
 def _fit_problem(run: tuple) -> str | None:
-    """What of a plant goes through the wall of a pot it is sized to by the sidecar alone. A pot it does not grow in is no problem.
+    """What of a plant goes through the wall of a pot it is sized to by the sidecar alone. A pot it does not grow in, by its opening or by its mouth, is no problem.
     `run` is the species, the pot's seed, the plant's, and the plant's form if not its seed's."""
     kind, stood, seed, form = run
     pot = plan_pot(VesselSpec("vase" if kind == "cut_flowers" else "planter", stood))
@@ -137,8 +137,9 @@ def _fit_problem(run: tuple) -> str | None:
     try:
         spec = spec_for(kind, seed, told, form=form)
     except ValueError:
-        lo, hi = POTTED[kind].takes
-        return None if not lo <= told["depth"] <= hi else f"refuses an opening of {told}"
+        species, across = POTTED[kind], told["depth"]
+        grows = species.takes[0] <= across <= species.takes[1] and told.get("mouth", across) >= species.narrowest(across)
+        return f"refuses an opening of {told}" if grows else None
     plan = plan_plant(spec)
     problem = plant_problem(plan)
     if problem:
@@ -344,6 +345,12 @@ class PlanTests(unittest.TestCase):
                 for mouth in (least - 0.001, across + 0.001):
                     with self.assertRaisesRegex(ValueError, species.label):
                         PlantSpec(kind, opening=across, opening_mouth=mouth)
+
+    def test_a_small_jar_that_a_fern_is_said_to_take_is_refused_for_its_mouth_alone(self):
+        jar = {"shape": "round", "width": 0.13, "depth": 0.13, "height": 0.12}
+        self.assertEqual(spec_for("boston_fern", 1, {**jar, "mouth": 0.115}).opening, 0.13)
+        with self.assertRaisesRegex(ValueError, "opening_mouth"):
+            spec_for("boston_fern", 1, {**jar, "mouth": 0.1})
 
     def test_sidecar(self):
         for kind, species in POTTED.items():

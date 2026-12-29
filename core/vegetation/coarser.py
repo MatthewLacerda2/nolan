@@ -3,7 +3,8 @@
 This is stochastic simplification (Cook, Halstead, Planck, Ryu: "Stochastic Simplification of Aggregate Detail", 2007). The
 plan has every leaf; a level keeps a share of them, by an order that hangs on a leaf's place in the plan alone, and makes
 each larger, so that all together have the area they had. What a level keeps, every finer one does too, and each kept leaf
-grows about its own middle, so nothing moves where the level changes.
+grows about its own middle, so nothing moves where the level changes (or about the point that its plainer shape gives as its
+`middle`, as the tip of what stands in a clipped skin).
 """
 import math
 from collections.abc import Collection, Sequence

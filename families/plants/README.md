@@ -49,7 +49,8 @@ Each is sized to an opening, a planter's or a vase's, and is its own asset: eith
 `--opening-shape` its `shape`, `--opening-depth` its `depth`, `--opening-height` its `height`, with which leaves that hang end 3 cm over the ground, and `--opening-mouth` its
 `mouth`, with which the plant keeps clear of a jar or a globe that closes in over its soil; without that, of a rim's bead.
 Without them the seed draws a round one of a usual size. A long opening gets a row of plants. A size the species does not grow in is refused, and so is a mouth
-under three quarters of the opening's depth or under the species' own least (`mouth` in `potted/kinds.py`, 5 to 14 cm).
+under three quarters of the opening's depth or under the species' own least (`mouth` in `potted/kinds.py`, 5 to 14 cm): so a fern, at 11 cm, takes a pot of
+12 cm with straight sides and not a jar of 13 cm that closes in to 10.
 In Python, `spec_for(kind, seed, opening)` (`spec.py`) takes the sidecar's `opening` as it is.
 
 Cut flowers also take the vase's inside, **measured from its floor**: `--depth` is `height` less `floor`, `--neck` is `neck`, and `--neck-height` is
@@ -177,7 +178,7 @@ Over seeds 0 to 15, in summer, built and exported on a cloud session's processor
 A long planter full of them is the heaviest: the most found, in one 1.3 m long, is 362,000 for olives, 325,000 for echeverias and 142,000 for snake plants.
 
 A clipped plant's weight follows its skin: about 57,000 triangles for a metre of boxwood hedge 45 cm by 75, 108,000 for a metre of yew 60 cm by 1.2 m. The
-heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 779,000 (yew). This is the full level of detail, for a plant a few steps away.
+heaviest, a hedge 4 m long of the greatest section, takes 305,000 (boxwood) and 779,000 (yew). This is the full level of detail, for a plant a few steps away; the coarser ones are below.
 
 A climber's weight follows the wall it takes (its seconds are the plan's too):
 
@@ -186,6 +187,43 @@ A climber's weight follows the wall it takes (its seconds are the plan's too):
 | `ivy` | 5,700 | 141,000, 10.1 MB, 1.6 s | 689,000, 49.3 MB, 8 s |
 | `boston_ivy` | 1,900 | 43,000, 2.4 MB, 0.8 s | 217,000, 13.3 MB, 3.4 s |
 | `bougainvillea` | 8,600 | 124,000, 10.7 MB, 1.3 s | 456,000, 38.8 MB, 5.5 s (it takes 8 m of the height) |
+
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), each from the same plan. Medians over seeds 0 to 15 in summer, what levels 1 and 2 have
+of level 0's, and the most seen there:
+
+| kind | Level 0 | 1 | 2 | Share | Most, by level |
+|---|---|---|---|---|---|
+| `boxwood` | 54,000 | 17,000 | 5,900 | 32%, 11% | 129,000, 41,000, 14,000 |
+| `yew` | 141,000 | 48,000 | 18,000 | 34%, 13% | 286,000, 97,000, 37,000 |
+| `hydrangea` | 49,000 | 24,000 | 13,000 | 48%, 27% | 79,000, 39,000, 21,000 |
+| `juniper` | 88,000 | 31,000 | 9,900 | 35%, 11% | 144,000, 49,000, 15,000 |
+| `ivy` | 51,000 | 18,000 | 6,300 | 34%, 12% | 81,000, 27,000, 9,800 |
+| `boston_ivy` | 17,000 | 6,900 | 2,500 | 41%, 15% | 70,000, 27,000, 9,800 |
+| `bougainvillea` | 62,000 | 28,000 | 15,000 | 45%, 25% | 167,000, 74,000, 40,000 |
+| `snake_plant` | 8,700 | 2,700 | 1,200 | 31%, 13% | 23,000, 7,100, 2,900 |
+| `monstera` | 6,000 | 2,700 | 1,200 | 44%, 20% | 8,200, 3,600, 1,600 |
+| `rubber_plant` | 6,800 | 2,100 | 900 | 30%, 13% | 15,000, 4,500, 1,900 |
+| `fiddle_leaf_fig` | 10,000 | 2,600 | 1,200 | 26%, 12% | 20,000, 5,100, 2,200 |
+| `boston_fern` | 20,000 | 8,300 | 4,500 | 42%, 23% | 28,000, 12,000, 6,600 |
+| `echeveria` | 21,000 | 11,000 | 4,400 | 53%, 21% | 27,000, 14,000, 5,500 |
+| `olive` | 48,000 | 25,000 | 9,100 | 53%, 19% | 97,000, 51,000, 17,000 |
+| `cut_flowers` | 5,400 | 1,600 | 1,000 | 30%, 18% | 23,000, 6,500, 3,600 |
+
+Those far over a third and a tenth are the ones whose edge is made of single leaves: a floret, a pinna or a spray that is gone leaves a notch there. A bare Boston ivy, which
+is all outline, keeps up to nine tenths at level 1. Each object is cut by its own size, as rusty switches them:
+
+- **Pieces** (`COARSER` in `shapes.py`): nearly all stay where they are, with fewer and plainer leaves, over the same area. They grow about their middles, or in the skin of a
+  clipped plant about their tips, so that its outline stays. Which of them stay hangs on their place in the plan, and level 2's are among level 1's.
+- **Large leaves and petals** (`COARSER` in `potted/broad.py`) all stay, with fewer veins and flatter between them, as large and in the mean of their colours; a monstera's keep
+  their cuts and lose their holes, a snake plant's keep their margins and lose their bands. A frond keeps its pinnae, each of two triangles, then of one.
+- **Stems** have fewer sides and run straighter, but not where they go over a ledge or come up out of a pot; the dark inside of a clipped plant has fewer faces, and the soil fewer crumbs.
+- **What is larger reaches no further than it may**: a piece that would hang over an opening, into the wall, the ground or the top of a pot is moved off it, and made smaller where
+  it has no room (`kept_clear` in `climbing/leaves.py`, `Plan._pieces`); a large leaf that would lie in a rim stays as fine as it has to (`Sheets.clear`).
+
+`tests/pure_plants_levels.py` holds that a level covers as much of the picture as level 0, to 6% (`core/vegetation/cover.py`; a bunch to 8%, bare stems on a wall to 12%), in the same colours, and keeps
+clear of what level 0 does. `tests/pure_plants_meeting.py` holds that leaves, heads, stems and soil meet at every mix of levels, and two pieces of a hedge too.
 
 ## How it grows
 
@@ -215,7 +253,7 @@ Wood, leaf meshes, bark, autumn and the rules on them are `core/vegetation/`'s, 
 - `kinds.py` species as data, a class to each recipe
 - `species.py` what every species says of itself
 - `spec.py` `PlantSpec`, validated on construction, and `spec_for`, a plant for a given pot
-- `shapes.py` the sprays, leaves and florets
+- `shapes.py` the sprays, leaves and florets, and what each is at a coarser level
 - `outline.py` the surface a clipped plant is cut to, and its dark inside
 - `growth.py` what a recipe hands on: parts as data
 - `climbing/` the climbers: `kinds.py` their data, `wall.py` the wall, its openings and ledges, `stems.py`, `leaves.py`, and `rules.py`
