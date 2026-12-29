@@ -201,15 +201,21 @@ class Quilt(Soft):
     def faces_at(self, u: float, v: float) -> tuple[float, float]:
         edge = min(self.half[0] - abs(u), self.half[1] - abs(v))
         rim = math.sqrt(max(0.0, 1.0 - (1.0 - min(1.0, max(0.0, edge) / 0.045)) ** 2))
+        return 0.0, self.thick + rim * (0.3 + 0.7 * self.stands(u, v)) * self.deep + self.folds.relief(u, v, self.half) * rim
+
+    def stands(self, u: float, v: float) -> float:
+        """How far the pattern lets the padding out at a place: 0 in a pleat or a seam, up to 1 between them."""
         a, b = u / self.pitch[0], v / self.pitch[1] + self.shift
         if self.rows > 1:           # past the last row of buttons the pleats run straight on to the edge
             last = (self.rows - 1) / 4
             b = min(self.shift + last, max(self.shift - last, b))
         if self.pattern == "channels":
-            stands = abs(math.cos(math.pi * a)) ** 0.55
-        else:
-            stands = math.sqrt(abs(math.sin(math.pi * (a + b) / 1.0) * math.sin(math.pi * (a - b))))
-        return 0.0, self.thick + rim * (0.3 + 0.7 * stands) * self.deep + self.folds.relief(u, v, self.half) * rim
+            return abs(math.cos(math.pi * a)) ** 0.55
+        return math.sqrt(abs(math.sin(math.pi * (a + b) / 1.0) * math.sin(math.pi * (a - b))))
+
+    def pleated(self, one: Vec2, two: Vec2) -> bool:
+        """Whether a pleat or a seam runs from one place to another: a line of a grid, too short to cross from one of them to the next."""
+        return all(self.stands(one[0] * (1 - t) + two[0] * t, one[1] * (1 - t) + two[1] * t) < 1e-4 for t in (0.0, 0.5, 1.0))
 
     @property
     def shift(self) -> float:

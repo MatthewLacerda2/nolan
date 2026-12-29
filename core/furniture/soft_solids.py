@@ -357,7 +357,9 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
                          for lines, cut in ((high, vs), (list(zip(*high)), us)))
         us, vs, high = [us[i] for i in columns], [vs[j] for j in rows], [[high[j][i] for i in columns] for j in rows]
     top = [mb.ring(row) for row in high]
-    pleats = []                 # at a coarser level the padding rises from them too flat to shade hard by the angle
+    # At a coarser level the padding rises from its pleats too flat to shade hard by the angle, so they are told: those between the buttons, and on
+    # where the grid runs along them. What runs straight up or down from an outer button is a wide valley, soft at full detail too.
+    pleats = []
     for j in range(len(vs) - 1):
         for i in range(len(us) - 1):
             a, b, c, d = top[j][i], top[j][i + 1], top[j + 1][i + 1], top[j + 1][i]
@@ -367,12 +369,12 @@ def _quilt(part: Quilt, detail: Detail) -> Mesh:
                 mb.face((a, b, c, d), part.role)
                 uvs.append((pa, pb, pc, pd))
             elif (ku - kv) % n == 0 or (ku + kv + 1) % n and (ku + kv) % 2:
-                pleats += [(a, c)] if (ku - kv) % n == 0 else []
+                pleats += [(a, c)] if part.pleated(pa, pc) else []
                 for face, at in (((a, b, c), (pa, pb, pc)), ((a, c, d), (pa, pc, pd))):
                     mb.face(face, part.role)
                     uvs.append(at)
             else:
-                pleats += [(b, d)] if (ku + kv + 1) % n == 0 else []
+                pleats += [(b, d)] if part.pleated(pb, pd) else []
                 for face, at in (((a, b, d), (pa, pb, pd)), ((b, c, d), (pb, pc, pd))):
                     mb.face(face, part.role)
                     uvs.append(at)

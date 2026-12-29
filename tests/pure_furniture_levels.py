@@ -7,6 +7,7 @@ import math
 import unittest
 from collections import Counter
 from dataclasses import replace
+from unittest import mock
 
 from core.furniture.boards import board as plank
 from core.furniture.coarser import fewer_rings, fluted, kept_grid, kept_round, lost, section_of, shaded_edges, softened
@@ -51,6 +52,7 @@ PARTS = {
     "an open weave": replace(WOVEN, pitch=0.013, strand=0.55), "cords": replace(WOVEN, pitch=0.026, strand=0.31, ways=(0,)),
     "a tufted panel": Quilt("quilt", "body", (0.0, 0.0, 0.7), X, UP, bowed(0.8, 0.3, 0.02), 0.024, pitch=(0.16, 0.14), rows=3),
     "a channelled one": Quilt("quilt", "body", (0.0, 0.0, 0.7), X, UP, bowed(0.8, 0.3, 0.02), 0.024, pitch=(0.10, 0.14), pattern="channels"),
+    "a rush seat": Rush("seat", "seat", (0.0, 0.0, 0.4), X, Y, rectangle(0.2, 0.18), 0.03, corners=rectangle(0.2, 0.18)),
     "a shell": Wrap("shell", "body", tuple((0.35 * math.cos(a), 0.35 * math.sin(a)) for a in (math.pi * k / 20 for k in range(21))), 0.1, (0.7,) * 21, 0.08, full=0.01),
     "a basket": basket("base", "body", (0.0, 0.0, 0.1), X, Y, (0.7, 0.6, 0.3), 0.03),
 }
@@ -130,9 +132,36 @@ class PartTests(unittest.TestCase):
                         if math.sqrt(dot(n, n)) > 0.9 * broad:
                             self.assertGreater(abs(norm(n)[2]), math.cos(math.radians(10)), (name, level))
 
+    def test_a_pleat_shades_hard_and_nothing_else_of_a_tufted_panel(self):
+        """The padding stands higher to both sides of the middle of each edge that is told to be hard, and each two buttons next to each other
+        are joined by such edges."""
+        for rows, tall in ((1, 0.10), (2, 0.12), (3, 0.16), (4, 0.20), (5, 0.25)):
+            quilt = replace(PARTS["a tufted panel"], outline=bowed(0.8, 2 * tall, 0.02), rows=rows)
+            for level, size in ((1, 0.8), (1, 2.0), (2, 1.0), (2, 2.0)):
+                mesh, half = part_mesh(quilt, detail_at(level, size))[0], set()
+                for ends in mesh.sharp:
+                    (u, z), (p, q) = ((mesh.verts[i][0], mesh.verts[i][2] - 0.7) for i in ends)
+                    a, b, long = (u + p) / 2, (z + q) / 2, math.dist((u, z), (p, q))
+                    x, y = 0.006 * (q - z) / long, 0.006 * (u - p) / long
+                    low, *beside = (quilt.stands(a + k * x, b + k * y) for k in (0, 1, -1))
+                    self.assertTrue(low < 0.01 and min(beside) > 0.05, (rows, level, size, (u, z), (p, q), low, beside))
+                    half.add((round(a, 3), round(b, 3)))
+                studs = [(u, v) for u, v in quilt.studs]
+                pairs = [(s, t) for s in studs for t in studs if abs(t[0] - s[0] - 0.08) < 1e-6 and abs(abs(t[1] - s[1]) - 0.07) < 1e-6]
+                self.assertEqual(bool(pairs), rows > 1)
+                for s, t in pairs:
+                    way = [abs((a - s[0]) * (t[1] - s[1]) - (b - s[1]) * (t[0] - s[0])) < 1e-4 and s[0] < a < t[0] for a, b in half]
+                    self.assertTrue(any(way), (rows, level, size, s, t))
+
+    def test_the_cords_of_a_rush_seat_are_shaded_by_how_far_their_sides_reach(self):
+        seat, detail = PARTS["a rush seat"], detail_at(1, SIZE)
+        with mock.patch("core.furniture.solids.shaded_edges", wraps=shaded_edges) as told:
+            cords = part_mesh(seat, detail)[1:]
+        self.assertGreater(len(cords), 100)
+        self.assertEqual({call.args[-1] for call in told.call_args_list}, {section_of(seat.cord / 2, seat.cord / 2, 6, detail, HARD)[2]})
+
     def test_a_wound_seat_loses_its_cords_and_no_height(self):
-        corners = rectangle(0.2, 0.18)
-        seat = Rush("seat", "seat", (0.0, 0.0, 0.4), X, Y, corners, 0.03, corners=corners)
+        seat = PARTS["a rush seat"]
         (low, high), some = bounds(part_mesh(seat)), part_mesh(seat, detail_at(2, SIZE))
         self.assertEqual(len(some), 1)
         for one, two in zip((low, high), bounds(some)):
@@ -274,7 +303,6 @@ class CheckTests(unittest.TestCase):
                 return meshes
             cone = replace(part, path=(part.path[0], part.path[-1]), sizes=(0.3, 1.0))
             return part_mesh(cone, detail, angle)
-        from unittest import mock
         with mock.patch("tests.furniture_levels.part_mesh", flat), mock.patch("families.cabinets.plan.mesh_of", flat, create=True):
             self.assertIn("by itself, handle", small_problem(plan))
 
