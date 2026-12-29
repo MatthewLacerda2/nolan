@@ -19,6 +19,9 @@ STILE: float = 0.11
 RAIL: float = 0.12
 PAIR_MIN: float = 1.15          # narrowest hole for two leaves
 HOOD_OUT: float = 0.42
+# neither may bring a side into the plane of a stoop's rail or coping, which end at the same wall
+EDGE: float = 0.055             # width of the raised edge of a jamb
+SHAFT_IN: float = 0.035         # a pilaster's shaft inside its foot
 ENTABLATURE: float = 0.4        # height of the beam over two pilasters
 PEDIMENT: float = 0.42          # and of a gable on it
 
@@ -129,11 +132,12 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
     if kind in ("architrave", "hood"):
         w = min(0.18, side - 0.02)
         for a, b, inner in ((u0 - w, u0, "u-"), (u1, u1 + w, "u+")):
-            art.block(a, b, z0, z1, 0.06, 0.0, "trim", ("out", "u-", "u+"))
-            e = a if inner == "u-" else b - 0.05
+            foot = z0 + 0.22            # the jamb stands on its block: their sides are in one plane
+            art.block(a, b, z0, foot, 0.11, 0.0, "trim", STEP_FACES)
+            art.block(a, b, foot, z1, 0.06, 0.0, "trim", ("out", "u-", "u+"))
+            e = a if inner == "u-" else b - EDGE
             if not art.fine.under("trim", 0.03, 1.5):
-                art.block(e, e + 0.05, z0, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
-            art.block(a, b, z0, z0 + 0.22, 0.11, 0.0, "trim", STEP_FACES)
+                art.block(e, e + EDGE, foot, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
         art.block(u0 - w, u1 + w, z1, z1 + w, 0.075, 0.0, "trim")
         if kind == "architrave":
             art.mould(u0 - w, u1 + w, ((0.09, z1 + w), (0.12, z1 + w + 0.03), (0.12, z1 + w + 0.06)), "trim")
@@ -151,7 +155,7 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
     p, q = u0 - 0.03 - w, u1 + 0.03 + w
     for a, b in ((p, p + w), (q - w, q)):
         art.block(a, b, z0, z0 + 0.3, 0.13, 0.0, "trim", STEP_FACES)
-        art.block(a + 0.03, b - 0.03, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
+        art.block(a + SHAFT_IN, b - SHAFT_IN, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
         if w > 0.2 and not art.fine.under("trim", 0.02, 1.5):
             art.block(a + 0.08, b - 0.08, z0 + 0.45, z1 - 0.25, 0.11, 0.09, "trim")
         art.mould(a, b, ((0.1, z1 - 0.1), (0.14, z1 - 0.05), (0.14, z1)), "trim")
@@ -192,7 +196,10 @@ def lobby_door(art: Art, o: Opening) -> None:
     for _, w in units:
         swing(hall, u, u + w)
         u += w + DOOR_GAP
+    hole = ((0, o.u0), (0, o.u1), (2, 0.0), (2, o.z1 - lift))
     for q in hall.quads:
+        if any(all(abs(p[axis] - at) < 1e-6 for p in q.pts) for axis, at in hole):
+            continue            # it lies against a side of the hole
         art.quads.append(type(q)(q.role, tuple((x, y, z + lift) for x, y, z in q.pts), art.tag))
     canopy = art.on(wall, "canopy")
     z = o.z1 + 0.12

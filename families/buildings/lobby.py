@@ -216,10 +216,13 @@ def swing(art: WallArt, u0: float, u1: float) -> None:
     for u in (u0 - FRAME / 2, u1 + FRAME / 2):
         art.post(u, 0.0, DOOR_HEAD, tag="door")
     art.strip(u0, u1, band(0.12, DOOR_HEIGHT, DOOR_HEIGHT + 0.06), "frame", "door")
+    stiles = [[(a + 0.01 + 0.04, 0.08), (b - 0.01 - 0.04, 0.08)] for a, b in leaves]
+    if len(leaves) > 1 and art.fine.spread("door", 0.09):       # broadened, the two that meet would lie over each other
+        stiles = [stiles[0][:1], [(leaves[1][0], 0.18), stiles[1][1]]]
     for k, (a, b) in enumerate(leaves):
         a, b = a + 0.01, b - 0.01
-        for u in (a + 0.04, b - 0.04):
-            art.post(u, 0.0, DOOR_HEIGHT - 0.01, 0.09, 0.08, "door", "door")
+        for u, width in stiles[k]:
+            art.post(u, 0.0, DOOR_HEIGHT - 0.01, 0.09, width, "door", "door")
         for z0, z1 in ((0.02, 0.28), (DOOR_HEIGHT - 0.12, DOOR_HEIGHT - 0.01)):
             art.strip(a + 0.08, b - 0.08, band(0.085, z0, z1), "door", "door")
         pull = a + 0.13 if k else b - 0.13

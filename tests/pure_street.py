@@ -16,15 +16,16 @@ from dataclasses import astuple, fields, replace
 from unittest import mock
 
 from core.mesh import box
+from families.buildings import stoop as steps
 from families.buildings.art import run
 from families.buildings.cornice import WATER_TABLE
-from families.buildings.detail import WHOLE
+from families.buildings.detail import WHOLE, drawn
 from families.buildings.face import Solid
 from families.buildings.fittings import fittings
 from families.buildings.plan import plan_building, plan_to_dict
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
-                                             _door_problem, _doubled_problem, _end_problem, _held_problem, _stoop_problem, _tags,
-                                             _variant_problem, _view_problem, _width_problem, street_problem)
+                                             _door_problem, _end_problem, _held_problem, _stoop_problem, _tags, _variant_problem,
+                                             _view_problem, _width_problem, one_plane_problem, street_problem)
 from families.buildings.rules.roof import KINDS
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
@@ -236,8 +237,9 @@ class StreetTests(unittest.TestCase):
                 with mock.patch("families.buildings.plan.run", through):
                     broken = plan_building(spec)
             self.assertEqual(plan.stoop.kind, kind)
-            self.assertIsNone(_doubled_problem(plan), spec)
-            self.assertIn("stoop: lies in one plane with a moulding", str(_doubled_problem(broken)), spec)
+            self.assertIsNone(one_plane_problem(plan), spec)
+            self.assertIn("shares a plane with another face", str(found := one_plane_problem(broken)), spec)
+            self.assertEqual({found.part, found.detail.split(",")[0]}, {"stoop", "water_table"}, spec)
             wall, door = -spec.depth / 2, next(o for o in plan.openings if o.kind == "door")
             pieces = {(min(xs), max(xs)) for q in plan.quads if q.tag == "water_table" for xs in [[p[0] for p in q.pts]]
                       if max(xs) - min(xs) > 1e-6}
@@ -251,6 +253,67 @@ class StreetTests(unittest.TestCase):
                          and min(p[1] for p in q.pts) < wall - 0.13 and max(p[1] for p in q.pts) > wall - 1e-6]
                 self.assertLess(min(p[2] for pts in flank for p in pts), low, spec)
                 self.assertGreater(max(p[2] for pts in flank for p in pts), high - 1e-6, spec)
+
+    def test_faces_of_one_material_in_one_plane_are_flagged(self):
+        """A jamb that goes on down through the block at its foot has its sides in the block's."""
+        with mock.patch.dict(STYLES, {"brownstone": replace(STYLES["brownstone"], surrounds=("architrave",))}):
+            plan = plan_building(BuildingSpec("brownstone", seed=4))
+        door = next(o for o in plan.openings if o.kind == "door")
+
+        def lowered(q):
+            zs = [p[2] for p in q.pts]
+            jamb = q.tag == "surround" and abs(min(zs) - door.z0 - 0.22) < 1e-6 and max(zs) > door.z0 + 1.0
+            return replace(q, pts=tuple((x, y, door.z0 if z == min(zs) else z) for x, y, z in q.pts)) if jamb else q
+        self.assertIsNone(street_problem(plan))
+        found = street_problem(replace(plan, quads=tuple(map(lowered, plan.quads))))
+        self.assertEqual(found.part, "surround")
+        self.assertIn("surround, ", found.detail)
+
+    def test_a_stoops_sides_run_into_their_newels(self):
+        """Each end of a cheek or a landing's wall is closed and inside the shaft of a newel, or at the house, at every level; one that
+        stops short of the shaft is flagged."""
+        def loose(kind, railing):
+            ends, shafts, found = [], [], []
+            cheek, newel = steps._cheek, steps._newel
+
+            def seen_cheek(art, u, line, foot, railing):
+                before = len(art.quads)
+                cheek(art, u, line, foot, railing)
+                for off, _ in (line[0], line[-1]):
+                    ends.append((art.wall.at(u, off), art.quads[before:]))
+
+            def seen_newel(art, u, off, foot, railing):
+                shafts.append(art.wall.at(u, off))
+                newel(art, u, off, foot, railing)
+
+            forced = replace(STYLES["brownstone"], stoops=(kind,), railings=(railing,))
+            with (mock.patch.dict(STYLES, {"brownstone": forced}), mock.patch.object(steps, "_cheek", seen_cheek),
+                  mock.patch.object(steps, "_newel", seen_newel)):
+                for seed in range(3):
+                    plan = plan_building(BuildingSpec("brownstone", 9.0, seed=seed))
+                    self.assertEqual((plan.stoop.kind, plan.stoop.railing), (kind, railing))
+                    for level in range(3):
+                        ends.clear(), shafts.clear()
+                        if level:
+                            drawn(plan, level)
+                        else:
+                            plan = plan_building(plan.spec)
+                        self.assertEqual((len(ends), len(shafts)), (4, 2) if kind == "straight" else (6, 3))
+                        for (x, y), quads in ends:
+                            closed = any(any(all(abs(p[k] - at) < 1e-6 for p in q.pts) and
+                                             max(p[1 - k] for p in q.pts) - min(p[1 - k] for p in q.pts) > steps.STONE - 1e-6
+                                             for k, at in enumerate((x, y))) for q in quads)
+                            held = y > -plan.spec.depth / 2 - 1e-6 or any(
+                                max(abs(x - a), abs(y - b)) < steps.SHAFT[railing] - 1e-6 for a, b in shafts)
+                            if not (closed and held):
+                                found.append((seed, level, x, y, closed, held))
+            return found
+
+        for kind in ("straight", "side"):
+            for railing in steps.NEWEL:
+                self.assertEqual(loose(kind, railing), [], (kind, railing))
+        with mock.patch.object(steps, "INTO", -0.012):
+            self.assertTrue(loose("side", "solid"))
 
     def test_no_part_floats(self):
         """Every kind of part, 1.3 m off what holds it, is flagged, and so is one that HELD lacks: raised,

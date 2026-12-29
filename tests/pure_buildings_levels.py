@@ -20,6 +20,7 @@ from core.rules import box_of
 from families.buildings.detail import WHOLE, Fine, drawn, extents
 from families.buildings.face import NORMAL_AXIS, U_AXIS, Box, Quad, Solid
 from families.buildings.plan import Plan, plan_building
+from families.buildings.rules.street import one_plane_problem
 from families.buildings.spec import DEPTH_RANGE, FACE_NAMES, WIDTH_MIN, BuildingSpec
 from families.buildings.spec import LEVELS as FACE_LEVELS
 from families.buildings.styles import STYLES
@@ -87,7 +88,7 @@ def by_part(plan: Plan, level: int) -> dict[tuple[str, str], Mesh]:
 
 def level_problem(plan: Plan) -> str | None:
     """What is wrong with the levels of a building."""
-    return shared_problem(plan) or part_problem(plan) or closed_problem(plan) or window_problem(plan) or tank_problem(plan)
+    return shared_problem(plan) or part_problem(plan) or closed_problem(plan) or window_problem(plan) or tank_problem(plan) or doubled_problem(plan)
 
 
 def shared_problem(plan: Plan) -> str | None:
@@ -240,6 +241,15 @@ def tank_problem(plan: Plan) -> str | None:
             for r, z in hoops:
                 if r < low + (high - low) * (z - foot) / (top - foot):
                     return f"levels {wood} and {iron}: a hoop at {z:.2f} goes into the staves"
+    return None
+
+
+def doubled_problem(plan: Plan) -> str | None:
+    """Whether two faces of a row building's front lie over each other in one plane at a coarser level."""
+    for level in ALL[1:] if plan.spec.archetype in ROWS else ():
+        boxes, quads, solids = drawn(plan, level)
+        if problem := one_plane_problem(replace(plan, parts=boxes, quads=quads, solids=solids)):
+            return f"level {level}: {problem}"
     return None
 
 
