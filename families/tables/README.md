@@ -140,7 +140,7 @@ A small round one with nothing under the slack at level 1 leaves out things up t
 | cafe | 2 980 | 1 700 | 552 | 7 220, 3 604, 1 604 |
 | dining | 2 076 | 524 | 312 | 7 680, 2 528, 2 008 |
 | bar | 2 308 | 1 128 | 424 | 7 348, 3 064, 1 972 |
-| desk | 2 316 | 964 | 620 | 5 700, 2 540, 1 888 |
+| desk | 2 316 | 964 | 620 | 5 700, 2 540, 1 960 |
 | coffee | 2 264 | 1 136 | 420 | 5 896, 3 640, 1 836 |
 
 ## The rules

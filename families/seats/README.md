@@ -214,7 +214,7 @@ million for a woven one: ask for `--lod 0 1 2`.
 | sofa | 18 580 | 6 102 | 1 678 | 45 768, 10 666, 5 886 |
 | armchair | 11 684 | 6 666 | 2 696 | 25 756, 14 972, 6 018 |
 | pillow | 3 068 | 2 232 | 1 596 | 8 148, 5 256, 3 236 |
-| office | 16 832 | 9 910 | 4 986 | 25 840, 12 518, 6 754 |
+| office | 16 832 | 9 910 | 5 030 | 25 840, 12 518, 6 754 |
 
 A pillow gives least, as it is small and all folds.
 

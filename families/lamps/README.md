@@ -99,8 +99,8 @@ round and thin, and a profile needs its rings to keep its light. **The flat side
 | median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
 |---|---|---|---|---|
 | table | 4 348 | 2 738 | 1 778 | 8 644, 4 134, 3 078 |
-| floor | 4 560 | 2 532 | 1 704 | 13 852, 6 916, 4 070 |
-| pendant | 9 296 | 4 704 | 2 936 | 31 096, 13 894, 8 444 |
+| floor | 4 560 | 2 612 | 1 722 | 13 852, 7 012, 4 220 |
+| pendant | 9 296 | 4 704 | 2 936 | 31 096, 13 894, 8 700 |
 | wall | 4 236 | 2 762 | 1 632 | 9 444, 6 240, 3 780 |
 | desk | 4 124 | 2 654 | 1 436 | 8 812, 5 256, 2 828 |
 
