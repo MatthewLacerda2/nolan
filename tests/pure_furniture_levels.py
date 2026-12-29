@@ -15,7 +15,7 @@ from core.furniture.handles import KNOBS
 from core.furniture.lines import oval
 from core.furniture.members import SHAPES, basket, leg
 from core.furniture.parts import FIRST, Bar, Rush, Slab, Weave, sunk
-from core.furniture.soft import Quilt, Soft, Wrap, bowed, folds, squared
+from core.furniture.soft import Folds, Quilt, Soft, Wrap, bowed, folds, squared
 from core.furniture.solids import joined, part_mesh, relit, role_meshes
 from core.levels import LEVELS, detail_at
 from core.light import _mixed, _nearest, creased, light_problem, shaded
@@ -131,6 +131,20 @@ class PartTests(unittest.TestCase):
                     for n in faces:
                         if math.sqrt(dot(n, n)) > 0.9 * broad:
                             self.assertGreater(abs(norm(n)[2]), math.cos(math.radians(10)), (name, level))
+
+    def test_the_tufts_of_a_fringe_stay_as_far_apart(self):
+        """All round it, its corners too, at a level where two and two are one: each gap between two next to each other is within those of level 0."""
+        def gaps(level: int) -> list[float]:
+            tufts = part_mesh(replace(PARTS["a fringed one"], folds=Folds()), detail_at(level, SIZE))[1:]
+            roots = [tuple(sum(c) / 4 for c in zip(*m.verts[:4])) for m in tufts]
+            wide = [math.dist(m.verts[0], m.verts[1]) for m in tufts]
+            self.assertEqual(level == 2, max(wide) > 1.5 * min(wide))
+            return [math.dist(roots[k - 1], roots[k]) - (wide[k - 1] + wide[k]) / 2 for k in range(1, len(roots))]
+        full = gaps(0)
+        for level in (1, 2):
+            some = gaps(level)
+            self.assertGreater(min(some), min(full) - 5e-4, level)
+            self.assertLess(max(some), max(full) + 5e-4, level)
 
     def test_a_pleat_shades_hard_and_nothing_else_of_a_tufted_panel(self):
         """The padding stands higher to both sides of the middle of each edge that is told to be hard, and each two buttons next to each other

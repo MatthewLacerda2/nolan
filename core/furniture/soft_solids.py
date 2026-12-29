@@ -293,7 +293,7 @@ def _flange(part: Soft, detail: Detail) -> Mesh:
 
 def _strands(part: Soft, detail: Detail) -> list[Mesh]:
     """A fringe: tufts of yarn side by side out of the seam, no two quite as long, their ends hanging a little. At a coarser level they are
-    straight, and in time two and two are one, but at the corners, where they stand apart."""
+    straight, and in time two and two are one as wide as both, but at the corners, where they stand apart."""
     out, seam, walk = [], _seam(part), 0.0
     k = 0
     for ((u, v), (a, b), w), ((u1, v1), (a1, b1), w1) in zip(seam, [*seam[1:], seam[0]]):
@@ -301,7 +301,7 @@ def _strands(part: Soft, detail: Detail) -> list[Mesh]:
         straight = PAIRED * detail.slack > STRAND and a * a1 + b * b1 > 0.98
         while k * STRAND < walk + length:
             paired = straight and (k + 1) * STRAND < walk + length
-            t = (k * STRAND - walk) / length
+            t = ((k + 0.5 * paired) * STRAND - walk) / length        # a pair is midway between its two
             p, way = (u + (u1 - u) * t, v + (v1 - v) * t), (a + (a1 - a) * t, b + (b1 - b) * t)
             size = math.hypot(*way)
             way, mid = (way[0] / size, way[1] / size), w + (w1 - w) * t
@@ -309,9 +309,11 @@ def _strands(part: Soft, detail: Detail) -> list[Mesh]:
             skew, hang = 0.10 * math.sin(1.7 * k), 0.12 * math.sin(3.1 * k)
             path = [part.place(p[0] + way[0] * long * s - way[1] * long * s * skew, p[1] + way[1] * long * s + way[0] * long * s * skew,
                                mid + long * hang * s * s) for s in ((-0.1, 1.0) if detail.slack else (-0.1, 0.5, 1.0))]
-            half = (0.94 if paired else 0.44) * STRAND
+            one = 0.44 * STRAND
+            half = one + STRAND / 2 if paired else one
+            grow = tuple((half - one * (1.0 - g)) / half for g in (0.8, 0.75)) if detail.slack else (0.8, 1.0, 0.75)       # a pair is drawn in by as much as one
             section = [(-half, -0.0016), (half, -0.0016), (half, 0.0016), (-half, 0.0016)]
-            out.append(sweep(path, section, [part.normal] * len(path), f"{part.role} 2", grow=(0.8, 0.75) if detail.slack else (0.8, 1.0, 0.75)))
+            out.append(sweep(path, section, [part.normal] * len(path), f"{part.role} 2", grow=grow))
             k += 2 if paired else 1
         walk += length
     return out
