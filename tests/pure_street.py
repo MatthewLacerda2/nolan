@@ -269,9 +269,9 @@ class StreetTests(unittest.TestCase):
         self.assertEqual(found.part, "surround")
         self.assertIn("surround, ", found.detail)
 
-    def test_a_stoops_sides_run_into_their_newels(self):
-        """Each end of a cheek or a landing's wall is closed and inside the shaft of a newel, or at the house, at every level; one that
-        stops short of the shaft is flagged."""
+    def test_a_landings_walls_run_into_their_newels(self):
+        """Each end of a landing's walls and of a flight's sides that is not at the house is closed, and one up on a landing is inside
+        the shaft of a newel, at every level; one that stops short of the shaft is flagged."""
         def loose(kind, railing):
             ends, shafts, found = [], [], []
             cheek, newel = steps._cheek, steps._newel
@@ -279,8 +279,9 @@ class StreetTests(unittest.TestCase):
             def seen_cheek(art, u, line, foot, railing):
                 before = len(art.quads)
                 cheek(art, u, line, foot, railing)
-                for off, _ in (line[0], line[-1]):
-                    ends.append((art.wall.at(u, off), art.quads[before:]))
+                for k in (0, -1):
+                    ground = k and foot[k][1] == 0.0
+                    ends.append((art.wall.at(u, line[k][0]), ground, art.quads[before:]))
 
             def seen_newel(art, u, off, foot, railing):
                 shafts.append(art.wall.at(u, off))
@@ -299,13 +300,14 @@ class StreetTests(unittest.TestCase):
                         else:
                             plan = plan_building(plan.spec)
                         self.assertEqual((len(ends), len(shafts)), (4, 2) if kind == "straight" else (6, 3))
-                        for (x, y), quads in ends:
+                        for (x, y), ground, quads in ends:
                             closed = any(any(all(abs(p[k] - at) < 1e-6 for p in q.pts) and
                                              max(p[1 - k] for p in q.pts) - min(p[1 - k] for p in q.pts) > steps.STONE - 1e-6
                                              for k, at in enumerate((x, y))) for q in quads)
-                            held = y > -plan.spec.depth / 2 - 1e-6 or any(
+                            house = y > -plan.spec.depth / 2 - 1e-6
+                            held = ground or any(
                                 max(abs(x - a), abs(y - b)) < steps.SHAFT[railing] - 1e-6 for a, b in shafts)
-                            if not (closed and held):
+                            if not (house or closed and held):
                                 found.append((seed, level, x, y, closed, held))
             return found
 

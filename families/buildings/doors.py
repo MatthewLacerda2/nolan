@@ -19,9 +19,7 @@ STILE: float = 0.11
 RAIL: float = 0.12
 PAIR_MIN: float = 1.15          # narrowest hole for two leaves
 HOOD_OUT: float = 0.42
-# neither may bring a side into the plane of a stoop's rail or coping, which end at the same wall
-EDGE: float = 0.055             # width of the raised edge of a jamb
-SHAFT_IN: float = 0.035         # a pilaster's shaft inside its foot
+EDGE: float = 0.055             # width of the raised edge of a jamb: its inner side is not in the plane of a stoop's rail
 ENTABLATURE: float = 0.4        # height of the beam over two pilasters
 PEDIMENT: float = 0.42          # and of a gable on it
 
@@ -155,7 +153,7 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
     p, q = u0 - 0.03 - w, u1 + 0.03 + w
     for a, b in ((p, p + w), (q - w, q)):
         art.block(a, b, z0, z0 + 0.3, 0.13, 0.0, "trim", STEP_FACES)
-        art.block(a + SHAFT_IN, b - SHAFT_IN, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
+        art.block(a + 0.03, b - 0.03, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
         if w > 0.2 and not art.fine.under("trim", 0.02, 1.5):
             art.block(a + 0.08, b - 0.08, z0 + 0.45, z1 - 0.25, 0.11, 0.09, "trim")
         art.mould(a, b, ((0.1, z1 - 0.1), (0.14, z1 - 0.05), (0.14, z1)), "trim")

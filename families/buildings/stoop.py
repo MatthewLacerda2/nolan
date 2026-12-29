@@ -26,13 +26,14 @@ SLAB: float = 0.045              # thickness of a tread
 SIDE_LANDING: float = 1.2        # how far a side flight stands out from the wall
 CHEEK: float = 0.24              # what a side takes of the width
 STONE: float = 0.2               # thickness of a stone cheek
+LIP: float = 0.013               # its coping stands out by this: 1 or 1.5 cm would be in the plane of a pilaster's panel or shaft
 CURB: float = 0.07               # a cheek's top over the steps' edges
 RAIL: float = 0.88
 BAR_GAP: float = 0.13
 POST_GAP: float = 1.3
 NEWEL: dict[str, float] = {"iron": 0.12, "balustrade": 0.2, "solid": 0.2}      # the room a newel takes
 SHAFT: dict[str, float] = {"iron": 0.04, "balustrade": 0.088, "solid": 0.088}  # half the width of its shaft
-INTO: float = 0.005             # a cheek and its rail run this far into the shaft at each end
+INTO: float = 0.005             # what stands on a landing runs this far into the shaft
 UNDER: tuple[float, float] = (0.72, 1.45)      # the door under a stoop: least width, least height
 BALUSTER: Line = ((0.035, 0.0), (0.035, 0.1), (0.055, 0.22), (0.052, 0.34), (0.026, 0.6), (0.026, 0.7), (0.04, 0.76))
 SIDES: int = 6
@@ -180,7 +181,8 @@ def _railing(art: Art, line: Line, u: float, kind: str) -> None:
                 za, zb = height(max(a, first)), height(min(b, last))
                 art.quad("metal", (u, a, za + 0.1), (u, b, zb + 0.1), (u, b, zb + top - 0.02), (u, a, za + top - 0.02))
         return
-    art.ramp(u - 0.09, u + 0.09, shifted(RAIL - CURB), shifted(RAIL - CURB - 0.12), "trim", ALL_ROUND)
+    art.ramp(u - 0.09, u + 0.09, shifted(RAIL - CURB), shifted(RAIL - CURB - 0.12), "trim",
+             (*NO_BACK, "in") if abs(first) > 1e-6 else NO_BACK)
     for off in _stations(first, last, 0.21):
         z = height(off)
         _baluster(art, u, off, z - 0.03, RAIL - CURB - 0.07)
@@ -188,15 +190,10 @@ def _railing(art: Art, line: Line, u: float, kind: str) -> None:
 
 def _side(art: Art, f: _Flight, u: float, kind: str, begin: float = 0.0) -> None:
     """One open side of a flight centred on `u`: a cheek of stone, a rail and a newel at its foot. It starts `begin` out."""
-    newel = f.end - 0.02 + NEWEL[kind] / 2 + 0.005
-    line = f.line(RAIL if kind == "solid" else CURB, newel - _reach(kind), begin)
+    stop = f.end - 0.02
+    line = f.line(RAIL if kind == "solid" else CURB, stop, begin)
     _cheek(art, u, line, tuple((off, 0.0) for off, _ in line), kind)
-    _newel(art, u, newel, 0.0, kind)
-
-
-def _reach(kind: str) -> float:
-    """How far from the middle of a newel what runs into it ends."""
-    return SHAFT[kind] - INTO
+    _newel(art, u, stop + NEWEL[kind] / 2 + 0.005, 0.0, kind)       # in front of the cheek's end
 
 
 def _guard(art: Art, u: float, a: float, b: float, level: float, kind: str) -> None:
@@ -207,10 +204,11 @@ def _guard(art: Art, u: float, a: float, b: float, level: float, kind: str) -> N
 
 def _cheek(art: Art, u: float, line: Line, foot: Line, kind: str) -> None:
     half = STONE / 2
-    art.ramp(u - half, u + half, line, foot, "trim", (*STEP_FACES, "in"))
+    start = ("in",) if abs(line[0][0]) > 1e-6 else ()           # the house closes one that starts at it
+    art.ramp(u - half, u + half, line, foot, "trim", (*STEP_FACES, *start))
     if kind == "solid":
-        art.ramp(u - half - 0.015, u + half + 0.015, tuple((off, z + 0.07) for off, z in line), line,
-                 "trim", ALL_ROUND)
+        art.ramp(u - half - LIP, u + half + LIP, tuple((off, z + 0.07) for off, z in line), line,
+                 "trim", (*NO_BACK, *start))
     else:
         _railing(art, line, u, kind)
 
@@ -271,7 +269,7 @@ def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: s
         f = _Flight(height, 0.0, count, min(TREAD, (left - foot) / (count - 1)))
         inside = -toward * (depth - CHEEK)
         _steps(down, f, min(0.0, inside), max(0.0, inside))
-        size, into = NEWEL[railing], _reach(railing)
+        size, into = NEWEL[railing], SHAFT[railing] - INTO
         _side(down, f, -toward * middle, railing, into - size / 2)
         # they meet in the corner newel, one a hair lower: their tops would share a plane
         _guard(art, end, 0.0, middle - into, height - 0.004, railing)
