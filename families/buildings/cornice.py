@@ -93,7 +93,7 @@ def _corbels(lo: Vec3, hi: Vec3, top: float, full: tuple[str, ...], fine: Fine) 
         for u in _spots(w.length, CORBEL_PITCH, 0.12):
             for k in range(steps):
                 out = 0.2 * (k + 1) / (steps + 1)
-                a, b = w.at(u - 0.1, out), w.at(u + 0.1, -0.1)
+                a, b = w.at(u - 0.1, out), w.at(u + 0.1, 0.0)
                 parts.append(Box("facade", (min(a[0], b[0]), min(a[1], b[1]), top + high * k),
                                  (max(a[0], b[0]), max(a[1], b[1]), top + high * (k + 1))))
     return parts

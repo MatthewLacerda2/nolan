@@ -48,7 +48,6 @@ HELD = {
 FILLS = ("door", "shop")    # they stand inside their holes
 APART = tuple((a, b) for a, b in itertools.combinations(JOINED, 2) if b not in JOINED[a] and a not in JOINED[b])
 FRAMING = ("surround", "pier", "sign", "course", "water_table")      # what may not cover a hole
-MOULDINGS = ("water_table", "course")       # they run along a wall, past what stands against it
 WINDOW_MIN = 0.5
 
 
@@ -258,26 +257,20 @@ def _flush_problem(plan):
     return None
 
 
-def _doubled_problem(plan):
-    """A moulding with a face in the plane of another part's, one over the other, or None: they flicker though
-    they are of one material, which `plane_problem` lets pass."""
-    for moulding in MOULDINGS:
-        own = [q for q in plan.quads if q.tag == moulding]
-        if not own:
-            continue
-        low, high = (end(p[2] for q in own for p in q.pts) for end in (min, max))
-        near = {}           # by role, what `plane_problem` tells apart
-        for kind, items in (("quads", plan.quads), ("parts", plan.parts)):
-            for item in items:
-                zs = [p[2] for p in (item.pts if kind == "quads" else (item.lo, item.hi))]
-                if item.tag not in MOULDINGS and min(zs) < high + 1e-3 and max(zs) > low - 1e-3:
-                    near.setdefault(item.tag, {"quads": [], "parts": []})[kind].append(replace(item, role=item.tag))
-        own = [replace(q, role=moulding) for q in own]
-        for other, drawn in near.items():
-            both = replace(plan, tiers=(), solids=(), parts=drawn["parts"], quads=own + drawn["quads"])
-            if found := plane_problem(both):
-                return Problem(other or "window", "lies in one plane with a moulding", f"the {moulding}: {found.detail}")
-    return None
+def one_plane_problem(plan):
+    """Two faces of the parts on a front, whatever their materials, that lie over each other in one plane, or None. The
+    roof's parts are held to that between two materials alone, and a fire escape's bars are not."""
+    apart = ("escape", *KINDS)
+    kept = {f: tuple(x for x in getattr(plan, f) if x.tag not in apart) for f in ("parts", "quads", "solids")}
+    # a storey's windows are a copy of the ones below: over the second, only what a moulding runs past
+    second = sum(plan.storeys[min(1, len(plan.storeys) - 1)])
+    bands = {(min(zs), max(zs)) for q in plan.quads if q.tag in ("water_table", "course") for zs in [[p[2] for p in q.pts]]}
+    heights = {(b.lo[2], b.hi[2]) for b in kept["parts"]}
+    looked_at = {(low, high) for low, high in heights
+                 if low < second or any(low < top + 1e-3 and foot < high + 1e-3 for foot, top in bands)}
+    kept["parts"] = tuple(b for b in kept["parts"]
+                          if b.tag not in ("", "dressing") or (b.lo[2], b.hi[2]) in looked_at)
+    return plane_problem(replace(plan, tiers=(), rooftop=(), **kept), alike=True)
 
 
 def _corner_problem(plan):
@@ -502,5 +495,5 @@ def street_problem(plan):
     return (lot_problem(plan) or quad_problem(plan) or _door_problem(plan, boxes) or _stoop_problem(plan, boxes)
             or _width_problem(plan) or _awning_problem(plan) or _held_problem(plan, boxes)
             or _apart_problem(plan, boxes) or _view_problem(plan, boxes) or _end_problem(plan, quads)
-            or _flush_problem(plan) or _doubled_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads)
+            or _flush_problem(plan) or one_plane_problem(plan) or _corner_problem(plan) or _variant_problem(plan, boxes, quads)
             or roof_problem(plan) or side_wall_problem(plan) or plane_problem(bare))

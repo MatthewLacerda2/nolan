@@ -7,6 +7,8 @@ Old doors are 2 ft 8 in to 3 ft 6 in a leaf and about 7 ft high, stiles 4 to 5 i
 Coarser, a leaf's fields go into its panels and its panels into the leaf, a few centimetres at a time; its glass stays glass.
 The frame, the stiles and the rails keep their sides: their glass and panels end beside them, with the bare hole behind.
 """
+import math
+
 from .art import Art, Line
 from .face import OUT_ONLY, STEP_FACES, Opening
 from .lobby import DOOR_GAP, DOOR_HEAD, WallArt, door_units, glass_bay, swing
@@ -19,6 +21,8 @@ STILE: float = 0.11
 RAIL: float = 0.12
 PAIR_MIN: float = 1.15          # narrowest hole for two leaves
 HOOD_OUT: float = 0.42
+EDGE: float = 0.05              # width of the raised edge of a jamb
+APART: float = 0.005            # least between a side of a surround and one of the steps' beside it: nearer they flicker
 ENTABLATURE: float = 0.4        # height of the beam over two pilasters
 PEDIMENT: float = 0.42          # and of a gable on it
 
@@ -121,19 +125,37 @@ def surround_of(wanted: str, width: float, side: float, room: float) -> str:
     return wanted
 
 
-def surround(art: Art, o: Opening, kind: str, side: float) -> None:
-    """Stone round a street door, standing on what is at the door's foot."""
+def give_way(u: float, step: float, taken: tuple[float, ...]) -> float:
+    """`u`, or the nearest place on the way `step` points that is APART from all of `taken`."""
+    for at in sorted(taken, reverse=step < 0):
+        if abs(u - at) < APART - 1e-9:
+            u = at + math.copysign(APART, step)
+    return u
+
+
+def surround(art: Art, o: Opening, kind: str, side: float, taken: tuple[float, ...] = ()) -> None:
+    """Stone round a street door, standing on what is at the door's foot. `taken` is how far from the door's middle the steps
+    have a side (`stoop.sides`): a part of the surround with one in that plane is a little narrower, on both sides of the door alike."""
     u0, u1, z0, z1 = o.u0, o.u1, o.z0, o.z1
     if kind == "none":
         return
+
+    def clear(a: float, b: float) -> Way:
+        mid = (a + b) / 2
+        (a, to_a), (b, to_b) = ((u, 1.0 if u < mid else -1.0) for u in (a, b))
+        planes = tuple(o.uc + s * d for d in taken for s in (-1, 1))
+        return give_way(a, to_a, planes), give_way(b, to_b, planes)
+
     if kind in ("architrave", "hood"):
         w = min(0.18, side - 0.02)
         for a, b, inner in ((u0 - w, u0, "u-"), (u1, u1 + w, "u+")):
-            art.block(a, b, z0, z1, 0.06, 0.0, "trim", ("out", "u-", "u+"))
-            e = a if inner == "u-" else b - 0.05
+            a, b = clear(a, b)
+            foot = z0 + 0.22            # the jamb stands on its block: their sides are in one plane
+            art.block(a, b, z0, foot, 0.11, 0.0, "trim", STEP_FACES)
+            art.block(a, b, foot, z1, 0.06, 0.0, "trim", ("out", "u-", "u+"))
+            e = a if inner == "u-" else b - EDGE
             if not art.fine.under("trim", 0.03, 1.5):
-                art.block(e, e + 0.05, z0, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
-            art.block(a, b, z0, z0 + 0.22, 0.11, 0.0, "trim", STEP_FACES)
+                art.block(*clear(e, e + EDGE), foot, z1, 0.09, 0.06, "trim", ("out", "u-", "u+"))
         art.block(u0 - w, u1 + w, z1, z1 + w, 0.075, 0.0, "trim")
         if kind == "architrave":
             art.mould(u0 - w, u1 + w, ((0.09, z1 + w), (0.12, z1 + w + 0.03), (0.12, z1 + w + 0.06)), "trim")
@@ -150,10 +172,10 @@ def surround(art: Art, o: Opening, kind: str, side: float) -> None:
     w = min(0.42, side - 0.06)
     p, q = u0 - 0.03 - w, u1 + 0.03 + w
     for a, b in ((p, p + w), (q - w, q)):
-        art.block(a, b, z0, z0 + 0.3, 0.13, 0.0, "trim", STEP_FACES)
-        art.block(a + 0.03, b - 0.03, z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
+        art.block(*clear(a, b), z0, z0 + 0.3, 0.13, 0.0, "trim", STEP_FACES)
+        art.block(*clear(a + 0.03, b - 0.03), z0 + 0.3, z1 - 0.1, 0.09, 0.0, "trim", ("out", "u-", "u+"))
         if w > 0.2 and not art.fine.under("trim", 0.02, 1.5):
-            art.block(a + 0.08, b - 0.08, z0 + 0.45, z1 - 0.25, 0.11, 0.09, "trim")
+            art.block(*clear(a + 0.08, b - 0.08), z0 + 0.45, z1 - 0.25, 0.11, 0.09, "trim")
         art.mould(a, b, ((0.1, z1 - 0.1), (0.14, z1 - 0.05), (0.14, z1)), "trim")
     art.block(p + 0.02, q - 0.02, z1, z1 + 0.22, 0.1, 0.0, "trim", ("out", "u-", "u+", "z-"))
     line: Line = ((0.12, z1 + 0.22), (0.15, z1 + 0.26), (0.24, z1 + 0.27), (0.24, z1 + 0.32), (0.28, z1 + 0.37))
@@ -192,7 +214,10 @@ def lobby_door(art: Art, o: Opening) -> None:
     for _, w in units:
         swing(hall, u, u + w)
         u += w + DOOR_GAP
+    hole = ((0, o.u0), (0, o.u1), (2, 0.0), (2, o.z1 - lift))
     for q in hall.quads:
+        if any(all(abs(p[axis] - at) < 1e-6 for p in q.pts) for axis, at in hole):
+            continue            # it lies against a side of the hole
         art.quads.append(type(q)(q.role, tuple((x, y, z + lift) for x, y, z in q.pts), art.tag))
     canopy = art.on(wall, "canopy")
     z = o.z1 + 0.12
