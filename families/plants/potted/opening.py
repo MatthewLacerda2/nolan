@@ -7,7 +7,7 @@ import math
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-from core.mesh import Mesh, MeshBuilder, Vec3
+from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3
 from core.vegetation.paint import linear, noise
 
 SHAPES: tuple[str, ...] = ("round", "square", "long")
@@ -109,18 +109,20 @@ def edges_near(verts, faces, opening: Opening) -> Iterable[Vec3]:
                 yield (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t)
 
 
-def soil_mesh(opening: Opening, salt: int) -> tuple[Mesh, list[Vec3]]:
+def soil_mesh(opening: Opening, salt: int, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
     """The soil: a slightly uneven surface from wall to wall, level with the origin at its edge and turned down along it, and its
-    colours."""
+    colours. A round one with fewer sides has its corners in the wall, so that no gap opens between them."""
     a, b = opening.width / 2, opening.depth / 2
     rings, around = max(4, min(14, round(b / 0.014))), max(24, min(72, round((a + b) / 0.012)))
+    sides = 8 * max(1 if detail == FULL else 2, round(around / 8 * detail.share))
+    rings, corner = max(3, detail.steps(rings)), 1.0 if detail == FULL else 1.0 / math.cos(math.pi / sides)
     build, colors, uvs = MeshBuilder(), [], []
     dark, pale = map(linear, SOIL)
 
     def edge(turn: float) -> tuple[float, float]:
         x, y = math.cos(turn), math.sin(turn)
         if opening.shape == "round":
-            return a * x, a * y
+            return corner * a * x, corner * a * y
         far = 1.0 / max(abs(x) / 1.0, abs(y) / 1.0)     # round a square, then drawn out to the box
         return a * x * far, b * y * far
 
@@ -131,7 +133,7 @@ def soil_mesh(opening: Opening, salt: int) -> tuple[Mesh, list[Vec3]]:
         colors.append(tuple(p + (q - p) * shade for p, q in zip(dark, pale)))
         return build.vert((x, y, rise - down))
     # an eighth of a step on, so that a square's corners are points of it
-    turns = [2.0 * math.pi * s / (8 * round(around / 8)) for s in range(8 * round(around / 8))]
+    turns = [2.0 * math.pi * s / sides for s in range(sides)]
     middle = lay(0.0, 0.0, 0.0)
     rows = [[lay(share * x, share * y, share) for x, y in map(edge, turns)] for share in (k / rings for k in range(1, rings + 1))]
     rows.append([lay(x, y, 1.0, SKIRT) for x, y in map(edge, turns)])

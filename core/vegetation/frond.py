@@ -26,6 +26,7 @@ BLADES: dict[int, tuple[tuple[int, float], tuple[int, float]]] = {2: ((1, 0.66),
 FINGERS = (1.0, 0.6)    # the share of a fan's fingers that is left there
 VALLEY = 0.72           # the colour of a fan's folds on their low side, of the rest's
 KEEL = 1.1              # how deep a rib is under its flat top, of its half width
+FLAT = 1.24             # a rib's top alone is so much wider, to be as wide in the picture, from all sides together, as with its keel
 
 
 class Rib(NamedTuple):
@@ -165,28 +166,29 @@ class Foliage:
         self.faces += [tuple(first + i for i in face) for face in mesh.faces]
         self.uvs += [tuple((0.45 + 0.1 * k / len(face), 0.5 + 0.05 * (k % 2)) for k in range(len(face))) for face in mesh.faces]
 
-    def rib(self, rib: Rib, tint: Tint) -> None:
-        """Flat above, keeled below, down to a point."""
+    def rib(self, rib: Rib, tint: Tint, thin: bool = False) -> None:
+        """Flat above, keeled below, down to a point. At a coarser level one so `thin` that its keel does not show is its flat top alone."""
         first, last = len(self.verts), len(rib.points) - 1
         keep = self.detail.kept([(p, add(p, scale(up, half))) for p, up, half in zip(*rib)]) if self.level else self._kept(last)
         wider = _seen(rib, range(last + 1)) / _seen(rib, keep) if self.level else 1.0      # as wide in the picture as all of it
-        flat = []
+        flat, round_ = [], 2 if thin and self.level else 3
         for k in keep[:-1]:
-            p, up, half = rib.points[k], rib.ups[k], wider * rib.halves[k]
+            p, up, half = rib.points[k], rib.ups[k], wider * (FLAT if round_ == 2 else 1.0) * rib.halves[k]
             way = norm(sub(rib.points[min(k + 1, last)], rib.points[max(k - 1, 0)]))
             side = cross(way, up)
-            self.verts += [add(p, scale(side, half)), add(p, scale(side, -half)), add(p, scale(up, -KEEL * half))]
-            self.colors += [lerp(*tint, k / last)] * 3
-            flat += [(1.0, k / last), (0.0, k / last), (0.5, k / last)]
+            self.verts += [add(p, scale(side, half)), add(p, scale(side, -half)), add(p, scale(up, -KEEL * half))][:round_]
+            self.colors += [lerp(*tint, k / last)] * round_
+            flat += [(1.0, k / last), (0.0, k / last), (0.5, k / last)][:round_]
         self.verts.append(rib.points[-1])
         self.colors.append(tint[1])
         flat.append((0.5, 1.0))
-        rings, faces = len(keep) - 1, []
+        rings, sides, faces = len(keep) - 1, 3 if round_ == 3 else 1, []
         for r in range(rings - 1):
-            for s in range(3):
-                a, b = 3 * r + s, 3 * r + (s + 1) % 3
-                faces.append((a, a + 3, b + 3, b))
-        faces += [(3 * rings - 3 + s, 3 * rings, 3 * rings - 3 + (s + 1) % 3) for s in range(3)]
+            for s in range(sides):
+                a, b = round_ * r + s, round_ * r + (s + 1) % round_
+                faces.append((a, a + round_, b + round_, b))
+        end = round_ * rings
+        faces += [(end - round_ + s, end, end - round_ + (s + 1) % round_) for s in range(sides)]
         self._faces(faces, flat, first)
 
     def _kept(self, last: int) -> list[int]:
@@ -194,10 +196,10 @@ class Foliage:
         steps = self.detail.steps(last)
         return [round(last * k / steps) for k in range(steps + 1)]
 
-    def blades(self, blades: tuple[Blade, ...], cuts: int, fold: float, tint: Tint) -> None:
-        """The blades of one leaf, those that this level keeps."""
+    def blades(self, blades: tuple[Blade, ...], cuts: int, fold: float, tint: Tint, forms: tuple[tuple[int, float], tuple[int, float]] | None = None) -> None:
+        """The blades of one leaf, those that this level keeps. `forms` is what they are at levels 1 and 2, if not as `BLADES` has it."""
         if self.level and blades:
-            form, share = BLADES[cuts][self.level - 1]
+            form, share = (forms or BLADES[cuts])[self.level - 1]
             some = [blades[k] for k in kept(len(blades), share)]
             had, has = (sum(one.length * one.width for one in own) for own in (blades, some))
             wider = _area(cuts, fold) * had / (_area(form, fold) * has)

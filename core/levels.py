@@ -36,6 +36,11 @@ def detail_at(level: int, size: float) -> Detail:
     return Detail(LEVELS[level].share, LEVELS[level].slack * size)
 
 
+def extent_of(mesh: Mesh) -> float:
+    """The largest extent of an object by its level 0 mesh, m: `detail_at`'s size, as rusty shows each object by its own on the screen."""
+    return max(b - a for a, b in zip(*box_of(mesh.verts)))
+
+
 # ---------- the objects of a file --------------------------------------------
 
 def level_name(name: str, level: int) -> str:

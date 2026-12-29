@@ -1,11 +1,14 @@
 """The pieces a plant's foliage is made of: a spray is several leaves on a twig as one piece, so that thousands of small
 leaves cost hundreds of pieces; a floret is one flower of a head. Each is a `core/vegetation/leaf.py` `Shape`, in shares of
 its width. Pure Python.
+
+At a coarser level of detail a piece has fewer and plainer leaves over about the same place (`COARSER`), so that nearly all pieces can
+stay where they are: larger ones would reach further.
 """
 import math
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
-from core.vegetation.leaf import Shape
+from core.vegetation.leaf import Coarser, Shape
 
 RIB = 0.012             # half as wide as a spray's twig is, of the spray's width
 INSIDE = -0.55          # how far behind its first leaves a spray's twig starts, into the plant
@@ -34,6 +37,13 @@ class _Pieces:
         self._put([foot, right, add(foot, scale(along, length)), left], [(0.5, 0.0), (1.0, 0.45), (0.5, 1.0), (0.0, 0.45)],
                   ((0, 1, 2), (0, 2, 3)))
 
+    def chip(self, foot: Vec3, along: Vec3, up: Vec3, length: float, wide: float) -> None:
+        """A leaf at a distance: one flat triangle, widest by its foot."""
+        along = norm(along)
+        half = scale(norm(cross(along, up)), wide / 2)
+        low = add(foot, scale(along, 0.12 * length))
+        self._put([sub(low, half), add(low, half), add(foot, scale(along, length))], [(0.0, 0.0), (1.0, 0.0), (0.5, 1.0)], ((0, 1, 2),))
+
     def twig(self, start: float, end: float, half: float) -> None:
         self._put([(-half, start, 0.0), (half, start, 0.0), (0.0, end, 0.0)], [(0.45, 0.0), (0.55, 0.0), (0.5, 1.0)], ((0, 1, 2),))
 
@@ -48,6 +58,14 @@ class _Pieces:
 
     def shape(self) -> Shape:
         return Shape(tuple(self.points), tuple(self.faces), stalk=False, uvs=tuple(self.uvs))
+
+
+def _chips(*leaves: tuple[Vec3, Vec3, Vec3, float, float]) -> Shape:
+    """A piece at a distance: (foot, along, up, length, breadth) of each chip."""
+    p = _Pieces()
+    for leaf in leaves:
+        p.chip(*leaf)
+    return p.shape()
 
 
 def _box_spray(pairs: int = 4, inside: float = INSIDE) -> Shape:
@@ -177,3 +195,94 @@ SHAPES: dict[str, Shape] = {"box": _box_spray(), "yew": _needle_spray(), "scale"
                             "creeper": _creeper(), "oval spray": _oval_spray(), "bracts": _bracts(),
                             # what has grown since the last clipping, on a twig that reaches further in
                             "box shoot": _box_spray(6, 1.3 / 0.55 * INSIDE), "yew shoot": _needle_spray(9, 1.3 / 0.55 * INSIDE)}
+
+
+# ---------- the same pieces at a distance ------------------------------------
+
+UP, ON = (0.0, 0.0, 1.0), (0.0, 1.0, 0.0)
+
+
+def _tuft(count: int, step: float, open_: float, length: float, wide: float, start: float = -0.3) -> Shape:
+    """Chips to all sides of a line by turns, and one on its end: what a spray of small leaves is."""
+    leaves = []
+    for k in range(count - 1):
+        turn = 2.4 * k + 0.35
+        out = (math.cos(turn), 0.0, math.sin(turn))
+        leaves.append(((0.0, start + step * k, 0.0), add(scale(out, open_), ON), (-out[0], 1.0, -out[2]), length, wide))
+    return _chips(*leaves, ((0.0, start + step * (count - 1), 0.0), (0.1, 1.0, 0.06), UP, length, wide))
+
+
+def _comb(pairs: int, step: float, open_: float, length: float, wide: float, start: float, lift: float = 0.2) -> Shape:
+    """Chips to either side of a line by turns, up and down a little, and one on its end: what needles and cords are."""
+    leaves = [((0.0, start + step * (k + 0.5 * (side > 0)), 0.0), (open_ * side, 1.0, lift * (1 - 2 * (k % 2))), UP, length, wide)
+              for k in range(pairs) for side in (-1.0, 1.0)]
+    return _chips(*leaves, ((0.0, start + step * pairs, 0.0), (0.05, 1.0, 0.05), UP, length, wide))
+
+
+def _hung(shape: Shape, count: int, long: float) -> Shape:
+    """As many chips down the length of a hanging spray, by turns to either side; the last hangs straight."""
+    step, leaves = (shape.reach - 0.75 * long) / (count - 1), []
+    for k in range(count):
+        side = 0.0 if k == count - 1 else 1.0 - 2.0 * (k % 2)
+        leaves.append(((0.0, step * k - 0.1 * long, shape.middle[2] + 0.12), (0.55 * side, 1.0, -0.12), (0.2 * side, 0.0, 1.0), long, 0.95 * long))
+    return _chips(*leaves)
+
+
+# a leaf with a stalk too thin to see: folded along its rib, and flat
+_FOLDED = Shape(((0.0, 0.0, 0.0), (0.0, 0.75, -0.06), (0.5, 0.62, 0.05), (0.0, 1.52, -0.32), (-0.5, 0.62, 0.05)),
+                ((0, 2, 1), (1, 2, 3), (0, 1, 4), (4, 1, 3)), stalk=False)
+_BENT = Shape(((0.0, 0.0, 0.0), (0.5, 0.62, 0.02), (0.0, 1.52, -0.3), (-0.5, 0.62, 0.02)), ((0, 1, 3), (1, 2, 3)), stalk=False)
+_CREEPER = Shape(((0.0, 0.0, 0.0), (0.5, 0.05, -0.07), (0.45, 0.68, -0.12), (0.0, 1.0, -0.1), (-0.45, 0.68, -0.12), (-0.5, 0.05, -0.07)),
+                 ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 5)), stalk=False)
+_LOBED = Shape(((-0.5, 0.05, -0.05), (0.5, 0.05, -0.05), (0.0, 1.0, -0.12)), ((0, 1, 2),), stalk=False)
+
+
+def _ivy_far(leaves: tuple[tuple[float, float, float, float], ...]) -> Shape:
+    """The leaves of an ivy's spray, each two triangles as wide as its lobes."""
+    p = _Pieces()
+    for k, (x, y, turn, size) in enumerate(leaves):
+        p.leaf(((0.0, -0.12, 0.0), (0.45, 0.27, -0.08), (0.0, 1.0, -0.1), (-0.45, 0.27, -0.08)), ((0, 1, 3), (1, 2, 3)),
+               (x, y, 0.4 - 0.07 * k), (math.sin(turn), math.cos(turn), -0.22 + 0.1 * (k % 3)), (0.12 * x, 0.0, 1.0), size)
+    return p.shape()
+
+
+def _petals(count: int) -> Shape:
+    """A flower of four petals with one triangle to each, or all of it one flat square."""
+    if count == 2:
+        return Shape(((0.0, -0.5, 0.05), (0.5, 0.0, 0.08), (0.0, 0.5, 0.05), (-0.5, 0.0, 0.08)), ((0, 1, 2), (0, 2, 3)), stalk=False,
+                     uvs=((0.5, 0.0), (1.0, 0.45), (0.5, 1.0), (0.0, 0.45)))
+    p = _Pieces()
+    for k in range(count):
+        turn = 0.5 * math.pi * k + 0.25 * math.pi
+        out = (math.cos(turn), math.sin(turn), 0.2)
+        p.leaf(((-0.5, 1.0, 0.0), (0.0, 0.0, 0.0), (0.5, 1.0, 0.0)), ((1, 2, 0),), (0.0, 0.0, 0.0), out, UP, 0.5)
+    return p.shape()
+
+
+def _papery(count: int) -> Shape:
+    """A bougainvillea's bracts, standing round the three flowers they are of."""
+    leaves = []
+    for k in range(count):
+        way = 2.0 * math.pi * k / count + 0.4
+        out = (math.cos(way), math.sin(way), 0.0)
+        leaves.append((scale(out, 0.1), add(out, (0.0, 0.0, 0.55 if k % 2 else 1.1)), (-out[0], -out[1], 1.0), 1.3, 1.1))
+    return _chips(*leaves)
+
+
+# what a piece of each shape is at levels 1 and 2, and the share of the pieces that is left there (core/vegetation/coarser.py)
+COARSER: dict[str, Coarser] = {
+    "box": ((_tuft(6, 0.17, 0.95, 0.66, 0.5), 1.0), (_tuft(2, 0.3, 0.6, 0.95, 0.8, -0.15), 1.0)),
+    "box shoot": ((_tuft(6, 0.3, 0.8, 0.72, 0.5, -0.4), 1.0), (_tuft(3, 0.5, 0.6, 1.0, 0.6, -0.4), 1.0)),
+    "yew": ((_comb(5, 0.32, 1.25, 0.66, 0.22, -0.2), 0.95), (_comb(2, 0.75, 1.1, 0.95, 0.42, -0.2), 0.62)),
+    "yew shoot": ((_comb(6, 0.36, 1.25, 0.66, 0.22, -0.4), 0.95), (_comb(2, 0.95, 1.0, 1.0, 0.42, -0.3), 0.72)),
+    "scale": ((_comb(5, 0.26, 0.62, 0.75, 0.16, -0.05), 1.0), (_comb(1, 0.5, 0.5, 1.2, 0.3, 0.0), 1.0)),
+    "olive": ((_tuft(8, 0.14, 1.0, 0.85, 0.27, -0.05), 1.0), (_tuft(4, 0.14, 1.0, 0.9, 0.42, 0.0), 0.6)),
+    "broad": ((_FOLDED, 1.0), (_BENT, 1.0)),
+    "floret": ((_petals(4), 0.8), (_petals(2), 0.42)),
+    "ivy": ((_ivy_far(((-0.3, 0.0, -0.55, 0.95), (0.38, 0.22, 0.5, 1.0), (-0.36, 0.62, -0.3, 1.0), (0.3, 0.86, 0.35, 0.92), (-0.04, 1.2, -0.05, 0.85))), 1.0),
+            (_hung(SHAPES["ivy"], 3, 1.2), 1.0)),
+    "ivy young": ((_ivy_far(((0.24, 0.05, 0.6, 0.8), (-0.26, 0.4, -0.45, 0.75), (0.06, 0.75, 0.1, 0.62))), 1.0), (_hung(SHAPES["ivy young"], 2, 1.0), 1.0)),
+    "creeper": ((_CREEPER, 1.0), (_LOBED, 1.0)),
+    "oval spray": ((_comb(3, 0.42, 1.5, 0.85, 0.62, 0.0, 0.4), 1.0), (_comb(1, 0.6, 1.4, 1.2, 0.85, 0.1, 0.4), 0.7)),
+    "bracts": ((_papery(6), 1.0), (_papery(3), 0.6)),
+}

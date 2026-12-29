@@ -7,12 +7,13 @@ crosses an opening, and stopping early leaves an uneven edge. The share of the p
 """
 import heapq
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, replace
 from itertools import pairwise
 
 from core.mesh import Vec3, dot, lerp, norm, sub
 from core.streams import Streams
-from core.vegetation.branches import BRANCH, STEM, Branch, Root, Stems, crossing
+from core.vegetation.branches import BRANCH, STEM, TWIG, Branch, Root, Stems, crossing
 from core.vegetation.paint import noise
 
 from .kinds import Climbing
@@ -33,6 +34,8 @@ NOTCH = math.cos(math.radians(72))       # and one that turns more where ledges 
 BARRED = 12             # steps through a thick stem, at the most, that a growth is made again without
 COIL = 1.7              # and one that would come back on itself, by its length for its span
 # form -> what a metre to the left, to the right and down costs, one up being 1
+STEP = 0.001            # a stem that comes nearer to the wall or goes off it by more goes over an edge, m
+PRESSED = 0.02          # and is laid on a face that it is in by less, m
 WAYS = {"column": (2.7, 2.7, 6.0), "fan": (1.15, 1.15, 3.5), "leaning": (2.6, 0.8, 4.0), "curtain": (1.7, 1.7, 5.0)}
 
 
@@ -312,3 +315,22 @@ def _smoothed(wall: Wall, places, roots, kept, before, after) -> dict[int, tuple
                     moved[k] = p
         spots = moved
     return spots
+
+
+# ---------- at a coarser level of detail ---------------------------------------
+
+def corners(stem: Branch) -> list[int]:
+    """The points where a stem on the wall goes up onto a ledge or down from it: cut short there, it would go through the edge."""
+    if stem.order == TWIG:
+        return []
+    off = [-(p[1] + r) for p, r in zip(stem.points, stem.radii)]
+    return [k for k in range(1, len(off) - 1) if max(abs(off[k] - off[k - 1]), abs(off[k] - off[k + 1])) > STEP]
+
+
+def off_wall(verts: Iterable[Vec3], wall: Wall) -> tuple[Vec3, ...]:
+    """The points of the stems' mesh, those that a tube of fewer and so wider sides has a little way in the wall or in a ledge's face laid on it."""
+    out = []
+    for x, y, z in verts:
+        face = -wall.under((x, z, x, z))
+        out.append((x, face, z) if face < y < face + PRESSED or y > 0.0 else (x, y, z))
+    return tuple(out)

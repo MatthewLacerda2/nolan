@@ -82,7 +82,7 @@ KINDS: dict[str, Species] = {
                "hedge": Form((0.3, 0.6), (0.3, 0.9), (0.7, 2.4), ("flat", "domed", "battered"), (0.5, 4.0))},
         spray="box", spray_width=(0.038, 0.05), apart=0.03, shoot_width=(0.034, 0.05), core=0.05, plants=0.3, stem=(0.008, 0.013),
         greens=("#4f6b2a", "#45632b", "#58702f", "#3f5c2c"), fresh="#748f3a", winter="#6a6a33", bark=BOX_BARK,
-        triangle_suggestion=60_000, triangle_ceiling=1_500_000),
+        triangle_suggestion=60_000, coarser_suggestions=(20_000, 6_000), triangle_ceiling=1_500_000),
     "yew": Clipped(
         label="Yew", forms={"hedge": 4, "cone": 2, "cube": 2, "ball": 1},
         sizes={"ball": Form((0.5, 1.1), (0.45, 1.15), (0.8, 1.15), ("round", "flattened", "full")),
@@ -91,7 +91,7 @@ KINDS: dict[str, Species] = {
                "hedge": Form((0.45, 0.9), (0.8, 1.9), (1.2, 2.8), ("flat", "domed", "battered"), (0.6, 4.0))},
         spray="yew", spray_width=(0.04, 0.052), apart=0.034, shoot_width=(0.036, 0.046), core=0.085, plants=0.45, stem=(0.011, 0.018),
         greens=("#2c4427", "#2f4a2c", "#38502b", "#26402a"), fresh="#6d8a3c", winter="#46482a", bark=YEW_BARK,
-        triangle_suggestion=150_000, triangle_ceiling=3_500_000),
+        triangle_suggestion=150_000, coarser_suggestions=(50_000, 15_000), triangle_ceiling=3_500_000),
     "hydrangea": Loose(
         label="Bigleaf hydrangea", forms={"mounded": 3, "upright": 2, "open": 2},
         spread=(0.9, 1.9), slender=(0.68, 1.0), stems=(17.0, 27.0), stem=(0.0055, 0.0085), internode=(0.065, 0.1),
@@ -101,14 +101,14 @@ KINDS: dict[str, Species] = {
         faded=("#a08a6a", "#9b6f72"), dry="#8d7452", autumn=(("#b09a3a", "#8a5a34"), ("#a8923c", "#7c4a4a"), ("#8f8a3e", "#6f4040")),
         greens=("#4c7030", "#557a36", "#44682f", "#5f7f3a"), winter="#6a6a33",
         bark={"foot": "#75664f", "old": "#927e60", "pale": "#b39e7c", "twig": "#9a8460"},
-        triangle_suggestion=50_000, triangle_ceiling=600_000),
+        triangle_suggestion=50_000, coarser_suggestions=(16_666, 5_000), triangle_ceiling=600_000),
     "juniper": Spreading(
         label="Spreading juniper", forms={"arching": 2, "tiered": 3, "carpet": 2},
         spread=(1.0, 2.4), sizes={"arching": (0.5, 0.68), "tiered": (0.3, 0.45), "carpet": (0.09, 0.15)}, least=0.14,
         mains=(12, 19), main=(0.007, 0.011), spray="scale", spray_width=(0.07, 0.095), apart=0.034,
         greens=("#5f7f78", "#688a7c", "#6b8451", "#768648", "#567a66"), winter="#6f6a62",
         bark={"foot": "#4f3d31", "old": "#6e5442", "pale": "#94755c", "twig": "#7a6a45"},
-        triangle_suggestion=95_000, triangle_ceiling=1_200_000),
+        triangle_suggestion=95_000, coarser_suggestions=(31_666, 9_500), triangle_ceiling=1_200_000),
     **CLIMBERS,
     **POTTED,
 }

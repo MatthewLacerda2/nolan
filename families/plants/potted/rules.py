@@ -7,13 +7,11 @@ from core.vegetation.rules import leaf_problem
 
 from ..growth import Growth
 from ..shapes import SHAPES
-from .held import ROOTED, hang_of, into
-from .opening import KEEP, Opening, edges_near
+from .held import ROOTED, hang_of, into, pot_problem
 
 OFF = 0.004             # a leaf starts at most this far off what carries it, m, over its radius
 ON_STEM = 0.016         # a petal or a daisy's middle starts at most this far off its stem's end, m
 NEAR = 1e-6
-SLACK = 0.003           # a mesh may stand this much further out than the line it was planned by, m
 
 
 def potted_problem(growth: Growth, plan) -> Problem | None:
@@ -105,25 +103,8 @@ def _inside_problem(growth: Growth) -> Problem | None:
 
 
 def _wall_problem(growth: Growth, plan) -> Problem | None:
-    """Anything where the pot's wall may be, or that hangs further than the species does."""
-    opening: Opening = growth.potted.opening
-    hang = hang_of(plan.spec, opening)
     parts = {role: mesh for role, (mesh, _) in plan.parts.items() if role != "soil"}
     if growth.branches:
         parts["stems"] = plan.wood()[0]
-    for role, mesh in parts.items():
-        for p in edges_near(mesh.verts, mesh.faces, opening):
-            if opening.in_post(p, -SLACK):
-                return Problem(role, "through the pot's post", f"at {tuple(round(c, 3) for c in p)}")
-            if p[2] >= opening.brim:
-                continue
-            out = opening.out(p)
-            if opening.vase and p[2] < 0.0 and out < 0.0:
-                continue        # `_inside_problem`'s
-            if SLACK - KEEP - opening.inset(p[2]) < out < opening.wall - SLACK:
-                return Problem(role, "through the pot's wall", f"at {tuple(round(c, 3) for c in p)}, {out:.3f} m past the opening")
-            if out <= 0.0 and p[2] < -0.02:
-                return Problem(role, "in the soil", f"at {tuple(round(c, 3) for c in p)}")
-            if p[2] < -hang - 0.01:
-                return Problem(role, "hangs too low", f"it reaches z = {p[2]:.3f}")
-    return None
+    found = (pot_problem(role, mesh, growth.potted.opening, hang_of(plan.spec, growth.potted.opening)) for role, mesh in parts.items())
+    return next(filter(None, found), None)

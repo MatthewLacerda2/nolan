@@ -19,6 +19,9 @@ from .kinds import Potted as Species
 OWN: dict[str, tuple[str, ...]] = {"rose leaf": ("#3a5a30",), "eucalyptus": ("#7f9d8d",), "disc": ("#c99a2c",), "fresh": ("#8aa84e",),
                                    "stalk": ("#4c6b35", "#6f8f48")}
 
+# a fern's pinnae at levels 1 and 2, and the share of them: they are short and stand close, so that one gone would leave a notch in the frond
+PINNAE = (frond.KITE, 1.0), (frond.CHIP, 1.0)
+
 
 def main_skin(potted: Potted) -> str:
     """The skin that most of its leaves have; of a bunch without any, its stalks'."""
@@ -79,14 +82,14 @@ class Tints:
         return lerp(green, tip, max(0.0, (along - 0.72) / 0.28) ** 1.5 * (0.35 + 0.65 * abs(out)) if along < 1.0 else 1.0)
 
 
-def _frond_mesh(fronds: tuple[Frond, ...], green: Vec3, rib: Vec3) -> tuple[Mesh, list[Vec3]]:
-    foliage = frond.Foliage()
+def _frond_mesh(fronds: tuple[Frond, ...], green: Vec3, rib: Vec3, foliage: frond.Foliage) -> tuple[Mesh, list[Vec3]]:
     for index, f in enumerate(fronds):
         shade = 0.6 + 0.6 * f.tone
         tint = scale(green, 0.82 * shade), scale(lerp(green, rib, 0.4), shade)
         last = len(f.line) - 1
         line = frond.Rib(f.line, f.ups, tuple(0.0016 * (1.0 - 0.7 * k / last) for k in range(last + 1)))
-        foliage.rib(line, (scale(rib, 0.5), scale(rib, 0.9)))
+        foliage.rib(line, (scale(rib, 0.5), scale(rib, 0.9)), thin=True)
+        blades = []
         for k in range(f.pairs):
             along = f.bare + (0.995 - f.bare) * k / (f.pairs - 1)
             # short at the foot, longest a third of the way on, down to nothing at the tip
@@ -102,13 +105,13 @@ def _frond_mesh(fronds: tuple[Frond, ...], green: Vec3, rib: Vec3) -> tuple[Mesh
                 dip = sum(a * b for a, b in zip(on, up))
                 face = tuple(u - dip * o for u, o in zip(up, on))
                 n = math.sqrt(sum(c * c for c in face))
-                foliage.blade(frond.Blade(p, on, tuple(c / n for c in face), long, min(0.0125, 0.36 * long + 0.003), 0.35), 1, -0.25, tint)
+                blades.append(frond.Blade(p, on, tuple(c / n for c in face), long, min(0.0125, 0.36 * long + 0.003), 0.35))
+        foliage.blades(tuple(blades), 1, -0.25, tint, PINNAE)
     return foliage.mesh()
 
 
-def leaf_sheets(potted: Potted, growth: Growth, tints: Tints, bark: Vec3) -> Sheets:
-    """Every leaf and green stalk of a plant."""
-    sheets = Sheets()
+def leaf_sheets(potted: Potted, growth: Growth, tints: Tints, bark: Vec3, sheets: Sheets) -> Sheets:
+    """Every leaf and green stalk of a plant, in `sheets`."""
     dark, pale = tints.skins.get("stalk", ((0.0,) * 3,) * 2)
     for leaf in potted.leaves:
         if leaf.stalk:
@@ -119,5 +122,5 @@ def leaf_sheets(potted: Potted, growth: Growth, tints: Tints, bark: Vec3) -> She
         sheets.stalk(stalk, scale(dark, 0.8), pale, 6)
     if potted.fronds:
         green, rib = tints.skins["leaf"]
-        sheets.add(*_frond_mesh(potted.fronds, green, rib))
+        sheets.add(*_frond_mesh(potted.fronds, green, rib, frond.Foliage(sheets.detail, sheets.level)))
     return sheets
