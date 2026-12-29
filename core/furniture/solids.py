@@ -503,19 +503,19 @@ def _rush(seat: Rush, detail: Detail, angle: float) -> list[Mesh]:
             edge, turn = ((spot(a, b) for b in (-1.0, -abs(a)))) if side == 0 else (
                 (spot(b, a) for b in (1.0, abs(a)))) if side == 1 else (
                 (spot(-a, b) for b in (1.0, abs(a)))) if side == 2 else ((spot(b, -a) for b in (-1.0, -abs(a))))
-            reach = math.dist(edge, turn)
-            if reach < 0.02:
+            long = math.dist(edge, turn)
+            if long < 0.02:
                 continue
-            way = ((turn[0] - edge[0]) / reach, (turn[1] - edge[1]) / reach)
+            way = ((turn[0] - edge[0]) / long, (turn[1] - edge[1]) / long)
             t, r = seat.thick, seat.cord / 2
             line = [(0.012, r), (0.004, 0.18 * t), (r, 0.5 * t), (0.004, 0.84 * t), (0.013, t - r)]
-            if reach > 0.05:
-                line.append((0.6 * reach, None))
-            line.append((reach, None))
+            if long > 0.05:
+                line.append((0.6 * long, None))
+            line.append((long, None))
             path = []
             for d, w in line:
                 u, v = edge[0] + way[0] * d, edge[1] + way[1] * d
-                path.append(seat.place(u, v, seat.faces_at(u, v)[1] - (r if d < reach else 1.6 * r)
+                path.append(seat.place(u, v, seat.faces_at(u, v)[1] - (r if d < long else 1.6 * r)
                                        if w is None else w))
             up = scale(add(scale(seat.x, -way[1]), scale(seat.y, way[0])), 1.0)
             cord = sweep(path, section, [up] * len(path), seat.role)
