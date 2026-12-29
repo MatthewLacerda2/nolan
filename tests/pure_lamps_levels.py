@@ -100,14 +100,14 @@ def rings_problem(plan) -> str | None:
 
 class LevelTests(unittest.TestCase):
     def test_every_level_of_a_lamp_that_stands(self):
-        sweep(self, runs_of("lamps", ["table", "floor", "desk"], *(6, 1, 2)), lamp_level_problem)
+        sweep(self, runs_of("lamps", ["table", "floor", "desk"], *(4, 1, 2)), lamp_level_problem)
 
     def test_every_level_of_a_lamp_that_hangs_or_is_on_a_wall(self):
-        sweep(self, runs_of("lamps", ["pendant", "wall"], *(6, 1, 2)), lamp_level_problem)
+        sweep(self, runs_of("lamps", ["pendant", "wall"], *(3, 1, 2)), lamp_level_problem)
 
     def test_every_level_of_a_ring_stays_in_its_shade(self):
         """Over more seeds than the rest: the rings alone are soon looked at."""
-        sweep(self, runs_of("lamps", list(KINDS), *(24, 2, 6)), lamp_rings_problem)
+        sweep(self, runs_of("lamps", list(KINDS), *(20, 2, 6)), lamp_rings_problem)
 
     def test_a_ring_that_comes_out_through_its_shade_is_flagged(self):
         """The sides of a shade of 16 sides come in by more than its wall leaves behind them; a ring 1 mm larger is out of any."""

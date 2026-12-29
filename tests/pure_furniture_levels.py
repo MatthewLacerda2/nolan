@@ -7,6 +7,7 @@ import math
 import unittest
 from collections import Counter
 from dataclasses import replace
+from types import SimpleNamespace
 from unittest import mock
 
 from core.furniture.boards import board as plank
@@ -21,7 +22,7 @@ from core.levels import LEVELS, detail_at
 from core.light import _mixed, _nearest, creased, light_problem, shaded
 from core.mesh import FULL, bounds, box, cut, dot, face_normal, norm, triangles
 from core.streams import streams
-from tests.furniture_levels import planned, small_problem, through_problem
+from tests.furniture_levels import forced_values, planned, small_problem, through_problem
 from tests.levels import mesh_problem
 
 UP, X, Y = (0.0, 0.0, 1.0), (1.0, 0.0, 0.0), (0.0, 1.0, 0.0)
@@ -290,6 +291,24 @@ class PieceTests(unittest.TestCase):
 
 class CheckTests(unittest.TestCase):
     """What tests/furniture_levels.py flags and what it passes."""
+
+    def test_an_option_is_forced_or_it_fails(self):
+        """Each of several names by itself and none of them, both ends of a number, and what no kind takes is not left out without a word."""
+        def family(*names: str, **more):
+            def add_arguments(parser) -> None:
+                parser.add_argument("--kind", default="a", choices=("a", "b"))
+                parser.add_argument(*names, default=None, **more)
+
+            def spec_from_args(args) -> None:
+                if getattr(args, "gaps", None) == ["oven"] or getattr(args, "lights", None) in (1, 9, 10, 11, 12) or getattr(args, "lights", None) and args.kind == "b":
+                    raise ValueError
+            return SimpleNamespace(add_arguments=add_arguments, spec_from_args=spec_from_args)
+        self.assertEqual(forced_values(family("--gaps", nargs="*", choices=("cooker", "fridge")), ["b"]), [("b", "gaps", v) for v in ([], ["cooker"], ["fridge"])])
+        self.assertEqual(forced_values(family("--lights", type=int), ["a", "b"]), [("a", "lights", 2), ("a", "lights", 8)])
+        self.assertEqual(forced_values(family("--color-seed", type=int), ["a"]), [])
+        for wrong, told in ((family("--gaps", nargs="*", choices=("cooker", "oven")), "no kind takes"), (family("--width", type=float), "say in SPANS")):
+            with self.assertRaisesRegex(AssertionError, told):
+                forced_values(wrong, ["a"])
 
     def test_what_comes_through_or_apart_is_flagged_at_any_mix_of_levels(self):
         front, behind = box((-0.5, -0.02, 0.0), (0.5, 0.0, 1.0), "a"), box((-0.45, 0.0, 0.05), (0.45, 0.3, 0.95), "b")

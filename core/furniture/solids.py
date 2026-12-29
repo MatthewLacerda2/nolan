@@ -25,7 +25,7 @@ STRAND = 0.0024         # how thick a woven strand is, m
 OPEN = 0.8              # a weave whose strands are a smaller share of their pitch is seen through
 TURNED = 6              # the least sides of one that gets thicker and thinner: of fewer, its slopes are too flat for their light
 BENT = 0.25             # how much of a bar's thickness the slack takes at most where it bends
-THIN = 0.035             # how much of a bar's thickness the slack takes at most along it, for a stud not to end as a cone
+THIN = 0.035             # how much of a bar's thickness, or of its length where it is flat as a canopy, the slack takes at most along it, for a stud not to end as a cone
 CORDED = 0.45           # a wound seat's cords go where the slack is this much of one, which is how far they stand out
 APART = 0.3             # how much of a tub's wall the slack takes at most
 NARROW = 0.13           # a basket is plain where the slack is this much of a strand's breadth
@@ -154,7 +154,7 @@ def _bar(bar: Bar, detail: Detail, angle: float) -> Mesh:
 def _fewer(mesh: Mesh, section: list[Vec2], path: list[Vec3], bar: Bar, detail: Detail, angle: float, smooth: bool, reach: float) -> Mesh:
     """The sweep of a section along a path, without the sections that make no difference, to its light too."""
     n, thick = len(section), max(bar.width, bar.height) * max(bar.scales)
-    detail = detail.at_most(min(detail.slack / 2, THIN * thick) if bar.sizes else BENT * thick)
+    detail = detail.at_most(min(detail.slack / 2, THIN * min(thick, sum(map(math.dist, path, path[1:])))) if bar.sizes else BENT * thick)
     rings = [mesh.verts[i:i + n] for i in range(0, len(mesh.verts), n)]
     keep = kept_round(rings, detail) if bar.closed else kept_along(rings, detail)
     left = fewer_rings(mesh, section, path, keep, bar.closed)

@@ -14,13 +14,13 @@ class LevelTests(unittest.TestCase):
         sweep(self, runs_of("seats", ["chair"], *(8, 1, 2)))
 
     def test_every_level_of_a_stool_a_bench_and_a_pillow(self):
-        sweep(self, runs_of("seats", ["stool", "bench", "pillow"], *(6, 1, 1)))
+        sweep(self, runs_of("seats", ["stool", "bench", "pillow"], *(5, 1, 1)))
 
     def test_every_level_of_a_sofa(self):
-        sweep(self, runs_of("seats", ["sofa"], *(4, 1, 1)))
+        sweep(self, runs_of("seats", ["sofa"], *(3, 1, 1)))
 
     def test_every_level_of_an_armchair(self):
-        sweep(self, runs_of("seats", ["armchair"], *(4, 1, 1)))
+        sweep(self, runs_of("seats", ["armchair"], *(3, 1, 1)))
 
     def test_every_level_of_an_office_chair(self):
         sweep(self, runs_of("seats", ["office"], *(4, 1, 1)))

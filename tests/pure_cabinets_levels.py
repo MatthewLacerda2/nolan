@@ -17,7 +17,7 @@ class LevelTests(unittest.TestCase):
         sweep(self, runs_of("cabinets", ["dresser", "filing", "wardrobe"], *(4, 1, 1)))
 
     def test_every_level_of_a_kitchen(self):
-        sweep(self, runs_of("cabinets", ["kitchen"], *(5, 1, 1)))
+        sweep(self, runs_of("cabinets", ["kitchen"], *(2, 1, 1)))
 
     def test_the_suggestions_are_near_a_middling_seed(self):
         for kind in KINDS:

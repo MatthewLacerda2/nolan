@@ -17,9 +17,12 @@ from core.levels import LEVELS, detail_at, ranges_at
 from core.light import SMALL, creased, light_problem, shaded
 from core.mesh import Mesh, MeshBuilder, bounds, cut, triangles
 from core.streams import Stream
+from families.cabinets.runs import LENGTH
+from families.lamps.kinds import DROP
 from tests.levels import levels_problem
 from tests.sweep import pooled, sweep_problems
 from tools.contract import family_parser, level_suggestions
+from tools.contract import kinds as all_kinds
 
 ALL = range(len(LEVELS))
 CELLS = 110             # along the asset's largest extent
@@ -107,6 +110,8 @@ ENDS = {"low": lambda stream, span: span[0], "high": lambda stream, span: span[1
         "either": lambda stream, span: span[int(stream.share() * 2)]}      # every size at an end of its range
 SIZED = 1e-3            # m
 FAINT = 4               # a small part is looked at where it is this many times the slack, some pixels: its light tells no more in fewer
+PAINT = ("color_seed",)  # an option that changes no mesh
+SPANS = {"length": LENGTH, "drop": DROP, "lean": (3.0, 35.0), "lights": range(1, 13), "persons": range(1, 9)}      # what is tried of an option without choices, rising
 Run = tuple[str, dict, str | None]      # a family, its options, and the end its sizes are at
 
 
@@ -173,20 +178,36 @@ def _speck(at: tuple[float, float, float]) -> Mesh:
 
 # ---------- many --------------------------------------------------------------
 
+def forced_values(family, kinds: Sequence[str]) -> list[tuple[str, str, object]]:
+    """(kind, option, value) of what a family's options may be asked for, by those of its `kinds` that take it: every one of an option's choices, one
+    at a time and none of them where it takes several; without choices, the least and the most that the kind takes of `SPANS`. The family's own sweeps
+    hold what is refused, but one that no kind takes by itself is forced nowhere, and raises."""
+    parser, out = family_parser(family), []
+    own = argparse.ArgumentParser(add_help=False)
+    family.add_arguments(own)
+    for option in (a for a in own._actions if a.dest not in ("kind", *PAINT)):
+        if not option.choices and option.dest not in SPANS:
+            raise AssertionError(f"--{option.dest} has no choices: say in SPANS what is tried of it")
+        values = [[], *([v] for v in option.choices)] if option.nargs == "*" else list(option.choices or SPANS[option.dest])
+        taken = {kind: [v for v in values if _taken(family, parser, {"kind": kind, option.dest: v})] for kind in all_kinds(family)}
+        strange = [v for v in values if not any(v in some for some in taken.values())] if option.choices else [] if any(taken.values()) else values
+        if strange:
+            raise AssertionError(f"no kind takes --{option.dest} {strange}: the sweep would leave it out")
+        for kind in kinds:
+            some = taken[kind] if option.choices else taken[kind][:1] + taken[kind][1:][-1:]
+            out += [(kind, option.dest, v) for v in some]
+    return out
+
+
 def runs_of(name: str, kinds: Sequence[str], seeds: int, forced: int, edged: int) -> list[Run]:
-    """So many `seeds` of each kind as they come, `forced` of each value of each option of its own, every other with its sizes at an end, and
-    `edged` more of each end."""
-    family = importlib.import_module(f"families.{name}")
-    parser = family_parser(family)
-    options = [(a.dest, v) for a in parser._actions if a.choices and a.dest not in ("kind", "view", "engine", "preview_device") for v in a.choices]
+    """So many `seeds` of each kind as they come, `forced` of each value of each option of its own (`forced_values`), every other with its sizes at an
+    end, and `edged` more of each end."""
     out = []
     for kind in kinds:
         out += [(name, {"kind": kind, "seed": seed}, None) for seed in range(seeds)]
         out += [(name, {"kind": kind, "seed": 500 + seed}, end) for end in ENDS for seed in range(edged)]
-        for k, (option, value) in enumerate(options):
-            some = {"kind": kind, option: value}
-            if _taken(family, parser, some):
-                out += [(name, {**some, "seed": 1000 + 10 * k + n}, (None, *ENDS)[2 * (k + n) % 8 // 2]) for n in range(forced)]
+        for k, (_, option, value) in enumerate(forced_values(importlib.import_module(f"families.{name}"), [kind])):
+            out += [(name, {"kind": kind, option: value, "seed": 1000 + 10 * k + n}, (None, *ENDS)[2 * (k + n) % 8 // 2]) for n in range(forced)]
     return out
 
 
