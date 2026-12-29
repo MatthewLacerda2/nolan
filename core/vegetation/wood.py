@@ -44,7 +44,7 @@ def _of(table, radius: float):
 def _sides(detail: Detail, radius: float) -> int:
     """The points round a tube at its start, a number that halves down to its thin end's."""
     sides = _of(SIDES, radius)
-    if sides == 4 and radius > SQUARE * detail.slack:
+    if sides == 4 and radius > SQUARE * detail.slack > 0.0:
         return sides
     return detail.turn(sides, max(1, sides // 4))
 
