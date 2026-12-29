@@ -10,6 +10,7 @@ from dataclasses import replace
 
 from core.levels import LEVELS, _picture, by_level, detail_at, level_name, outline_problem, ranges_at, shown, size_of, solid_of
 from core.mesh import FULL, Detail, box, moved, revolve, signed_volume
+from core.rules import CEILING
 from tests.levels import levels_problem, mesh_problem
 
 DRUM = ((0.0, 0.0), (0.5, 0.0), (0.5, 1.0), (0.0, 1.0))
@@ -127,6 +128,23 @@ class OutlineTests(unittest.TestCase):
 
 class SharedCheckTests(unittest.TestCase):
     """What tests/levels.py flags, and what it passes."""
+
+    def test_one_object_that_gets_heavier_is_flagged_though_the_asset_does_not(self):
+        plain, finer = drum(12), drum(20)
+        levels = [{"A": (drum(48), 0.0), "B": (plain, 0.0)}, {"A": (drum(32), 0.0), "B": (finer, 0.0)}]
+        self.assertIn("B at level 1", levels_problem(levels))
+
+    def test_a_surface_that_may_be_lit_another_way_loosens_no_outline(self):
+        tip, gone = (box((0.45, -0.002, 0.5), (x, 0.002, 0.504), "a") for x in (0.56, 0.46))
+        levels = [beside(drum(48), tip), beside(drum(40), gone)]
+        self.assertIn("outline: lost", levels_problem(levels, relit=["part 0", "part 1"]) or "nothing")
+        self.assertIsNone(levels_problem(levels, relit=["part 0", "part 1"], loose=True))
+
+    def test_what_hangs_is_held_to_the_ceiling(self):
+        levels = [{"A": (drum(n), -1.0)} for n in (48, 32, 20)]
+        self.assertIn("below the ground", levels_problem(levels))
+        self.assertIsNone(levels_problem(levels, sides=(CEILING,)))
+        self.assertIn("above the ceiling", levels_problem([{"A": (mesh, -0.9)} for own in levels for mesh, _ in own.values()], sides=(CEILING,)))
 
     def test_good_levels_pass(self):
         self.assertIsNone(levels_problem([beside(drum(n)) for n in (48, 32, 20)]))

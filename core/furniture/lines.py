@@ -103,7 +103,7 @@ def banded(outline: Sequence[Vec2], low: float, high: float) -> tuple[Vec2, ...]
     """What of an outline without hollows lies between two values of its second coordinate."""
     for keep, at in ((1, low), (-1, high)):
         out = []
-        for p, q in zip(outline, (*outline[1:], outline[0])):
+        for p, q in zip(outline, (*outline[1:], *outline[:1])):
             one, two = keep * (p[1] - at), keep * (q[1] - at)
             if one >= 0:
                 out.append(p)

@@ -35,7 +35,7 @@ so that a new kind is written down in one place:
   - `levels.py` the levels of detail: what each leaves out, how their objects are named, and whether one still has the
     asset's outline
   - `light.py` how a surface is shaded, and whether a coarser level still catches the light as level 0 does
-  - `objects.py` that mesh as a Blender object, and `stamp`, the custom properties every object of a
+  - `objects.py` that mesh as a Blender object, shaded by its sharp edges or by the angle and the area of its faces, and `stamp`, the custom properties every object of a
     family carries
   - `rules.py` what the rules that say an asset is good are written with: `Problem`, `Validation`,
     and the tests that several families' rules share (what floats, what runs into what)
@@ -46,7 +46,7 @@ so that a new kind is written down in one place:
   - `streams.py` the seeded random streams: one per part and per choice, the only source of
     random numbers
   - `furniture/` what every piece of furniture is made from, without Blender: parts and the joints that
-    hold them, their meshes, legs, rails, boards and slats, the styles and colours that make a set, the
+    hold them, their meshes at every level of detail, legs, rails, boards and slats, the styles and colours that make a set, the
     rules on joints, crossings and standing, weight and stacking
   - `vegetation/` what every plant is made from, without Blender but for its `objects.py`: branches as data, the
     wood's mesh and its flared feet, leaf shapes and where leaves sit on a shoot, large leaves along a rib, what leaves become at a coarser level and
@@ -65,7 +65,7 @@ so that a new kind is written down in one place:
 - `tests/` the tests of each family, `core/` technique, the family contract and the
   command line: `pure_<name>.py` holds those that need no Blender (plans, the seed sweep),
   `test_<name>.py` those that run inside it; `glb.py` reads an exported GLB back for them,
-  `temp.py` gives a test its temp folder, `levels.py` holds the levels of detail of any family, `sweep.py` runs a long seed sweep over processes.
+  `temp.py` gives a test its temp folder, `levels.py` holds the levels of detail of any family, `furniture_levels.py` those of furniture and lamps besides, `sweep.py` runs a long seed sweep over processes.
   `test_repeat.py` generates every family in one Blender process and again shared out over
   others, and compares the bytes
 
@@ -125,7 +125,7 @@ to leave out at a level has none there, and stays at its last. The sidecar gains
 m) and, under `levels`, each one's `level` and `triangles`, with the objects that stay counted in. A preview writes a picture for
 each level (`<preview>_LOD1.png`), a sheet shows an asset's levels side by side, and a manifest's `triangles` are the finest one's.
 
-It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the buildings and the trees make them so far. Every level is built from
+It works with `--count` too. A family that makes no coarser level yet refuses it: the vessels, the buildings, the trees, the seats, the tables, the cabinets, the beds and the lamps make them so far. Every level is built from
 the same plan and held to the rules of `core/built.py`, and the asset is refused where one changes the sidecar, has an
 object that level 0 has not, or one with more triangles than at the level before it or another origin than at level 0, has as many triangles
 in all as level 0, strays from level 0's outline by more than 1% (level 1) or 2% (level 2) of the asset's size, or catches the light another
@@ -403,7 +403,7 @@ geometry, drawn on walls, and where many objects make one thing together.
    surface that still make a difference, and what is no larger than `slack` (metres) is left out, as a broken edge
    is in `families/vessels/trim.py` (`block`). A share that breaks a part is mended there, never by another share for its level. Levels
    1 and 2 aim at about a third and a tenth of level 0's triangles. A round that is gone leaves an edge: shade it hard.
-   A round thing with fewer sides stays smooth, and a flat side keeps the row beside a step at its end, or an edge there.
+   A round thing with fewer sides stays smooth (a family that shades hard by the angle names those edges in `Mesh.soft`), and a flat side keeps the row beside a step at its end, or an edge there.
 3. **What must not move is kept by name**: what stands on the ground, where another part meets it, where a colour ends
    (`fixed` in `families/vessels/coarser.py`). A gap between two surfaces, as a wall's or a pot's to its saucer, bounds
    the slack of both.
@@ -418,7 +418,7 @@ geometry, drawn on walls, and where many objects make one thing together.
 What the shared checks hold, and what they let pass, which is for the family's own tests:
 
 - **The outline** (`outline_problem`) is the asset seen from five sides. It does not see a piece missing inside it, or a wheel some
-  millimetres off the ground. Of an asset with a crown of leaves (one with an object in `Validation.light`) 0.3% of the picture may
+  millimetres off the ground. Of an asset with a crown of leaves (`Validation.loose`) 0.3% of the picture may
   stray (`LOOSE`), a leaf's tip here and there; whether the crown is as full is for the family's tests, by
   `cover_problem` in `core/vegetation/cover.py`.
 - **The light** (`light_problem`, `core/light.py`) is looked at on some 300 to 1300 points an object, spread by area. Each of its 40 largest

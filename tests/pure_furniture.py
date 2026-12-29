@@ -20,7 +20,8 @@ from core.furniture.solids import joined, part_mesh
 from core.furniture.stacking import shifted, stack_step, way_off
 from core.furniture.supports import crossed, crossing, flared, glides, sawhorse, spun, star, ways
 from core.furniture.weight import DENSITY, SHEET, WALL, weight
-from core.mesh import Detail, bounds, face_area, signed_volume, triangles
+from core.levels import detail_at
+from core.mesh import bounds, face_area, signed_volume, triangles
 from core.rules import Problem
 from core.streams import streams
 
@@ -308,7 +309,7 @@ class SoftTests(unittest.TestCase):
         area = abs(sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(hole, (*hole[1:], hole[0])))) / 2
         self.assertAlmostEqual(whole - cut, area * THICK, delta=0.02 * area * THICK)
         for part in (top, tub):
-            for detail in (Detail(1.0), Detail(0.5)):
+            for detail in (detail_at(level, 1.2) for level in (0, 1, 2)):
                 mesh, = part_mesh(part, detail)
                 self.assertGreater(signed_volume(mesh), 0.0)
                 self.assertGreater(min(face_area(mesh, f) for f in mesh.faces), 0.0)
@@ -356,7 +357,7 @@ class SoftTests(unittest.TestCase):
     def test_less_detail_is_the_same_cushion_with_fewer_triangles(self):
         some = [cushion(grid=None), cushion(piped=("under", "top"))]
         for part in some:
-            full, less = (joined(part_mesh(part, Detail(share))) for share in (1.0, 0.4))
+            full, less = (joined(part_mesh(part, detail_at(level, 2.0))) for level in (0, 1))
             self.assertLess(sum(triangles(m) for m in [less]), triangles(full))
             for a, b in zip(bounds([full]), bounds([less])):
                 self.assertTrue(all(abs(p - q) < 0.012 for p, q in zip(a, b)))

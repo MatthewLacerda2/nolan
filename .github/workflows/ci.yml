@@ -23,13 +23,13 @@ jobs:
     # A draft makes no claim, so its tests do not run; readying it runs them.
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 15     # a guard, never the fix: the longest part measured took 8
+    timeout-minutes: 15     # a guard, never the fix: the longest part measured took 12
     strategy:
       fail-fast: false      # one run names every failure
       matrix:
         # How many runners share the tests: one more number, one more part. GitHub runs 20 jobs at
         # once, so of two pull requests tested together a few parts of the second wait for the first's.
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
     steps:
       - uses: actions/checkout@v4
 

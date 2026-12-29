@@ -14,6 +14,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import pairwise
 
+from core.furniture.coarser import SOFTER, eased, kept_along
 from core.furniture.parts import Part
 from core.furniture.soft import smooth
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec2, Vec3, add, cross, dot, norm, outward, scale, sub
@@ -29,6 +30,12 @@ CELL = 0.07             # of the grid in which the nearest place of a cloth is l
 PRESS = 0.002           # how far a cloth sinks into what it lies on, m
 WITHIN = 0.008          # how far the underside of its mesh stays under its upper face, m
 INWARD = 0.020          # and how far it is drawn in for that where it hangs, at most, m
+THROUGH = 0.33          # how much of its thickness a coarser level may leave it off its place
+UNSEEN = 4.0            # how much more than the slack its underside may be off its place at a coarser level
+CLEAR = 0.0025          # and so far it stays over its underside, which is `PRESS` in what it lies on, m
+LEAST = 1e-4            # it is tightened for that down to this slack, m
+PINCHED = 0.5           # quilting goes where the slack is this much of the cloth's thickness
+FLATTENED = 0.8         # and the cloth is then this much as thick, as it was between its seams and its middles
 FAR = 0.11              # what is further than this from a cloth is not near it, m
 
 
@@ -153,6 +160,7 @@ class Cloth(Part):
     band: float = 0.0                           # how much of its head's end is turned back over itself, m
     band_thick: float = 0.0                     # and how much that adds
     on: "Cloth | None" = None
+    carries: float = 0.0                        # how thick the thinnest cloth on it is, m; 0 for none
     filled: float = 30.0                        # kg/m3
     tight: bool = False                         # its sides go down between the mattress and the frame
     step: float = 0.032                         # between two lines of its mesh, m
@@ -398,8 +406,32 @@ class Cloth(Part):
 
     def meshes(self, detail: Detail = FULL) -> list[Mesh]:
         """One closed mesh: the upper face, the hem rounded over, and an underside with fewer lines where nobody sees it."""
-        me = self if detail == FULL else replace(self, step=self.step / detail.share)
-        return [me._mesh()]
+        if detail.slack:
+            me = self._fewer(detail)
+            return [me._mesh(me._under(detail, math.prod(map(len, self._thin))))]
+        return [self._mesh()]
+
+    def _fewer(self, detail: Detail) -> "Cloth":
+        """It with those of its lines alone that make a difference, their points where they are on it: by less than would let what it lies on
+        come through. Its quilting goes where that is hardly deeper than the slack."""
+        if self.quilting != "none" and detail.slack > PINCHED * self.thick:
+            plain = replace(self, quilting="none", thick=FLATTENED * self.thick)
+            plain.__dict__["lines"] = self.lines
+            return plain._fewer(detail)
+        (ps, qs), (low, high, ways) = self.lines, self._faces
+        detail = detail.at_most(THROUGH * min(self.thick, self.carries or self.thick) / SOFTER)
+        seen = [eased(row) for row in high]
+        last, most = len(qs) - 1, len(ps) - 1           # two at least within its hem each way, for an underside
+        while True:
+            rows = kept_along(seen, detail, [last // 3, last - last // 3, *(last - k for k in (1, 2, 3) if self.band)])
+            columns = kept_along(list(zip(*seen)), detail, (most // 3, most - most // 3))
+            if self._clears(rows, columns) or detail.slack < LEAST:
+                break
+            detail = detail.at_most(0.6 * detail.slack)         # it is thinner somewhere, as where it is tucked in
+        out = replace(self)
+        out.__dict__.update(lines=(tuple(ps[i] for i in columns), tuple(qs[j] for j in rows)),      # in the place of what it would work out
+                            _faces=tuple([[face[j][i] for i in columns] for j in rows] for face in (low, high, ways)))
+        return out
 
     def split(self, mesh: Mesh) -> tuple[Mesh, Mesh]:
         """Its finished mesh in two: its upper face with its hem, and its underside."""
@@ -419,7 +451,37 @@ class Cloth(Part):
         """The steps by which its hem is rounded over, degrees."""
         return (45, 90, 135) if self.thick > 0.012 or self.band_thick > 0.012 else (90,)
 
-    def _mesh(self) -> Mesh:
+    def _clears(self, rows: list[int], columns: list[int]) -> bool:
+        """Whether its upper face, of these lines alone, stays over what it lies on wherever one is left out."""
+        (ps, qs), (low, high, ways) = self.lines, self._faces
+        for a, b in pairwise(rows):
+            for c, d in pairwise(columns):
+                for j in range(max(1, a), min(b, len(qs) - 2) + 1):
+                    t = (qs[j] - qs[a]) / (qs[b] - qs[a])
+                    for i in range(max(1, c), min(d, len(ps) - 2) + 1):
+                        u = (ps[i] - ps[c]) / (ps[d] - ps[c])
+                        at = tuple((high[a][c][k] * (1 - u) + high[a][d][k] * u) * (1 - t) + (high[b][c][k] * (1 - u) + high[b][d][k] * u) * t for k in range(3))
+                        under, way = low[j][i], ways[j][i]
+                        if dot(sub(at, under), way) < min(CLEAR, 0.5 * dot(sub(high[j][i], under), way)):
+                            return False
+        return True
+
+    @property
+    def _thin(self) -> tuple[list[int], list[int]]:
+        """The lines along and across that its underside has at full detail: every other one where it hangs, and every third where it lies."""
+        (ps, qs), (hx, hy), r = self.lines, self.bed.half, self.round
+        return [1 + j for j in _thinned(qs[1:-1], hy - r, hy + 1.0)], [1 + i for i in _thinned(ps[1:-1], hx - r, hx - r)]
+
+    def _under(self, detail: Detail, most: int) -> tuple[list[int], list[int]]:
+        """And at a coarser level, where it has fewer lines to choose from: those that make a difference to it without the folds and creases of
+        the upper face; or as at full detail, where that is no fewer than `most`, the points it has there."""
+        low, detail = self._faces[0], detail.at_most(THROUGH * self.thick / UNSEEN)
+        rows, columns = ([eased(line, UNSEEN) for line in some[1:-1]] for some in (low, list(zip(*low))))
+        kept = [1 + j for j in kept_along(rows, detail)], [1 + i for i in kept_along(columns, detail)]
+        return kept if math.prod(map(len, kept)) < most else self._thin
+
+    def _mesh(self, under: tuple[list[int], list[int]] | None = None) -> Mesh:
+        """`under` names the lines along and across that its underside has."""
         ps, qs = self.lines
         low, high, _ = self._faces
         n, m = len(qs), len(ps)
@@ -456,9 +518,8 @@ class Cloth(Part):
             for k in range(count):
                 e = (k + 1) % count
                 face((one[e], one[k], other[k], other[e]), (places[e], places[k], (places[k][0], places[k][1] - walk), (places[e][0], places[e][1] - walk)), roles[k])
-        # the underside, from one line in: every other one where it hangs, and every third where it lies
-        keep_p = [1 + i for i in _thinned(ps[1:-1], *((self.bed.half[0] - self.round,) * 2))]
-        keep_q = [1 + j for j in _thinned(qs[1:-1], self.bed.half[1] - self.round, self.bed.half[1] + 1.0)]
+        # the underside, from one line in
+        keep_q, keep_p = under or self._thin
         points = self._lowered(keep_q, keep_p)
         strip = self._strip(points, rim)
         under = {at: mb.vert(point) for at, point in points.items()}

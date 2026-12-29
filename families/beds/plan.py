@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 from functools import cached_property
 
 from core.furniture.parts import Shape
-from core.furniture.solids import joined, part_mesh
+from core.furniture.solids import part_mesh, role_meshes
 from core.furniture.styles import finish_colours
 from core.furniture.weight import weight
 from core.mesh import FULL, Detail, Mesh, bounds
@@ -24,6 +24,8 @@ from .spec import BedSpec
 from .structure import Sizes, Variants, pick, plan_sizes, seeded_by
 
 PLAN_VERSION: int = 1
+HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard
+SOFT: float = math.radians(80)  # and of cloth: little but its seams
 ROLES: tuple[str, ...] = ("frame", "panel", "slats", "handle", "body", "spring", "mattress", "sheet", "pillow", "cover", "throw")
 CLOTHS: tuple[str, ...] = ("spring", "mattress", "sheet", "pillow", "cover", "throw")      # what is of cloth whatever the style
 WHITES: tuple[str, ...] = ("#f3f1ec", "#efeadf", "#e6e7e6")
@@ -70,10 +72,13 @@ class Plan:
         """Each part's closed meshes at full detail, by its name."""
         return {p.name: mesh_of(p) for p in self.parts}
 
-    def meshes(self, detail: Detail = FULL) -> dict[str, Mesh]:
-        """One mesh per role, its faces' roles the zones that `finishes` paints."""
-        solids = self.solids if detail == FULL else {p.name: mesh_of(p, detail) for p in self.parts}
-        return {role: joined([m for p in self.parts if p.role == role for m in solids[p.name]]) for role in self.finishes}
+    def hard(self, role: str) -> float:
+        """An edge of a role's mesh that turns more than this is shaded hard."""
+        return SOFT if role in CLOTHS or role == "body" else HARD
+
+    def meshes(self, level: int = 0) -> dict[str, Mesh]:
+        """One mesh per role at a level of detail, its faces' roles the zones that `finishes` paints."""
+        return role_meshes(self.parts, self.solids, self.finishes, level, self.hard, mesh_of)
 
     @cached_property
     def size(self) -> tuple[float, float, float]:
@@ -170,8 +175,8 @@ def _leant(front: Seen, x: float, z: float, lean: float) -> float:
     return sum(at) / 2
 
 
-def mesh_of(part: Shape, detail: Detail = FULL) -> list[Mesh]:
-    return part.meshes(detail) if isinstance(part, Cloth) else part_mesh(part, detail)
+def mesh_of(part: Shape, detail: Detail = FULL, angle: float = HARD) -> list[Mesh]:
+    return part.meshes(detail) if isinstance(part, Cloth) else part_mesh(part, detail, angle)
 
 
 def plan_bed(spec: BedSpec) -> Plan:

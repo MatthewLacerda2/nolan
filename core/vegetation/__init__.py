@@ -17,7 +17,8 @@ To grow a plant, standing on z = 0 (tests/pure_vegetation.py does it for a small
 5. Levels of detail (the README's *Levels of detail in a family*): `coarser.coarser` gives fewer, larger and plainer leaves over the
    same area, for a shape and what it is at each level (`leaf.COARSER` has a tree's); `wood.wood_mesh` cuts the wood by its `Detail`,
    without the twigs `coarser.hidden` names; `Foliage(detail, level)` draws large leaves with fewer blades. `cover.cover_problem` says
-   in a test whether the crown is as full, and `cover.tint` of what colour it is. Except the leaves from the check of light (`Validation.light`).
+   in a test whether the crown is as full, and `cover.tint` of what colour it is. Except the leaves from the check of light
+   (`Validation.light`), and say that the outline is loose (`Validation.loose`).
 6. The rules of the family's plan: `rules.wood_problem` (with the `Root`'s `top`), `through_problem` (with the height under which stems
    are one clump), `leaf_problem` (with the shape's `points` where leaves grow near the ground), then its own on outline and sizes.
 

@@ -1,12 +1,16 @@
 """What every kind of seat's plan holds, whatever it is made of: its parts, their meshes, weight and colours. Pure Python."""
+import math
 from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
 from core.furniture.parts import Shape
-from core.furniture.solids import joined, part_mesh
+from core.furniture.solids import part_mesh, role_meshes
 from core.furniture.weight import weight
-from core.mesh import FULL, Detail, Mesh
+from core.mesh import Mesh
+
+HARD: float = math.radians(50)  # an edge that turns more than this is shaded hard
+SOFT: float = math.radians(80)  # and of cloth: little but its seams
 
 
 @dataclass(frozen=True)
@@ -29,10 +33,13 @@ class Piece:
         """Each part's closed meshes at full detail, by its name."""
         return {p.name: part_mesh(p) for p in self.parts}
 
-    def meshes(self, detail: Detail = FULL) -> dict[str, Mesh]:
-        """One mesh per role, its faces' roles the zones that `finishes` paints."""
-        solids = self.solids if detail == FULL else {p.name: part_mesh(p, detail) for p in self.parts}
-        return {role: joined([m for p in self.parts if p.role == role for m in solids[p.name]]) for role in self.finishes}
+    def hard(self, role: str) -> float:
+        """An edge of a role's mesh that turns more than this is shaded hard."""
+        return SOFT if role in ("body", "cushion", "pillow") and self.finishes[role].surface != "wicker" else HARD
+
+    def meshes(self, level: int = 0) -> dict[str, Mesh]:
+        """One mesh per role at a level of detail, its faces' roles the zones that `finishes` paints."""
+        return role_meshes(self.parts, self.solids, self.finishes, level, self.hard)
 
     @cached_property
     def weight(self) -> tuple[float, float, float]:

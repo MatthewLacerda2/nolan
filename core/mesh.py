@@ -32,6 +32,7 @@ class Mesh:
     roles: tuple[str, ...]
     uvs: tuple[tuple[Vec2, ...], ...] = ()      # each face's corners, in metres; () for none
     sharp: tuple[tuple[int, int], ...] = ()     # edges to shade hard, whatever their angle
+    soft: tuple[tuple[int, int], ...] = ()      # edges of a round to shade soft, for a family that shades hard by the angle
 
 
 @dataclass(frozen=True)
@@ -113,7 +114,7 @@ class MeshBuilder:
         self.roles.append(role)
 
     def add(self, mesh: Mesh) -> None:
-        """Another mesh beside what is here, without its UVs and sharp edges."""
+        """Another mesh beside what is here, without its UVs and its sharp and soft edges."""
         base = len(self.verts)
         self.verts.extend(mesh.verts)
         self.faces.extend(tuple(i + base for i in f) for f in mesh.faces)
@@ -203,6 +204,35 @@ def face_normal(mesh: Mesh, f: Sequence[int]) -> Vec3:
     return (nx, ny, nz)
 
 
+def cut(mesh: Mesh, f: Sequence[int]) -> list[tuple[int, int, int]]:
+    """The places in a face of the corners of the triangles it is drawn as: a fan, or for one with a hollow its ears one after another."""
+    left, out = list(range(len(f))), []
+    if len(f) < 5:
+        return [(0, k, k + 1) for k in left[1:-1]]
+    normal = face_normal(mesh, f)
+    up = max(range(3), key=lambda axis: abs(normal[axis]))
+    way, (one, two) = math.copysign(1.0, normal[up]), ((up + 1) % 3, (up + 2) % 3)
+    at = [(way * mesh.verts[i][one], mesh.verts[i][two]) for i in f]        # as seen against its normal
+
+    def side(a: int, b: int, c: int) -> float:
+        return (at[b][0] - at[a][0]) * (at[c][1] - at[a][1]) - (at[b][1] - at[a][1]) * (at[c][0] - at[a][0])
+    turns = [side(a, b, c) for a, b, c in zip(left, left[1:] + left[:1], left[2:] + left[:2])]
+    if min(turns) >= 0:
+        return [(0, k, k + 1) for k in left[1:-1]]
+    hollow = {(k + 1) % len(f) for k, turn in enumerate(turns) if turn < 0}         # what can lie in an ear is one of these
+    k = missed = 0
+    while len(left) > 3:
+        a, b, c = left[k - 1], left[k], left[(k + 1) % len(left)]
+        if missed < len(left) and (side(a, b, c) <= 0 or any(p not in (a, b, c) and side(a, b, p) >= 0 and side(b, c, p) >= 0 and side(c, a, p) >= 0 for p in hollow)):
+            k, missed = (k + 1) % len(left), missed + 1         # a face that crosses itself has no ear in the end, and any will do
+            continue
+        out.append((a, b, c))
+        del left[k]
+        hollow.discard(b)
+        k, missed = k % len(left), 0
+    return [*out, tuple(left)]
+
+
 def face_area(mesh: Mesh, f: Sequence[int]) -> float:
     return 0.5 * math.sqrt(dot(*(face_normal(mesh, f),) * 2))
 
@@ -257,11 +287,12 @@ def mirror_x(mesh: Mesh) -> Mesh:
 
 
 def with_mirror(mesh: Mesh) -> Mesh:
-    """The mesh plus its mirror image across the YZ plane, UVs and sharp edges with it."""
+    """The mesh plus its mirror image across the YZ plane, UVs, sharp and soft edges with it."""
     twin, n = mirror_x(mesh), len(mesh.verts)
     return Mesh(mesh.verts + twin.verts, mesh.faces + tuple(tuple(i + n for i in f) for f in twin.faces),
                 mesh.roles + twin.roles, mesh.uvs + twin.uvs,
-                mesh.sharp + tuple((a + n, b + n) for a, b in twin.sharp))
+                mesh.sharp + tuple((a + n, b + n) for a, b in twin.sharp),
+                mesh.soft + tuple((a + n, b + n) for a, b in twin.soft))
 
 
 # ---------- operations -------------------------------------------------------

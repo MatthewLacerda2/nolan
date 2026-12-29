@@ -113,7 +113,7 @@ All in `office/`, in steps of its own; what is soft is `core/furniture/soft.py`'
 
 - **The star has five arms**, on twin-wheel castors or on glides, wide enough that nobody tips it, however the castors point. Each castor points its own way.
 - **The column** is a gas spring: a tube, bare or in a plastic sleeve of two or three steps, and a rod in it that goes up and down with the seat. The rod, the tube and the foot ring are of the
-  base's paint, or steel. Over it is the mechanism, with a knob and one or two levers.
+  base's paint, or steel. Over an oak star they are painted metal on a `wooden` chair, as its mechanism is, and steel on an `executive` one. Over it is the mechanism, with a knob and one or two levers.
 - **A back** has one of five outlines (`variants.shape`), stands out at the small of one's back, and is held by one `bar`, a `yoke` or two `struts` (`variants.support`). A mesh back
   is a frame with one thin closed sheet in it, of a surface of its own (`mesh`): its holes are left to the texture.
 
@@ -192,7 +192,31 @@ is modelled. The heaviest of 400 chairs woven in both takes 47,000. The kind's s
 The heaviest of 5,000 sofas, a woven one round a corner, takes 66,600.
 
 **Forty chairs outside a restaurant** are one file placed forty times: about 200,000 triangles for a folding or slatted one, 1.6
-million for a woven one. A woven chair wants a coarser level for all but the nearest few; its strands do not thin out with `Detail` yet.
+million for a woven one: ask for `--lod 0 1 2`.
+
+## Levels of detail
+
+`--lod 0 1 2` makes three (the repository's README, *Levels of detail*), by the rules of `core/furniture/coarser.py`: what stays stands where it did, but for the edge of a piped cushion.
+
+- **Bars and boards** lose their broken edges and shade hard there; what is round has fewer sides and stays smooth, but for a wire whose six sides shade hard at level 0, which
+  becomes a prism of three; rings and points go where they make no difference, to the light either.
+- **Cushions** keep their plumpness, with fewer lines across them. Piping and buttons go once they stand out by less than the slack, and a tufted panel keeps only its pleats and
+  the middles between them, so it is nearly flat at level 2. An edge that is cut flat under piping is cut less deep, so that the piping stays half sunk in it. A fringe's tufts are straight, then in pairs, each as wide as the two it stands for.
+- **A close weave is a sheet**, a checked one in squares of its two colours, from level 1 on; an open one's strands run straight, then it is a sheet as well. A wicker box has rounded
+  strands, then none. The check of light passes these objects over (`relit` in `core/furniture/solids.py`), as every strand tilts at level 0; `tests/pure_furniture_levels.py` holds which
+  way they face.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+| chair | 5 492 | 2 828 | 1 078 | 41 548, 6 564, 5 568 |
+| stool | 3 260 | 2 004 | 954 | 23 368, 15 104, 6 504 |
+| bench | 3 188 | 800 | 324 | 6 648, 2 612, 1 156 |
+| sofa | 18 580 | 6 102 | 1 678 | 45 768, 10 666, 5 886 |
+| armchair | 11 684 | 6 666 | 2 696 | 25 756, 14 972, 6 018 |
+| pillow | 3 068 | 2 232 | 1 596 | 8 148, 5 256, 3 236 |
+| office | 16 832 | 9 910 | 5 030 | 25 840, 12 518, 6 754 |
+
+A pillow gives least, as it is small and all folds.
 
 ## The rules
 
@@ -223,7 +247,7 @@ and nobody tips it, at the top of its travel, upright, leaning back, or leaning 
 They read the parts, not the meshes (but for what an office chair's seat meets on its way): `Bar.depth` and `Slab.depth` say how far inside a part a point is.
 `tests/pure_seats.py`, `tests/pure_seats_stools.py`, `tests/pure_seats_sofas.py` and `tests/pure_seats_office.py` hold the meshes to the parts,
 `tests/pure_seats_options.py` every pair of options to what comes out, `tests/pure_furniture.py` the shared
-rules to a plain piece.
+rules to a plain piece, and `tests/pure_seats_levels.py` every level to the check of any family and to what may show through at any mix of levels.
 
 **Stacking is tried, not declared** (`core/furniture/stacking.py`): a second chair is let down over the first until a part of it would cross one,
 and lifted off again. Four-legged tube chairs stack where their legs stand far enough outside their seat, most without arms, and

@@ -27,6 +27,7 @@ class Maker:
     problem: Callable[[Any], Problem | None]
     size_ranges: Callable[[Any], tuple[Range, Range, Range]]
     triangles: tuple[int, int]                  # suggestion and ceiling
+    coarser: tuple[int, ...]                    # and the suggestions at levels 1 and 2
 
     @property
     def options(self) -> set[str]:
@@ -34,14 +35,14 @@ class Maker:
 
 
 MAKERS: dict[str, Maker] = {
-    **{name: Maker(spec.SeatSpec, plan.plan_seat, plan.plan_to_dict, rules.seat_problem, rules.size_ranges, (k.triangle_suggestion, k.triangle_ceiling))
+    **{name: Maker(spec.SeatSpec, plan.plan_seat, plan.plan_to_dict, rules.seat_problem, rules.size_ranges, (k.triangle_suggestion, k.triangle_ceiling), k.coarser_suggestions)
        for name, k in kinds.KINDS.items()},
-    **{name: Maker(SofaSpec, sofa.plan_sofa, sofa.plan_to_dict, sofa_rules.sofa_problem, sofa_rules.size_ranges, (k.triangle_suggestion, k.triangle_ceiling))
+    **{name: Maker(SofaSpec, sofa.plan_sofa, sofa.plan_to_dict, sofa_rules.sofa_problem, sofa_rules.size_ranges, (k.triangle_suggestion, k.triangle_ceiling), k.coarser_suggestions)
        for name, k in soft.SOFT_KINDS.items()},
     "pillow": Maker(pillow.PillowSpec, pillow.plan_pillow, pillow.plan_to_dict, pillow.pillow_problem, pillow.size_ranges,
-                    (pillow.TRIANGLE_SUGGESTION, pillow.TRIANGLE_CEILING)),
+                    (pillow.TRIANGLE_SUGGESTION, pillow.TRIANGLE_CEILING), pillow.COARSER_SUGGESTIONS),
     "office": Maker(OfficeSpec, office.plan_office, office.plan_to_dict, office_rules.office_problem, office_rules.size_ranges,
-                    (desk.TRIANGLE_SUGGESTION, desk.TRIANGLE_CEILING)),
+                    (desk.TRIANGLE_SUGGESTION, desk.TRIANGLE_CEILING), desk.COARSER_SUGGESTIONS),
 }
 
 

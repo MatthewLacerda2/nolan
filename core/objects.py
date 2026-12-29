@@ -32,6 +32,28 @@ def mesh_object(name: str, mesh: Mesh, collection: bpy.types.Collection | None =
     return obj
 
 
+def weighed_object(name: str, mesh: Mesh, collection: bpy.types.Collection, angle: float) -> bpy.types.Object:
+    """The same, softly shaded but where an edge turns more than `angle` or the mesh says so, its soft edges aside; its wide faces are kept flat, by
+    weighing each normal by its face's area. It has no material yet."""
+    obj = mesh_object(name, mesh, collection, smooth=True)
+    obj.data.set_sharp_from_angle(angle=angle)
+    told = {tuple(sorted(e)): hard for some, hard in ((mesh.sharp, True), (mesh.soft, False)) for e in some}
+    if told:
+        for edge in obj.data.edges:
+            if (hard := told.get(tuple(sorted(edge.vertices)))) is not None:
+                edge.use_edge_sharp = hard
+    weigh = obj.modifiers.new("weigh", "WEIGHTED_NORMAL")
+    weigh.keep_sharp = True
+    flat = bpy.data.meshes.new_from_object(obj.evaluated_get(bpy.context.evaluated_depsgraph_get()))
+    old = obj.data
+    obj.modifiers.clear()
+    obj.data = flat
+    bpy.data.meshes.remove(old)
+    flat.name = obj.name
+    flat.materials.clear()
+    return obj
+
+
 def stamp(obj: bpy.types.Object, tag: str, **properties: bool | int | str) -> None:
     """Marks `obj` with its family's custom properties: `tag` itself, True, and `<tag>_<name>` for
     each of `properties`. A whole number too large for Blender's integer property (a big seed) is

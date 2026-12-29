@@ -5,12 +5,13 @@ ceiling, z = 0, and is below it; what is on a wall has it in the middle of its p
 Order of work: the variants and the leading sizes (structure.py) -> the parts and the lights (recipes/, light.py) -> colours -> sidecar.
 The meshes are made on demand, and `color_seed` changes colours only.
 """
+import math
 from dataclasses import asdict, dataclass, replace
 from functools import cached_property
 
 from core.furniture.parts import Shape
-from core.furniture.solids import joined
-from core.mesh import FULL, Detail, Mesh, bounds
+from core.furniture.solids import role_meshes
+from core.mesh import Mesh, bounds
 from core.rules import Side
 
 from .balance import centre
@@ -23,6 +24,7 @@ from .spec import LampSpec
 from .structure import Sizes, Variants, pick_variants, plan_sizes, seeded_by
 
 PLAN_VERSION: int = 1
+HARD: float = math.radians(42)  # an edge that turns more than this is shaded hard
 ROLES = ("frame", "body", "shade", "sleeve", "cord", "bulb", "feet")
 GLOWS = ("linen", "milk", "tinted")         # the shades that light comes through
 JAW_ROOM = 0.09                             # how far under the table top a clamp goes, m
@@ -59,10 +61,13 @@ class Plan:
         """Each part's closed meshes at full detail, by its name."""
         return {p.name: solid_of(p) for p in self.parts}
 
-    def meshes(self, detail: Detail = FULL) -> dict[str, Mesh]:
-        """One mesh per role."""
-        solids = self.solids if detail == FULL else {p.name: solid_of(p, detail) for p in self.parts}
-        return {role: joined([m for p in self.parts if p.role == role for m in solids[p.name]]) for role in self.finishes}
+    def hard(self, role: str) -> float:
+        """An edge of a role's mesh that turns more than this is shaded hard."""
+        return HARD
+
+    def meshes(self, level: int = 0) -> dict[str, Mesh]:
+        """One mesh per role at a level of detail."""
+        return role_meshes(self.parts, self.solids, self.finishes, level, self.hard, solid_of)
 
     @cached_property
     def box(self):

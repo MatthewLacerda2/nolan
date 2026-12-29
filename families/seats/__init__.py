@@ -50,6 +50,13 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return MAKERS[args.kind].triangles
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    from .makers import MAKERS
+    maker = MAKERS[args.kind]
+    return maker.triangles[0], *maker.coarser
+
+
 def spec_from_args(args: argparse.Namespace):
     from .makers import spec_of
     options = {name: getattr(args, name) for name in OPTIONS}
@@ -66,18 +73,20 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one seat from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one seat from the parsed args. Returns (objects, sidecar dict).
+    `args.level` is seen by the geometry alone."""
     from .build import build_seat
     from .makers import MAKERS
 
     plan = _plan(spec_from_args(args))
-    return build_seat(plan.spec, plan=plan), MAKERS[args.kind].sidecar(plan)
+    return build_seat(plan.spec, plan=plan, level=args.level), MAKERS[args.kind].sidecar(plan)
 
 
 def validate(args: argparse.Namespace):
     """What the plan of these args says of its asset (core/rules.py)."""
+    from core.furniture.solids import relit
     from core.rules import Validation
 
     from .makers import MAKERS
     plan, maker = _plan(spec_from_args(args)), MAKERS[args.kind]
-    return Validation(plan.spec.kind, maker.problem(plan), maker.size_ranges(plan))
+    return Validation(plan.spec.kind, maker.problem(plan), maker.size_ranges(plan), light=relit(plan.parts))

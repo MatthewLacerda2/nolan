@@ -30,6 +30,7 @@ COVERS: dict[str, str] = {"fabric": "indoor", "leather": "indoor", "canvas": "ou
 SINK = 0.010                    # how far its foot is pressed flat, m
 PRESSED = 0.006                 # and how far it goes into what it leans on
 TRIANGLE_SUGGESTION, TRIANGLE_CEILING = 5_000, 40_000
+COARSER_SUGGESTIONS = (2_200, 1_600)      # at levels 1 and 2
 
 SIZES: dict[str, tuple[Vec2, ...]] = {          # what they are sold in, m: (wide, tall), a bolster's (long, across)
     "square": ((0.41, 0.41), (0.46, 0.46), (0.46, 0.46), (0.51, 0.51), (0.56, 0.56)),

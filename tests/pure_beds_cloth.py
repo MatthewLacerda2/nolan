@@ -6,7 +6,8 @@ import math
 import unittest
 from collections import Counter
 
-from core.mesh import Detail, bounds, signed_volume, triangles
+from core.levels import detail_at
+from core.mesh import bounds, signed_volume, triangles
 from core.streams import streams
 from families.beds.cloth import QUARTER, Bed, Bump, Cloth, creases, folds
 
@@ -54,7 +55,7 @@ class ClothTests(unittest.TestCase):
 
     def test_it_is_closed_however_it_is_quilted(self):
         for more in ({}, {"quilting": "boxes"}, {"quilting": "channels", "pitch": 0.24}, {"quilting": "diamonds", "pitch": 0.12}, {"band": 0.3, "band_thick": 0.02}):
-            for detail in (Detail(1.0), Detail(0.4)):
+            for detail in (detail_at(level, 2.0) for level in (0, 1, 2)):
                 mesh = cloth(3, **more).meshes(detail)[0]
                 edges = Counter(e for f in mesh.faces for e in zip(f, (*f[1:], f[0])))
                 self.assertEqual(set(edges.values()), {1}, more)
@@ -63,7 +64,7 @@ class ClothTests(unittest.TestCase):
 
     def test_less_detail_takes_fewer_triangles(self):
         me = cloth(3)
-        self.assertLess(triangles(me.meshes(Detail(0.4))[0]), 0.4 * triangles(me.meshes()[0]))
+        self.assertLess(triangles(me.meshes(detail_at(2, 2.0))[0]), 0.4 * triangles(me.meshes()[0]))
 
     def test_a_band_turned_back_shows_the_other_side(self):
         mesh = cloth(3, band=0.3, band_thick=0.02).meshes()[0]

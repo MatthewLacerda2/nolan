@@ -17,7 +17,7 @@ from core.furniture import styles
 from core.furniture.parts import Bar
 from core.furniture.rules import side_problem
 from core.furniture.styles import finish_colours
-from core.mesh import Detail, add, bounds, dot, face_area, moved, signed_volume, sub, triangles
+from core.mesh import add, bounds, dot, face_area, moved, signed_volume, sub, triangles
 from core.rays import RayMesh
 from core.rules import FLOOR
 from core.streams import Stream
@@ -481,13 +481,6 @@ class MeshTests(unittest.TestCase):
             for part in plan.parts:
                 out = min(part.depth(v) for m in plan.solids[part.name] for v in m.verts)
                 self.assertGreater(out, -2e-3, (plan.spec, part.name))
-
-    def test_a_coarser_mesh_is_the_same_lamp(self):
-        for plan in self._plans():
-            fine, coarse = plan.meshes(), plan.meshes(Detail(0.5))
-            self.assertLess(sum(map(triangles, coarse.values())), sum(map(triangles, fine.values())))
-            for a, b in zip(bounds(list(fine.values())), bounds(list(coarse.values()))):
-                self.assertLess(math.dist(a, b), 0.012, plan.spec)
 
     def test_every_shade_that_stands_does(self):
         """Table and floor lamps reach their height with whichever shade: the head is where its size was told to be."""

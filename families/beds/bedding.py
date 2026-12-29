@@ -26,6 +26,7 @@ LEDGE = 0.075           # what a frame stands out by for a cover to end over it,
 CLEAR = 0.05            # from a hem to the floor at least
 CORNER = 0.075           # the rounding of a mattress, seen from above
 DEEP = 0.51             # a sleeping pillow's shorter side
+LAYER = {"none": 0.0, "throw": 0.012, "folded": 0.032, "quilt": 0.045}     # how thick what lies over the foot of the covers is, the thinnest of its layers, m
 
 
 def mattress(v: Variants, s: Sizes, seeded: Streams, holders: Sequence[str]) -> list[Shape]:
@@ -183,7 +184,8 @@ def covers(v: Variants, s: Sizes, seeded: Streams, bed: Bed, rest: Sequence[Soft
         out = [Cloth("cover", "cover", bed, (off - across, off + across, down, head), s.thick, round=ROUND, folds=hang,
                      creases=creases(seeded("cover creases"), hx, -hy, head, 1.0), quilting=v.quilting, pitch=2 * across / round(2 * across / 0.29) if v.quilting == "boxes" else 0.24,
                      band=band if turned else 0.0, band_thick=0.85 * s.thick if turned else 0.0, filled=16.0)]
-    return out + _extra(v, s, seeded, bed, out[0], drop)
+    cover = replace(out[0], carries=LAYER[v.extra])         # before anything is laid on it: that is `on` this very one
+    return [cover, *out[1:], *_extra(v, s, seeded, bed, cover, drop)]
 
 
 def _corners(s: Sizes, bed: Bed, side: float) -> list[Shape]:
@@ -214,11 +216,11 @@ def _extra(v: Variants, s: Sizes, seeded: Streams, bed: Bed, cover: Cloth, drop:
         reach = a - 0.03 - 0.10 * short
         q1 = q0 + 0.8 * wide
         first = Cloth("throw", "throw", bed, (-reach, reach, q0, q1), 0.034, on=cover, filled=70.0, creases=creases(seeded("extra creases"), reach, q0, q1, 0.4))
-        return [first, Cloth("throw fold", "throw", bed, (0.012 - reach, reach - 0.008, q0 + 0.010, q1 - 0.014), 0.032, on=first, filled=70.0,
+        return [first, Cloth("throw fold", "throw", bed, (0.012 - reach, reach - 0.008, q0 + 0.010, q1 - 0.014), LAYER[v.extra], on=first, filled=70.0,
                              creases=creases(seeded("fold creases"), reach, q0, q1, 0.5))]
     over = s.top - bed.rail - 0.035 if v.cover == "blanket" and bed.rail > s.base - 0.001 else drop - 0.03      # a deck too holds what hangs beside it
     reach = min(p1, -p0, a + _flat(max(0.08, short * min(over, drop - 0.03) if v.extra == "throw" else min(over, drop - 0.03))))
-    thick = 0.012 if v.extra == "throw" else 0.045
+    thick = LAYER[v.extra]
     if v.extra == "quilt":
         q0, wide = -hy + ROUND, 0.62 + 0.15 * short
     return [Cloth("throw", "throw", bed, (-reach, reach, q0, q0 + wide), thick, on=cover, filled=60.0 if thick < 0.02 else 25.0,

@@ -56,7 +56,7 @@ left for what is not built here, a cooker, a dishwasher, a fridge and a hood. Th
 - **An option that would show nowhere in a half is refused there**, and the halves match without it: `--worktop` is for `both` and `base`, `--tone` for `both` and
   `wall`. `--top` is for all three: the base part has it on a tall unit, and its panels beside a fridge go up to it. It is refused there only with `--tall none` and
   `--gaps` without a fridge; as it also narrows the styles that a seed picks from, name the `--style` for that half to match. Without a `--part`, a seed picks
-  among those in which all that is asked for is sure to show.
+  among those in which what is asked for shows, but for `--top`: where the wall units it picks are open shelves, theirs may not.
 - `--length` from 0.6 to 4.8 m, the units as wide as it needs; by itself a seed takes 1.5 to 4.5. A worktop that ends free goes up to 2 cm past it, a cornice 4.
 - `--gaps cooker dishwasher fridge`, any of them or none (`--gaps` alone). `--tall none|left|right`. What does not go into the length is refused.
   A sink unit is 92 cm wide at most, and what is left beside it is a unit.
@@ -136,6 +136,22 @@ Seeds 0 to 47, on a cloud machine:
 | `wardrobe` | 2,810 (8,852) | 142 KB (475) | 0.3 (0.6) | 5,000 | 60,000 |
 
 The heaviest are kitchens with reeded fronts, 41,676 the most of 3,500 seeds, and dressers with them, 18,448 of 5,000.
+
+## Levels of detail
+
+`--lod 0 1 2` makes three, by the shared parts of `core/furniture` alone (`families/seats/README.md`, *Levels of detail*). Most of a cabinet is boards: a board is a box from level 1 on, 12
+triangles, and takes no fewer after that, so a cabinet of many comes to about a third at level 2 and not to a tenth. Handles and turned legs have fewer sides and rings, reeds lose their round and
+then go, and louvres, slats and the bars of a pane stay. `tests/pure_cabinets_levels.py` sweeps them; each small sort of part, as the knobs, is held to its light by itself.
+
+| median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
+|---|---|---|---|---|
+| bedside | 1 568 | 1 128 | 572 | 4 144, 2 660, 1 608 |
+| bookcase | 1 220 | 488 | 368 | 5 568, 2 776, 1 632 |
+| dresser | 3 772 | 1 548 | 1 164 | 13 376, 4 148, 3 340 |
+| filing | 2 808 | 1 432 | 988 | 6 584, 2 680, 2 244 |
+| kitchen | 6 116 | 2 548 | 2 148 | 25 920, 6 232, 5 176 |
+| sideboard | 2 944 | 1 036 | 832 | 7 028, 3 172, 2 348 |
+| wardrobe | 2 856 | 1 296 | 1 028 | 8 852, 3 340, 3 340 |
 
 ## The rules
 

@@ -37,5 +37,5 @@ DESK = Kind(
         Design("traditional", IN, 5, {"cases": 1}, {"rectangular": 1}, WOODEN_TOP, {"wood": 5, "paint": 1}, SOFT, less=("hole",)),
         Design("traditional", IN, 4, {"turned": 2, "tapered": 2}, {"rectangular": 1}, WOODEN_TOP, {"wood": 5, "paint": 1}, SOFT, less=("hole", "panel")),
     ),
-    triangle_suggestion=6_000, triangle_ceiling=80_000,
+    triangle_suggestion=6_000, coarser_suggestions=(960, 620), triangle_ceiling=80_000,
 )

@@ -15,7 +15,7 @@ from unittest import mock
 from core.furniture import styles
 from core.furniture.parts import Bar, Slab
 from core.furniture.rules import feet
-from core.mesh import Detail, bounds, face_area, signed_volume, triangles
+from core.mesh import bounds, face_area, signed_volume, triangles
 from core.streams import Stream
 from families.cabinets import standing
 from families.cabinets.kinds import BASES, BODIES, FITS, FRONTS, HANDLES, KINDS, LEGS, LOOKS, TOPS
@@ -464,13 +464,6 @@ class MeshTests(unittest.TestCase):
                 if type(part) in (Bar, Slab):
                     out = min(part.depth(v) for m in plan.solids[part.name] for v in m.verts)
                     self.assertGreater(out, -2e-3, (plan.spec, part.name))
-
-    def test_a_coarser_mesh_is_the_same_cabinet(self):
-        for plan in self._plans():
-            fine, coarse = plan.meshes(), plan.meshes(Detail(0.5))
-            self.assertLessEqual(sum(map(triangles, coarse.values())), sum(map(triangles, fine.values())))
-            for a, b in zip(bounds(list(fine.values())), bounds(list(coarse.values()))):
-                self.assertLess(math.dist(a, b), 0.012, plan.spec)
 
     def test_the_grain_of_a_reeded_door_runs_up_it(self):
         """V goes with the grain: along the length of a board, and up a front whose outline is its plan."""

@@ -90,4 +90,4 @@ def validate(args: argparse.Namespace):
     from .recipes import recipe_of
     plan = _plan(spec_from_args(args))
     recipe = recipe_of(plan.spec.kind)
-    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN, light=LIGHT[RECIPES[plan.spec.kind]])
+    return Validation(plan.spec.kind, recipe.problem(plan), recipe.size_ranges(plan), OPEN, light=LIGHT[RECIPES[plan.spec.kind]], loose=True)
