@@ -13,6 +13,7 @@ from collections import Counter
 from dataclasses import replace
 from unittest import mock
 
+from core.levels import detail_at
 from core.mesh import Vec3, dot, face_area, face_normal
 from core.rules import depth_inside
 from core.vegetation.seasons import SEASONS
@@ -25,6 +26,7 @@ from families.plants.potted.kinds import POTTED
 from families.plants.potted.opening import KEEP, SHAPES, Opening, soil_mesh
 from families.plants.rules import plant_problem, size_ranges
 from families.plants.spec import PlantSpec, spec_for
+from families.vessels.footprint import coarser_shell
 from families.vessels.pot import PotPlan, plan_pot, pot_to_dict
 from families.vessels.spec import VesselSpec
 from tests.measured import span_problem
@@ -92,12 +94,16 @@ def _forced(kind: str) -> list[dict]:
 # ---------- how a pot is made ----------------------------------------------
 
 class Wall:
-    """What a pot is made of, to ask how deep a point is in it."""
+    """What a pot is made of at a level of detail, to ask how deep a point is in it."""
 
-    def __init__(self, pot: PotPlan) -> None:
+    def __init__(self, pot: PotPlan, level: int = 0) -> None:
         self.pot = pot
         wood = pot.joinery.thick + pot.joinery.proud if pot.joinery else 0.0
-        profile = pot.section.profile
+        profile, self.chords = pot.section.profile, None
+        if level:
+            mesh, profile = coarser_shell(profile, pot.footprint, pot.zones, detail_at(level, size_of(pot)), pot.section.wall_thickness, pot.waves)
+            if pot.footprint.shape == "round":      # how many sides it then has, the first corner at the back
+                self.chords = (len(mesh.verts) - 2) // (len(profile.outline) - 2)
         self.outline = [(q.r + wood * (k <= profile.top and q.r > 0.0), q.z) for k, q in enumerate(profile.outline)]
         self.sides = {"hexagon": 6, "octagon": 8}.get(pot.footprint.shape)
         self.near: dict[int, list[float]] = {}          # a 5 mm of height -> the least and the greatest radius of the outline near it
@@ -112,6 +118,9 @@ class Wall:
         x, y, z = abs(p[0]), abs(p[1]), p[2] - pot.rest_height - pot.lift
         if pot.footprint.shape == "round":
             r = math.hypot(x, y)
+            if self.chords:         # a flat side lies further in than its corners
+                step = 2 * math.pi / self.chords
+                r *= math.cos((math.atan2(p[1], p[0]) - math.pi / 2) % step - step / 2) / math.cos(step / 2)
         elif self.sides:
             r = max(p[0] * math.cos(a) + p[1] * math.sin(a) for a in (math.pi / 2 + 2 * math.pi * k / self.sides for k in range(self.sides)))
         else:
@@ -126,6 +135,11 @@ class Wall:
             near = min(math.dist((p[0], p[2] - pot.rest_height), at) for at in pot.handle.path)
             deep = max(deep, min(thick - near, wide - y))
         return deep
+
+
+def size_of(pot: PotPlan) -> float:
+    """What `PotPlan.parts` takes the pot's own detail from, m."""
+    return max(pot.dims.height - pot.rest_height, pot.dims.max_width + 2 * pot.section.longer)
 
 
 def _fit_problem(run: tuple) -> str | None:
@@ -144,11 +158,16 @@ def _fit_problem(run: tuple) -> str | None:
     problem = plant_problem(plan)
     if problem:
         return str(problem)
-    wall = Wall(pot)
-    up, top, soil = pot.opening.height, pot.dims.height, kind != "cut_flowers"
-    meshes = {role: mesh for role, (mesh, _) in plan.parts.items() if role != "soil"}
+    return through_problem(plan, Wall(pot))
+
+
+def through_problem(plan: Plan, wall: Wall, level: int = 0) -> str | None:
+    """What of a plant at a level, but its soil, goes through the wall of the pot it stands in, or the ground."""
+    pot = wall.pot
+    up, top, soil = pot.opening.height, pot.dims.height, not plan.growth.potted.opening.vase
+    meshes = {role: mesh for role, (mesh, _) in plan.parts_at(level).items() if role != "soil"}
     if plan.growth.branches:
-        meshes["stems"] = plan.wood()[0]
+        meshes["stems"] = plan.wood(level)[0]
     for role, mesh in meshes.items():
         edges = {(min(i, j), max(i, j)) for face in mesh.faces for i, j in zip(face, (*face[1:], face[0]))}
         for a, b in ((mesh.verts[i], mesh.verts[j]) for i, j in sorted(edges)):

@@ -202,28 +202,31 @@ of level 0's, and the most seen there:
 | `ivy` | 51,000 | 18,000 | 6,300 | 34%, 12% | 81,000, 27,000, 9,800 |
 | `boston_ivy` | 17,000 | 6,900 | 2,500 | 41%, 15% | 70,000, 27,000, 9,800 |
 | `bougainvillea` | 62,000 | 28,000 | 15,000 | 45%, 25% | 167,000, 74,000, 40,000 |
-| `snake_plant` | 8,700 | 2,700 | 1,200 | 31%, 13% | 23,000, 7,100, 2,900 |
-| `monstera` | 6,000 | 2,700 | 1,200 | 44%, 20% | 8,200, 3,600, 1,600 |
-| `rubber_plant` | 6,800 | 2,100 | 900 | 30%, 13% | 15,000, 4,500, 1,900 |
-| `fiddle_leaf_fig` | 10,000 | 2,600 | 1,200 | 26%, 12% | 20,000, 5,100, 2,200 |
-| `boston_fern` | 20,000 | 8,300 | 4,500 | 42%, 23% | 28,000, 12,000, 6,600 |
-| `echeveria` | 21,000 | 11,000 | 4,400 | 53%, 21% | 27,000, 14,000, 5,500 |
+| `snake_plant` | 8,700 | 2,800 | 1,300 | 32%, 15% | 23,000, 7,200, 3,000 |
+| `monstera` | 6,000 | 2,600 | 1,300 | 43%, 21% | 8,200, 3,700, 1,700 |
+| `rubber_plant` | 6,800 | 2,100 | 940 | 31%, 14% | 15,000, 4,600, 1,900 |
+| `fiddle_leaf_fig` | 10,000 | 2,700 | 1,300 | 27%, 12% | 20,000, 5,000, 2,200 |
+| `boston_fern` | 20,000 | 8,400 | 4,600 | 43%, 23% | 28,000, 12,000, 6,600 |
+| `echeveria` | 21,000 | 11,000 | 4,500 | 53%, 21% | 27,000, 14,000, 5,600 |
 | `olive` | 48,000 | 25,000 | 9,100 | 53%, 19% | 97,000, 51,000, 17,000 |
 | `cut_flowers` | 5,400 | 1,600 | 1,000 | 30%, 18% | 23,000, 6,500, 3,600 |
 
 Those far over a third and a tenth are the ones whose edge is made of single leaves: a floret, a pinna or a spray that is gone leaves a notch there. A bare Boston ivy, which
-is all outline, keeps up to nine tenths at level 1. Each object is cut by its own size, as rusty switches them:
+is all outline, keeps about two thirds at level 1 and half at level 2, and small ones up to nine tenths and three quarters. Each object is cut by its own size, as rusty switches them:
 
 - **Pieces** (`COARSER` in `shapes.py`): nearly all stay where they are, with fewer and plainer leaves, over the same area. They grow about their middles, or in the skin of a
   clipped plant about their tips, so that its outline stays. Which of them stay hangs on their place in the plan, and level 2's are among level 1's.
 - **Large leaves and petals** (`COARSER` in `potted/broad.py`) all stay, with fewer veins and flatter between them, as large and in the mean of their colours; a monstera's keep
   their cuts and lose their holes, a snake plant's keep their margins and lose their bands. A frond keeps its pinnae, each of two triangles, then of one.
-- **Stems** have fewer sides and run straighter, but not where they go over a ledge or come up out of a pot; the dark inside of a clipped plant has fewer faces, and the soil fewer crumbs.
+- **Stems** have fewer sides and run straighter, but not where they go over a ledge or come up out of a pot; the dark inside of a clipped plant has fewer faces.
+- **Soil** has fewer crumbs and the same edge at every level: with fewer sides it would come out of a thin pot at its corners, or leave the wall between them. In a round pot
+  its side, which is under that, leans in, as the wall of a bowl does.
 - **What is larger reaches no further than it may**: a piece that would hang over an opening, into the wall, the ground or the top of a pot is moved off it, and made smaller where
   it has no room (`kept_clear` in `climbing/leaves.py`, `Plan._pieces`); a large leaf that would lie in a rim stays as fine as it has to (`Sheets.clear`).
 
 `tests/pure_plants_levels.py` holds that a level covers as much of the picture as level 0, to 6% (`core/vegetation/cover.py`; a bunch to 8%, bare stems on a wall to 12%), in the same colours, and keeps
 clear of what level 0 does. `tests/pure_plants_meeting.py` holds that leaves, heads, stems and soil meet at every mix of levels, and two pieces of a hedge too.
+`tests/pure_plants_pots.py` holds that plants, bunches and soil stay inside the pots and vases of `families/vessels`, with both at every mix of levels.
 
 ## How it grows
 

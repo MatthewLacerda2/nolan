@@ -23,6 +23,9 @@ STEEP = 3.5             # and by so much of the height over the soil: it closes 
 APART = 1.15            # from plant to plant in a long opening, of its depth
 UNEVEN = 0.007          # how high the soil rises in places, m
 SKIRT = 0.012           # and how far it goes down along the wall
+LEAST = 16              # points to a ring of its crumbs at the least: seen from the side they are all there is of a small one
+TUCK = (0.0065, 0.11)   # at a coarser level the side of a round one leans in by so much at most, m, or so much of the width's square: the thin wall of a bowl
+#                         or an urn, which are 0.24 m wide at least, does
 SOIL = ("#2e241c", "#4d3e32")
 
 
@@ -111,18 +114,20 @@ def edges_near(verts, faces, opening: Opening) -> Iterable[Vec3]:
 
 def soil_mesh(opening: Opening, salt: int, detail: Detail = FULL) -> tuple[Mesh, list[Vec3]]:
     """The soil: a slightly uneven surface from wall to wall, level with the origin at its edge and turned down along it, and its
-    colours. A round one with fewer sides has its corners in the wall, so that no gap opens between them."""
+    colours. Its edge is the same at every level: with fewer sides it would come out through a thin wall at its corners, or leave the
+    wall between them. A coarser level has fewer crumbs within it."""
     a, b = opening.width / 2, opening.depth / 2
     rings, around = max(4, min(14, round(b / 0.014))), max(24, min(72, round((a + b) / 0.012)))
-    sides = 8 * max(1 if detail == FULL else 2, round(around / 8 * detail.share))
-    rings, corner = max(3, detail.steps(rings)), 1.0 if detail == FULL else 1.0 / math.cos(math.pi / sides)
+    sides = 8 * round(around / 8)
+    every = 1 if detail == FULL else next(k for k in (4, 2, 1) if k * detail.share <= 1.6 and sides // k >= LEAST)
+    rings, tuck = max(4, detail.steps(rings)), min(TUCK[0], TUCK[1] * opening.width ** 2) if detail != FULL and opening.shape == "round" else 0.0
     build, colors, uvs = MeshBuilder(), [], []
     dark, pale = map(linear, SOIL)
 
-    def edge(turn: float) -> tuple[float, float]:
+    def edge(turn: float, a: float = a, b: float = b) -> tuple[float, float]:
         x, y = math.cos(turn), math.sin(turn)
         if opening.shape == "round":
-            return corner * a * x, corner * a * y
+            return a * x, a * y
         far = 1.0 / max(abs(x) / 1.0, abs(y) / 1.0)     # round a square, then drawn out to the box
         return a * x * far, b * y * far
 
@@ -135,13 +140,26 @@ def soil_mesh(opening: Opening, salt: int, detail: Detail = FULL) -> tuple[Mesh,
     # an eighth of a step on, so that a square's corners are points of it
     turns = [2.0 * math.pi * s / sides for s in range(sides)]
     middle = lay(0.0, 0.0, 0.0)
-    rows = [[lay(share * x, share * y, share) for x, y in map(edge, turns)] for share in (k / rings for k in range(1, rings + 1))]
-    rows.append([lay(x, y, 1.0, SKIRT) for x, y in map(edge, turns)])
+    rows = [[lay(share * x, share * y, share) for x, y in map(edge, turns[::every])] for share in (k / rings for k in range(1, rings))]
+    rows.append([lay(x, y, 1.0) for x, y in map(edge, turns)])
+    rows.append([lay(x, y, 1.0, SKIRT) for x, y in (edge(turn, a - tuck, b - tuck) for turn in turns)])
     for s, v in enumerate(rows[0]):
-        build.face((middle, v, rows[0][(s + 1) % len(turns)]), "soil")
+        build.face((middle, v, rows[0][(s + 1) % len(rows[0])]), "soil")
     for one, two in zip(rows, rows[1:]):
-        build.band(two, one, "soil")
+        if len(one) == len(two):
+            build.band(two, one, "soil")
+        else:
+            _widened(build, two, one, every)
     mesh = build.mesh()
     for face in mesh.faces:
         uvs.append(tuple((mesh.verts[i][0], mesh.verts[i][1] - (mesh.verts[i][2] if mesh.verts[i][2] <= -SKIRT + 1e-9 else 0.0)) for i in face))
     return Mesh(mesh.verts, mesh.faces, mesh.roles, tuple(uvs)), colors
+
+
+def _widened(build: MeshBuilder, outer: list[int], inner: list[int], every: int) -> None:
+    """Triangles between a ring and one inside it with a point to `every` of its own."""
+    for s, v in enumerate(inner):
+        after, own = inner[(s + 1) % len(inner)], [outer[(s * every + k) % len(outer)] for k in range(every + 1)]
+        for k, (p, q) in enumerate(zip(own, own[1:])):
+            build.face((p, q, v if k < every // 2 else after), "soil")
+        build.face((own[every // 2], after, v), "soil")
