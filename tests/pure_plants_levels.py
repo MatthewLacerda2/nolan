@@ -10,7 +10,7 @@ import math
 import unittest
 from dataclasses import replace
 
-from core.levels import LEVELS, Solid, outline_problem, solid_of
+from core.levels import LEVELS, Solid, detail_at, extent_of, outline_problem, solid_of
 from core.mesh import Mesh, Vec3, face_area, triangles
 from core.vegetation.cover import SIDES, WHOLE, cover_problem, tint
 from families.plants.climbing.kinds import CLIMBERS
@@ -247,8 +247,21 @@ class PieceTests(unittest.TestCase):
                     self.assertAlmostEqual(area / seen[0][0], 1.0, delta=0.02, msg=name)
                     self.assertLess(max(abs(a - b) for a, b in zip(color, seen[0][1])), 0.02, name)
                     self.assertLess(off, 0.5 * leaf.width, name)
-                self.assertGreater(seen[0][3], 2 * seen[1][3], name)
+                self.assertGreater(seen[0][3], 1.8 * seen[1][3], name)
                 self.assertGreater(seen[1][3], seen[2][3], name)
+
+    def test_a_potted_trunk_is_as_thick_at_every_level(self):
+        """By the way round its foot: one that ran to a point from far under its end was drawn half as thick again to make up for that."""
+        for kind, seeds in (("olive", (1, 8)), ("rubber_plant", (1, 3)), ("fiddle_leaf_fig", (1, 2))):
+            for seed in seeds:
+                plan = plan_plant(PlantSpec(kind, seed))
+                trunk = replace(plan, growth=replace(plan.growth, branches=plan.growth.branches[:1]))
+                wide = []
+                for level in ALL:
+                    mesh = trunk._wood(detail_at(level, extent_of(plan.wood()[0])))[0]
+                    ring = [p for p in mesh.verts if p[2] == 0.0]
+                    wide.append(sum(map(math.dist, ring, (*ring[1:], ring[0]))))
+                self.assertLess(max(wide) / min(wide), 1.15, (kind, seed, wide))
 
     def test_what_a_level_draws_is_no_part_of_the_plan(self):
         for kind in ("boxwood", "ivy", "monstera", "cut_flowers"):

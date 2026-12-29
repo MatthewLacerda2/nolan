@@ -16,6 +16,7 @@ from dataclasses import asdict, dataclass, field, replace
 
 from core.levels import detail_at, extent_of
 from core.mesh import FULL, Detail, Mesh, MeshBuilder, Vec3, add, cross, lerp, norm, scale
+from core.vegetation.branches import STEM
 from core.vegetation.coarser import coarser
 from core.vegetation.leaf import Leaf, Shape, leaf_mesh, lowest
 from core.vegetation.paint import furrowed, leaf_colors, linear, noise, turned_colors
@@ -117,7 +118,8 @@ class Plan:
         if growth.climb:
             return detail.at_most(NEAR_WALL), {k: corners(branch) for k, branch in enumerate(growth.branches)}
         stay = {k: [j for j, p in enumerate(branch.points) if p[2] < growth.potted.opening.top] for k, branch in enumerate(growth.branches)}
-        return detail, stay | {k: [*stay[k], len(growth.branches[k].points) - 2] for k in growth.potted.poles}      # a pole's top is flat
+        # and the last but one of a trunk or a pole: one that ran to a point from lower down would be drawn thicker all along to make up for it
+        return detail, {k: [*own, len(growth.branches[k].points) - 2] if growth.branches[k].order == STEM else own for k, own in stay.items()}
 
     def _wood(self, full: Detail) -> tuple[Mesh, list[Vec3], dict[int, Vec3]]:
         growth, (detail, stay) = self.growth, self.wood_detail(full)
