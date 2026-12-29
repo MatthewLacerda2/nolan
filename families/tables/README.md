@@ -133,6 +133,7 @@ heaviest desk has 9,440 (two stacks of drawers) and the heaviest coffee table 10
 `--lod 0 1 2` makes three, by the shared parts of `core/furniture` alone (`families/seats/README.md`, *Levels of detail*): boards become boxes, round tops, columns and hoops have fewer
 sides, a fluted drum keeps its flutes longer than its outline asks for, and claws and stretchers lose the points that make no difference. `tests/pure_tables_levels.py` sweeps them.
 A plain table of boards has little to give after level 1.
+A small round one with nothing under the slack at level 1 leaves out things up to twice as large, to be lighter than level 0 (`role_meshes`).
 
 | median triangles, seeds 0 to 40 | level 0 | level 1 | level 2 | heaviest, by level |
 |---|---|---|---|---|

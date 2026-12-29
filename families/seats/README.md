@@ -201,7 +201,7 @@ million for a woven one: ask for `--lod 0 1 2`.
 - **Bars and boards** lose their broken edges and shade hard there; what is round has fewer sides and stays smooth, but for a wire whose six sides shade hard at level 0, which
   becomes a prism of three; rings and points go where they make no difference, to the light either.
 - **Cushions** keep their plumpness, with fewer lines across them. Piping and buttons go once they stand out by less than the slack, and a tufted panel keeps only its pleats and
-  the middles between them, so it is nearly flat at level 2. An edge that is cut flat under piping is cut less deep, so that the piping stays half sunk in it. A fringe's tufts are straight, then in pairs.
+  the middles between them, so it is nearly flat at level 2. An edge that is cut flat under piping is cut less deep, so that the piping stays half sunk in it. A fringe's tufts are straight, then in pairs, each as wide as the two it stands for.
 - **A close weave is a sheet**, a checked one in squares of its two colours, from level 1 on; an open one's strands run straight, then it is a sheet as well. A wicker box has rounded
   strands, then none. The check of light passes these objects over (`relit` in `core/furniture/solids.py`), as every strand tilts at level 0; `tests/pure_furniture_levels.py` holds which
   way they face.
