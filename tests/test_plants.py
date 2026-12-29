@@ -29,7 +29,9 @@ from families.plants.potted.kinds import POTTED  # noqa: E402
 from families.plants.rules import side_of, size_ranges  # noqa: E402
 from families.plants.spec import PlantSpec  # noqa: E402
 from tests.glb import read_glb  # noqa: E402
+from tests.levels import built_problem_of  # noqa: E402
 from tests.temp import temp_dir  # noqa: E402
+from tests.test_repeat import differing  # noqa: E402
 from tools import generate  # noqa: E402
 
 OUT = os.path.join(ROOT, "tests", "out")
@@ -78,6 +80,21 @@ class BuildTests(unittest.TestCase):
                 self._holds(PlantSpec(kind, 41 + k, form=form, opening=species.takes[1], opening_shape="square"))
             if not vase:
                 self._holds(PlantSpec(kind, 51, opening=1.25, opening_shape="long", opening_depth=species.takes[0]))
+
+    def test_the_tool_takes_every_level_of_each_kind(self):
+        """One of each, with the light, the sizes, the origins and the sidecar, which the tests outside Blender do not see; and as heavy a
+        kind as tests/test_repeat.py leaves out, small."""
+        for kind in KINDS:
+            small = ("--form", "ball", "--width", "0.5") if isinstance(KINDS[kind], Clipped) else ()
+            self.assertIsNone(built_problem_of("plants", "--kind", kind, "--seed", "4", *small), kind)
+
+    def test_the_levels_of_a_heavy_kind_repeat_in_another_process(self):
+        folder = temp_dir(self)
+        for name in ("here", "there"):
+            generate.main(["plants", "--kind", "yew", "--form", "ball", "--width", "0.5", "--count", "2", "--no-sheet", "--jobs", "1" if name == "here" else "2",
+                           "--lod", "0", "1", "2", "--out-dir", os.path.join(folder, name)])
+        self.assertEqual(len(os.listdir(os.path.join(folder, "here"))), 5)
+        self.assertEqual(differing(os.path.join(folder, "here"), os.path.join(folder, "there")), [])
 
     def test_one_object_per_role(self):
         for spec, wanted in ((PlantSpec("boxwood"), ["Stems", "Leaves"]), (PlantSpec("juniper"), ["Stems", "Leaves"]),

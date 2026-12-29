@@ -16,6 +16,13 @@ OPEN = {"Stems": "each branch is a tube that starts inside the wood that carries
         "Soil": "only its surface is made, and a little of its side along the wall"}
 
 
+# what the shared check of light (core/light.py) does not look at; core/vegetation/cover.py judges the foliage as a whole
+LIGHT = {"Stems": "a stem a few points of the picture wide runs straighter than at level 0, and beside it; a clipped plant's dark inside is behind its leaves",
+         "Leaves": "a coarser level has plainer and larger leaves, none of which lies along one of level 0",
+         "Flowers": "petals and florets, as leaves, are fewer or plainer",
+         "Soil": "its crumbs, some millimetres high, are fewer"}
+
+
 def _numbers(count: int, what: str):
     """The type of an option that is `count` numbers with commas between them."""
     def read(text: str) -> tuple[float, ...]:
@@ -83,6 +90,12 @@ def triangle_targets(args: argparse.Namespace) -> tuple[int, int]:
     return species.triangle_suggestion, species.triangle_ceiling
 
 
+def level_triangles(args: argparse.Namespace) -> tuple[int, ...]:
+    """The chosen kind's triangle suggestion at each level of detail."""
+    species = spec_from_args(args).species
+    return species.triangle_suggestion, *species.coarser_suggestions
+
+
 def spec_from_args(args: argparse.Namespace):
     from .spec import PlantSpec
     return PlantSpec(kind=args.kind, seed=args.seed, color_seed=args.color_seed, form=args.form, season=args.season,
@@ -100,12 +113,12 @@ def _plan(spec):
 
 
 def generate(args: argparse.Namespace) -> tuple[list, dict]:
-    """Build one plant from the parsed args. Returns (objects, sidecar dict)."""
+    """Build one plant from the parsed args. Returns (objects, sidecar dict). `args.level` is seen by the geometry alone."""
     from .build import build_plant
     from .plan import plan_to_dict
 
     plan = _plan(spec_from_args(args))
-    return build_plant(plan.spec, plan=plan), plan_to_dict(plan)
+    return build_plant(plan.spec, plan=plan, level=args.level), plan_to_dict(plan)
 
 
 def validate(args: argparse.Namespace):
@@ -114,4 +127,4 @@ def validate(args: argparse.Namespace):
 
     from .rules import plant_problem, side_of, size_ranges
     plan = _plan(spec_from_args(args))
-    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, side_of(plan), (WALL,) if plan.growth.climb else ())
+    return Validation(plan.spec.kind, plant_problem(plan), size_ranges(plan), OPEN, side_of(plan), (WALL,) if plan.growth.climb else (), LIGHT)

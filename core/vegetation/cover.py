@@ -18,14 +18,15 @@ WHOLE = 0.06                        # the whole crown covers no more or less tha
 SPREAD = 0.09                       # and a block differs by this share of it, in the mean of those with anything in them
 
 
-def cover_problem(levels: Sequence[Solid]) -> Problem | None:
-    """The first level that covers more or less of the picture than level 0, the first, or spreads it another way."""
+def cover_problem(levels: Sequence[Solid], sides: Sequence[tuple[float, float]] = SIDES, most: float = WHOLE) -> Problem | None:
+    """The first level that covers more or less of the picture than level 0, the first, or spreads it another way, seen from `sides`: by a
+    share `most` of it in all."""
     size = size_of(levels[0])
     for level, solid in enumerate(levels[1:], 1):
-        for right in SIDES:
+        for right in sides:
             full, own = (blocks(one, right, size, LINES[level]) for one in (levels[0], solid))
             whole = sum(own.values()) / sum(full.values()) - 1.0
-            if abs(whole) > WHOLE:
+            if abs(whole) > most:
                 return Problem("crown", "covers another part of the picture", f"{100 * whole:+.1f}% at level {level}, seen along {_along(right)}")
             off = spread(full, own)
             if off > SPREAD:

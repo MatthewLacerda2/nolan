@@ -5,6 +5,7 @@ import math
 from collections.abc import Callable, Iterable, Sequence
 
 from core.mesh import Vec3, add, cross, norm, scale, sub
+from core.rules import Problem
 from core.vegetation.branches import TWIG, Branch, crossing
 
 from ..growth import seeded_by
@@ -17,6 +18,7 @@ GOLDEN = math.pi * (3.0 - math.sqrt(5.0))
 ROOTED = 0.012          # a leaf may start this far under the soil, m
 OFF_GROUND = 0.03       # leaves end this far over the ground a pot stands on, m
 TRIES = 8               # a leaf is raised so often to clear the wall, and a stem set upright, then left out
+SLACK = 0.003           # a mesh may stand this much further out than the line it was planned by, m
 CLUMP = 0.03            # stems may touch under this height, m
 
 
@@ -65,6 +67,25 @@ def clears(leaf: Broad, opening: Opening, hang: float) -> bool:
         if opening.hits(p) or p[2] < (-ROOTED if opening.out(p) <= 0.0 else -hang):
             return False
     return leaf.stalk is None or _stalk_clears(leaf.stalk, opening)
+
+
+def pot_problem(role: str, mesh, opening: Opening, hang: float) -> Problem | None:
+    """Anything of a finished mesh where the pot's wall may be, or that hangs further than the species does."""
+    for p in edges_near(mesh.verts, mesh.faces, opening):
+        if opening.in_post(p, -SLACK):
+            return Problem(role, "through the pot's post", f"at {tuple(round(c, 3) for c in p)}")
+        if p[2] >= opening.brim:
+            continue
+        out = opening.out(p)
+        if opening.vase and p[2] < 0.0 and out < 0.0:
+            continue        # `_inside_problem`'s (rules.py)
+        if SLACK - KEEP - opening.inset(p[2]) < out < opening.wall - SLACK:
+            return Problem(role, "through the pot's wall", f"at {tuple(round(c, 3) for c in p)}, {out:.3f} m past the opening")
+        if out <= 0.0 and p[2] < -0.02:
+            return Problem(role, "in the soil", f"at {tuple(round(c, 3) for c in p)}")
+        if p[2] < -hang - 0.01:
+            return Problem(role, "hangs too low", f"it reaches z = {p[2]:.3f}")
+    return None
 
 
 def _stalk_clears(stalk: Stalk, opening: Opening) -> bool:

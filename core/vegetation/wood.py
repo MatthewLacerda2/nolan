@@ -11,7 +11,7 @@ a branch starts on the line its parent has there, and a fillet that would not sh
 picture as before: a tube of fewer sides, or one that runs to its tip in fewer steps, is made so much thicker.
 """
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from typing import NamedTuple
 
 from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, face_normal, lerp, norm, scale, sub
@@ -32,6 +32,7 @@ CLEAR = 0.05                        # a stem on the ground rises at least this f
 APART = 10.0                        # from branch to branch along the grain, m, so that no two have the same bark
 PATCHED = 0.045                     # a branch thicker than this has patches in its bark: at a coarser level its rings are ..
 STEP = 5.0                          # .. at most so many times the slack apart, or the patches would run together
+SQUARE = 5.0                        # a thin tube over so many times the slack keeps its four sides: the corners of three would show
 FILLET = 0.25                       # how far a blend stands off its two tubes, about, of the length it is blended over
 TRIES = 3                           # a point that turns a face over goes half back so often, then all the way
 
@@ -43,6 +44,8 @@ def _of(table, radius: float):
 def _sides(detail: Detail, radius: float) -> int:
     """The points round a tube at its start, a number that halves down to its thin end's."""
     sides = _of(SIDES, radius)
+    if sides == 4 and radius > SQUARE * detail.slack > 0.0:
+        return sides
     return detail.turn(sides, max(1, sides // 4))
 
 
@@ -50,7 +53,7 @@ class Tube:
     """A branch's line cut finely enough to look round, with its radii. It starts at `start`, where the line of the one that
     carries it runs at this level."""
 
-    def __init__(self, branch: Branch, detail: Detail, start: Vec3 | None = None) -> None:
+    def __init__(self, branch: Branch, detail: Detail, start: Vec3 | None = None, stay: Collection[int] = ()) -> None:
         self.points, self.radii, self.nodes = [], [], []        # nodes: where each point of the line is
         line, radii = branch.points if start is None else (start, *branch.points[1:]), branch.radii
         for k in range(len(line) - 1):
@@ -66,12 +69,12 @@ class Tube:
         self.radii.append(radii[-1])
         self.stands = [self.points[k] for k in self.nodes]      # where on this line a branch leaves each of those points
         if detail.slack:
-            self._thin_out(detail)
+            self._thin_out(detail, [self.nodes[k] for k in stay])
 
-    def _thin_out(self, detail: Detail) -> None:
-        """Keep the points that this level tells apart."""
+    def _thin_out(self, detail: Detail, stay: Collection[int]) -> None:
+        """Keep the points that this level tells apart, and those that `stay`."""
         points, radii, seen = self.points, self.radii, self._seen()
-        keep = detail.kept([(p, (p[0], p[1], p[2] + r)) for p, r in zip(points, radii)], _patches(points, radii, detail))
+        keep = detail.kept([(p, (p[0], p[1], p[2] + r)) for p, r in zip(points, radii)], [*_patches(points, radii, detail), *stay])
         self.points, self.radii = [points[k] for k in keep], [radii[k] for k in keep]
         thicker = seen / self._seen()
         self.radii = [thicker * r for r in self.radii]
@@ -247,10 +250,11 @@ class Wood:
 
 
 def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL,
-              without: Collection[int] = ()) -> tuple[Mesh, list[float], list[Vec3], dict]:
+              without: Collection[int] = (), stay: Mapping[int, Collection[int]] | None = None) -> tuple[Mesh, list[float], list[Vec3], dict]:
     """The mesh of all the wood, the branch's radius at each of its vertices, their places along the
-    grain, and the normals of those on a blend. The branches whose indices are in `without`, which carry no other, are left out."""
-    wood = Wood()
+    grain, and the normals of those on a blend. The branches whose indices are in `without`, which carry no other, are left out;
+    of those in `stay` the points it names are kept at every level, as where a stem goes round an edge."""
+    wood, stay = Wood(), stay or {}
     joins = max(JOINED, detail.slack / (FILLET * BLEND))
     tubes, rings = [], []
     joined: dict[int, list[int]] = {}       # a branch -> those blended into it so far
@@ -259,7 +263,7 @@ def wood_mesh(branches: tuple[Branch, ...], root: Root, detail: Detail = FULL,
             tubes.append(None)
             rings.append([])
             continue
-        tube = Tube(branch, detail, tubes[branch.parent].stands[branch.node] if branch.parent >= 0 and detail.slack else None)
+        tube = Tube(branch, detail, tubes[branch.parent].stands[branch.node] if branch.parent >= 0 and detail.slack else None, stay.get(index, ()))
         tubes.append(tube)
         if branch.parent < 0:
             rings.append(_trunk(wood, tube, root, detail, index * APART))

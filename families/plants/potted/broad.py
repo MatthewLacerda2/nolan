@@ -3,12 +3,15 @@ its own weight, twisted, and as thick as a succulent's where it is one. Pure Pyt
 
 A leaf is laid out flat first. Veins run from the rib to the margin, and between two of them lies a strip; where the strips part
 the leaf is cut, and where they part and meet again it has a hole. Then every point is carried along the leaf's bent rib.
+
+At a coarser level of detail each leaf is still there, with fewer veins and fewer points on them (`COARSER`), without holes: as large in all as at
+level 0 and in the mean of its colours. One that would then lie in what it is to keep clear of, as the wall of its pot, stays finer.
 """
 import math
 from collections.abc import Callable, Sequence
 from typing import NamedTuple
 
-from core.mesh import Mesh, Vec3, add, cross, dot, lerp, norm, scale, sub
+from core.mesh import FULL, Detail, Mesh, Vec3, add, cross, dot, face_area, lerp, norm, scale, sub
 from core.vegetation.frond import bent
 
 Flat = tuple[float, float]
@@ -42,6 +45,28 @@ OUTLINES: dict[str, Outline] = {
     "rose": Outline(((0.0, 0.30, 0.0), (0.28, 0.76, 0.33), (0.55, 1.0, 0.68), (0.8, 0.82, 0.95), (1.0, 0.0, 1.0)), 6, (0.0, 0.5, 1.0)),
     "ray": Outline(((0.0, 0.40, 0.0), (0.5, 1.0, 0.55), (0.82, 0.82, 0.92), (1.0, 0.0, 1.0)), 4, (0.0, 1.0)),
 }
+
+
+class Form(NamedTuple):
+    """What a leaf of an outline is at a coarser level."""
+    veins: tuple[float, ...]            # where its veins are, 0 its stalk and 1 its tip; of a cut leaf, its lobes' stay instead
+    across: tuple[float, ...]           # where the points on one are; from margin to margin, without a rib, where the first is -1
+
+
+COARSER: dict[str, tuple[Form, Form]] = {
+    "monstera": (Form((), (0.0, 0.05, 1.0)), Form((), (0.0, 1.0))),       # and a point where the cut beside each lobe starts
+    "elliptic": (Form((0.0, 0.1, 0.28, 0.5, 0.72, 0.9, 1.0), (0.0, 0.05, 1.0)), Form((0.0, 0.12, 0.4, 0.74, 1.0), (0.0, 1.0))),
+    "fiddle": (Form((0.0, 0.06, 0.2, 0.36, 0.52, 0.68, 0.84, 1.0), (0.0, 0.05, 1.0)), Form((0.0, 0.14, 0.38, 0.62, 0.84, 1.0), (0.0, 1.0))),
+    "sword": (Form(tuple(k / 14 for k in range(15)), (0.0, 0.86, 1.0)), Form((0.0, 0.2, 0.4, 0.6, 0.8, 0.94, 1.0), (0.0, 0.86, 1.0))),       # its margin shows
+    "spatula": (Form((0.0, 0.2, 0.6, 0.88, 0.955, 1.0), (0.0, 0.7, 1.0)), Form((0.0, 0.5, 0.82, 0.95, 1.0), (0.0, 1.0))),
+    "lance": (Form((0.0, 0.2, 0.45, 0.72, 1.0), (0.0, 1.0)), Form((0.0, 0.4, 1.0), (0.0, 1.0))),
+    "round": (Form((0.0, 0.14, 0.4, 0.75, 1.0), (-1.0, 1.0)), Form((0.0, 0.2, 0.62, 1.0), (-1.0, 1.0))),
+    "tulip": (Form((0.0, 0.25, 0.5, 0.78, 1.0), (0.0, 1.0)), Form((0.0, 0.3, 0.7, 1.0), (0.0, 1.0))),
+    "rose": (Form((0.0, 0.28, 0.55, 0.8, 1.0), (0.0, 1.0)), Form((0.0, 0.35, 0.72, 1.0), (-1.0, 1.0))),
+    "ray": (Form((0.0, 0.5, 0.85, 1.0), (-1.0, 1.0)), Form((0.0, 0.65, 1.0), (-1.0, 1.0))),
+}
+UNCUT = 0.5                     # where the middle point of a lobe's vein is that no cut starts on
+SHARP = 0.001                   # a stalk is drawn this near to its line at every level, or it would go into the vase or the pole beside it, m
 HOLE, INSIDE = 3, 0.34          # a hole is at this point of a vein, and so wide there, of half a lobe
 PARTED = (0.30, 0.36, 0.56)     # how far a lobe draws back from a cut at its foot, on the way and at the margin, of half a lobe
 REACH = 0.94                    # how far out a lobe's corners reach, of its middle
@@ -99,7 +124,7 @@ def _margin(outline: Outline, s: float) -> tuple[float, float, float]:
 def _vein(outline: Outline, s: float, reach: float = 1.0) -> list[Flat]:
     """The points of a vein, flat: out from the rib and along it."""
     root, out, along = _margin(outline, s)
-    return [(t * reach * out, root + (along - root) * t * reach) for t in outline.across]
+    return [(t * reach * out, root + (along - root) * abs(t) * reach) for t in outline.across]
 
 
 def _strips(outline: Outline, leaf: Broad, side: int) -> list[tuple[list[Flat], list[Flat]]]:
@@ -129,21 +154,90 @@ def _strips(outline: Outline, leaf: Broad, side: int) -> list[tuple[list[Flat], 
     return out
 
 
+def _plain_strips(outline: Outline, form: Form, leaf: Broad, side: int) -> list[tuple[list[Flat], list[Flat]]]:
+    """The same at a coarser level. A lobe keeps its two cuts where they start, and at level 1 its middle too."""
+    if form.veins:
+        veins = [_vein(outline._replace(across=form.across), s) for s in form.veins]
+        return list(zip(veins, veins[1:]))
+    n, last, out = outline.veins, len(outline.across) - 1, []
+    rib, middled = form.across[:-1], len(form.across) > 2
+
+    def vein(s: float, start: float) -> list[Flat]:
+        return _vein(outline._replace(across=(*rib, start, 1.0)), s)
+    for k in range(n):
+        middle, edges = vein((k + 0.5) / n, UNCUT), []
+        for at in (k, k + 1):
+            cut = leaf.cuts[at - 1][side] if leaf.cuts and 0 < at < n else last
+            edge = vein(at / n, UNCUT if cut == last else outline.across[cut])
+            if cut < last:
+                back = PARTED[0 if cut + 1 == last else 2]
+                edge[-1] = tuple(p + (q - p) * back for p, q in zip(_vein(outline, at / n, REACH)[last], middle[-1]))
+            edges.append(edge)
+        out += [(edges[0], middle), (middle, edges[1])] if middled else [tuple(edges)]
+    return out
+
+
 Tint = Callable[[Broad, float, float], Vec3]        # the colour of a point: so far out to its margin (-1 to 1) and so far along (0 to 1)
 
 
-class Sheets:
-    """Leaves and stalks put together into one mesh, with a colour for each vertex."""
+def _softened(tint: Tint, across: bool, on: bool) -> Tint:
+    """The mean of a tint's colours round a point, for a leaf so coarse that a point stands for much of it: `on` along it, and `across` it
+    where it has no points by its rib or its margin, whose own colours would then be half the leaf's."""
+    def soft(leaf: Broad, out: float, along: float) -> Vec3:
+        beside = (out,) if not across else (-0.4, 0.4) if out == 0.0 else (0.45 * out, 0.8 * out)
+        near = [tint(leaf, own, min(1.0, max(0.0, along + by))) for own in beside for by in ((-0.08, 0.0, 0.08) if on else (0.0,))]
+        return tuple(sum(c) / len(near) for c in zip(*near))
+    return soft
 
-    def __init__(self, role: str = "leaves") -> None:
-        self.role = role
+
+class Sheets:
+    """Leaves and stalks put together into one mesh at a level of detail, with a colour for each vertex. `detail` is that level's for the
+    object, and `clear` says of a leaf by itself whether it keeps out of what is beside it."""
+
+    def __init__(self, role: str = "leaves", detail: Detail = FULL, level: int = 0, clear: Callable[["Sheets"], bool] = lambda leaf: True) -> None:
+        self.role, self.detail, self.level, self.clear = role, detail, level, clear
         self.verts: list[Vec3] = []
         self.faces: list[tuple[int, ...]] = []
         self.uvs: list[tuple] = []
         self.colors: list[Vec3] = []
 
     def leaf(self, leaf: Broad, tint: Tint) -> None:
-        outline, half, last = OUTLINES[leaf.outline], leaf.width / 2, len(leaf.line) - 1
+        if self.level:
+            self._coarser(leaf, tint)
+            return
+        outline = OUTLINES[leaf.outline]
+        self._draw(leaf, tint, outline, [_strips(outline, leaf, side) for side in (0, 1)])
+
+    def _coarser(self, leaf: Broad, tint: Tint) -> None:
+        """A leaf as this level has it, or where that is not `clear` as a finer one does; as large as at level 0 and of the same colour in all."""
+        full = Sheets(self.role)
+        full.leaf(leaf, tint)
+        area, color = full._seen()
+        for level in range(self.level, 0, -1):
+            form, outline = COARSER[leaf.outline][level - 1], OUTLINES[leaf.outline]
+            plain = outline._replace(across=form.across, quilt=0.0)
+            strips = [_plain_strips(outline, form, leaf, side) for side in ((0, 1) if form.across[0] == 0.0 else (0,))]
+            soft, own = _softened(tint, len(form.across) < 3, level > 1), Sheets(self.role)
+            own._draw(leaf, soft, plain, strips, False)
+            wider = area / own._seen()[0]
+            own = Sheets(self.role)
+            own._draw(leaf._replace(width=wider * leaf.width), soft, plain, strips, False)
+            if self.clear(own):
+                off = sub(color, own._seen()[1])
+                self.add(own.mesh()[0], [tuple(min(1.0, max(0.0, a + b)) for a, b in zip(c, off)) for c in own.colors])
+                return
+        self.add(*full.mesh())
+
+    def _seen(self) -> tuple[float, Vec3]:
+        """Its area and its mean colour."""
+        areas = [face_area(self, face) for face in self.faces]
+        whole = sum(areas)
+        return whole, tuple(sum(area * sum(self.colors[i][k] for i in face) / len(face) for area, face in zip(areas, self.faces)) / whole for k in range(3))
+
+    def _draw(self, leaf: Broad, tint: Tint, outline: Outline, sides: Sequence[Sequence[tuple[list[Flat], list[Flat]]]],
+              fine: bool = True) -> None:
+        """A leaf by the strips of either side of its rib, or of one that has none."""
+        half, last = leaf.width / 2, len(leaf.line) - 1
         low = min(along for _, _, along in outline.margin)
         ids: dict[tuple[float, float, int], int] = {}
         flat: list[Flat] = []
@@ -163,6 +257,7 @@ class Sheets:
             spot = add(lerp(leaf.line[k], leaf.line[k + 1], t), scale(way, min(y, 0.0) * leaf.length))
             up = norm(sub(up, scale(way, dot(up, way))))
             out = 1.0 if margin else min(abs(x) / max(_width(outline, y), 1e-3), 1.0)       # of the way to the margin there
+            shade = out if fine or y > 0.0 else min(abs(x) / max(_width(outline, 0.0), 1e-3), 1.0)     # a coarse leaf's foot is not all of its margin's colour
             over = half * (abs(x) * sin - leaf.curl * x * x + leaf.wave * x * x * math.sin(11.0 * y + leaf.phase + (1.7 if x > 0 else 0.0)))
             if outline.quilt and abs(x) > 0.0:
                 over += outline.quilt * leaf.width * bulge.get(key[:2], 0.0)
@@ -170,21 +265,20 @@ class Sheets:
                 over += (-1.0 if under else 0.35) * leaf.plump * leaf.width * math.sqrt(max(0.0, 1.0 - out * out)) * min(1.0, 5.0 * (1.0 - y), 0.5 + 3 * y)
             spot = add(spot, add(scale(cross(way, up), half * x * cos), scale(up, over)))
             self.verts.append(spot)
-            self.colors.append(tint(leaf, math.copysign(out, x) if x else 0.0, min(max(y, 0.0), 1.0)))
+            self.colors.append(tint(leaf, math.copysign(shade, x) if x else 0.0, min(max(y, 0.0), 1.0)))
             flat.append((min(max(0.5 + x / 2, 0.0), 1.0), max(0.0, min(1.0, (y - low) / (1.0 - low)))))
             ids[key] = len(self.verts) - 1
             return ids[key]
 
         bulge: dict[Flat, float] = {}
-        for side, sign in enumerate((1.0, -1.0)):
-            strips = _strips(outline, leaf, side)
+        for strips, sign in zip(sides, (1.0, -1.0)):
             if outline.quilt:
                 for _, vein in strips[::2]:             # every other line of points is between two veins
                     bulge |= {(round(sign * x, 5), round(y, 5)): math.sin(math.pi * t) for (x, y), t in zip(vein, outline.across)}
             for column, (one, two) in enumerate(strips):
                 ends = column == 0, column == len(strips) - 1       # its foot and its tip, where the two faces of a thick leaf meet too
-                for j in range(len(outline.across) - 1):
-                    ring = [((sign * x, y), i == len(outline.across) - 1 or end)
+                for j in range(len(one) - 1):
+                    ring = [((sign * x, y), i == len(one) - 1 or end or i == 0 and len(sides) == 1)
                             for i, end, (x, y) in ((j, ends[0], one[j]), (j + 1, ends[0], one[j + 1]), (j + 1, ends[1], two[j + 1]), (j, ends[1], two[j]))]
                     for under in (0, 1) if leaf.plump else (0,):
                         # the margin is one line, whichever face it is of
@@ -198,10 +292,16 @@ class Sheets:
                         self.uvs.append(tuple(flat[v - first] for v in face))
 
     def stalk(self, stalk: Stalk, foot: Vec3, tip: Vec3, sides: int = 5) -> None:
-        """A tube open at its foot, closed by its last point; `foot` and `tip` are the colours of its ends."""
+        """A tube open at its foot, closed by its last point; `foot` and `tip` are the colours of its ends. One of fewer sides is as wide in
+        the picture as of all, but in a vase, where it has no room and is not seen."""
         points, last, first = stalk.points, len(stalk.points) - 1, len(self.verts)
         side: Vec3 = (1.0, 0.0, 0.0)
-        for k, (p, r) in enumerate(zip(points, stalk.halves)):
+        out = next((k for k, p in enumerate(points) if p[2] > 0.0), 0)      # of the vase, or of the soil
+        keep, full, sides = self.detail.at_most(SHARP).kept([(p,) for p in points], [out]), sides, self.detail.turn(sides)
+        sides += self.level > 0 and sides % 2 == 0       # an odd number is about as wide from every side
+        wider = full * math.sin(math.pi / full) / (sides * math.sin(math.pi / sides)) if sides < full else 1.0
+        for k in keep:
+            p, r = points[k], stalk.halves[k] * (wider if points[k][2] > 0.0 else 1.0)
             way = norm(sub(points[min(k + 1, last)], points[max(k - 1, 0)]))
             side = sub(side, scale(way, dot(side, way)))
             side = norm(side) if dot(side, side) > 1e-6 else norm(cross(way, (0.3, 1.0, 0.2)))
@@ -210,12 +310,12 @@ class Sheets:
                 a = 2 * math.pi * s / sides
                 self.verts.append(add(p, add(scale(side, r * math.cos(a)), scale(two, r * math.sin(a)))))
                 self.colors.append(color)
-        for k in range(last):
+        for ring, (k, then) in enumerate(zip(keep, keep[1:])):
             for s in range(sides):
-                a, b = first + k * sides + s, first + k * sides + (s + 1) % sides
+                a, b = first + ring * sides + s, first + ring * sides + (s + 1) % sides
                 self.faces.append((a, b, b + sides, a + sides))
-                self.uvs.append(((s / sides, k / last), ((s + 1) / sides, k / last), ((s + 1) / sides, (k + 1) / last), (s / sides, (k + 1) / last)))
-        end = first + last * sides
+                self.uvs.append(((s / sides, k / last), ((s + 1) / sides, k / last), ((s + 1) / sides, then / last), (s / sides, then / last)))
+        end = first + (len(keep) - 1) * sides
         self.faces.append(tuple(range(end, end + sides)))
         self.uvs.append(((0.5, 1.0),) * sides)
 

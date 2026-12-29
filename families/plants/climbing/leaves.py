@@ -28,6 +28,8 @@ SMALL = 60              # a growth of fewer places has no gaps
 FOOT_MOST = 0.33        # of the places of a growth, on a bare foot
 BLOOMS = 3              # pieces of bracts at each place of a shoot that flowers
 BRACT = 0.065           # and how far off the shoot they are at the most, m
+SMALLER = 8             # times that a coarser level's leaf is made smaller where it has no room
+NUDGE = 1e-4            # and moved past what it is to keep clear of, m
 OPEN_HANG = 0.02        # of what arches off the wall, how near an opening its line may come, m
 
 
@@ -193,6 +195,28 @@ def _dressed(own: int, shoot: Branch, species: Climbing, wall: Wall, seeded: Str
                          dice.draw(species.bract), min(1.0, 0.45 + 0.3 * t + dice.draw((-0.2, 0.25))))
             if _fits(bloom, SHAPES["bracts"], species, wall):
                 bracts.append(bloom)
+
+
+def kept_clear(leaf: Leaf, shape: Shape, species: Climbing, wall: Wall) -> Leaf | None:
+    """A leaf that a coarser level made larger, moved off what it would reach into or over, and made smaller where it has no room; None
+    where there is none at all."""
+    half = wall.width / 2 + OVERHANG
+    for _ in range(SMALLER):
+        for _ in range(TRIES):
+            if _fits(leaf, shape, species, wall):
+                return leaf
+            box, (x, y, z) = extent(leaf, shape), leaf.base
+            x += min(0.0, half - box.x1 - NUDGE) + max(0.0, NUDGE - half - box.x0)
+            z += min(0.0, wall.height + OVERHANG - box.z1 - NUDGE) + max(0.0, GROUND + NUDGE - box.z0)
+            for a, b, c, d in wall.openings:
+                off = min((box.x1 - a, -1.0, 0.0), (c - box.x0, 1.0, 0.0), (box.z1 - b, 0.0, -1.0), (d - box.z0, 0.0, 1.0))
+                if off[0] > OVERHANG:       # out by the nearest side
+                    x, z = x + (off[0] - OVERHANG + NUDGE) * off[1], z + (off[0] - OVERHANG + NUDGE) * off[2]
+                    break
+            y += min(0.0, -WALL - wall.under((box.x0, box.z0, box.x1, box.z1)) - box.y1 - NUDGE)
+            leaf = leaf._replace(base=(x, y, z))
+        leaf = leaf._replace(width=0.85 * leaf.width)
+    return None
 
 
 def _fits(leaf: Leaf, shape: Shape, species: Climbing, wall: Wall) -> bool:

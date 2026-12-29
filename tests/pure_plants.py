@@ -12,7 +12,7 @@ import unittest
 from collections import Counter
 from dataclasses import replace
 
-from core.mesh import Detail, Vec3, cross, dot, face_area, face_normal, signed_volume, sub
+from core.mesh import Vec3, cross, dot, face_area, face_normal, signed_volume, sub
 from core.vegetation.branches import STEM
 from core.vegetation.leaf import Leaf, leaf_mesh
 from core.vegetation.seasons import SEASONS
@@ -292,9 +292,9 @@ class MeshTests(unittest.TestCase):
                 self.assertLess(spray, 1e-3, (form, seed))
         self.assertEqual({planned("juniper", seed).growth.variants.form for seed in (5, 801)}, {"carpet"})
 
-    def test_a_coarser_detail_is_lighter(self):
+    def test_the_wood_of_a_coarser_level_is_lighter(self):
         for kind in BUSHES:
-            full, half = (len(planned(kind).wood(detail)[0].faces) for detail in (Detail(), Detail(0.5)))
+            full, half = (len(planned(kind).wood(level)[0].faces) for level in (0, 1))
             self.assertLess(half, full, kind)
 
 

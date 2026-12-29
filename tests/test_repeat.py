@@ -20,7 +20,8 @@ from tests.temp import temp_dir  # noqa: E402
 from tools import contract, generate  # noqa: E402
 
 COUNT = 6           # assets per family, from seed 0: enough for seeds to pick most parts
-LIGHT = 20_000      # triangles: of a kind that is suggested more, a batch of its levels has FEW assets, and of one over ..
+LEVELLED = 4        # assets per kind, where each is made at every level
+LIGHT = 20_000      # triangles: of a kind that is suggested more, FEW are made at every level, and of one over ..
 HEAVY = 80_000      # .. this, none here: it takes a minute by itself, and its family repeats a small one (tests/test_trees.py)
 FEW = 2
 
@@ -32,18 +33,25 @@ def generate_all(folder: str, jobs: int) -> None:
                        "--out-dir", os.path.join(folder, name)])
 
 
-def generate_levels(folder: str, jobs: int) -> None:
-    """The same of every kind but the HEAVY of the families that make levels of detail, with all of these."""
+def levelled() -> list[tuple[str, str, int, int]]:
+    """(family, kind, how many levels, how many assets) of every kind that makes levels of detail, but the HEAVY ones."""
+    out = []
     for name, family in sorted(contract.families().items()):
         for kind in contract.kinds(family):
             args = contract.family_parser(family).parse_args([])
             args.kind = kind
             suggestions = contract.level_suggestions(family, args)
-            levels, count = len(suggestions), COUNT if suggestions[0] <= LIGHT else FEW
-            if levels > 1 and suggestions[0] <= HEAVY:
-                option = next(a.option_strings[0] for a in contract.family_parser(family)._actions if a.dest == "kind")
-                generate.main([name, option, kind, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--lod",
-                               *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
+            if len(suggestions) > 1 and suggestions[0] <= HEAVY:
+                out.append((name, kind, len(suggestions), LEVELLED if suggestions[0] <= LIGHT else FEW))
+    return out
+
+
+def generate_levels(folder: str, jobs: int, kinds: list[tuple[str, str, int, int]]) -> None:
+    """A batch of assets of each of these, with all its levels."""
+    for name, kind, levels, count in kinds:
+        option = next(a.option_strings[0] for a in contract.family_parser(contract.families()[name])._actions if a.dest == "kind")
+        generate.main([name, option, kind, "--count", str(count), "--no-sheet", "--jobs", str(jobs), "--lod",
+                       *map(str, range(levels)), "--out-dir", os.path.join(folder, f"{name}_{kind}")])
 
 
 def differing(a: str, b: str) -> list[str]:
@@ -73,14 +81,48 @@ class RepeatTests(unittest.TestCase):
                     f"(a bevel does, with UVs), or that frees faces in that order, whose "
                     f"places the next operator's faces take"))
 
-    def test_every_level_repeats_in_another_process(self):
-        generate_levels(self.here, jobs=1)
-        generate_levels(self.there, jobs=2)
-        self.assertLessEqual({"vessels_cup", "trees_fan_palm"}, set(os.listdir(self.here)))
-        for name in os.listdir(self.here):
+    def levels_repeat(self):
+        """A share of the kinds, by the place of the test that runs among those of its name: one more test makes every share smaller."""
+        shares = [n for n in dir(self) if n.startswith("test_every_level_repeats_")]
+        kinds = levelled()[shares.index(self._testMethodName)::len(shares)]
+        generate_levels(self.here, 1, kinds)
+        generate_levels(self.there, 2, kinds)
+        self.assertEqual(len(os.listdir(self.here)), len(kinds))
+        for family, kind, _, count in kinds:
+            name = f"{family}_{kind}"
             a, b = os.path.join(self.here, name), os.path.join(self.there, name)
-            self.assertIn(len(os.listdir(a)), (2 * COUNT + 1, 2 * FEW + 1))
+            self.assertEqual(len(os.listdir(a)), 2 * count + 1)
             self.assertEqual(differing(a, b), [], f"{name}: a level of detail differs in two Blender processes")
+
+    def test_every_level_repeats_1(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_2(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_3(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_4(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_5(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_6(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_7(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_8(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_9(self):
+        self.levels_repeat()
+
+    def test_every_level_repeats_10(self):
+        self.levels_repeat()
 
     def test_one_changed_byte_or_a_missing_file_is_flagged(self):
         for folder, files in ((self.here, {"same": b"ab", "byte": b"ab", "gone": b"ab"}),
