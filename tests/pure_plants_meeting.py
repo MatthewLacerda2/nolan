@@ -17,7 +17,8 @@ from families.plants.kinds import KINDS
 from families.plants.plan import CORE_CELL, NEAR_WALL, Plan, plan_plant
 from families.plants.potted.broad import Sheets
 from families.plants.potted.kinds import POTTED
-from families.plants.potted.opening import UNEVEN
+from families.plants.potted.opening import SKIRT, UNEVEN
+from families.plants.potted.rules import OFF
 from families.plants.shapes import SHAPES
 from families.plants.spec import PlantSpec
 from tests.pure_trees_levels import ALL, _middle
@@ -43,26 +44,26 @@ def _wood_near(plan: Plan, level: int) -> dict[int, list]:
 
 def _stem_problem(plan: Plan) -> str | None:
     """The middle of every piece looked at is no farther from its stem than at level 0, but for the slacks of both levels, half the stem's thickness and what
-    it was moved to keep clear; a large leaf's stalk always starts at one place."""
+    it was moved to keep clear; a climber's bracts are pieces too. A large leaf's stalk starts at one place at every level, on its stem's line."""
     growth = plan.growth
     size = extent_of(plan.wood()[0])
     slacks = [min(detail_at(level, size).slack, NEAR_WALL) for level in ALL]
     starts: list[tuple[str, int, list[Vec3]]] = []          # what it is, on which stem, and where its middle, or its foot, is at each level
-    for part in growth.foliage:
-        full = {(leaf.foot, leaf.along): leaf for leaf in part.pieces}
-        crowns = [plan._pieces(part.pieces, part.shape, level) for level in ALL]
+    for pieces, name in [(part.pieces, part.shape) for part in growth.foliage] + ([(growth.climb.bracts, "bracts")] if growth.climb else []):
+        full = {(leaf.foot, leaf.along): leaf for leaf in pieces}
+        crowns = [plan._pieces(pieces, name, level) for level in ALL]
         drawn = [{(leaf.foot, leaf.along): _middle(leaf, shape) for leaf in leaves} for leaves, shape in crowns]
         for key in list(full)[::max(1, len(full) // LOOKED_AT)]:
-            starts.append((part.shape, full[key].branch, [own[key] for own in drawn if key in own]))
+            starts.append((name, full[key].branch, [own[key] for own in drawn if key in own]))
     for k, leaf in enumerate(growth.potted.leaves if growth.potted else ()):
         starts.append((f"leaf {k}", leaf.carrier, [leaf.foot]))
     stems = [_wood_near(plan, level) for level in ALL]
     for name, branch, places in starts:
-        least = _away(places[0], stems[0][branch])
+        spare = OFF if name.startswith("leaf ") else _away(places[0], stems[0][branch]) + MOVED
         for level, wood in enumerate(stems):
             for p in places:
                 far = _away(p, wood[branch])
-                most = least + growth.branches[branch].radii[0] + max(slacks) + slacks[level] + MOVED
+                most = spare + growth.branches[branch].radii[0] + max(slacks) + slacks[level]
                 if far > most:
                     return f"{name} is {far:.3f} m from stem {branch} at level {level}, more than {most:.3f} m"
     return None
@@ -84,7 +85,7 @@ def _soil_problem(plan: Plan) -> str | None:
             if (low := min(z for _, _, z in plan.wood(level)[0].verts)) > SAME:
                 return f"the stems stand {low:.4f} m over the soil at level {level}"
     for level in ALL:
-        inner = [p for p in plan.parts_at(level)["soil"][0].verts if plan.growth.potted.opening.out(p) < -SAME]
+        inner = [p for p in plan.parts_at(level)["soil"][0].verts if plan.growth.potted.opening.out(p) < -SAME and p[2] > SAME - SKIRT]      # but its side
         if not all(-SAME <= z <= UNEVEN + SAME for _, _, z in inner):
             return f"the soil is at another height at level {level}"
     return None
@@ -184,9 +185,32 @@ class FlaggedTests(unittest.TestCase):
         x, y, z = first.stalk.points[0]
         moved = first._replace(stalk=first.stalk._replace(points=((x + 0.1, y, z), *first.stalk.points[1:])))
         growth = replace(plan.growth, potted=replace(potted, leaves=(bud, moved, *rest)))
-        stems = {0: _wood_near(plan, 0)[first.carrier]}
-        self.assertLess(_away(first.foot, stems[0]), 0.02)
-        self.assertGreater(_away(growth.potted.leaves[1].foot, stems[0]), 0.05)
+        self.assertRegex(_stem_problem(replace(plan, growth=growth)), "leaf 1 is .* from stem")
+
+    def test_bracts_that_left_their_shoots(self):
+        plan = plan_plant(PlantSpec("bougainvillea", 3))
+        self.assertIsNone(_stem_problem(plan))
+        pieces = plan._pieces
+
+        def slid(leaves: tuple[Leaf, ...], name: str, level: int) -> tuple[tuple[Leaf, ...], Shape]:
+            some, shape = pieces(leaves, name, level)
+            return tuple(leaf._replace(base=(leaf.base[0], leaf.base[1] - 0.3 * (level == 2 and name == "bracts"), leaf.base[2])) for leaf in some), shape
+        object.__setattr__(plan, "_pieces", slid)
+        self.assertRegex(_stem_problem(plan), "bracts is .* from stem")
+
+    def test_stems_over_the_soil_and_soil_at_another_height(self):
+        plan = plan_plant(PlantSpec("rubber_plant", 3))
+        self.assertIsNone(_soil_problem(plan))
+        wood, parts = plan.wood, plan.parts_at
+
+        def up(mesh: Mesh, by: float) -> Mesh:
+            return replace(mesh, verts=tuple((x, y, z + by) for x, y, z in mesh.verts))
+        object.__setattr__(plan, "wood", lambda level=0: (up(wood(level)[0], 0.03 * (level == 1)), *wood(level)[1:]))
+        self.assertRegex(_soil_problem(plan), "the stems stand .* over the soil at level 1")
+        object.__setattr__(plan, "wood", wood)
+        for by in (0.01, -0.01):
+            object.__setattr__(plan, "parts_at", lambda level, by=by: {"soil": (up(parts(level)["soil"][0], by * (level == 2)), ())})
+            self.assertRegex(_soil_problem(plan), "the soil is at another height at level 2")
 
     def test_a_flower_head_off_its_shoot(self):
         plan = plan_plant(PlantSpec("hydrangea", 3))
