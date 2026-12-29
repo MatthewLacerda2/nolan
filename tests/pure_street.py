@@ -13,20 +13,24 @@ import sys
 import time
 import unittest
 from dataclasses import astuple, fields, replace
+from types import SimpleNamespace
 from unittest import mock
 
 from core.mesh import box
 from families.buildings import stoop as steps
-from families.buildings.art import run
+from families.buildings.art import Art, run
 from families.buildings.cornice import WATER_TABLE
-from families.buildings.detail import WHOLE, drawn
-from families.buildings.face import Solid
+from families.buildings.detail import WHOLE, Sketch, drawn
+from families.buildings.doors import APART, HOOD_OUT
+from families.buildings.face import STEP_FACES, Solid
 from families.buildings.fittings import fittings
 from families.buildings.plan import plan_building, plan_to_dict
+from families.buildings.rules.planes import plane_problem
 from families.buildings.rules.street import (HELD, JOINED, _apart_problem, _awning_problem, _corner_problem,
                                              _door_problem, _end_problem, _held_problem, _stoop_problem, _tags, _variant_problem,
                                              _view_problem, _width_problem, one_plane_problem, street_problem)
 from families.buildings.rules.roof import KINDS
+from families.buildings.shopfront import TRANSOM
 from families.buildings.spec import WIDTH_MIN, BuildingSpec
 from families.buildings.styles import STYLES
 from tests.pure_buildings import LEVEL_CASES, drawn_specs, size_problem
@@ -269,6 +273,81 @@ class StreetTests(unittest.TestCase):
         self.assertEqual(found.part, "surround")
         self.assertIn("surround, ", found.detail)
 
+    def test_a_surround_keeps_out_of_the_steps_planes_at_every_width(self):
+        """Each centimetre over a whole bay of the narrowest bays and of the widest, with pilasters (a pediment's as well) and jambs (a
+        hood's as well) beside every railing: they share no plane with the steps, nor come so near one that they flicker."""
+        class Drawn(Exception):
+            """The street side's first parts are there: the rest of the plan is not needed."""
+
+        class Until(Sketch):
+            def draw(self, make, *args):
+                if self.quads and self.quads[-1].tag in ("stoop", "under_door"):
+                    raise Drawn(self)
+                return super().draw(make, *args)
+
+        def problem(spec):
+            with mock.patch("families.buildings.plan.Sketch", Until), self.assertRaises(Drawn) as stop:
+                plan_building(spec)
+            # what is by the wall and over the landing, where a surround is
+            quads = [q for q in stop.exception.args[0].quads if q.tag in ("surround", "stoop")
+                     and -spec.depth / 2 - max(p[1] for p in q.pts) < HOOD_OUT
+                     and max(p[2] for p in q.pts) > max(STYLES[spec.archetype].base_heights) + 1e-6]
+            tags = {q.tag for q in quads}
+            if not {"surround", "stoop"} <= tags:
+                return f"built only {sorted(tags)}"
+            found = plane_problem(SimpleNamespace(tiers=(), parts=(), solids=(), rooftop=(), quads=quads), alike=True)
+            if found:
+                return str(found)
+            # sides on the wall, each over the height it has: (x, foot, top)
+            sides = {tag: {(round(min(xs), 5), min(zs), max(zs)) for q in quads if q.tag == tag
+                           for xs, ys, zs in [list(zip(*q.pts))]
+                           if max(xs) - min(xs) < 1e-6 and -spec.depth / 2 - max(ys) < 0.1} for tag in ("surround", "stoop")}
+            return next((f"{abs(x - at):.4f} m between two sides at {x}" for x, a, b in sides["surround"]
+                         for at, c, d in sides["stoop"] if abs(x - at) < APART - 1e-4 and min(b, d) - max(a, c) > 1e-3), None)
+
+        def cases(name):
+            return [(s, d, r) for d in dict.fromkeys(STYLES[name].doors) for s in ("pilasters", "architrave") for r in steps.NEWEL]
+
+        def forced(name, case, kind):
+            surround, door, railing = case
+            return mock.patch.dict(STYLES, {name: replace(
+                STYLES[name], surrounds=(surround,), doors=(door,), railings=(railing,), stoops=(kind,), shops_chance=0.0,
+                base_heights=(max(STYLES[name].base_heights),))})
+
+        for name in ("brownstone", "tenement"):
+            widest = round(100 * STYLES[name].max_width)
+            bay = widest // 3 if name == "brownstone" else 250
+            kinds = tuple(dict.fromkeys(STYLES[name].stoops))
+            for k, case in enumerate(every := cases(name)):
+                # every case at each width with the narrowest bays, a case each in turn with the widest; the kinds of steps go round
+                widths = (*range(round(100 * WIDTH_MIN), 640), *range(widest - bay + k, widest + 1, len(every)))
+                for turn, kind in enumerate(kinds):
+                    with forced(name, case, kind):
+                        for cm in widths[turn::len(kinds)]:
+                            self.assertIsNone(problem(BuildingSpec(name, cm / 100, seed=1)), (name, cm, case, kind))
+        # and it sees a surround that takes no notice of the steps
+        with mock.patch("families.buildings.plan.sides", lambda *_: ()):
+            for cm, railing in ((412, "balustrade"), (416, "solid"), (618, "balustrade"), (624, "solid"), (632, "solid")):
+                with forced("brownstone", ("pilasters", "single", railing), "straight"):
+                    self.assertIsNotNone(problem(BuildingSpec("brownstone", cm / 100, seed=1)), cm)
+
+    def test_the_bar_under_a_transom_meets_the_glass(self):
+        """Its top and its underside end where the face of the glass over it stands: no slot between, and nothing past it."""
+        for seed in range(12):
+            plan = plan_building(BuildingSpec("storefront", seed=seed))
+            for level in range(3):
+                quads = [q for q in drawn(plan, level)[1] if q.tag == "shop"]
+                for shop in plan.shops:
+                    if shop.transom == "none":
+                        continue
+                    light = shop.head - TRANSOM
+                    own = [(q.role, *zip(*q.pts)) for q in quads if all(shop.u0 - 1e-3 < p[0] < shop.u1 + 1e-3 for p in q.pts)]
+                    panes = {round(max(ys), 5) for role, _, ys, zs in own if role == "glass" and min(zs) > light}
+                    tops = {round(max(ys), 5) for _, _, ys, zs in own if min(zs) > light + 0.079 and max(zs) < light + 0.081}
+                    under = {round(max(ys), 5) for _, _, ys, zs in own if max(zs) - min(zs) < 1e-6
+                             and abs(zs[0] - light) < 1e-6 and min(ys) < min(panes) - 1e-3}
+                    self.assertEqual((len(panes), tops, under), (1, panes, panes), (seed, level))
+
     def test_a_landings_walls_run_into_their_newels(self):
         """Each end of a landing's walls and of a flight's sides that is not at the house is closed, and one up on a landing is inside
         the shaft of a newel, at every level; one that stops short of the shaft is flagged."""
@@ -304,6 +383,11 @@ class StreetTests(unittest.TestCase):
                             closed = any(any(all(abs(p[k] - at) < 1e-6 for p in q.pts) and
                                              max(p[1 - k] for p in q.pts) - min(p[1 - k] for p in q.pts) > steps.STONE - 1e-6
                                              for k, at in enumerate((x, y))) for q in quads)
+                            if railing == "balustrade":         # the rail over it is as wide as the shaft: closed as well
+                                closed = closed and any(
+                                    any(all(abs(p[k] - at) < 1e-6 for p in q.pts) and
+                                        abs(max(p[1 - k] for p in q.pts) - min(p[1 - k] for p in q.pts) - 0.18) < 1e-6
+                                        for k, at in enumerate((x, y))) for q in quads)
                             house = y > -plan.spec.depth / 2 - 1e-6
                             held = ground or any(
                                 max(abs(x - a), abs(y - b)) < steps.SHAFT[railing] - 1e-6 for a, b in shafts)
@@ -316,6 +400,12 @@ class StreetTests(unittest.TestCase):
                 self.assertEqual(loose(kind, railing), [], (kind, railing))
         with mock.patch.object(steps, "INTO", -0.012):
             self.assertTrue(loose("side", "solid"))
+        ramp = Art.ramp
+
+        def open_rail(art, u0, u1, top, foot, role, keep=STEP_FACES):
+            return ramp(art, u0, u1, top, foot, role, tuple(k for k in keep if k != "in" or u1 - u0 > 0.19))
+        with mock.patch.object(Art, "ramp", open_rail):
+            self.assertTrue(loose("side", "balustrade"))
 
     def test_no_part_floats(self):
         """Every kind of part, 1.3 m off what holds it, is flagged, and so is one that HELD lacks: raised,

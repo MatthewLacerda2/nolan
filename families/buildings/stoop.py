@@ -26,7 +26,7 @@ SLAB: float = 0.045              # thickness of a tread
 SIDE_LANDING: float = 1.2        # how far a side flight stands out from the wall
 CHEEK: float = 0.24              # what a side takes of the width
 STONE: float = 0.2               # thickness of a stone cheek
-LIP: float = 0.013               # its coping stands out by this: 1 or 1.5 cm would be in the plane of a pilaster's panel or shaft
+LIP: float = 0.015               # its coping stands out by this
 CURB: float = 0.07               # a cheek's top over the steps' edges
 RAIL: float = 0.88
 BAR_GAP: float = 0.13
@@ -223,6 +223,14 @@ def flanks(uc: float, door_width: float, room: float, kind: str) -> tuple[float,
     straight flight's cheeks, or of a side flight's landing. `kind` is that of the steps as built."""
     half = _half(door_width, room) - ((CHEEK - STONE) / 2 if kind == "straight" else 0.0)
     return uc - half, uc + half
+
+
+def sides(quads: list[Quad], uc: float, wall: float, level: float, reach: float) -> tuple[float, ...]:
+    """How far from `uc` the steps' faces that run out from the wall in the plane y = `wall` are, of those over `level` that
+    begin within `reach` of it: what stands on the landing against the wall keeps out of their planes."""
+    return tuple(sorted({round(abs(q.pts[0][0] - uc), 6) for q in quads
+                         if max(p[0] for p in q.pts) - min(p[0] for p in q.pts) < 1e-6
+                         and max(p[2] for p in q.pts) > level + 1e-6 and wall - max(p[1] for p in q.pts) < reach}))
 
 
 def plan_stoop(front: Wall, uc: float, door_width: float, height: float, kind: str, railing: str, landing: float,
